@@ -1,0 +1,151 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using MackySoft.Vision;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace AoiVisionValidation
+{
+    public sealed class VisionCameraProbe : MonoBehaviour
+    {
+        public static Action<string, string> Finished;
+        private readonly List<GameObject> _go = new List<GameObject>();
+        private readonly List<RenderTexture> _rt = new List<RenderTexture>();
+        private readonly List<string> _notes = new List<string>();
+        private Camera _primary;
+        private Camera _preview;
+        private int _mainRendered;
+        private int _previewRendered;
+        private int _mainChanges;
+        private int _previewChanges;
+
+        private sealed class Target : ICullingTarget
+        {
+            public TransformUpdateMode BoundingSphereUpdateMode => TransformUpdateMode.Static;
+            public BoundingSphere BoundingSphere { get; }
+            public CullingGroup.StateChanged OnStateChanged { get; set; }
+            private readonly CullingGroupProxy _group;
+            public Target(CullingGroupProxy group, Vector3 p) {
+                _group = group;
+                BoundingSphere = new BoundingSphere(p, 0.5f);
+                group.Add(this);
+            }
+            public BoundingSphere UpdateAndGetBoundingSphere() => BoundingSphere;
+            public bool IsVisible() => _group.IsVisible(this);
+            public int GetDistance() => _group.GetDistance(this);
+        }
+
+        private CullingGroupProxy MakeGroup(string label, Vector3 position, out Camera camera)
+        {
+            var go = new GameObject(label);
+            _go.Add(go);
+            go.transform.position = position;
+            camera = go.AddComponent<Camera>();
+            camera.enabled = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.fieldOfView = 60;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 40;
+            camera.aspect = 1;
+            camera.useOcclusionCulling = false;
+            var rt = new RenderTexture(64, 64, 16);
+            _rt.Add(rt);
+            camera.targetTexture = rt;
+            var group = go.AddComponent<CullingGroupProxy>();
+            group.TargetCamera = camera;
+            group.DistanceReferencePoint = camera.transform;
+            group.BoundingDistances = new[] { 25f, float.PositiveInfinity };
+            return group;
+        }
+
+        private static int Mask(Target[] targets)
+        {
+            int mask = 0;
+            for (int i = 0; i < targets.Length; i++) if (targets[i].IsVisible()) mask |= 1 << i;
+            return mask;
+        }
+
+        private void OnPostRender(Camera camera)
+        {
+            if (camera == _primary) _mainRendered++;
+            if (camera == _preview) _previewRendered++;
+        }
+
+        private IEnumerator Start()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) {
+                Finished?.Invoke("BLOCKED", "No graphics device; do not use -nographics.");
+                yield break;
+            }
+            if (GraphicsSettings.currentRenderPipeline != null) {
+                Finished?.Invoke("BLOCKED", "Fixture expects Built-in render pipeline / Camera.onPostRender.");
+                yield break;
+            }
+
+            _notes.Add("Unity=" + Application.unityVersion + "  GPU=" + SystemInfo.graphicsDeviceType);
+            Camera.onPostRender += OnPostRender;
+            var main = MakeGroup("Vision Primary Camera", Vector3.zero, out _primary);
+            var aux = MakeGroup("Vision Preview Camera", new Vector3(100, 0, 100), out _preview);
+            // Separate proxy records for the same logical subjects; never write shared renderers.
+            var points = new[] {
+                new Vector3(0, 0, 12), new Vector3(12, 0, 0), new Vector3(100, 0, 112)
+            };
+            var m = new Target[points.Length];
+            var a = new Target[points.Length];
+            for (int i = 0; i < points.Length; i++) {
+                m[i] = new Target(main, points[i]);
+                a[i] = new Target(aux, points[i]);
+                m[i].OnStateChanged += _ => _mainChanges++;
+                a[i].OnStateChanged += _ => _previewChanges++;
+            }
+            main.UpdateTargets();
+            aux.UpdateTargets();
+            // Phase 1: no second rendering camera, primary fixed forward.
+            _primary.enabled = true;
+            yield return WaitFor(() => _mainRendered >= 2 && _mainChanges > 0 && Mask(m) == 1);
+            if (!Check("locked primary", _mainRendered >= 2 && _mainChanges > 0 && Mask(m) == 1, m, a)) yield break;
+            // Phase 2: same position, real camera yaw change selects the other subject.
+            int rendered = _mainRendered, changes = _mainChanges;
+            _primary.transform.rotation = Quaternion.Euler(0, 90, 0);
+            yield return WaitFor(() => _mainRendered >= rendered + 2 && _mainChanges > changes && Mask(m) == 2);
+            if (!Check("free yaw", _mainRendered >= rendered + 2 && _mainChanges > changes && Mask(m) == 2, m, a)) yield break;
+            // Phase 3: genuinely render the remote camera independently.
+            _preview.enabled = true;
+            yield return WaitFor(() => _previewRendered >= 2 && _previewChanges > 0 && Mask(m) == 2 && Mask(a) == 4);
+            if (!Check("preview independence", _previewRendered >= 2 && _previewChanges > 0 && Mask(m) == 2 && Mask(a) == 4, m, a)) yield break;
+            // Phase 4: no late writes through the closed preview observer.
+            rendered = _mainRendered;
+            int remoteFrames = _previewRendered;
+            _preview.enabled = false;
+            aux.enabled = false;
+            yield return WaitFor(() => _mainRendered >= rendered + 2);
+            if (!Check("close preview", _mainRendered >= rendered + 2 && _previewRendered == remoteFrames && Mask(m) == 2, m, a)) yield break;
+            Finished?.Invoke("PASS", string.Join("\n", _notes) +
+                "\nNo AOI hysteresis or allocation/streaming behavior is asserted; these are real Vision culling results only.");
+        }
+
+        private static IEnumerator WaitFor(Func<bool> condition)
+        {
+            float deadline = Time.realtimeSinceStartup + 12f;
+            while (!condition() && Time.realtimeSinceStartup < deadline) yield return null;
+        }
+
+        private bool Check(string label, bool ok, Target[] m, Target[] a)
+        {
+            _notes.Add(label + ": " + (ok ? "PASS" : "FAIL") + " primary mask=" + Mask(m)
+                + " preview mask=" + Mask(a) + " rendered=" + _mainRendered + "/" + _previewRendered
+                + " callbacks=" + _mainChanges + "/" + _previewChanges);
+            if (!ok) Finished?.Invoke(_mainRendered == 0 ? "BLOCKED" : "FAIL", string.Join("\n", _notes));
+            return ok;
+        }
+
+        private void OnDestroy()
+        {
+            Camera.onPostRender -= OnPostRender;
+            foreach (var go in _go) if (go != null) Destroy(go);
+            foreach (var rt in _rt) if (rt != null) { rt.Release(); Destroy(rt); }
+        }
+    }
+}

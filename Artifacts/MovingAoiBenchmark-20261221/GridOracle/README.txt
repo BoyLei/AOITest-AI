@@ -1,0 +1,1 @@
+Independent source-level .NET 10 execution using actual Unity 2022.3.62f3c1 UnityEngine.CoreModule.dll and original vendor Grid2D/WorldGrid/CellCoord. Harness declares the same IAoiMovingCandidate contract solely to compile before project integration. No Unity editor was started and this report is not an Editor/rendering/performance acceptance.

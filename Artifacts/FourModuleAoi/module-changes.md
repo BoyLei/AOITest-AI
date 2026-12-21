@@ -1,0 +1,2 @@
+# 变更
+AoiDemo 是流程编排、输入和诊断。Aoi 数值和 50m 压测范围分离：后端漏查会降低对应 zone，不能改变 50m lease 集合。50m 最多 8192 个槽（所有单位格覆盖在半径 50+√2/2 的圆内，面积 <8192）；释放进 LIFO 空闲栈，重入从栈复用。切换算法或展示模式重新建立当前活跃 ID 与 slot；相同 slot 编号可能作为新租约再次使用；颜色/轮廓 LateUpdate 同帧，只有小地图有独立 200ms 节流。GPU 与 Mesh 共享合约，不创建 4 万个 mesh/GO，不发重复 Graphics.DrawMeshInstanced 调用。每次 dirty GPU 可整体刷新 128×64 RGBAFloat 和 200×200 R8 纹理；不会上传整个 Mesh，也不是局部纹理上传。GameObject 可能造成首帧创建和大量 Renderer 开销；正式游戏不应直接据此选用。

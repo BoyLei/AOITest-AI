@@ -1,0 +1,2 @@
+# KBEngine — reference only
+YOLO custom license; no source copied and no runtime registered. Upstream witness.cpp blob bd3bf40151a3f08f8479144bcb28be773c3897e4, lines 277–451; range trigger is an axis-aligned volume, not strictly radial. Source evidence: inner entry and outer leave triggers. A V8 reimplementation of those predicates gave 3 transitions versus single threshold's 7 on the same one-dimensional trace; not native or Unity execution.

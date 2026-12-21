@@ -1,0 +1,6 @@
+# Independent octree bounds probe
+Tools > AOITest > Run independent octree bounds probe, or invoke AOITest.OctreeCorrectnessProbe.Run by Unity executeMethod when the isolated test lease is available. It is not a Test Framework package, does not create or change scenes, and measures no performance. Provider-specific check: both adapters promise exact intersection, although the generic query contract only asks for a conservative set.
+
+Fixture: 200×200 1m cell centers, exactly 40,000 bounds; deterministic radius 0.2–0.5m, ground Y=0, total height 1.2m. Independent inclusive-axis oracle checks each ID, duplicate/invalid/uncleared result, wide-bound touch vs gap, narrow boxes, map jumps, distant-coordinate fallback and empty rebuild. Optional Unity batch output prints per-provider PASS with query count. A failed probe throws with the first scenario and ID.
+
+Verification before Editor integration: the probe and both original-copy sources compiled with the installed 2022.3.62f3c1 Roslyn and engine/editor references (temporary registry/interface build-only stub). The same source subsequently ran under the installed Mono executable with managed Unity geometry stand-ins only: NetOctree 278/278; UnityOctree 278/278. This result is not AOITest Unity Engine, native Bounds, scene, player, or graphics acceptance.

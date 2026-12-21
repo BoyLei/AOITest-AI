@@ -1,0 +1,16 @@
+Unity 2022.3.62f3c1; exact upstream slices + simulated network shell + real GameObject.Transform; no transport/rendering
+PASS FishNet fixed camera radial boundary: 0 post-entry flips
+PASS Mirage fixed camera radial boundary: 5 post-entry flips
+PASS Mirror fixed camera grid boundary: 5 post-entry flips
+PASS FishNet free camera translation substitutes observer position
+PASS Mirage free camera translation substitutes observer position
+PASS Mirror free camera translation changes query result
+PASS FishNet rotation absent from interface, positional membership unchanged
+PASS Mirage rotation absent from interface, positional membership unchanged
+PASS Mirror rotation absent from interface, positional candidates unchanged
+PASS FishNet independent observer contexts: preview visible, primary untouched
+PASS Mirage original rebuild: independent preview and auth/character rules
+PASS Mirror separate caller-owned result buffers: primary unchanged
+PASS Mirage strict equality, FishNet inclusive enter/exit
+PASS Mirage ForceHidden blocks both original paths
+14/14 assertions; exact upstream methods; real Unity maths, test-only network shells, no transport or Camera rendering

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>9.0</LangVersion><DefineConstants>UNITY_2021_3_OR_NEWER</DefineConstants><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+<ItemGroup>
+<Compile Include="Program.cs"/>
+<Compile Include="/Users/dl/Code/AOITest/Assets/AOITest/Core/AoiRegistry.cs"/>
+<Compile Include="/Users/dl/Code/AOITest/Assets/AOITest/TestMirror/MirrorGridCandidate.cs"/>
+<Compile Include="/Users/dl/Code/AOITest/Assets/AOITest/TestMirror/Vendor/Grid2D.cs"/>
+<Compile Include="/Users/dl/Code/AOITest/Assets/AOITest/TestHorizon/HorizonGridCandidate.cs"/>
+<Compile Include="/Users/dl/Code/AOITest/Assets/AOITest/TestHorizon/Vendor/WorldGrid.cs"/>
+<Compile Include="/Users/dl/Code/AOITest/Assets/AOITest/TestHorizon/Vendor/CellCoord.cs"/>
+<Reference Include="UnityEngine.CoreModule"><HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3c1/Unity.app/Contents/Managed/UnityEngine/UnityEngine.CoreModule.dll</HintPath></Reference>
+</ItemGroup></Project>

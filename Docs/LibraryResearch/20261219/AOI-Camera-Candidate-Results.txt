@@ -1,0 +1,4 @@
+Unity 2022.3.62f3c1 on Mac OS X 27.2.1; real Camera+GeometryUtility
+PASS NetOctree 52 assertions; population=800; locked flips baseline 7 -> external hysteresis 3; free move and yaw; preview independent
+PASS UnityOctree 52 assertions; population=800; locked flips baseline 7 -> external hysteresis 3; free move and yaw; preview independent
+PASS actual Unity geometry: 4 compound checks; no rendering / GPU / IL2CPP

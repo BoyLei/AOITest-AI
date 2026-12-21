@@ -1,0 +1,33 @@
+#include <assert.h>
+#include <stdio.h>
+#include "aoi.h"
+struct result { int hits; };
+static void seen(void *p,uint32_t w,uint32_t m) {
+    struct result *r=p; assert(w==1 && m==2); ++r->hits;
+}
+static void put(struct aoi_space *s,uint32_t id,const char *mode,float x) {
+    float point[3]={x,0,0}; aoi_update(s,id,mode,point);
+}
+static void sample(struct aoi_space *s,const char *label,int expected) {
+    struct result r={0}; aoi_message(s,seen,&r);
+    printf("%s: expected=%d observed=%d\n",label,expected,r.hits);
+    assert(r.hits==expected);
+}
+int main(void) {
+    struct aoi_space *s=aoi_new();
+    put(s,1,"w",0); put(s,2,"m",12); sample(s,"initial 12",0);
+    put(s,2,"m",9); sample(s,"12->9 Near",1);
+    put(s,2,"m",11); sample(s,"9->11 no Leave",0);
+    put(s,2,"m",9); sample(s,"11->9 small move",0);
+    put(s,2,"m",4); sample(s,"9->4 repeated Near",1);
+    put(s,2,"m",21); sample(s,"4->21 no Leave",0);
+    put(s,2,"m",9); sample(s,"21->9 Near",1);
+    put(s,2,"m",-30); sample(s,"9->-30 no Leave",0);
+    put(s,2,"m",30); sample(s,"-30->30 no intermediate event",0);
+    aoi_release(s); s=aoi_new();
+    put(s,2,"m",0); put(s,1,"w",-30); sample(s,"observer -30",0);
+    put(s,1,"w",-7); sample(s,"observer -30->-7 Near",1);
+    put(s,1,"w",44); sample(s,"observer -7->44 no Leave",0);
+    put(s,1,"w",7); sample(s,"observer 44->7 Near",1);
+    aoi_release(s); return 0;
+}

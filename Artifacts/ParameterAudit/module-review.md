@@ -1,0 +1,1 @@
+静态检查：上轮 3 个距离字段回写已删除；世界/胶囊输入不回写。发现 FreeYaw 关闭时仅 IMGUI 入口清零 yaw，Inspector 入口不清零；IMGUI slider/toggle/toolbar 每次 Layout/Repaint 都比较回传值，有覆盖输入的风险；极端 NaN/Infinity 输入缺防护；minimapRefreshSeconds 修改后，旧刷新截止时间未被更新。结构参数无效值需要稳健处理，重建仅比较有效配置；正常相机和 UI 参数不应重建实体。

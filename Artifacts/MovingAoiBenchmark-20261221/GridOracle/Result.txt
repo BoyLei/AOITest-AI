@@ -1,0 +1,1 @@
+PASS: 6000 exact dynamic oracle query checks, 4 variants, 100 frames, 512 entities

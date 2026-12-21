@@ -1,0 +1,5 @@
+# TestUnityNetcodeEntities | blocked: incompatible sample editor version
+
+[Canonical official sample, fixed 5f77d4d2](https://github.com/Unity-Technologies/EntityComponentSystemSamples/tree/5f77d4d2ac20d9367506e2ec49bd5618cd21756c/NetcodeSamples), Unity Companion License (included). Pinned official sample declares Unity 6000.7.0b10, Entities 6.7.0, and Netcode 7.2.0; installed AOITest editor is Unity 2022.3.62f3c1. Source/manifest/version are kept as non-importing references; not installed, not offered as an AOI selector.
+
+The chosen upstream demo registers GhostConnectionPosition with GhostImportance to affect network snapshot priorities. This is not renderer visibility, and separate GhostRelevancy behavior may despawn across a network connection. Do not adapt either as direct output for AOITest's local camera candidates. A separate correctly licensed/supported official-sample project would be needed to run its specific network demo; it is not required for comparing local spatial algorithms.

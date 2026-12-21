@@ -1,0 +1,2 @@
+System.InvalidOperationException: Linear baseline wrong object 10252
+  at AOITest.AoiDemo+<Smoke>d__101.MoveNext () [0x002b4] in /Users/dl/Code/AOITest/Assets/AOITest/Core/AoiDemo.cs:252 
