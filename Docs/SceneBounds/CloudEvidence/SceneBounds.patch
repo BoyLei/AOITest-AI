@@ -1,0 +1,206 @@
+--- /dev/null
++++ b/Assets/AOITest/Core/AoiDemo.SceneBounds.cs
+@@ -0,0 +1,53 @@
++#if UNITY_EDITOR
++using System.Collections.Generic;
++using UnityEngine;
++
++namespace AOITest
++{
++    /// <summary>提供仅在编辑器编译的实体真实包围盒只读诊断入口。</summary>
++    public sealed partial class AoiDemo
++    {
++        /// <summary>
++        /// 将当前权威目录中的活动Bounds复制至调用方复用的容器。
++        /// 非PlayMode、测试基准或正在重建时返回false；不改变任何实体、索引或租约。
++        /// </summary>
++        public bool CopySceneBounds(List<Bounds> results, bool nearbyOnly, float radius)
++        {
++            results.Clear();
++            if (!Application.isPlaying || !isActiveAndEnabled || entities == null || rebuilding || benchmarkRunning || ParameterProbe || legacySmoke)
++            {
++                return false;
++            }
++
++            Vector2 center = Target;
++            radius = AoiConfig.FiniteClamp(radius, 1, 500, 30);
++            float radiusSquared = radius * radius;
++            for (int slot = 0; slot < entities.Count; slot++)
++            {
++                if (!entities.IsAlive(slot))
++                {
++                    continue;
++                }
++
++                Bounds body = entities[slot].Bounds;
++                if (nearbyOnly)
++                {
++                    // 以真实包围盒与主节点的XZ诊断圆相交判断，Boss中心在外仍可能命中。
++                    // 此过滤仅改变绘制范围，不读取或改变AOI三态。
++                    Vector3 min = body.min, max = body.max;
++                    float dx = Mathf.Max(0, Mathf.Max(min.x - center.x, center.x - max.x));
++                    float dz = Mathf.Max(0, Mathf.Max(min.z - center.y, center.y - max.z));
++                    if (dx * dx + dz * dz > radiusSquared)
++                    {
++                        continue;
++                    }
++                }
++
++                results.Add(body);
++            }
++
++            return true;
++        }
++    }
++}
++#endif
+--- /dev/null
++++ b/Assets/AOITest/Core/AoiDemo.SceneBounds.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 05fe7b7894774611b88e77bfb097977a
+--- a/Assets/Editor/AOITest/AoiDemoInspector.cs
++++ b/Assets/Editor/AOITest/AoiDemoInspector.cs
+@@ -12,11 +12,45 @@
+         public override void OnInspectorGUI()
+         {
+             DrawDefaultInspector();
+-            string adjustment = ((AoiDemo)target).ConfigurationAdjustment();
++            var demo = (AoiDemo)target;
++            DrawSceneBoundsControls(demo);
++            string adjustment = demo.ConfigurationAdjustment();
+             if (!string.IsNullOrEmpty(adjustment))
+             {
+                 EditorGUILayout.HelpBox(adjustment, MessageType.Info);
+             }
+         }
++
++        private static void DrawSceneBoundsControls(AoiDemo demo)
++        {
++            EditorGUILayout.Space();
++            EditorGUILayout.LabelField("Scene 调试：真实实体 Bounds", EditorStyles.boldLabel);
++            bool enabled = AoiEntityBoundsGizmo.EnabledFor(demo);
++            bool nearbyOnly = AoiEntityBoundsGizmo.NearbyOnly;
++            float radius = AoiEntityBoundsGizmo.Radius;
++            EditorGUI.BeginChangeCheck();
++            bool show;
++            bool onlyNearby = nearbyOnly;
++            float requestedRadius = radius;
++            using (new EditorGUI.DisabledScope(!Application.isPlaying))
++            {
++                show = EditorGUILayout.Toggle("显示实体包围盒", enabled);
++                using (new EditorGUI.DisabledScope(!show))
++                {
++                    onlyNearby = EditorGUILayout.Toggle("仅主节点附近", nearbyOnly);
++                    using (new EditorGUI.DisabledScope(!onlyNearby))
++                    {
++                        requestedRadius = EditorGUILayout.FloatField("绘制范围 半径（m）", radius);
++                    }
++                }
++            }
++
++            if (EditorGUI.EndChangeCheck())
++            {
++                AoiEntityBoundsGizmo.Configure(demo, show, onlyNearby, requestedRadius);
++            }
++
++            EditorGUILayout.HelpBox("默认关闭；运行时开启默认绘制主节点30m内与真实Bounds相交的活实体。关闭‘仅主节点附近’将绘制全部活实体（即使没有表现租约），可能明显降低Scene刷新速度。独立Scene诊断，不改变AOI状态，不保存场景。", MessageType.Info);
++        }
+     }
+ }
+--- /dev/null
++++ b/Assets/Editor/AOITest/AoiEntityBoundsGizmo.cs
+@@ -0,0 +1,88 @@
++using System.Collections.Generic;
++using UnityEditor;
++using UnityEngine;
++
++namespace AOITest
++{
++    /// <summary>
++    /// 按需绘制一个演示世界的真实实体包围盒；场景选择变化不影响已开启的诊断。
++    /// 不生成 GameObject，不写场景资产，不参与 Game 视图与空间查询。
++    /// </summary>
++    internal static class AoiEntityBoundsGizmo
++    {
++        private static readonly List<Bounds> bounds = new List<Bounds>();
++        private static AoiDemo target;
++        private static bool nearbyOnly = true;
++        private static float radius = 30;
++        public static bool EnabledFor(AoiDemo demo) => target == demo;
++        public static bool NearbyOnly => nearbyOnly;
++        public static float Radius => radius;
++
++        public static void Configure(AoiDemo demo, bool enabled, bool onlyNearby, float requestedRadius)
++        {
++            // 关闭时解除订阅；重复打开也只注册一次，默认不进入逐次绘制回调。
++            SceneView.duringSceneGui -= Draw;
++            EditorApplication.playModeStateChanged -= OnPlayModeChanged;
++            target = enabled && EditorApplication.isPlaying ? demo : null;
++            nearbyOnly = target == null || onlyNearby;
++            radius = float.IsNaN(requestedRadius) || float.IsInfinity(requestedRadius) ? 30 : Mathf.Clamp(requestedRadius, 1, 500);
++            if (target != null)
++            {
++                SceneView.duringSceneGui += Draw;
++                EditorApplication.playModeStateChanged += OnPlayModeChanged;
++            }
++
++            if (target == null)
++            {
++                bounds.Clear();
++            }
++
++            SceneView.RepaintAll();
++        }
++
++        private static void OnPlayModeChanged(PlayModeStateChange state)
++        {
++            if (state == PlayModeStateChange.ExitingPlayMode || state == PlayModeStateChange.EnteredEditMode)
++            {
++                Configure(null, false, true, radius);
++            }
++        }
++
++        private static void Draw(SceneView sceneView)
++        {
++            if (target == null)
++            {
++                Configure(null, false, true, radius);
++                return;
++            }
++
++            // Scene GUI 自身提供明确的 Repaint 时机，不依赖 Gizmo 内部渲染阶段的 Event.current。
++            if (!target.isActiveAndEnabled || sceneView == null || Event.current == null || Event.current.type != EventType.Repaint)
++            {
++                return;
++            }
++
++            if (!target.CopySceneBounds(bounds, nearbyOnly, radius))
++            {
++                return;
++            }
++
++            Color previousColor = Handles.color;
++            Matrix4x4 previousMatrix = Handles.matrix;
++            try
++            {
++                Handles.matrix = Matrix4x4.identity;
++                Handles.color = new Color(0.15f, 0.9f, 1f, 0.9f);
++                foreach (Bounds body in bounds)
++                {
++                    Handles.DrawWireCube(body.center, body.size);
++                }
++            }
++            finally
++            {
++                Handles.color = previousColor;
++                Handles.matrix = previousMatrix;
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/Editor/AOITest/AoiEntityBoundsGizmo.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: aab78f65d8054f7daa4f647c126bc49c

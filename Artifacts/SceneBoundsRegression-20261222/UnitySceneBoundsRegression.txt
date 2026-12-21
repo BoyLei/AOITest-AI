@@ -1,0 +1,13 @@
+UTC=2026-12-21T16:19:31.1028810Z Unity=2022.3.62f3c1 Metal
+PASS default off/unsubscribed, near30=1287 near15=336 All=17662
+PASS selected another object: actual Scene callback still registered; not pixel inspection
+PASS Boss overlap, live authoritative size, death and respawn
+PASS renderer 0 same authoritative directory
+PASS renderer 1 same authoritative directory
+PASS renderer 2 same authoritative directory
+PASS explicit disable/unsubscribe; enable before exit to test automatic detach
+PASS play-mode data and registration assertions; pixel output not established
+PASS real Scene repaint callback populated 1287 Bounds with another node selected; no pixel claim.
+
+PASS EditMode restored; Scene callback removed.
+PASS

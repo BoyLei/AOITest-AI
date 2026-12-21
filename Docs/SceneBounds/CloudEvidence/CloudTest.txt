@@ -1,0 +1,31 @@
+PASS empty non-play safely clears stale results
+PASS default disabled; default nearby; zero callbacks
+PASS default no draw
+PASS all 17689 live entities
+PASS all bounds equal actual catalogue
+PASS dead excluded globally
+PASS new generation
+PASS respawn move and resize to exact 3D box
+PASS large high-Y body intersects near circle even with center outside
+PASS small body outside near circle excluded
+PASS all near candidates match independent XZ distance oracle
+PASS repeated enable only one callback each
+PASS non repaint skips
+PASS game view skips
+PASS Scene draws exact near boxes
+PASS restores handles color/matrix
+PASS fixed target independent of other demo existence
+PASS benchmark no draw
+PASS parameter probe no draw
+PASS legacy smoke no draw
+PASS rebuild guard no draw
+PASS disabled old roots no draw
+PASS nonplay guard no draw
+PASS exception restores handles state
+PASS explicit all draws entire active population
+PASS drawing does not mutate catalogue or leases
+PASS off stops drawing, resets lightweight mode, removes callbacks
+PASS invalid radius resets safe default
+PASS exit PlayMode unhooks all callbacks with no domain reload
+PASS EditMode cannot arm runtime callback
+PASS total 30 cloud managed tests; real EntityCatalog, Unity/Editor doubles, no actual rendering.

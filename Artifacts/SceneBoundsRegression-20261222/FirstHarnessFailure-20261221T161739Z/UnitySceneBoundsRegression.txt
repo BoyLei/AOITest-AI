@@ -1,0 +1,12 @@
+UTC=2026-12-21T16:17:39.5954070Z Unity=2022.3.62f3c1 Metal
+PASS default off/unsubscribed, near30=1287 near15=336 All=17662
+PASS selected another object: actual Scene callback still registered; not pixel inspection
+PASS Boss overlap, live authoritative size, death and respawn
+PASS renderer 0 same authoritative directory
+FAIL System.InvalidOperationException: CopySceneBounds returned false
+  at AOITest.AoiSceneBoundsRegression.Compare (AOITest.AoiDemo demo, System.Object catalog, System.Boolean near, System.Single radius) [0x00116] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiSceneBoundsRegression.cs:248 
+  at AOITest.AoiSceneBoundsRegression.Verify (AOITest.AoiDemo demo, System.Collections.Generic.List`1[T] lines) [0x00421] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiSceneBoundsRegression.cs:300 
+  at AOITest.AoiSceneBoundsRegression.Tick () [0x001b4] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiSceneBoundsRegression.cs:103 
+
+PASS EditMode restored; Scene callback removed.
+FAIL
