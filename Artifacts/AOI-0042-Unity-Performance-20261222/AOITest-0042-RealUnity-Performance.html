@@ -1,0 +1,148 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AOITest 004.2真实Unity全量性能报告</title><style>body{font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef2f6;color:#243247;margin:0}
+main{max-width:1160px;margin:auto;padding:30px 24px 60px;background:white}h1{font-size:2rem;line-height:1.3;border-bottom:4px solid #376d9e;padding-bottom:12px}
+h2{margin-top:32px;color:#174973;border-left:5px solid #3779bf;padding-left:12px}h3{margin-top:25px;color:#335b7b}
+.table{overflow-x:auto;margin:12px 0 22px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{border:1px solid #cbd6e0;padding:7px 10px;vertical-align:top;white-space:nowrap}th{background:#1b4c7a;color:white;text-align:left;position:sticky;top:0}tbody tr:nth-child(even){background:#f3f7fc}tbody tr:first-child{background:#e1f1e9}
+p{margin:9px 0}.ref{font-weight:600;color:#235b91}.note{background:#fff3da;border-left:5px solid #df9a34;padding:13px;margin:12px 0}nav a{color:#225b91;margin-right:18px}section{margin-top:32px}hr{border:0;border-top:3px solid #e2e7ef;margin:45px 0}</style></head><body><main><h1>AOITest 004.2 真实 Unity 性能总报告</h1><div class="note">两套真实环境独立比较：八路线统一精确三态为 EditMode 算法测试；003/004.2为 PlayMode 实际索引、相机观察、租约及 GameObject 发布。两者口径不能混用。</div><nav><a href="#ranking">八路线完整排名</a><a href="#runtime">003/004.2实际资源链路</a></nav><section id="ranking"><h1>AOITest八路线同输入统一精确三态实机比较（003 / 004.2 / 六个现有适配器）</h1>
+<p>真实Mac Unity2022.3.62f3c1 / Metal，EditMode实际Camera、Bounds、GeometryUtility和各适配器源码，168组×120测量样本=20,160原始样本，三重复轮换，2,520同tick八路线严格配对。不是合成Unity类型；不是Player GPU/租约/表现完整E2E，真实003/004.2资源层专项另有PlayMode报告。所有算法沿用项目内现有C#适配器，尤其Horizon标明adapter only，不把服务器整库或API-only研究库假称已实测。</p>
+<h2>统一规则</h2>
+<p>每路线实际17,689逻辑槽、200×200m、1.5m间距、EntityCatalog同初始随机大小；输入同轨迹、固定seed72943/73044/73145，20预热+120采样/组，8路线顺序每轮轮转。包含静止、10%/100%移动、边界跨格和尺寸变换、死亡/重生旧代、Yaw、平移返还。实际Camera俯视40度、高20m、FOV60、16:9；同权威高度带投影视锥XZ包络，外扩2m。六旧库用实际双缓冲快照+active mask并计完整复制及索引更新；003/004.2用实际权威事件队列、Flush/Journal和生产相机策略。旧路径无变化跳过重算，004.2仍推进观察历史。这里统一规范化输出：真实Body与内包络相交且GeometryUtility视锥通过=Inside；否则真实Body与外扩包络相交=Preview；其余Outside。粗格候选可能不同，但三态必须完全相同；相同的空间结果语义使八类候选算法可横向比较。生产粗格语义、租约预算及真实发布另见003/004.2专项报告。没有强行为其它算法新增能力。</p>
+<p>每样本真实权威目录变更+快照/事件索引为event_index_ms，实际相机/观察及统一精确三态归一为observer_canonicalize_ms；E2E为二者真实墙钟加总/直接计时；独立全量权威Body真值、CSV写入不在计时。原始样本中的候选数可以不同，其差异属于算法特征，所有真实三态和状态变更数、trace hash必须相同。GC线程字节校准状态见Metadata，缺失NA，不能说0。既有历史001/002/003报告口径不同，不直接计算改善。</p>
+<h2>三重复聚合E2E排序（毫秒）</h2>
+<h3>静止稳态</h3>
+<div class="table"><table><thead><tr><th>排名</th><th>路线</th><th>E2E均值</th><th>P95</th><th>P99</th><th>index均值</th><th>observer/归一均值</th><th>候选数均值</th><th>004.2相对此路线耗时减少%</th></tr></thead><tbody>
+<tr><td>1</td><td>Horizon WorldGrid (adapter only)</td><td>0.004</td><td>0.008</td><td>0.029</td><td>0.003</td><td>0.001</td><td>9842.0</td><td>-2277.09%</td></tr>
+<tr><td>2</td><td>Mirror Grid2D (rectangular adapter)</td><td>0.004</td><td>0.006</td><td>0.024</td><td>0.004</td><td>0.001</td><td>9842.0</td><td>-2235.28%</td></tr>
+<tr><td>3</td><td>NetOctree</td><td>0.004</td><td>0.007</td><td>0.070</td><td>0.004</td><td>0.001</td><td>9842.0</td><td>-2207.47%</td></tr>
+<tr><td>4</td><td>XZ fixed-grid</td><td>0.005</td><td>0.008</td><td>0.024</td><td>0.004</td><td>0.001</td><td>9842.0</td><td>-2088.18%</td></tr>
+<tr><td>5</td><td>Linear baseline</td><td>0.005</td><td>0.007</td><td>0.042</td><td>0.004</td><td>0.001</td><td>9842.0</td><td>-1984.60%</td></tr>
+<tr><td>6</td><td>UnityOctree</td><td>0.006</td><td>0.007</td><td>0.084</td><td>0.004</td><td>0.002</td><td>9842.0</td><td>-1483.43%</td></tr>
+<tr><td>7</td><td>003-camera-buckets</td><td>0.008</td><td>0.010</td><td>0.054</td><td>0.007</td><td>0.001</td><td>10215.0</td><td>-1220.30%</td></tr>
+<tr><td>8</td><td>004.2-history</td><td>0.100</td><td>0.091</td><td>0.326</td><td>0.063</td><td>0.037</td><td>10215.0</td><td>+0.00%</td></tr>
+</tbody></table></div>
+<h3>轻移10%</h3>
+<div class="table"><table><thead><tr><th>排名</th><th>路线</th><th>E2E均值</th><th>P95</th><th>P99</th><th>index均值</th><th>observer/归一均值</th><th>候选数均值</th><th>004.2相对此路线耗时减少%</th></tr></thead><tbody>
+<tr><td>1</td><td>004.2-history</td><td>42.972</td><td>58.418</td><td>87.658</td><td>8.479</td><td>34.493</td><td>10215.0</td><td>+0.00%</td></tr>
+<tr><td>2</td><td>Linear baseline</td><td>48.697</td><td>80.990</td><td>98.739</td><td>6.952</td><td>41.745</td><td>9843.1</td><td>+11.76%</td></tr>
+<tr><td>3</td><td>XZ fixed-grid</td><td>49.333</td><td>84.087</td><td>105.749</td><td>16.198</td><td>33.136</td><td>9843.1</td><td>+12.89%</td></tr>
+<tr><td>4</td><td>003-camera-buckets</td><td>50.106</td><td>72.078</td><td>113.957</td><td>7.899</td><td>42.207</td><td>10215.0</td><td>+14.24%</td></tr>
+<tr><td>5</td><td>Mirror Grid2D (rectangular adapter)</td><td>52.054</td><td>87.587</td><td>116.172</td><td>14.962</td><td>37.093</td><td>9843.1</td><td>+17.45%</td></tr>
+<tr><td>6</td><td>UnityOctree</td><td>56.114</td><td>97.445</td><td>122.070</td><td>19.858</td><td>36.256</td><td>9843.1</td><td>+23.42%</td></tr>
+<tr><td>7</td><td>NetOctree</td><td>65.445</td><td>112.800</td><td>218.779</td><td>22.544</td><td>42.900</td><td>9843.1</td><td>+34.34%</td></tr>
+<tr><td>8</td><td>Horizon WorldGrid (adapter only)</td><td>66.964</td><td>111.345</td><td>131.787</td><td>24.764</td><td>42.200</td><td>9843.1</td><td>+35.83%</td></tr>
+</tbody></table></div>
+<h3>满移100%</h3>
+<div class="table"><table><thead><tr><th>排名</th><th>路线</th><th>E2E均值</th><th>P95</th><th>P99</th><th>index均值</th><th>observer/归一均值</th><th>候选数均值</th><th>004.2相对此路线耗时减少%</th></tr></thead><tbody>
+<tr><td>1</td><td>Linear baseline</td><td>66.566</td><td>116.909</td><td>171.024</td><td>26.145</td><td>40.420</td><td>9863.1</td><td>-60.12%</td></tr>
+<tr><td>2</td><td>XZ fixed-grid</td><td>69.241</td><td>113.794</td><td>134.012</td><td>35.811</td><td>33.430</td><td>9863.1</td><td>-53.93%</td></tr>
+<tr><td>3</td><td>Mirror Grid2D (rectangular adapter)</td><td>71.643</td><td>118.360</td><td>152.028</td><td>35.307</td><td>36.336</td><td>9863.1</td><td>-48.77%</td></tr>
+<tr><td>4</td><td>Horizon WorldGrid (adapter only)</td><td>88.173</td><td>146.312</td><td>192.152</td><td>46.174</td><td>41.999</td><td>9863.1</td><td>-20.88%</td></tr>
+<tr><td>5</td><td>004.2-history</td><td>106.584</td><td>157.318</td><td>240.443</td><td>62.024</td><td>44.560</td><td>10208.9</td><td>+0.00%</td></tr>
+<tr><td>6</td><td>003-camera-buckets</td><td>107.133</td><td>131.632</td><td>188.545</td><td>64.533</td><td>42.600</td><td>10208.9</td><td>+0.51%</td></tr>
+<tr><td>7</td><td>UnityOctree</td><td>121.685</td><td>197.906</td><td>258.372</td><td>87.073</td><td>34.612</td><td>9863.1</td><td>+12.41%</td></tr>
+<tr><td>8</td><td>NetOctree</td><td>141.135</td><td>228.476</td><td>342.091</td><td>99.130</td><td>42.005</td><td>9863.1</td><td>+24.48%</td></tr>
+</tbody></table></div>
+<h3>反复跨格及尺寸</h3>
+<div class="table"><table><thead><tr><th>排名</th><th>路线</th><th>E2E均值</th><th>P95</th><th>P99</th><th>index均值</th><th>observer/归一均值</th><th>候选数均值</th><th>004.2相对此路线耗时减少%</th></tr></thead><tbody>
+<tr><td>1</td><td>004.2-history</td><td>28.505</td><td>52.845</td><td>72.229</td><td>2.664</td><td>25.840</td><td>10910.0</td><td>+0.00%</td></tr>
+<tr><td>2</td><td>003-camera-buckets</td><td>35.877</td><td>63.801</td><td>90.013</td><td>2.515</td><td>33.362</td><td>10910.0</td><td>+20.55%</td></tr>
+<tr><td>3</td><td>Linear baseline</td><td>49.634</td><td>84.984</td><td>101.819</td><td>5.748</td><td>43.886</td><td>10510.0</td><td>+42.57%</td></tr>
+<tr><td>4</td><td>XZ fixed-grid</td><td>51.261</td><td>85.814</td><td>92.222</td><td>14.530</td><td>36.731</td><td>10510.0</td><td>+44.39%</td></tr>
+<tr><td>5</td><td>UnityOctree</td><td>51.390</td><td>92.926</td><td>119.321</td><td>13.437</td><td>37.953</td><td>10510.0</td><td>+44.53%</td></tr>
+<tr><td>6</td><td>Mirror Grid2D (rectangular adapter)</td><td>53.458</td><td>91.764</td><td>108.604</td><td>13.816</td><td>39.641</td><td>10510.0</td><td>+46.68%</td></tr>
+<tr><td>7</td><td>NetOctree</td><td>55.286</td><td>97.550</td><td>114.334</td><td>13.458</td><td>41.828</td><td>10510.0</td><td>+48.44%</td></tr>
+<tr><td>8</td><td>Horizon WorldGrid (adapter only)</td><td>69.020</td><td>116.486</td><td>137.850</td><td>23.721</td><td>45.300</td><td>10510.0</td><td>+58.70%</td></tr>
+</tbody></table></div>
+<h3>随机死生与旧代</h3>
+<div class="table"><table><thead><tr><th>排名</th><th>路线</th><th>E2E均值</th><th>P95</th><th>P99</th><th>index均值</th><th>observer/归一均值</th><th>候选数均值</th><th>004.2相对此路线耗时减少%</th></tr></thead><tbody>
+<tr><td>1</td><td>004.2-history</td><td>36.362</td><td>52.677</td><td>69.716</td><td>1.218</td><td>35.144</td><td>10009.2</td><td>+0.00%</td></tr>
+<tr><td>2</td><td>003-camera-buckets</td><td>45.200</td><td>64.712</td><td>100.001</td><td>0.819</td><td>44.381</td><td>10009.2</td><td>+19.55%</td></tr>
+<tr><td>3</td><td>UnityOctree</td><td>63.851</td><td>85.866</td><td>98.399</td><td>13.951</td><td>49.900</td><td>9643.0</td><td>+43.05%</td></tr>
+<tr><td>4</td><td>Linear baseline</td><td>68.283</td><td>93.526</td><td>105.952</td><td>6.657</td><td>61.626</td><td>9643.0</td><td>+46.75%</td></tr>
+<tr><td>5</td><td>XZ fixed-grid</td><td>68.494</td><td>93.146</td><td>107.434</td><td>19.445</td><td>49.049</td><td>9643.0</td><td>+46.91%</td></tr>
+<tr><td>6</td><td>NetOctree</td><td>69.811</td><td>94.004</td><td>114.299</td><td>13.969</td><td>55.842</td><td>9643.0</td><td>+47.91%</td></tr>
+<tr><td>7</td><td>Mirror Grid2D (rectangular adapter)</td><td>72.239</td><td>95.844</td><td>113.438</td><td>18.855</td><td>53.384</td><td>9643.0</td><td>+49.66%</td></tr>
+<tr><td>8</td><td>Horizon WorldGrid (adapter only)</td><td>93.860</td><td>123.419</td><td>151.146</td><td>33.706</td><td>60.154</td><td>9643.0</td><td>+61.26%</td></tr>
+</tbody></table></div>
+<h3>Yaw旋转</h3>
+<div class="table"><table><thead><tr><th>排名</th><th>路线</th><th>E2E均值</th><th>P95</th><th>P99</th><th>index均值</th><th>observer/归一均值</th><th>候选数均值</th><th>004.2相对此路线耗时减少%</th></tr></thead><tbody>
+<tr><td>1</td><td>UnityOctree</td><td>29.996</td><td>58.453</td><td>70.693</td><td>0.004</td><td>29.992</td><td>8872.8</td><td>-51.81%</td></tr>
+<tr><td>2</td><td>003-camera-buckets</td><td>39.513</td><td>60.054</td><td>72.570</td><td>0.019</td><td>39.494</td><td>9426.9</td><td>-15.24%</td></tr>
+<tr><td>3</td><td>XZ fixed-grid</td><td>45.187</td><td>67.975</td><td>80.909</td><td>0.006</td><td>45.181</td><td>8872.8</td><td>-0.77%</td></tr>
+<tr><td>4</td><td>004.2-history</td><td>45.536</td><td>72.478</td><td>82.605</td><td>0.035</td><td>45.501</td><td>9426.9</td><td>+0.00%</td></tr>
+<tr><td>5</td><td>Linear baseline</td><td>46.383</td><td>82.699</td><td>125.749</td><td>0.005</td><td>46.377</td><td>8872.8</td><td>+1.83%</td></tr>
+<tr><td>6</td><td>NetOctree</td><td>47.518</td><td>75.201</td><td>100.003</td><td>0.013</td><td>47.504</td><td>8872.8</td><td>+4.17%</td></tr>
+<tr><td>7</td><td>Mirror Grid2D (rectangular adapter)</td><td>49.577</td><td>74.692</td><td>88.799</td><td>0.005</td><td>49.572</td><td>8872.8</td><td>+8.15%</td></tr>
+<tr><td>8</td><td>Horizon WorldGrid (adapter only)</td><td>52.365</td><td>78.885</td><td>115.422</td><td>0.005</td><td>52.360</td><td>8872.8</td><td>+13.04%</td></tr>
+</tbody></table></div>
+<h3>平移回返</h3>
+<div class="table"><table><thead><tr><th>排名</th><th>路线</th><th>E2E均值</th><th>P95</th><th>P99</th><th>index均值</th><th>observer/归一均值</th><th>候选数均值</th><th>004.2相对此路线耗时减少%</th></tr></thead><tbody>
+<tr><td>1</td><td>003-camera-buckets</td><td>25.971</td><td>49.735</td><td>68.436</td><td>0.007</td><td>25.964</td><td>9222.8</td><td>-4.16%</td></tr>
+<tr><td>2</td><td>004.2-history</td><td>27.051</td><td>51.428</td><td>62.508</td><td>0.010</td><td>27.041</td><td>9222.8</td><td>+0.00%</td></tr>
+<tr><td>3</td><td>UnityOctree</td><td>29.130</td><td>53.703</td><td>68.009</td><td>0.020</td><td>29.109</td><td>8497.5</td><td>+7.13%</td></tr>
+<tr><td>4</td><td>XZ fixed-grid</td><td>29.329</td><td>52.893</td><td>74.294</td><td>0.004</td><td>29.325</td><td>8497.5</td><td>+7.77%</td></tr>
+<tr><td>5</td><td>Mirror Grid2D (rectangular adapter)</td><td>31.374</td><td>60.667</td><td>71.275</td><td>0.015</td><td>31.359</td><td>8497.5</td><td>+13.78%</td></tr>
+<tr><td>6</td><td>NetOctree</td><td>32.922</td><td>61.763</td><td>81.668</td><td>0.003</td><td>32.919</td><td>8497.5</td><td>+17.83%</td></tr>
+<tr><td>7</td><td>Horizon WorldGrid (adapter only)</td><td>35.269</td><td>63.464</td><td>85.101</td><td>0.003</td><td>35.266</td><td>8497.5</td><td>+23.30%</td></tr>
+<tr><td>8</td><td>Linear baseline</td><td>36.610</td><td>66.763</td><td>78.346</td><td>0.003</td><td>36.606</td><td>8497.5</td><td>+26.11%</td></tr>
+</tbody></table></div>
+<h2>如何解读</h2>
+<p>同一个新04.2在不同负载的排序可能变化；静止原003跳过重算本来就很轻。Linear是低结构复杂度基线，不能因不适配生产AOI的语义就移除或假定慢，高移动场景维护大型索引的成本可能超查询收益。每帧分配、P95/P99及范围应与均值共同决策；单机Editor测量可能有background负载变化，三个轮次分别保存，不当移动端终态性能/全游戏性能。提高或降低以各路线同期E2E为分母，正=004.2耗时减少；负=回退。</p>
+<h2>全部证据</h2>
+<p><span class="ref">原始样本</span>（证据包内文件：Samples.csv）、<span class="ref">全部指标/逐轮/聚合/高低5</span>（证据包内文件：MetricSummary.csv）、<span class="ref">同条件名次与改善率</span>（证据包内文件：Rankings.csv）、<span class="ref">摘要</span>（证据包内文件：ActualSummary.txt）、<span class="ref">运行条件</span>（证据包内文件：Metadata.txt）、<span class="ref">终态</span>（证据包内文件：Status.txt）、<span class="ref">套件状态</span>（证据包内文件：SuiteStatus.txt）、<span class="ref">原生刷新</span>（证据包内文件：RefreshStatus.txt）、<span class="ref">源码SHA</span>（证据包内文件：MeasuredSource-SHA256.txt）、<span class="ref">证据SHA</span>（证据包内文件：Evidence-SHA256.txt）。首轮0组失败源于EditMode没有运行时工厂注册，保留失败及测试源码，改为既有基准的明确构造函数后完整复测，未改生产算法。</p></section><hr><section id="runtime"><h1>003 vs 004.2：真实Mac Unity AOI运行时对照报告</h1>
+<p>2026-12-22 01:15 SGT，狗子。Run ID 20261221T170612977Z。Unity 2022.3.62f3c1 / Metal，Mac M1 Pro；实际PlayMode，现有唯一AOITest Editor。96/96组，11,520测量样本，5,760严格配对；真实专项40,082+2,828断言旧回归，新6,757断言，全部PASS。结束正常恢复EditMode，无重启。</p>
+<h2>结论</h2>
+<p>004.2适合轻/中度运动、边界与部分死亡重生，但不是所有情况普遍更快。真实003本就会跳过静止无变更的观察和资源层，不能用云端强制全扫数据夸大改进。静止004.2仅有0.007–0.014ms绝对额外开销（版本维护）；远端预览开闭相对百分比回退大、绝对平均增加约0.07ms，尖峰需留意。100%移动精确模式仍退化；真实新专项没有发现显示或租约正确性问题。建议保留可选开关，待生产相机/预览综合负载验证后再定默认。用户未验收。</p>
+<h2>方法和边界</h2>
+<p>真实EntityCatalog 17,689槽、200×200m、1.5m间距、同一权威初始随机半径、固定seed72943/73044/73145、每组48帧预填租约+20预热+120样本；实际Camera俯视40度、高20m、60度FOV、16:9，固定逻辑时刻1/30s、同轨迹，AB/BA交错重复3轮。真实SelectedAoi双层松散网格8/32m及原003查询或004.2 Begin/Seal+EvaluateIncremental；004粗不开BodyDirty、精开启；资源层实际MoveInterest租约4096上限、128创建/每逻辑帧、预取32/cache256、外留存2s，GameObject默认后端实际ApplyLeases/PublishCameraBuckets。两独立实际相机观察，远端预览仅观察资格，不配置真实共享资源租约或画中画渲染；主呈现租约独立验证。</p>
+<p>Core=相机姿态+真实权威事件/queue/flush/journal+观察粗/精；E2E=Core+主租约和GO表现发布。非完整游戏帧，无Camera.Render/GPU耗时，无网络/UI/真实PlayerProfiler；旧003无变化按实际门槛跳过（resource_dispatch、observer_evaluated独立记录），004每帧推进已封存版本，无变化同样跳过资源层。全量独立QueryBucketMembers和GeometryUtility真值、CSV写入都在计时外。授权不是实际像素；lease允许合法分配次序不同，逐帧严格比区域/精确资格/权威代次hash等，不要求物理slot微观顺序。</p>
+<p>GC：线程分配校准失败，所有gc_thread_bytes=NA；Unity当前Mono无GetTotalPauseDuration，暂停NA；仅Gen0 CollectionCount可用，Gen1/2=NA。本组全部计时窗Gen0总4（003一、004.2三），不是单独算法暂停时长，不能归因GC。对照云托管GC诊断另列，不混为真实Unity。</p>
+<h2>三重复聚合结果（毫秒）</h2>
+<div class="table"><table><thead><tr><th>场景</th><th>粗精</th><th>Core 003→004.2</th><th>Core减少%</th><th>E2E 003→004.2</th><th>E2E减少%</th><th>E2E P95 003→004.2</th><th>P95减少%</th><th>E2E P99 003→004.2</th><th>P99减少%</th></tr></thead><tbody>
+<tr><td>静止稳态</td><td>粗</td><td>0.009→0.016</td><td>-84.41%</td><td>0.009→0.017</td><td>-83.66%</td><td>0.017→0.028</td><td>-65.68%</td><td>0.028→0.032</td><td>-14.23%</td></tr>
+<tr><td>静止稳态</td><td>精</td><td>0.009→0.023</td><td>-148.71%</td><td>0.009→0.023</td><td>-147.78%</td><td>0.015→0.033</td><td>-122.30%</td><td>0.026→0.056</td><td>-115.27%</td></tr>
+<tr><td>轻移10%</td><td>粗</td><td>6.246→4.466</td><td>+28.49%</td><td>8.614→6.997</td><td>+18.77%</td><td>9.191→7.556</td><td>+17.79%</td><td>10.631→10.312</td><td>+3.00%</td></tr>
+<tr><td>轻移10%</td><td>精</td><td>7.908→4.786</td><td>+39.48%</td><td>10.352→7.383</td><td>+28.68%</td><td>11.448→7.748</td><td>+32.32%</td><td>15.053→8.074</td><td>+46.36%</td></tr>
+<tr><td>满移100%</td><td>粗</td><td>12.845→11.582</td><td>+9.83%</td><td>15.285→13.960</td><td>+8.67%</td><td>15.914→14.799</td><td>+7.01%</td><td>16.866→14.999</td><td>+11.07%</td></tr>
+<tr><td>满移100%</td><td>精</td><td>14.647→15.634</td><td>-6.74%</td><td>17.172→18.503</td><td>-7.76%</td><td>18.639→20.530</td><td>-10.15%</td><td>21.420→24.884</td><td>-16.17%</td></tr>
+<tr><td>反复跨格/尺寸</td><td>粗</td><td>6.315→4.181</td><td>+33.78%</td><td>8.853→6.683</td><td>+24.52%</td><td>10.317→8.246</td><td>+20.07%</td><td>12.722→9.130</td><td>+28.24%</td></tr>
+<tr><td>反复跨格/尺寸</td><td>精</td><td>8.064→4.412</td><td>+45.29%</td><td>10.508→7.135</td><td>+32.10%</td><td>11.862→8.832</td><td>+25.54%</td><td>16.224→11.809</td><td>+27.22%</td></tr>
+<tr><td>死亡重生</td><td>粗</td><td>5.472→5.105</td><td>+6.71%</td><td>8.073→7.806</td><td>+3.31%</td><td>8.502→9.088</td><td>-6.89%</td><td>11.489→14.483</td><td>-26.06%</td></tr>
+<tr><td>死亡重生</td><td>精</td><td>6.952→5.228</td><td>+24.81%</td><td>9.539→8.207</td><td>+13.96%</td><td>10.213→10.399</td><td>-1.82%</td><td>11.254→15.118</td><td>-34.33%</td></tr>
+<tr><td>Yaw</td><td>粗</td><td>4.943→4.798</td><td>+2.95%</td><td>6.598→6.498</td><td>+1.51%</td><td>8.460→8.114</td><td>+4.10%</td><td>10.255→9.717</td><td>+5.25%</td></tr>
+<tr><td>Yaw</td><td>精</td><td>6.324→6.667</td><td>-5.42%</td><td>8.024→8.520</td><td>-6.17%</td><td>9.788→10.418</td><td>-6.43%</td><td>11.792→11.604</td><td>+1.59%</td></tr>
+<tr><td>平移/回返</td><td>粗</td><td>4.704→3.899</td><td>+17.11%</td><td>5.876→5.021</td><td>+14.55%</td><td>7.639→6.434</td><td>+15.77%</td><td>10.517→7.452</td><td>+29.14%</td></tr>
+<tr><td>平移/回返</td><td>精</td><td>5.950→5.709</td><td>+4.05%</td><td>7.134→7.135</td><td>-0.02%</td><td>8.819→9.161</td><td>-3.88%</td><td>9.401→10.874</td><td>-15.66%</td></tr>
+<tr><td>远端预览开闭</td><td>粗</td><td>0.018→0.089</td><td>-391.98%</td><td>0.018→0.089</td><td>-390.19%</td><td>0.018→0.037</td><td>-101.09%</td><td>0.356→2.525</td><td>-608.36%</td></tr>
+<tr><td>远端预览开闭</td><td>精</td><td>0.026→0.092</td><td>-254.76%</td><td>0.026→0.092</td><td>-254.04%</td><td>0.018→0.039</td><td>-114.44%</td><td>0.842→2.891</td><td>-243.28%</td></tr>
+</tbody></table></div>
+<p>百分比=(003-004.2)/003×100，正为减少，负为回退。近零基线优先看绝对差。120样本每复测P99近极端，保留全部三个重复，聚合360仅用于总览。</p>
+<h2>真实访问量、资源执行与预算</h2>
+<div class="table"><table><thead><tr><th>场景</th><th>粗精</th><th>003→004.2观察执行比例</th><th>003→004.2资源执行比例</th><th>004.2桶扫描/成员访问/保留差量</th><th>精确测试003→004.2</th><th>实际主租约均值003→004.2</th></tr></thead><tbody>
+<tr><td>静止稳态</td><td>粗</td><td>0.0%→100.0%</td><td>0.0%→0.0%</td><td>0.0/0.0/0.0</td><td>0.0→0.0</td><td>4096.0→4096.0</td></tr>
+<tr><td>静止稳态</td><td>精</td><td>0.0%→100.0%</td><td>0.0%→0.0%</td><td>0.0/0.0/0.0</td><td>0.0→0.0</td><td>4096.0→4096.0</td></tr>
+<tr><td>轻移10%</td><td>粗</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.0/0.0/0.0</td><td>0.0→0.0</td><td>4096.0→4096.0</td></tr>
+<tr><td>轻移10%</td><td>精</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.0/0.0/0.0</td><td>10215.0→1024.7</td><td>4096.0→4096.0</td></tr>
+<tr><td>满移100%</td><td>粗</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.0/0.0/28.9</td><td>0.0→0.0</td><td>4096.0→4096.0</td></tr>
+<tr><td>满移100%</td><td>精</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.0/0.0/28.9</td><td>10208.9→10208.6</td><td>4096.0→4096.0</td></tr>
+<tr><td>反复跨格/尺寸</td><td>粗</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.5/21.1/42.4</td><td>0.0→0.0</td><td>4089.0→4089.0</td></tr>
+<tr><td>反复跨格/尺寸</td><td>精</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.5/21.1/42.4</td><td>10910.0→304.6</td><td>4089.0→4089.0</td></tr>
+<tr><td>死亡重生</td><td>粗</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.0/0.0/141.2</td><td>0.0→0.0</td><td>4096.0→4096.0</td></tr>
+<tr><td>死亡重生</td><td>精</td><td>100.0%→100.0%</td><td>100.0%→100.0%</td><td>0.0/0.0/141.2</td><td>10009.2→18.7</td><td>4096.0→4096.0</td></tr>
+<tr><td>Yaw</td><td>粗</td><td>99.2%→100.0%</td><td>99.2%→99.2%</td><td>61.0/1291.1/0.0</td><td>0.0→0.0</td><td>4014.7→4014.7</td></tr>
+<tr><td>Yaw</td><td>精</td><td>99.2%→100.0%</td><td>99.2%→99.2%</td><td>61.0/1291.1/0.0</td><td>9161.6→9161.6</td><td>4014.7→4014.7</td></tr>
+<tr><td>平移/回返</td><td>粗</td><td>98.3%→100.0%</td><td>98.3%→98.3%</td><td>12.0/262.2/0.0</td><td>0.0→0.0</td><td>4079.6→4079.6</td></tr>
+<tr><td>平移/回返</td><td>精</td><td>98.3%→100.0%</td><td>98.3%→98.3%</td><td>12.0/262.2/0.0</td><td>8792.9→8792.9</td><td>4079.6→4079.6</td></tr>
+<tr><td>远端预览开闭</td><td>粗</td><td>0.0%→100.0%</td><td>0.0%→0.0%</td><td>21.4/323.4/0.0</td><td>0.0→0.0</td><td>4096.0→4096.0</td></tr>
+<tr><td>远端预览开闭</td><td>精</td><td>0.0%→100.0%</td><td>0.0%→0.0%</td><td>21.4/323.4/0.0</td><td>61.3→61.3</td><td>4096.0→4096.0</td></tr>
+</tbody></table></div>
+<p>003未暴露桶成员扫描计数，NA；004.2静止稳态每帧bucket/member/exact均0。所有帧预算、授权、alive，旧代和复活True state验证通过；两个观察者状态哈希及trace严格匹配。实际配对中Desired、lease数量、authorized、pending、retained、rents、returns和resource_dispatch也逐帧相同；有78对prefetched缓存计数不同（仍各自未超256上限），因此不能声称全部资源元数据完全相同。租约物理顺序不是比较的核心真值。</p>
+<h2>真实GC记录</h2>
+<div class="table"><table><thead><tr><th>场景</th><th>模式</th><th>实现</th><th>非零Gen0计数帧</th></tr></thead><tbody>
+<tr><td>满移100%</td><td>精</td><td>0042</td><td>1</td></tr>
+<tr><td>Yaw</td><td>粗</td><td>003</td><td>1</td></tr>
+<tr><td>远端预览开闭</td><td>粗</td><td>0042</td><td>1</td></tr>
+<tr><td>Yaw</td><td>精</td><td>0042</td><td>1</td></tr>
+</tbody></table></div>
+<p>因分配与暂停无法校准，不能宣称此Mac上 allocation=0 或GC耗时=0。</p>
+<h2>复现与证据</h2>
+<p><span class="ref">样本</span>（证据包内文件：Samples.csv）、<span class="ref">完整逐轮/聚合统计、最高最低5</span>（证据包内文件：MetricSummary.csv）、<span class="ref">改善率</span>（证据包内文件：Improvement.csv）、<span class="ref">实际摘要</span>（证据包内文件：ActualSummary.txt）、<span class="ref">运行条件</span>（证据包内文件：Metadata.txt）、<span class="ref">状态</span>（证据包内文件：Status.txt）、<span class="ref">套件恢复</span>（证据包内文件：SuiteStatus.txt）、<span class="ref">旧相机回归</span>（证据包内文件：UnityCameraBucketRegression.txt）、<span class="ref">新Runtime专项</span>（证据包内文件：UnityObserverRuntimeRegression.txt）、<span class="ref">刷新</span>（证据包内文件：RefreshStatus.txt）、<span class="ref">源版本SHA</span>（证据包内文件：MeasuredSource-SHA256.txt）、<span class="ref">证据SHA</span>（证据包内文件：Evidence-SHA256.txt）。后台测试最初疑似停帧，保留BackgroundStall原RUNNING证据，后来同一run自然继续直至最终PASS；不再将中间等待误记为失败。实际Editor保留。</p></section></main></body></html>

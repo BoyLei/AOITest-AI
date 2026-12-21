@@ -13,3 +13,6 @@ Unity 2022.3.62f3c1 / Metal，run 20261221T170612977Z，96/96 组、11520 样本
 - [真实测试](../../Artifacts/ObserverRuntimeBenchmark-20261222/20261221T170612977Z/ActualPerformanceReport.md)、[独审](../../Artifacts/ObserverRuntimeBenchmark-20261222/20261221T170612977Z/IndependentReview-Wangcai.md)、[云端设计](CloudDesign/README.md)、[云端复现证据](../../Artifacts/ObserverCloud0042/)。
 - 云归档原始交付 SHA 清单保留作历史来源；两个失败堆栈仅将本机临时路径替为占位符。真实 run 原始测量源清单和证据摘要保留；原格式补丁的本机路径已在可移植补丁中替换，原文件和本机编译 overlay 脚本保留在本地，不发布。实际发布清单另见 ReleaseEvidence-SHA256.txt。历史文档里的“待验证”是当时状态，以本版本的实测回执为准。
 - 不包含 004.3、正在执行的八路线基准、第三方库改动或 Unity 缓存。未重新启动 Editor 或重跑正在进行的基准。
+
+## 八路线统一算法补充验收
+正式独立对照 Run 20261221T171758364Z，168/168组、20,160样本、2520组八路配对，2912项指标与2016项名次复算全符。004.2于轻移、跨格、死亡重生排名第一；满移Linear最佳（004.2仅排名第五且P95/P99退化）；Yaw UnityOctree最佳；平移003最佳；静止003/旧路线不重复计算的绝对成本更小。测试统一精确三态，EditMode实际Camera/Bounds与归一成本，不包含GameObject租约和GPU，不能和上文PlayMode绝对耗时混比。GC校准失败，分配NA。见[八路线统一报告](UnifiedAlgorithmComparison.md)。

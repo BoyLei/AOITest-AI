@@ -1,0 +1,8 @@
+PASS 20160 rows 168 groups 2520 matched 8-route ticks
+1 Horizon WorldGrid (adapter only)=0.004 | Mirror Grid2D (rectangular adapter)=0.004 | NetOctree=0.004 | XZ fixed-grid=0.005 | Linear baseline=0.005 | UnityOctree=0.006 | 003-camera-buckets=0.008 | 004.2-history=0.100
+2 004.2-history=42.972 | Linear baseline=48.697 | XZ fixed-grid=49.333 | 003-camera-buckets=50.106 | Mirror Grid2D (rectangular adapter)=52.054 | UnityOctree=56.114 | NetOctree=65.445 | Horizon WorldGrid (adapter only)=66.964
+3 Linear baseline=66.566 | XZ fixed-grid=69.241 | Mirror Grid2D (rectangular adapter)=71.643 | Horizon WorldGrid (adapter only)=88.173 | 004.2-history=106.584 | 003-camera-buckets=107.133 | UnityOctree=121.685 | NetOctree=141.135
+4 004.2-history=28.505 | 003-camera-buckets=35.877 | Linear baseline=49.634 | XZ fixed-grid=51.261 | UnityOctree=51.390 | Mirror Grid2D (rectangular adapter)=53.458 | NetOctree=55.286 | Horizon WorldGrid (adapter only)=69.020
+5 004.2-history=36.362 | 003-camera-buckets=45.200 | UnityOctree=63.851 | Linear baseline=68.283 | XZ fixed-grid=68.494 | NetOctree=69.811 | Mirror Grid2D (rectangular adapter)=72.239 | Horizon WorldGrid (adapter only)=93.860
+6 UnityOctree=29.996 | 003-camera-buckets=39.513 | XZ fixed-grid=45.187 | 004.2-history=45.536 | Linear baseline=46.383 | NetOctree=47.518 | Mirror Grid2D (rectangular adapter)=49.577 | Horizon WorldGrid (adapter only)=52.365
+7 003-camera-buckets=25.971 | 004.2-history=27.051 | UnityOctree=29.130 | XZ fixed-grid=29.329 | Mirror Grid2D (rectangular adapter)=31.374 | NetOctree=32.922 | Horizon WorldGrid (adapter only)=35.269 | Linear baseline=36.610
