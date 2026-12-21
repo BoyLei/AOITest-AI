@@ -11,7 +11,7 @@
 | Mirror | Unity 下拉 / 原始 Grid2D 适配 | [README](../../Assets/AOITest/TestMirror/README.md) |
 | NetOctree | Unity 下拉 / 点八叉树适配 | [README](../../Assets/AOITest/TestNetOctree/README.md) |
 | Roost | API 静态核对；未获得源码及运行 | [README](../../Assets/AOITest/TestRoost/README.md) |
-| SpaceHash2 | 云端 .NET 52/52；未接入 Unity；许可证附条件 | [README](../../Assets/AOITest/TestSpaceHash2/README.md) |
+| SpaceHash2 | 原库已下载；云端 .NET 52/52；未接入 Unity；许可证附条件 | [README](../../Assets/AOITest/TestSpaceHash2/README.md) |
 | UnityOctree | Unity 下拉 / 点八叉树适配 | [README](../../Assets/AOITest/TestUnityOctree/README.md) |
 | Vision | Unity 实机相机诊断；非空间索引 | [README](../../Assets/AOITest/TestVision/README.md) |
 | CloudwuAoi | Linux 测试；无明确许可证 | [README](../../Reference/TestCloudwuAoi/README.md) |
@@ -33,3 +33,5 @@
 - [完整原始及汇总数据](../../Artifacts/MovingAoiBenchmark-20261221/CombinedSamples.csv)；[统计](../../Artifacts/MovingAoiBenchmark-20261221/MetricSummary.csv)。
 
 未验证候选不视作通过；原始库许可证保留。
+
+- [SpaceHash2 完整原始源码](../../Reference/TestSpaceHash2/Upstream/)；[下载校验](../../Reference/TestSpaceHash2/DownloadVerification.md)。
