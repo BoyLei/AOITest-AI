@@ -1,0 +1,1 @@
+PASS assertions=788856 adapterFrames=1227 fallbackFrames=30 bucketScans=26873 LargeScans=13688 LargeDirtyTests=4036 exactTests=11294

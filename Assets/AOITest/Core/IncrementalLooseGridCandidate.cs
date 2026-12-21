@@ -8,7 +8,7 @@ namespace AOITest
     /// 以变更事件驱动的双层松散网格。每个活动槽持有唯一实际包围盒，
     /// 多格成员只持引用；查询按真实包围盒精判。
     /// </summary>
-    public sealed class IncrementalLooseGridCandidate : IActiveAoiCandidate
+    public sealed partial class IncrementalLooseGridCandidate : IActiveAoiCandidate
     {
         /// <summary>在指定层标识一个有符号XZ格。</summary>
         private readonly struct CellKey : IEquatable<CellKey>
@@ -201,6 +201,8 @@ namespace AOITest
         /// <summary>处理去重后的变更；无事件时不遍历活动实体或桶。</summary>
         public void FlushDirty()
         {
+            // 事务封存后禁止修改已发布桶；未开启观察日志的旧路径不受影响。
+            RequireObserverWrite();
             LastSnapshotScanned = 0;
             LastDirtyCount = dirty.Count;
             LastReindexedCount = LastBucketAdds = LastBucketRemoves = 0;
@@ -236,6 +238,11 @@ namespace AOITest
                 bool shrank = Shrunk(entry.Body, change.Body);
                 entry.Generation = change.Generation;
                 entry.Body = change.Body;
+                if (observerCaptureBodyDirty)
+                {
+                    observerJournal.MarkBodyDirty(ObserverKey(entry));
+                }
+
                 if (!entry.Alive)
                 {
                     entry.Alive = true;
@@ -376,6 +383,10 @@ namespace AOITest
             }
 
             entry.Fat = fat;
+            if (entry.Layer == LargeLayer)
+            {
+                observerJournal?.MarkLargeDirty(ObserverKey(entry));
+            }
         }
 
         private void AddCell(Entry entry, CellKey key)
@@ -388,6 +399,7 @@ namespace AOITest
 
             entry.Members.Add(key, bucket.Count);
             bucket.Add(entry);
+            observerJournal?.Add(ObserverKey(key), ObserverKey(entry));
             LastBucketAdds++;
         }
 
@@ -402,6 +414,7 @@ namespace AOITest
             moved.Members[key] = index;
             bucket.RemoveAt(lastIndex);
             entry.Members.Remove(key);
+            observerJournal?.Remove(ObserverKey(key), ObserverKey(entry));
             LastBucketRemoves++;
             if (bucket.Count == 0)
             {
@@ -414,6 +427,7 @@ namespace AOITest
         {
             if (entry.Layer == LargeLayer)
             {
+                observerJournal?.MarkLargeDirty(ObserverKey(entry));
                 int lastIndex = large.Count - 1;
                 Entry moved = large[lastIndex];
                 large[entry.LargeSlot] = moved;
@@ -641,6 +655,7 @@ namespace AOITest
         /// <summary>清空本世界索引、墓碑及统计；随后可按权威代次登记初始存活槽。</summary>
         public void ResetEvents()
         {
+            ResetObserverTracking();
             entries.Clear();
             pending.Clear();
             dirty.Clear();

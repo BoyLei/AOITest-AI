@@ -62,6 +62,10 @@ namespace AOITest
         public int Count => options.Count;
         public bool UsesIncrementalEvents => eventCandidate != null;
 
+        public AoiGridObserver CreateObserverHistory() => new AoiGridObserver(eventCandidate);
+        public void BeginObserverHistory(bool captureBodyDirty) => eventCandidate.BeginObserverFrame(true, captureBodyDirty);
+        public AoiMembershipFrame SealObserverHistory() => eventCandidate.SealObserverFrame();
+        public void AbortObserverHistory() => eventCandidate?.AbortObserverTracking();
         public bool IsIncrementalAt(int candidateIndex) => options[candidateIndex] is IncrementalLooseGridCandidate;
         public void QueryBucketMembers(Bounds volume, List<int> results) => eventCandidate.QueryBucketMembers(volume, results);
         public bool HasPendingEvents => eventCandidate != null && eventCandidate.PendingCount > 0;
@@ -90,6 +94,7 @@ namespace AOITest
             var nextEvents = preferEvents ? options[i] as IncrementalLooseGridCandidate : null;
             if (eventCandidate != null && nextEvents != eventCandidate)
             {
+                eventCandidate.AbortObserverTracking();
                 FlushEvents();
                 DetachEvents();
                 active = entities.BuildActiveMask();
@@ -159,6 +164,7 @@ namespace AOITest
             if (eventCandidate != null)
             {
                 entities.Changed -= OnEntityChanged;
+                eventCandidate.AbortObserverTracking();
                 eventCandidate = null;
                 EnableViewDeathTracking(false);
             }

@@ -1,0 +1,11 @@
+PASS 003 default: no observer calls
+PASS 004.2 single Begin, coarse skips global BodyDirty
+PASS two index flushes then one seal/evaluate, duplicate LateCommit ignored
+PASS last late event included and publication marked
+PASS precise captures BodyDirty; empty world frame still seals
+PASS toggle back 003 invalidates camera cache without open abort
+PASS world/strategy switch during open frame aborts without intermediate evaluation
+PASS non-camera/other algorithms do not open history
+PASS re-enter with new observer after abort
+PASS OnDisable releases observer history and cancels unfinished transaction
+PASS 10 actual runtime scheduling-partial boundary assertions; no Unity editor execution

@@ -1,0 +1,8 @@
+# 本轮变更
+004：独立 AoiObserverHistory、AoiMembershipJournal、真实 IncrementalLooseGridCandidate 可选事务partial、AoiGridObserver；实际 AddCell/RemoveCell/换代/BodyDirty/LargeDirty钩子；维持旧精确Query、原粗QueryBucketMembers、原全快照/旧七算法比较。实际源码只在云端版本候选，Mac未改。
+004.1：独立候选复用索引独占帧日志、池化、远处dirty按较小集合筛选、净0不重复改写计数，提供显式captureDeltas=false安全全量重建（实测此路径不推荐充当自动回退）。旧004源和原始数据保留。
+004.2：另立候选，格量化缓存、全精判直接迭代、BodyDirty可选省略且精确必须完整重判、池容量真实限制和旧003默认未启用时零storage构造。原004.1保持冻结。
+
+004.2 runtime候选：新AoiDemo.ObserverHistory partial，以Inspector第七算法useObserverHistory手动选择，默认关闭保持003；Update在生命周期/运动Flush前Begin，LateUpdate收尾迟到事件后Seal一次，历史模式不走旧的EvaluateCameraBuckets，单帧重复Commit拒绝/跳过；001–003旧基准入口不动。CameraBucketInterest.History将净ZoneChanges按权威身份聚合到现有Inside/Preview/Desired、保留预取缓存和同一租约，精确授权走历史core，capacity不足仍真实Bounds距离+slot排序。切换仅清观察状态引用及有关索引journal；world/renderer/算法重建沿用原有表现重建语义，OnDisable取消未发布观察事务。
+
+静止已settled的实际Runtime公平护栏：004.2仍封存空版本维护历史，但当无新revision、相机变化、精确变化、dirty及预算/保留外区/预取待处理且未强制MeasureEvery时，跳过Prewarm、MoveInterest、PublishWorld，避免旧003本来静止跳过却新路径重复资源工作。

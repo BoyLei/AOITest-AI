@@ -319,8 +319,12 @@ namespace AOITest
             observer.renderingPath = RenderingPath.Forward;
             RebuildWorld(ReadConfig());
             CameraPose();
-            Evaluate();
-            PublishWorld();
+            if (!ObserverHistoryRequested)
+            {
+                Evaluate();
+                PublishWorld();
+            }
+
             cyan = Tile(new Color(.0f, .85f, .82f));
             blue = Tile(new Color(.24f, .49f, .98f));
             pink = Tile(new Color(.96f, .27f, .64f));
@@ -333,6 +337,7 @@ namespace AOITest
         private void RebuildWorld(AoiConfig next) => RebuildWorldCore(next, false);
         private void RebuildWorldCore(AoiConfig next, bool restoreEventMode)
         {
+            StopObserverHistory();
             aoi?.DetachEvents();
             committedEventChanges = false;
             if (presentation != null)
@@ -438,6 +443,7 @@ namespace AOITest
 
             try
             {
+                StopObserverHistory();
                 if (nextIndex != aoi.Index && !aoi.Select(nextIndex))
                 {
                     next.Dispose();
@@ -678,7 +684,19 @@ namespace AOITest
 
         private void EvaluateCameraBuckets()
         {
+            if (observerHistory != null && !benchmarkRunning)
+            {
+                throw new InvalidOperationException("004.2 observations publish only through the sealed LateUpdate transaction.");
+            }
+
+            EvaluateCameraBucketsCore(null);
+        }
+
+        private void EvaluateCameraBucketsCore(AoiMembershipFrame frame)
+        {
             int before = totalStateChanges;
+            // 003静止无任何脏状态本来就会跳过Evaluate；004仍推进版本，但不重复执行无变化的资源发布。
+            bool needsPresentation = frame == null || dirty || measureEvery || backendChanged || cameraInterest == null || cameraInterestRevision != entities.Revision || lastCameraInterestBuffer != config.Buffer || CameraBucketNeedsTick();
             long start = Stopwatch.GetTimestamp();
             if (cameraInterest == null)
             {
@@ -688,9 +706,17 @@ namespace AOITest
                 cameraInterestRevision = -1;
             }
 
-            if (backendChanged || cameraInterestRevision != entities.Revision || cameraInterest.CameraChanged(observer) || lastCameraInterestBuffer != config.Buffer)
+            if (frame != null || backendChanged || cameraInterestRevision != entities.Revision || cameraInterest.CameraChanged(observer) || lastCameraInterestBuffer != config.Buffer)
             {
-                cameraInterest.Evaluate(observer, aoi, config.Buffer, leases.Capacity);
+                if (frame != null)
+                {
+                    cameraInterest.EvaluateIncremental(observer, aoi, config.Buffer, leases.Capacity, observerHistory, frame, preciseFrustum);
+                }
+                else
+                {
+                    cameraInterest.Evaluate(observer, aoi, config.Buffer, leases.Capacity);
+                }
+
                 cameraInterestRevision = entities.Revision;
                 lastCameraInterestBuffer = config.Buffer;
                 foreach (int id in cameraInterest.Changed)
@@ -699,6 +725,7 @@ namespace AOITest
                 }
             }
 
+            needsPresentation |= cameraInterest.Changed.Count > 0 || aoi.ViewDeaths.Count > 0 || frame != null && observerHistory.History.VisibilityChanges.Count > 0;
             foreach (int id in aoi.ViewDeaths)
             {
                 if (!entities.IsAlive(id))
@@ -713,6 +740,19 @@ namespace AOITest
             backendChanged = false;
             Visible = cameraInterest.Inside.Count;
             Buffered = cameraInterest.Preview.Count;
+            if (!needsPresentation)
+            {
+                // 区域、精确资格、已加载视图和预算都不变化；保留已发布状态，仅历史版本前进。
+                frameChanges = frameRents = frameReturns = 0;
+                leaseMs = frustumMs = cameraPlaneMs = 0;
+                return;
+            }
+
+            if (frame != null)
+            {
+                publishedFrame = -1;
+            }
+
             start = Stopwatch.GetTimestamp();
             if (cameraBudgetFrame != Time.frameCount)
             {
@@ -870,6 +910,7 @@ namespace AOITest
 
         private void OnDestroy()
         {
+            StopObserverHistory();
             aoi?.DetachEvents();
             if (ownsFrameSettings)
             {
@@ -969,8 +1010,9 @@ namespace AOITest
 
             liveAllocatedBefore = ReadAllocated();
             liveAllocationAvailable = liveAllocatedBefore >= 0;
+            PrepareObserverHistory();
             AdvanceLifecycleAndMotion(Mathf.Min(Time.unscaledDeltaTime, .05f));
-            if (dirty || measureEvery || viewportChanged || motion != null || CameraBucketNeedsTick())
+            if (observerHistory == null && (dirty || measureEvery || viewportChanged || motion != null || CameraBucketNeedsTick()))
             {
                 Evaluate();
             }
@@ -1002,6 +1044,19 @@ namespace AOITest
                 return;
             }
 
+            if (observerHistory != null && !benchmarkRunning)
+            {
+                CommitObserverHistory();
+                if (evaluatedFrame == Time.frameCount && publishedFrame != evaluatedFrame)
+                {
+                    PublishWorld();
+                }
+
+                presentation.RefreshMap(Time.realtimeSinceStartupAsDouble, EffectiveMinimapInterval);
+                RecordLiveStats();
+                return;
+            }
+
             // 其他 Update 在本演示 Update 后发生的权威事件仍须在发布前提交。
             if (!benchmarkRunning && aoi.HasPendingEvents)
             {
@@ -1020,6 +1075,15 @@ namespace AOITest
             {
                 publishedFrame = -1;
                 Evaluate();
+            }
+
+            if (observerHistoryAborted && !benchmarkRunning)
+            {
+                observerHistoryAborted = false;
+                if (evaluatedFrame != Time.frameCount)
+                {
+                    Evaluate();
+                }
             }
 
             if (evaluatedFrame == Time.frameCount && publishedFrame != evaluatedFrame)

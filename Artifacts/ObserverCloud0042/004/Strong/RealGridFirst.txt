@@ -1,0 +1,5 @@
+FAIL System.InvalidOperationException: A 72943/20 visibility mismatch
+   at IndependentGridAdapterTests.GridOracle.Require(Boolean valid, String message) in <cloud-workspace>/AoiObserverIncremental-StrongTests/RealGrid/GridOracle.cs:line 33
+   at IndependentGridAdapterTests.GridOracle.Compare(IncrementalLooseGridCandidate index, AoiGridObserver observer, AoiMembershipFrame frame, Dictionary`2 model, HashSet`1 known, Bounds inside, Bounds outer, Boolean hasView, Boolean precise, Boolean changed, String context) in <cloud-workspace>/AoiObserverIncremental-StrongTests/RealGrid/GridOracle.cs:line 122
+   at IndependentGridAdapterTests.GridOracle.Run(Int32 seed) in <cloud-workspace>/AoiObserverIncremental-StrongTests/RealGrid/GridOracle.cs:line 206
+   at IndependentGridAdapterTests.GridOracle.Main() in <cloud-workspace>/AoiObserverIncremental-StrongTests/RealGrid/GridOracle.cs:line 237

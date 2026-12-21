@@ -1,0 +1,367 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AOITest;
+using UnityEngine;
+
+namespace IndependentGridAdapterTests
+{
+    /// <summary>以原始实体全扫和独立松散格量化验证真实空间索引适配器。</summary>
+    internal static class GridOracle
+    {
+        /// <summary>保留独立模型的当前真实和松散体积及层。</summary>
+        private sealed class ModelBody
+        {
+            public long Generation;
+            public Bounds Body;
+            public Bounds Fat;
+            public int Layer;
+        }
+
+        private static int checks;
+        private static int frames;
+        private static int fallbackFrames;
+        private static long bucketScans;
+        private static long largeScans;
+        private static long largeDirtyTests;
+        private static long exactTests;
+        private static void Require(bool valid, string message)
+        {
+            checks++;
+            if (!valid)
+            {
+                throw new InvalidOperationException(message);
+            }
+        }
+
+        private static Bounds Box(float x,float z,float size,float y=0)
+        {
+            return new Bounds(new Vector3(x,y,z),new Vector3(size,size,size));
+        }
+
+        private static long AxisCount(float min,float max,float a,float b, int width)
+        {
+            double start = Math.Max(Math.Floor((double)min / width), Math.Floor((double)a / width));
+            double end = Math.Min(Math.Floor((double)max / width), Math.Floor((double)b / width));
+            return (long)Math.Max(0, end - start + 1);
+        }
+
+        private static long RefCount(Bounds fat, Bounds volume, int width)
+        {
+            return AxisCount(fat.min.x,fat.max.x,volume.min.x,volume.max.x,width) * AxisCount(fat.min.z,fat.max.z,volume.min.z,volume.max.z,width);
+        }
+
+        private static bool Contains(Bounds a,Bounds b)
+        {
+            return a.min.x<=b.min.x && a.min.y<=b.min.y && a.min.z<=b.min.z && a.max.x>=b.max.x && a.max.y>=b.max.y && a.max.z>=b.max.z;
+        }
+
+        private static void Upsert(IncrementalLooseGridCandidate index, Dictionary<int,ModelBody> model,int slot,long generation,Bounds body)
+        {
+            Require(index.QueueUpsert(slot,generation,body), "valid upsert rejected");
+            bool same = model.TryGetValue(slot,out var old) && old.Generation == generation;
+            Bounds fat = body;
+            fat.Expand(2);
+            int oldLayer = same ? old.Layer : -1;
+            long fine = RefCount(fat,fat,8);
+            long coarse = RefCount(fat,fat,32);
+            bool shrink = same && (body.size.x < old.Body.size.x || body.size.z < old.Body.size.z);
+            bool demote = same && oldLayer>0 && shrink && (fine<=8 || oldLayer==2 && coarse<=32);
+            if (same && Contains(old.Fat,body) && !demote)
+            {
+                old.Body = body;
+                return;
+            }
+
+            int layer = fine <= (oldLayer>0 ? 8 : 16) ? 0 : coarse <= (oldLayer==2 ? 32 : 64) ? 1 : 2;
+            model[slot]=new ModelBody { Generation=generation, Body=body,Fat=fat,Layer=layer };
+        }
+
+        private static void Compare(IncrementalLooseGridCandidate index,AoiGridObserver observer,AoiMembershipFrame frame,Dictionary<int,ModelBody> model, HashSet<ObserverEntityKey> known,Bounds inside,Bounds outer,bool hasView,bool precise,bool changed,string context)
+        {
+            int exactCallbacks=0;
+            observer.Advance(frame,inside,outer,hasView,precise,changed,body =>
+            {
+                exactCallbacks++;
+                // Independent managed Body test, not actual camera frustum.
+                return body.Intersects(inside);
+            });
+            Require(exactCallbacks==observer.History.ExactTests,context+" exact callback count");
+            if (!precise)
+            {
+                Require(exactCallbacks==0,context+" coarse exact");
+            }
+
+            var oldQueryIn=new List<int>();var oldQueryOut=new List<int>();
+            if (hasView)
+            {
+                index.QueryBucketMembers(inside,oldQueryIn);
+                index.QueryBucketMembers(outer,oldQueryOut);
+            }
+
+            var inSet=oldQueryIn.ToHashSet();var outSet=oldQueryOut.ToHashSet();
+            Require(inSet.Count==oldQueryIn.Count && outSet.Count==oldQueryOut.Count,context+" legacy duplicate");
+            foreach(var pair in model)
+            {
+                var item=pair.Value;
+                Require(index.GetLayer(pair.Key)==item.Layer,context+" independent layer model");
+                var key=new ObserverEntityKey(pair.Key,item.Generation);
+                known.Add(key);
+                int width=item.Layer==0 ? 8 : 32;
+                int ic=hasView ? (int)RefCount(item.Fat,inside,width) : 0;
+                int oc=hasView ? (int)RefCount(item.Fat,outer,width) : 0;
+                if (item.Layer==2 || observer.UsedFallback)
+                {
+                    ic=ic>0 ? 1 : 0;
+                    oc=oc>0 ? 1 : 0;
+                }
+
+                int zone=ic>0 ? 2 : oc>0 ? 1 : 0;
+                Require(inSet.Contains(pair.Key)==(ic>0) && outSet.Contains(pair.Key)==(oc>0),context+" original query differs from oracle");
+                Require(observer.History.GetZone(key)==zone && observer.History.InsideCount(key)==ic && observer.History.OuterCount(key)==oc,context+" adapter zone/ref differs");
+                Require(observer.History.IsVisible(key)==(ic>0 && (!precise || item.Body.Intersects(inside))),context+" visibility mismatch");
+            }
+
+            foreach (var key in known)
+            {
+                if (!model.TryGetValue(key.Slot,out var item) || item.Generation!=key.Generation)
+                {
+                    Require(observer.History.GetZone(key)==0 && !observer.History.IsVisible(key),context+" stale generation");
+                }
+            }
+
+            frames++;
+            fallbackFrames+=observer.UsedFallback ? 1 : 0;
+            bucketScans+=observer.History.BucketScans;
+            largeScans+=observer.LargeScans;
+            largeDirtyTests+=observer.LargeDirtyTests;
+            exactTests+=observer.History.ExactTests;
+        }
+
+        private static void Run(int seed)
+        {
+            var random=new Random(seed);
+            var index=new IncrementalLooseGridCandidate();
+            var model=new Dictionary<int,ModelBody>();
+            var known=new HashSet<ObserverEntityKey>();
+            var generation=new long[128];
+            var a=new AoiGridObserver(index);
+            var b=new AoiGridObserver(index);
+            Bounds view=Box(0,0,24), outer=Box(0,0,40), remote=Box(100,100,24), remoteOuter=Box(100,100,40);
+            index.BeginObserverFrame();
+            for(int slot=0;slot<128;slot++)
+            {
+                generation[slot]=1;
+                Upsert(index,model,slot,1,Box(random.Next(-120,121),random.Next(-120,121),slot%9==0?350:slot%4==0?28:2));
+            }
+
+            index.FlushDirty();
+            var first=index.SealObserverFrame();
+            Compare(index,a,first,model,known,view,outer,true,true,true,"bootstrap");
+            Compare(index,b,first,model,known,remote,remoteOuter,true,false,true,"remote bootstrap");
+            bool priorHuge = false;
+            for(int i=2;i<=200;i++)
+            {
+                index.BeginObserverFrame();
+                bool idle=i%11==0;
+                if (!idle)
+                {
+                    for(int op=0;op<6;op++)
+                    {
+                        int slot=random.Next(generation.Length);
+                        if(model.TryGetValue(slot,out var old) && random.Next(4)==0)
+                        {
+                            Require(index.QueueRemove(slot,old.Generation),"death rejected");
+                            model.Remove(slot);
+                            index.FlushDirty();
+                            Require(!index.QueueUpsert(slot,old.Generation,Box(0,0,2)),"old generation resurrected");
+                            generation[slot]++;
+                            Upsert(index,model,slot,generation[slot],Box(random.Next(-120,121),random.Next(-120,121),2));
+                        }
+                        else
+                        {
+                            float size=op%4==0 ? 350 : op%3==0 ? 28 : 2;
+                            Upsert(index,model,slot,generation[slot],Box(random.Next(-120,121),random.Next(-120,121),size));
+                        }
+
+                        // Each intermediate Flush exercises event net aggregation rather than frame-only final input.
+                        index.FlushDirty();
+                    }
+                }
+
+                var frame=index.SealObserverFrame();
+                bool changed=!idle && i%3==0;
+                bool huge=!idle && i%19==0;
+                if(changed)
+                {
+                    view=Box(random.Next(-80,81),random.Next(-80,81),24);
+                    outer=Box(view.center.x,view.center.z,40);
+                }
+
+                bool precise=i%7!=0;
+                if(idle)
+                {
+                    precise=true;
+                }
+
+                Compare(index,a,frame,model,known,huge?Box(0,0,100000):view,huge?Box(0,0,200000):outer,true,precise,changed||huge!=priorHuge,"A "+seed+"/"+i);
+                priorHuge = huge;
+                Compare(index,b,frame,model,known,remote,remoteOuter,i%17!=0,false,false,"B "+seed+"/"+i);
+                if(idle && i%17!=0 && (i-1)%17!=0)
+                {
+                    Require(b.LargeScans==0 && b.LargeDirtyTests==0 && b.History.BucketScans==0 && b.History.ExactTests==0,"static observer performed scans");
+                }
+
+                bool rejected=false;
+                try
+                {
+                    a.Advance(first,view,outer,true,true,false,body=>true);
+                }
+                catch(InvalidOperationException)
+                {
+                    rejected=true;
+                }
+                Require(rejected,"old published frame accepted");
+            }
+
+            index.StopObserverTracking();
+            Require(index.QueueUpsert(1,generation[1],Box(0,0,2)),"legacy after stop rejected");
+            index.FlushDirty();
+            var baseline=new List<int>();
+            index.Query(Box(0,0,4),baseline);
+            Require(baseline.Contains(1),"legacy exact after stop failed");
+        }
+
+        private static void MultiFlush()
+        {
+            var index = new IncrementalLooseGridCandidate();
+            var model = new Dictionary<int,ModelBody>();
+            var known = new HashSet<ObserverEntityKey>();
+            var observer = new AoiGridObserver(index);
+            var secondObserver = new AoiGridObserver(index);
+            var key = new ObserverEntityKey(10,1);
+            Bounds view = Box(0,0,30), outer = Box(0,0,48);
+            index.BeginObserverFrame();
+            Upsert(index,model,10,1,Box(-9,0,2));
+            Upsert(index,model,11,1,Box(300,300,400));
+            index.FlushDirty();
+            var first = index.SealObserverFrame();
+            Compare(index,observer,first,model,known,view,outer,true,true,true,"multiflush initial");
+            Compare(index,secondObserver,first,model,known,Box(300,300,30),Box(300,300,48),true,true,true,"multiflush remote");
+            index.BeginObserverFrame();
+            Upsert(index,model,10,1,Box(9,0,2));
+            index.FlushDirty();
+            Upsert(index,model,10,1,Box(0,0,350));
+            index.FlushDirty();
+            Require(index.GetLayer(10)==2,"promotion fixture not Large");
+            Upsert(index,model,10,1,Box(-9,0,2));
+            index.FlushDirty();
+            Require(index.GetLayer(10)==0,"shrink demotion fixture not Fine");
+            var second = index.SealObserverFrame();
+            Compare(index,observer,second,model,known,view,outer,true,true,false,"multiflush same identity and net state");
+            Require(observer.History.GetZone(key)==2 && observer.History.IsVisible(key) && observer.History.ZoneChanges.Count==0 && observer.History.VisibilityChanges.Count==0,"same-frame fine/large/fine flashed");
+            Compare(index,secondObserver,second,model,known,Box(300,300,30),Box(300,300,48),true,true,false,"remote unaffected");
+            index.BeginObserverFrame();
+            Require(index.QueueRemove(10,1),"destroy failed");
+            model.Remove(10);
+            index.FlushDirty();
+            Require(!index.QueueUpsert(10,1,Box(0,0,2)),"dead generation accepted");
+            Upsert(index,model,10,2,Box(-9,0,2));
+            index.FlushDirty();
+            var third=index.SealObserverFrame();
+            Compare(index,observer,third,model,known,view,outer,true,true,false,"same-slot replacement");
+            Require(observer.History.GetZone(key)==0 && observer.History.IsVisible(new ObserverEntityKey(10,2)),"generation leak");
+            Compare(index,secondObserver,third,model,known,Box(300,300,30),Box(300,300,48),true,true,false,"remote preserved");
+            index.BeginObserverFrame();
+            var fourth = index.SealObserverFrame();
+            Compare(index,observer,fourth,model,known,view,outer,false,true,true,"observer closes");
+            Compare(index,secondObserver,fourth,model,known,Box(300,300,30),Box(300,300,48),true,true,false,"other observer still visible");
+            Require(secondObserver.History.IsVisible(new ObserverEntityKey(11,1)),"observer close affected another");
+        }
+
+        private static void SessionAndFailure()
+        {
+            var index = new IncrementalLooseGridCandidate();
+            var model = new Dictionary<int,ModelBody>();
+            var known = new HashSet<ObserverEntityKey>();
+            var observer = new AoiGridObserver(index);
+            var key = new ObserverEntityKey(0,1);
+            Bounds view = Box(0,0,24), outer = Box(0,0,40);
+            index.BeginObserverFrame();
+            Upsert(index,model,0,1,Box(0,0,2));
+            index.FlushDirty();
+            var first = index.SealObserverFrame();
+            Compare(index,observer,first,model,known,view,outer,true,true,true,"session bootstrap");
+            index.BeginObserverFrame();
+            Upsert(index,model,0,1,Box(4,0,2));
+            index.FlushDirty();
+            var second=index.SealObserverFrame();
+            bool rejected=false;
+            try
+            {
+                observer.Advance(second,Box(0,0,-1),outer,true,true,true,body=>true);
+            }
+            catch(ArgumentException)
+            {
+                rejected=true;
+            }
+
+            Require(rejected && observer.History.Version==1 && observer.History.IsVisible(key),"invalid preparation corrupted published state");
+            Compare(index,observer,second,model,known,view,outer,true,true,true,"same frame retry after preparation failure");
+            index.StopObserverTracking();
+            index.BeginObserverFrame();
+            var restarted=index.SealObserverFrame();
+            rejected=false;
+            try
+            {
+                observer.Advance(restarted,view,outer,true,true,true,body=>true);
+            }
+            catch(InvalidOperationException)
+            {
+                rejected=true;
+            }
+
+            Require(rejected,"old observer reused after Stop");
+            var fresh=new AoiGridObserver(index);
+            Compare(index,fresh,restarted,model,known,view,outer,true,true,true,"fresh observer after stop");
+            index.Build(new[]{Box(0,0,2)},new[]{true});
+            index.BeginObserverFrame();
+            var built=index.SealObserverFrame();
+            rejected=false;
+            try
+            {
+                fresh.Advance(built,view,outer,true,true,true,body=>true);
+            }
+            catch(InvalidOperationException)
+            {
+                rejected=true;
+            }
+
+            Require(rejected,"old observer reused after index Build");
+            var afterBuild=new AoiGridObserver(index);
+            afterBuild.Advance(built,view,outer,true,false,true,null);
+            Require(afterBuild.History.GetZone(new ObserverEntityKey(0,1))==2,"fresh observer after Build failed");
+        }
+
+        private static int Main()
+        {
+            try
+            {
+                MultiFlush();
+                SessionAndFailure();
+                foreach(int seed in new[]{72943,41081,1729})
+                {
+                    Run(seed);
+                }
+
+                Console.WriteLine($"PASS assertions={checks} adapterFrames={frames} fallbackFrames={fallbackFrames} bucketScans={bucketScans} LargeScans={largeScans} LargeDirtyTests={largeDirtyTests} exactTests={exactTests}");
+                return 0;
+            }
+            catch(Exception exception)
+            {
+                Console.WriteLine("FAIL "+exception);
+                return 1;
+            }
+        }
+    }
+}

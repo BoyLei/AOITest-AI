@@ -8,7 +8,7 @@ namespace AOITest
     /// 将有限相机视锥投影到实体高度带，通过粗格候选划分Inside和Preview。
     /// 负责逻辑观察集合及模拟预取元数据，不创建任何表现对象。
     /// </summary>
-    internal sealed class CameraBucketInterest
+    internal sealed partial class CameraBucketInterest
     {
         private static readonly int[] edgeEnds =
         {
@@ -79,7 +79,21 @@ namespace AOITest
 
         public int Zone(int slot) => zones[slot];
         public bool IsDesired(int slot) => epoch != 0 && desiredMarks[slot] == epoch;
-        public bool IntersectsFrustum(int slot) => ExactReady && epoch != 0 && exactMarks[slot] == epoch;
+        public bool IntersectsFrustum(int slot)
+        {
+            if (!ExactReady)
+            {
+                return false;
+            }
+
+            if (incrementalHistory != null)
+            {
+                return entities.IsAlive(slot) && incrementalHistory.IsVisible(new ObserverEntityKey(slot, entities[slot].EntityId));
+            }
+
+            return epoch != 0 && exactMarks[slot] == epoch;
+        }
+
         public bool IsVisible(int slot, bool precise) => zones[slot] == 2 && (!precise || IntersectsFrustum(slot));
         public bool CameraChanged(Camera camera) => !hasCamera || previousView != camera.worldToCameraMatrix || previousProjection != camera.projectionMatrix;
         /// <summary>保守投影视锥与权威实体高度带的交集；不会按主角色圆裁掉远端。</summary>
@@ -159,6 +173,7 @@ namespace AOITest
         /// </summary>
         public void Evaluate(Camera camera, SelectedAoi aoi, float previewMargin, int capacity)
         {
+            incrementalHistory = null;
             if (epoch == int.MaxValue)
             {
                 Array.Clear(innerMarks, 0, innerMarks.Length);
