@@ -9,7 +9,7 @@ namespace AOITest
     /// <summary>
     /// 将 Horizon 网格结构封装成统一的候选查询接口。
     /// </summary>
-    public sealed class HorizonGridCandidate : IAoiMovingCandidate
+    public sealed class HorizonGridCandidate : IActiveAoiCandidate
     {
         private const float CellSize = 8f;
         private const float IndexLimit = 1_000_000f;
@@ -22,12 +22,15 @@ namespace AOITest
         private Bounds[] bodies = Array.Empty<Bounds>();
         private int[] seen = Array.Empty<int>();
         private int stamp;
+        private bool[] active;
         public string Name => "Horizon WorldGrid (adapter only)";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register() => AoiRegistry.Register(() => new HorizonGridCandidate());
-        public void Build(Bounds[] input)
+        public void Build(Bounds[] input) => Build(input, null);
+        public void Build(Bounds[] input, bool[] active)
         {
+            this.active = active;
             if (input == null)
             {
                 throw new ArgumentNullException(nameof(input));
@@ -40,6 +43,11 @@ namespace AOITest
             stamp = 0;
             for (int i = 0; i < bodies.Length; i++)
             {
+                if (active != null && !active[i])
+                {
+                    continue;
+                }
+
                 if (TryGetRange(bodies[i], out var min, out var max))
                 {
                     ChangeCells(i, min, max, false, default, default, true);
@@ -97,7 +105,8 @@ namespace AOITest
         /// <summary>
         /// 根据新旧占格范围更新成员关系；超出索引约束的实体仍走精确线性补查。
         /// </summary>
-        public void Update(Bounds[] updated)
+        public void Update(Bounds[] updated) => Update(updated, null);
+        public void Update(Bounds[] updated, bool[] active)
         {
             if (updated == null || updated.Length != bodies.Length)
             {
@@ -106,8 +115,15 @@ namespace AOITest
 
             for (int id = 0; id < bodies.Length; id++)
             {
-                bool wasIndexed = TryGetRange(bodies[id], out var oldMin, out var oldMax);
-                bool isIndexed = TryGetRange(updated[id], out var newMin, out var newMax);
+                bool wasAlive = this.active == null || this.active[id];
+                bool isAlive = active == null || active[id];
+                if (!wasAlive && !isAlive)
+                {
+                    continue;
+                }
+
+                bool wasIndexed = TryGetRange(bodies[id], out var oldMin, out var oldMax) && wasAlive;
+                bool isIndexed = TryGetRange(updated[id], out var newMin, out var newMax) && isAlive;
                 if (wasIndexed && isIndexed && oldMin == newMin && oldMax == newMax)
                 {
                     continue;
@@ -117,7 +133,7 @@ namespace AOITest
                 {
                     ChangeCells(id, oldMin, oldMax, isIndexed, newMin, newMax, false);
                 }
-                else if (isIndexed)
+                else if (wasAlive && (!isAlive || isIndexed))
                 {
                     unindexed.Remove(id);
                 }
@@ -126,12 +142,13 @@ namespace AOITest
                 {
                     ChangeCells(id, newMin, newMax, wasIndexed, oldMin, oldMax, true);
                 }
-                else if (wasIndexed)
+                else if (isAlive && (!wasAlive || wasIndexed))
                 {
                     unindexed.Add(id);
                 }
             }
 
+            this.active = active;
             bodies = updated;
         }
 
@@ -150,7 +167,7 @@ namespace AOITest
             {
                 for (int i = 0; i < bodies.Length; i++)
                 {
-                    if (bodies[i].Intersects(volume))
+                    if ((active == null || active[i]) && bodies[i].Intersects(volume))
                     {
                         results.Add(i);
                     }

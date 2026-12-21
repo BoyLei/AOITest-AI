@@ -9,19 +9,32 @@ namespace AOITest
     /// </summary>
     internal sealed class SelectedAoi
     {
-        private readonly List<IAoiCandidate> options = AoiRegistry.Create();
+        private readonly List<IAoiCandidate> options;
         private readonly List<int> ids;
         private readonly bool[] built;
         private readonly int[] marks;
         private AoiConfig Config => entities.Config;
 
         private Bounds[] bodies;
+        private bool[] active;
         private Bounds queryVolume;
         private readonly EntityCatalog entities;
         private int epoch, index;
-        public SelectedAoi(EntityCatalog entities, Bounds[] bodies, int initialIndex = 0)
+        private readonly bool preferEvents;
+        private IncrementalLooseGridCandidate eventCandidate;
+        public SelectedAoi(EntityCatalog entities, Bounds[] bodies, int initialIndex = 0) : this(entities, bodies, initialIndex, false, 8, false)
+        {
+        }
+
+        public SelectedAoi(EntityCatalog entities, Bounds[] bodies, int initialIndex, bool preferEvents, float incrementalFineCell) : this(entities, bodies, initialIndex, preferEvents, incrementalFineCell, true)
+        {
+        }
+
+        private SelectedAoi(EntityCatalog entities, Bounds[] bodies, int initialIndex, bool preferEvents, float incrementalFineCell, bool includeIncremental)
         {
             this.entities = entities;
+            this.preferEvents = preferEvents;
+            options = includeIncremental ? AoiRegistry.Create(incrementalFineCell) : AoiRegistry.Create();
             this.bodies = bodies;
             ids = new List<int>(entities.Count);
             marks = new int[entities.Count];
@@ -30,6 +43,8 @@ namespace AOITest
         }
 
         public int Count => options.Count;
+        public bool UsesIncrementalEvents => eventCandidate != null;
+        public bool HasPendingEvents => eventCandidate != null && eventCandidate.PendingCount > 0;
         public int Index => index;
         public string Name => At(index);
 
@@ -43,6 +58,7 @@ namespace AOITest
         public double BuildMs { get; private set; }
         public int Queries { get; private set; }
 
+        public void ClearIndexUpdateTiming() => IndexUpdateMs = 0;
         public bool Select(int i)
         {
             if (i < 0 || i >= Count)
@@ -50,10 +66,56 @@ namespace AOITest
                 return false;
             }
 
+            var nextEvents = preferEvents ? options[i] as IncrementalLooseGridCandidate : null;
+            if (eventCandidate != null && nextEvents != eventCandidate)
+            {
+                FlushEvents();
+                DetachEvents();
+                active = entities.BuildActiveMask();
+                for (int other = 0; other < built.Length; other++)
+                {
+                    built[other] = false;
+                }
+            }
+
+            if (nextEvents != null && eventCandidate != nextEvents)
+            {
+                long start = Stopwatch.GetTimestamp();
+                nextEvents.ResetEvents();
+                for (int slot = 0; slot < entities.Count; slot++)
+                {
+                    bodies[slot] = entities[slot].Bounds;
+                    if (entities.IsAlive(slot))
+                    {
+                        nextEvents.QueueUpsert(slot, entities[slot].EntityId, bodies[slot]);
+                    }
+                }
+
+                nextEvents.FlushDirty();
+                eventCandidate = nextEvents;
+                entities.Changed += OnEntityChanged;
+                for (int other = 0; other < built.Length; other++)
+                {
+                    built[other] = other == i;
+                }
+
+                BuildMs = AoiDemo.Elapsed(start);
+                index = i;
+                return true;
+            }
+
             if (!built[i])
             {
                 long start = Stopwatch.GetTimestamp();
-                options[i].Build(bodies);
+                if (active != null && options[i] is IActiveAoiCandidate lifecycleCandidate)
+                {
+                    lifecycleCandidate.Build(bodies, active);
+                }
+                else
+                {
+                    options[i].Build(bodies);
+                }
+
                 BuildMs = AoiDemo.Elapsed(start);
                 built[i] = true;
             }
@@ -66,10 +128,58 @@ namespace AOITest
             return true;
         }
 
-        public void Update(Bounds[] updated)
+        /// <summary>销毁世界或退出事件模式前解除目录订阅。</summary>
+        public void DetachEvents()
         {
+            if (eventCandidate != null)
+            {
+                entities.Changed -= OnEntityChanged;
+                eventCandidate = null;
+            }
+        }
+
+        private void OnEntityChanged(int slot, long generation, Bounds body, bool alive)
+        {
+            bodies[slot] = body;
+            if (alive)
+            {
+                eventCandidate.QueueUpsert(slot, generation, body);
+            }
+            else
+            {
+                eventCandidate.QueueRemove(slot, generation);
+            }
+        }
+
+        /// <summary>发布本帧已收集的权威变更，不扫描未变化实体。</summary>
+        public bool FlushEvents()
+        {
+            if (eventCandidate == null)
+            {
+                return false;
+            }
+
             long start = Stopwatch.GetTimestamp();
-            if (options[index] is IAoiMovingCandidate moving)
+            bool changed = eventCandidate.PendingCount > 0;
+            eventCandidate.FlushDirty();
+            IndexUpdateMs += AoiDemo.Elapsed(start);
+            return changed;
+        }
+
+        public void Update(Bounds[] updated) => Update(updated, null);
+        public void Update(Bounds[] updated, bool[] active)
+        {
+            if (eventCandidate != null)
+            {
+                throw new System.InvalidOperationException("Direct event mode cannot apply a full snapshot.");
+            }
+
+            long start = Stopwatch.GetTimestamp();
+            if (active != null && options[index] is IActiveAoiCandidate lifecycleCandidate)
+            {
+                lifecycleCandidate.Update(updated, active);
+            }
+            else if (options[index] is IAoiMovingCandidate moving)
             {
                 moving.Update(updated);
             }
@@ -78,6 +188,7 @@ namespace AOITest
                 options[index].Build(updated);
             }
 
+            this.active = active;
             bodies = updated;
             for (int i = 0; i < built.Length; i++)
             {
@@ -123,7 +234,7 @@ namespace AOITest
             int expected = 0;
             for (int id = 0; id < bodies.Length; id++)
             {
-                bool intersects = bodies[id].Intersects(queryVolume);
+                bool intersects = (eventCandidate != null ? entities.IsAlive(id) : active == null || active[id]) && bodies[id].Intersects(queryVolume);
                 if (intersects)
                 {
                     expected++;
@@ -140,7 +251,7 @@ namespace AOITest
 
         public int Zone(int id, Vector2 center)
         {
-            if (marks[id] != epoch)
+            if (!entities.IsAlive(id) || marks[id] != epoch)
             {
                 return 0;
             }

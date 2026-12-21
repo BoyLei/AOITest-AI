@@ -28,7 +28,7 @@ namespace AOITest
                     GUI.Label(new Rect(p.x + 10, 66, p.width - 20, 22), $"Inside {Visible:N0}  |  Preview {Buffered:N0}  |  Outside {Outside:N0}");
                     GUI.Label(new Rect(p.x + 10, 87, p.width - 20, 22), $"Query {QueryMs:F3} ms | Classify {ClassifyMs:F3} ms | Cand {BroadCount:N0}");
                     GUI.Label(new Rect(p.x + 10, 108, p.width - 20, 22), $"Build {BuildMs:F2} ms | Update {aoi.IndexUpdateMs:F3} ms | Present {SubmitMs:F3} ms");
-                    GUI.Label(new Rect(p.x + 10, 129, p.width - 20, 22), $"Active {config.Activation:F1}m {ActiveCount:N0} | Logic {entities.Count:N0} | Camera {InCamera:N0}");
+                    GUI.Label(new Rect(p.x + 10, 129, p.width - 20, 22), $"Active {config.Activation:F1}m {ActiveCount:N0} | Alive {AliveCount:N0}/{entities.Count:N0} | Camera {InCamera:N0}");
                     GUI.Label(new Rect(p.x + 10, 226, p.width - 20, 21), UsesGrid ? $"Green {2 * config.Inner:F1}m square / amber +{config.Buffer:F1}m / blue {config.Activation:F1}m" : $"Green {config.Inner:F1}m / amber {config.Inner + config.Buffer:F1}m / blue {config.Activation:F1}m");
                     bool nextBlack = GUI.Toggle(new Rect(p.x + 10, 248, 220, 20), showBlack, "Show black outside AOI");
                     if (nextBlack != showBlack)
@@ -66,12 +66,16 @@ namespace AOITest
                         ReturnHome();
                     }
 
-                    if (GUI.Button(new Rect(p.x + 262, 180, 122, 24), vision && vision.enabled ? "Vision: On" : "Vision: Off"))
+                    if (GUI.Button(new Rect(p.x + 262, 180, 122, 24), LifecyclePending ? "Vision: unavailable" : vision && vision.enabled ? "Vision: On" : "Vision: Off"))
                     {
                         ToggleVision();
                     }
 
-                    if (vision && vision.enabled)
+                    if (LifecyclePending || lifecycle != null && !(vision && vision.enabled))
+                    {
+                        GUI.Label(new Rect(p.x + 10, 205, p.width - 20, 20), $"Dead {DeadCount:N0} | Deaths {DeathCount:N0} | Respawns {RespawnCount:N0}");
+                    }
+                    else if (vision && vision.enabled)
                     {
                         GUI.Label(new Rect(p.x + 10, 205, p.width - 20, 20), vision.Summary);
                     }
@@ -114,7 +118,6 @@ namespace AOITest
                         GUI.Label(new Rect(p.x + 10, 438, 210, 100), liveTop);
                         GUI.Label(new Rect(p.x + 230, 438, 210, 100), liveBottom);
                     }
-
                 }
             }
             finally
@@ -127,13 +130,18 @@ namespace AOITest
         private BoundingSphere[] visionSpheres;
         private void ToggleVision()
         {
+            if (LifecyclePending)
+            {
+                return;
+            }
+
             if (vision && vision.enabled)
             {
                 vision.enabled = false;
                 return;
             }
 
-            if (visionSpheres == null)
+            if (visionSpheres == null || lifecycle != null)
             {
                 visionSpheres = new BoundingSphere[Count];
                 for (int i = 0; i < Count; i++)

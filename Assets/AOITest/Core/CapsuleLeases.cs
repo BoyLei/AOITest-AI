@@ -14,6 +14,7 @@ namespace AOITest
         public int Capacity => config.Capacity;
 
         private readonly int[] slots, denseIndex;
+        private readonly long[] leasedEntityIds;
         private readonly Stack<int> free;
         private readonly List<int> active;
         private int[] low, high, nextLow, nextHigh;
@@ -29,6 +30,7 @@ namespace AOITest
         {
             this.config = config;
             slots = new int[config.Count];
+            leasedEntityIds = new long[config.Count];
             denseIndex = new int[config.Count];
             low = new int[config.Side];
             high = new int[config.Side];
@@ -103,6 +105,7 @@ namespace AOITest
             denseIndex[last] = i;
             active.RemoveAt(active.Count - 1);
             slots[id] = -1;
+            leasedEntityIds[id] = 0;
             denseIndex[id] = -1;
             free.Push(slot);
             ReleasedSlots.Add(slot);
@@ -194,14 +197,23 @@ namespace AOITest
                 var position = entities[id].Position;
                 float dx = position.x - target.x;
                 float dz = position.z - target.y;
-                if (dx * dx + dz * dz > radiusSquared)
+                if (!entities.IsAlive(id) || (leasedEntityIds[id] != 0 && leasedEntityIds[id] != entities[id].EntityId) || dx * dx + dz * dz > radiusSquared)
                 {
                     Release(id);
+                }
+                else
+                {
+                    leasedEntityIds[id] = entities[id].EntityId;
                 }
             }
 
             for (int id = 0; id < entities.Count; id++)
             {
+                if (!entities.IsAlive(id))
+                {
+                    continue;
+                }
+
                 if (slots[id] >= 0)
                 {
                     continue;
@@ -213,6 +225,7 @@ namespace AOITest
                 if (dx * dx + dz * dz <= radiusSquared)
                 {
                     Acquire(id);
+                    leasedEntityIds[id] = entities[id].EntityId;
                 }
             }
 

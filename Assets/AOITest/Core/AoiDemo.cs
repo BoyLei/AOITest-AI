@@ -64,7 +64,15 @@ namespace AOITest
         private int motionSeed = 20261221;
         [SerializeField, Range(0, 100)]
         private int motionPercent = 100;
-
+        [Header("Random lifecycle (live)")]
+        [SerializeField]
+        private bool randomLifecycle = true;
+        [SerializeField]
+        private int lifecycleSeed = 20261222;
+        [SerializeField, Range(0, .5f), Tooltip("每个存活实体每秒的死亡危险率；0 不产生新死亡。")]
+        private float deathsPerSecond = .03f;
+        [SerializeField, Min(.05f)]
+        private float respawnDelayMin = 1f, respawnDelayMax = 5f;
         [Header("UI (live)")]
         [SerializeField, Range(.5f, 3)]
         private float uiScale = 2.5f;
@@ -72,8 +80,11 @@ namespace AOITest
         private float minimapSize = 450;
         [SerializeField, Range(.05f, 1)]
         private float minimapRefreshSeconds = .2f;
-        [SerializeField, Range(0, 5)]
+        [SerializeField, Range(0, 6)]
         private int selectedAlgorithm;
+        [SerializeField, Range(1, 32), Tooltip("增量网格细格宽度，粗格固定4倍；修改将重置演示世界。")]
+        private float incrementalFineCell = 8;
+        private float lastIncrementalFineCell;
         [SerializeField, Range(0, 2)]
         private int selectedRenderer;
         // Test probe uses real frame dispatch but excludes unrelated physical input and GUI.
@@ -158,8 +169,21 @@ namespace AOITest
         private Bounds[] frustumBounds;
         private Bounds[] nextMotionBounds;
         private EntityMotion motion;
+        private EntityLifecycle lifecycle;
+        private bool[] activeMask, nextActiveMask;
+        private int lastLifecycleSeed;
+        private bool committedEventChanges;
+        private long lastIndexedRevision;
+        private bool LifecycleEnabled => randomLifecycle && !ParameterProbe && !legacySmoke && !benchmarkRunning;
+        private bool LifecyclePending => LifecycleEnabled || DeadCount > 0;
+        public int AliveCount => entities?.AliveCount ?? 0;
+        public int DeadCount => entities == null ? 0 : entities.Count - entities.AliveCount;
+        public long DeathCount => lifecycle?.DeathCount ?? 0;
+        public long RespawnCount => lifecycle?.RespawnCount ?? 0;
+
         private bool legacySmoke, benchmarkRunning;
         private bool MotionEnabled => moveEntities && motionPercent > 0 && !ParameterProbe && !legacySmoke;
+
         private double motionMs, leaseMs, frustumMs;
         private long liveAllocatedBefore;
         private bool liveAllocationAvailable;
@@ -281,8 +305,11 @@ namespace AOITest
             }
         }
 
-        private void RebuildWorld(AoiConfig next)
+        private void RebuildWorld(AoiConfig next) => RebuildWorldCore(next, false);
+        private void RebuildWorldCore(AoiConfig next, bool restoreEventMode)
         {
+            aoi?.DetachEvents();
+            committedEventChanges = false;
             if (presentation != null)
             {
                 retiredStatePublishes += presentation.StateUploads;
@@ -300,6 +327,10 @@ namespace AOITest
             config = next;
             // Inspector fields are requested inputs, never overwritten by runtime normalization.
             entities = new EntityCatalog(next);
+            lastIndexedRevision = entities.Revision;
+            lifecycle = null;
+            activeMask = nextActiveMask = null;
+            lastLifecycleSeed = lifecycleSeed;
             frustumBounds = entities.BuildIndexBounds();
             motion = MotionEnabled ? new EntityMotion(entities, new Vector2(next.Size * .5f, next.Size * .5f), motionSeed, motionPercent) : null;
             lastMotionSeed = motionSeed;
@@ -310,7 +341,8 @@ namespace AOITest
             leases = new CapsuleLeases(next);
             zones = new int[next.Count];
             Array.Fill(zones, -1);
-            aoi = new SelectedAoi(entities, frustumBounds, selectedAlgorithm);
+            lastIncrementalFineCell = AoiConfig.FiniteClamp(incrementalFineCell, 1, 32, 8);
+            aoi = legacySmoke ? new SelectedAoi(entities, frustumBounds, selectedAlgorithm) : new SelectedAoi(entities, frustumBounds, selectedAlgorithm, !benchmarkRunning || restoreEventMode, lastIncrementalFineCell);
             selectedAlgorithm = aoi.Index;
             long started = Stopwatch.GetTimestamp();
             presentation = new AoiPresentation(transform, flatShader, entities, observer);
@@ -460,6 +492,7 @@ namespace AOITest
             if (motion == null)
             {
                 motionMs = 0;
+                aoi.ClearIndexUpdateTiming();
                 return;
             }
 
@@ -467,9 +500,138 @@ namespace AOITest
             motion.Advance(deltaTime, nextMotionBounds);
             motionMs = Elapsed(start);
             aoi.Update(nextMotionBounds);
+            lastIndexedRevision = entities.Revision;
             var old = frustumBounds;
             frustumBounds = nextMotionBounds;
             nextMotionBounds = old;
+        }
+
+        /// <summary>
+        /// 生命周期事件先入逻辑目录，再一次发布完整快照；不为每个事件重建场景。
+        /// </summary>
+        private void AdvanceLifecycleAndMotion(float deltaTime)
+        {
+            aoi.ClearIndexUpdateTiming();
+            committedEventChanges = false;
+            motionMs = 0;
+            bool initializing = lifecycle == null && LifecycleEnabled;
+            if (initializing)
+            {
+                lifecycle = new EntityLifecycle(entities, lifecycleSeed);
+                activeMask = entities.BuildActiveMask();
+                nextActiveMask = new bool[entities.Count];
+                if (nextMotionBounds == null)
+                {
+                    nextMotionBounds = new Bounds[entities.Count];
+                }
+
+                if (vision)
+                {
+                    vision.enabled = false;
+                }
+
+                visionSpheres = null;
+                dirty = true;
+            }
+
+            if (LifecyclePending && vision && vision.enabled)
+            {
+                vision.enabled = false;
+                visionSpheres = null;
+            }
+
+            if (aoi.UsesIncrementalEvents)
+            {
+                long eventStart = Stopwatch.GetTimestamp();
+                if (LifecyclePending && lifecycle != null)
+                {
+                    lifecycle.Advance(deltaTime, LifecycleEnabled ? AoiConfig.FiniteClamp(deathsPerSecond, 0, .5f, .03f) : 0, respawnDelayMin, respawnDelayMax);
+                }
+
+                if (motion != null)
+                {
+                    motion.AdvanceIncremental(deltaTime);
+                }
+
+                // Queue happens synchronously in EntityCatalog mutation and is included in motionMs.
+                motionMs = Elapsed(eventStart);
+                committedEventChanges = aoi.FlushEvents();
+                lastIndexedRevision = entities.Revision;
+                if (committedEventChanges)
+                {
+                    publishedFrame = -1;
+                    dirty = true;
+                }
+
+                return;
+            }
+
+            if (lifecycle == null || !LifecyclePending)
+            {
+                if (motion != null && activeMask == null && entities.AliveCount == entities.Count)
+                {
+                    AdvanceMotion(deltaTime);
+                }
+                else if (motion != null || entities.Revision != lastIndexedRevision)
+                {
+                    PublishCatalogSnapshot(deltaTime, motion != null);
+                }
+
+                return;
+            }
+
+            long start = Stopwatch.GetTimestamp();
+            bool changed = lifecycle.Advance(deltaTime, LifecycleEnabled ? AoiConfig.FiniteClamp(deathsPerSecond, 0, .5f, .03f) : 0, respawnDelayMin, respawnDelayMax);
+            if (motion == null && !changed && !initializing)
+            {
+                motionMs = Elapsed(start);
+                return;
+            }
+
+            motionMs = Elapsed(start);
+            PublishCatalogSnapshot(deltaTime, motion != null);
+        }
+
+        /// <summary>旧候选的兼容快照入口；仅目录有变更或需要运动时全量扫描。</summary>
+        private void PublishCatalogSnapshot(float deltaTime, bool advanceMotion)
+        {
+            long start = Stopwatch.GetTimestamp();
+            if (nextMotionBounds == null)
+            {
+                nextMotionBounds = new Bounds[entities.Count];
+            }
+
+            if (nextActiveMask == null)
+            {
+                activeMask = entities.BuildActiveMask();
+                nextActiveMask = new bool[entities.Count];
+            }
+
+            if (advanceMotion)
+            {
+                motion.Advance(deltaTime, nextMotionBounds);
+            }
+            else
+            {
+                for (int id = 0; id < entities.Count; id++)
+                {
+                    nextMotionBounds[id] = entities[id].Bounds;
+                }
+            }
+
+            entities.CopyActiveMask(nextActiveMask);
+            motionMs += Elapsed(start);
+            aoi.Update(nextMotionBounds, nextActiveMask);
+            lastIndexedRevision = entities.Revision;
+            var previousBounds = frustumBounds;
+            frustumBounds = nextMotionBounds;
+            nextMotionBounds = previousBounds;
+            var previousMask = activeMask;
+            activeMask = nextActiveMask;
+            nextActiveMask = previousMask;
+            committedEventChanges = true;
+            publishedFrame = -1;
+            dirty = true;
         }
 
         private void Evaluate()
@@ -480,12 +642,14 @@ namespace AOITest
             frustumMs = Elapsed(frustumStart);
             long leaseStart = Stopwatch.GetTimestamp();
             bool move = !lastAoiTarget.Equals(Target);
-            bool moving = motion != null;
+            bool moving = motion != null || lifecycle != null;
+            bool dynamicLeases = moving || aoi.UsesIncrementalEvents || entities.Revision != 0;
+            bool worldChanged = moving || committedEventChanges;
             frameRents = frameReturns = 0;
-            if (move || moving)
+            if (move || worldChanged || backendChanged && dynamicLeases)
             {
                 lastAoiTarget = Target;
-                if (moving ? leases.MoveDynamic(Target, entities) : leases.Move(Target))
+                if (dynamicLeases ? leases.MoveDynamic(Target, entities) : leases.Move(Target))
                 {
                     frameRents = leases.AcquiredIds.Count;
                     frameReturns = leases.ReleasedIds.Count;
@@ -504,7 +668,7 @@ namespace AOITest
 
             leaseMs = Elapsed(leaseStart);
             rebuilding = false;
-            if (move || backendChanged || measureEvery || moving)
+            if (move || backendChanged || measureEvery || worldChanged)
             {
                 backendChanged = false;
                 aoi.Query(Target);
@@ -548,7 +712,7 @@ namespace AOITest
         private void PublishWorld()
         {
             long start = Stopwatch.GetTimestamp();
-            presentation.Publish(Target, UsesGrid, showBlack, leases, zones, motion != null);
+            presentation.Publish(Target, UsesGrid, showBlack, leases, zones, motion != null || committedEventChanges);
             publishedFrame = Time.frameCount;
             ShaderUpdates++;
             RenderedCount = InCamera;
@@ -558,6 +722,7 @@ namespace AOITest
 
         private void OnDestroy()
         {
+            aoi?.DetachEvents();
             if (ownsFrameSettings)
             {
                 Application.runInBackground = priorBackground;
@@ -594,7 +759,7 @@ namespace AOITest
             }
 
             var nextConfig = ReadConfig();
-            if (!config.Equals(nextConfig) || (motion != null) != MotionEnabled || lastMotionSeed != motionSeed || lastMotionPercent != motionPercent)
+            if (!config.Equals(nextConfig) || (motion != null) != MotionEnabled || lastMotionSeed != motionSeed || lastMotionPercent != motionPercent || lastLifecycleSeed != lifecycleSeed || lastIncrementalFineCell != AoiConfig.FiniteClamp(incrementalFineCell, 1, 32, 8))
             {
                 RebuildWorld(nextConfig);
             }
@@ -645,11 +810,7 @@ namespace AOITest
 
             liveAllocatedBefore = ReadAllocated();
             liveAllocationAvailable = liveAllocatedBefore >= 0;
-            if (motion != null)
-            {
-                AdvanceMotion(Mathf.Min(Time.unscaledDeltaTime, .05f));
-            }
-
+            AdvanceLifecycleAndMotion(Mathf.Min(Time.unscaledDeltaTime, .05f));
             if (dirty || measureEvery || viewportChanged || motion != null)
             {
                 Evaluate();
@@ -680,6 +841,20 @@ namespace AOITest
             if (aoi == null)
             {
                 return;
+            }
+
+            // 其他 Update 在本演示 Update 后发生的权威事件仍须在发布前提交。
+            if (!benchmarkRunning && aoi.HasPendingEvents)
+            {
+                committedEventChanges |= aoi.FlushEvents();
+                lastIndexedRevision = entities.Revision;
+                publishedFrame = -1;
+                Evaluate();
+            }
+            else if (!benchmarkRunning && !aoi.UsesIncrementalEvents && entities.Revision != lastIndexedRevision)
+            {
+                PublishCatalogSnapshot(0, false);
+                Evaluate();
             }
 
             if (evaluatedFrame == Time.frameCount && publishedFrame != evaluatedFrame)

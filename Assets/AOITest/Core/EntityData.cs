@@ -93,6 +93,12 @@ namespace AOITest
     internal sealed class EntityCatalog
     {
         private readonly EntityData[] data;
+        private readonly bool[] active;
+        private long nextEntityId;
+        public int AliveCount { get; private set; }
+        public long Revision { get; private set; }
+
+        public event Action<int, long, Bounds, bool> Changed;
         public int Count => data.Length;
 
         public EntityData this[int index] => data[index];
@@ -102,6 +108,10 @@ namespace AOITest
         {
             Config = config;
             data = new EntityData[config.Count];
+            active = new bool[config.Count];
+            Array.Fill(active, true);
+            AliveCount = config.Count;
+            nextEntityId = config.Count;
             uint seed = 0x69dce876u;
             for (int z = 0; z < config.Side; z++)
             {
@@ -116,12 +126,111 @@ namespace AOITest
             }
         }
 
-        public void SetPosition(int index, Vector3 position)
+        public bool IsAlive(int slot) => active[slot];
+        public bool[] BuildActiveMask() => (bool[])active.Clone();
+        public void CopyActiveMask(bool[] destination) => Array.Copy(active, destination, active.Length);
+        public bool TryDespawn(int slot, long expectedEntityId)
         {
-            var entity = data[index];
-            data[index] = new EntityData(entity.EntityId, position, entity.Radius, entity.Height);
+            if ((uint)slot >= (uint)data.Length || !active[slot] || data[slot].EntityId != expectedEntityId)
+            {
+                return false;
+            }
+
+            active[slot] = false;
+            AliveCount--;
+            Revision++;
+            Changed?.Invoke(slot, data[slot].EntityId, data[slot].Bounds, false);
+            return true;
         }
 
+        public bool TryRespawn(int slot)
+        {
+            if ((uint)slot >= (uint)data.Length || active[slot])
+            {
+                return false;
+            }
+
+            var old = data[slot];
+            var origin = new Vector3((slot % Config.Side + .5f) * Config.Spacing, 0, (slot / Config.Side + .5f) * Config.Spacing);
+            long nextId = checked(nextEntityId + 1);
+            var replacement = new EntityData(nextId, origin, old.Radius, old.Height);
+            if (!IsFiniteBounds(replacement.Bounds))
+            {
+                return false;
+            }
+
+            nextEntityId = nextId;
+            data[slot] = replacement;
+            active[slot] = true;
+            AliveCount++;
+            Revision++;
+            Changed?.Invoke(slot, data[slot].EntityId, data[slot].Bounds, true);
+            return true;
+        }
+
+        public void SetPosition(int index, Vector3 position) => TrySetPosition(index, data[index].EntityId, position);
+        /// <summary>以权威身份修改位置，拒绝槽复用后的旧代事件。</summary>
+        public bool TrySetPosition(int slot, long expectedEntityId, Vector3 position)
+        {
+            if ((uint)slot >= (uint)data.Length || !active[slot] || data[slot].EntityId != expectedEntityId || float.IsNaN(position.x) || float.IsInfinity(position.x) || float.IsNaN(position.y) || float.IsInfinity(position.y) || float.IsNaN(position.z) || float.IsInfinity(position.z))
+            {
+                return false;
+            }
+
+            var entity = data[slot];
+            if (entity.Position.Equals(position))
+            {
+                return true;
+            }
+
+            var replacement = new EntityData(entity.EntityId, position, entity.Radius, entity.Height);
+            Bounds bounds = replacement.Bounds;
+            if (!IsFiniteBounds(bounds))
+            {
+                return false;
+            }
+
+            data[slot] = replacement;
+            Revision++;
+            Changed?.Invoke(slot, expectedEntityId, bounds, true);
+            return true;
+        }
+
+        /// <summary>修改活实体的权威胶囊尺寸，拒绝旧代请求。</summary>
+        public bool TrySetSize(int slot, long expectedEntityId, float radius, float height)
+        {
+            if ((uint)slot >= (uint)data.Length || !active[slot] || data[slot].EntityId != expectedEntityId || float.IsNaN(radius) || float.IsInfinity(radius) || float.IsNaN(height) || float.IsInfinity(height) || radius <= 0 || height < radius * 2f)
+            {
+                return false;
+            }
+
+            var entity = data[slot];
+            if (entity.Radius == radius && entity.Height == height)
+            {
+                return true;
+            }
+
+            var replacement = new EntityData(entity.EntityId, entity.Position, radius, height);
+            Bounds bounds = replacement.Bounds;
+            if (!IsFiniteBounds(bounds))
+            {
+                return false;
+            }
+
+            data[slot] = replacement;
+            Revision++;
+            Changed?.Invoke(slot, expectedEntityId, bounds, true);
+            return true;
+        }
+
+        private static bool IsFiniteBounds(Bounds bounds)
+        {
+            Vector3 extents = bounds.extents;
+            Vector3 min = bounds.min, max = bounds.max;
+            return IsFinite(extents.x) && IsFinite(extents.y) && IsFinite(extents.z) && extents.x >= 0 && extents.y >= 0 && extents.z >= 0 && IsFinite(min.x) && IsFinite(min.y) && IsFinite(min.z) && IsFinite(max.x) && IsFinite(max.y) && IsFinite(max.z);
+        }
+
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         // Candidate APIs accept dense Bounds arrays. This cache has no logical identity/setter.
         public Bounds[] BuildIndexBounds()
         {

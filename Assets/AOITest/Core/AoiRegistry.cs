@@ -32,7 +32,9 @@ namespace AOITest
             factories[factory().GetType()] = factory;
         }
 
-        public static List<IAoiCandidate> Create()
+        public static List<IAoiCandidate> Create() => CreateInternal(false, 8);
+        public static List<IAoiCandidate> Create(float incrementalFineCell) => CreateInternal(true, incrementalFineCell);
+        private static List<IAoiCandidate> CreateInternal(bool includeIncremental, float incrementalFineCell)
         {
             var a = new List<IAoiCandidate>
             {
@@ -49,6 +51,12 @@ namespace AOITest
                 a.Sort(2, a.Count - 2, Comparer<IAoiCandidate>.Create((x, y) => string.CompareOrdinal(x.Name, y.Name)));
             }
 
+            // Preserve the six existing dropdown indices and append the experimental grid.
+            if (includeIncremental)
+            {
+                a.Add(new IncrementalLooseGridCandidate(incrementalFineCell));
+            }
+
             return a;
         }
     }
@@ -56,32 +64,98 @@ namespace AOITest
     /// <summary>
     /// 以全量线性扫描提供候选查询基准。
     /// </summary>
-    public sealed class LinearCandidate : IAoiMovingCandidate
+    public sealed class LinearCandidate : IActiveAoiCandidate
     {
         private Bounds[] items;
+        private bool[] active;
         public string Name => "Linear baseline";
 
-        public void Build(Bounds[] bodies)
+        private readonly List<int> activeSlots = new List<int>();
+        private int[] activeIndices;
+        public void Build(Bounds[] bodies) => Build(bodies, null);
+        public void Build(Bounds[] bodies, bool[] active)
         {
             items = bodies;
+            this.active = active;
+            activeSlots.Clear();
+            if (active != null)
+            {
+                activeIndices = new int[bodies.Length];
+                for (int slot = 0; slot < bodies.Length; slot++)
+                {
+                    activeIndices[slot] = -1;
+                    if (active[slot])
+                    {
+                        activeIndices[slot] = activeSlots.Count;
+                        activeSlots.Add(slot);
+                    }
+                }
+            }
         }
 
         /// <summary>
         /// 切换为当前帧的稳定坐标快照；线性扫描不需要重建索引。
         /// </summary>
-        public void Update(Bounds[] updated)
+        public void Update(Bounds[] updated) => Update(updated, null);
+        public void Update(Bounds[] updated, bool[] active)
         {
             if (updated == null || items == null || updated.Length != items.Length)
             {
                 throw new ArgumentException("Moving snapshot must match the built entity count.", nameof(updated));
             }
 
+            if ((this.active == null) != (active == null))
+            {
+                Build(updated, active);
+                return;
+            }
+
+            if (active != null)
+            {
+                for (int slot = 0; slot < active.Length; slot++)
+                {
+                    if (this.active[slot] == active[slot])
+                    {
+                        continue;
+                    }
+
+                    if (active[slot])
+                    {
+                        activeIndices[slot] = activeSlots.Count;
+                        activeSlots.Add(slot);
+                    }
+                    else
+                    {
+                        int index = activeIndices[slot];
+                        int last = activeSlots[activeSlots.Count - 1];
+                        activeSlots[index] = last;
+                        activeIndices[last] = index;
+                        activeSlots.RemoveAt(activeSlots.Count - 1);
+                        activeIndices[slot] = -1;
+                    }
+                }
+            }
+
+            this.active = active;
             items = updated;
         }
 
         public void Query(Bounds volume, List<int> results)
         {
             results.Clear();
+            if (active != null)
+            {
+                foreach (int slot in activeSlots)
+                {
+                    if (items[slot].Intersects(volume))
+                    {
+                        results.Add(slot);
+                    }
+                }
+
+                return;
+            }
+
             for (int i = 0; i < items.Length; i++)
             {
                 if (items[i].Intersects(volume))
@@ -95,25 +169,33 @@ namespace AOITest
     /// <summary>
     /// 基于 XZ 固定网格索引高效查询候选实体。
     /// </summary>
-    public sealed class GridCandidate : IAoiMovingCandidate
+    public sealed class GridCandidate : IActiveAoiCandidate
     {
         private const float Cell = 8;
         private Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
         private Bounds[] items;
+        private bool[] active;
         private int[] seen;
         private int epoch;
         private static int Bucket(float v) => Mathf.FloorToInt(v / Cell);
         private static long Key(int x, int z) => ((long)x << 32) | (uint)z;
         public string Name => "XZ fixed-grid";
 
-        public void Build(Bounds[] bodies)
+        public void Build(Bounds[] bodies) => Build(bodies, null);
+        public void Build(Bounds[] bodies, bool[] active)
         {
+            this.active = active;
             grid.Clear();
             items = bodies;
             seen = new int[bodies.Length];
             epoch = 0;
             for (int i = 0; i < bodies.Length; i++)
             {
+                if (active != null && !active[i])
+                {
+                    continue;
+                }
+
                 var a = bodies[i].min;
                 var b = bodies[i].max;
                 for (int z = Bucket(a.z); z <= Bucket(b.z); z++)
@@ -140,7 +222,8 @@ namespace AOITest
         /// <summary>
         /// 保留相交网格中的登记，仅更新实体离开的和进入的格子。
         /// </summary>
-        public void Update(Bounds[] updated)
+        public void Update(Bounds[] updated) => Update(updated, null);
+        public void Update(Bounds[] updated, bool[] active)
         {
             if (updated == null || items == null || updated.Length != items.Length)
             {
@@ -149,6 +232,13 @@ namespace AOITest
 
             for (int id = 0; id < items.Length; id++)
             {
+                bool wasAlive = this.active == null || this.active[id];
+                bool isAlive = active == null || active[id];
+                if (!wasAlive && !isAlive)
+                {
+                    continue;
+                }
+
                 var oldMin = items[id].min;
                 var oldMax = items[id].max;
                 var newMin = updated[id].min;
@@ -157,27 +247,27 @@ namespace AOITest
                 int oldBottom = Bucket(oldMin.z), oldTop = Bucket(oldMax.z);
                 int newLeft = Bucket(newMin.x), newRight = Bucket(newMax.x);
                 int newBottom = Bucket(newMin.z), newTop = Bucket(newMax.z);
-                if (oldLeft == newLeft && oldRight == newRight && oldBottom == newBottom && oldTop == newTop)
+                if (wasAlive && isAlive && oldLeft == newLeft && oldRight == newRight && oldBottom == newBottom && oldTop == newTop)
                 {
                     continue;
                 }
 
-                for (int z = oldBottom; z <= oldTop; z++)
+                for (int z = oldBottom; wasAlive && z <= oldTop; z++)
                 {
                     for (int x = oldLeft; x <= oldRight; x++)
                     {
-                        if (x < newLeft || x > newRight || z < newBottom || z > newTop)
+                        if (!isAlive || x < newLeft || x > newRight || z < newBottom || z > newTop)
                         {
                             grid[Key(x, z)].Remove(id);
                         }
                     }
                 }
 
-                for (int z = newBottom; z <= newTop; z++)
+                for (int z = newBottom; isAlive && z <= newTop; z++)
                 {
                     for (int x = newLeft; x <= newRight; x++)
                     {
-                        if (x < oldLeft || x > oldRight || z < oldBottom || z > oldTop)
+                        if (!wasAlive || x < oldLeft || x > oldRight || z < oldBottom || z > oldTop)
                         {
                             Add(Key(x, z), id);
                         }
@@ -185,6 +275,7 @@ namespace AOITest
                 }
             }
 
+            this.active = active;
             items = updated;
         }
 

@@ -8,7 +8,7 @@ namespace AOITest
     /// <summary>
     /// 将 Mirror 网格结构封装成统一的候选查询接口。
     /// </summary>
-    public sealed class MirrorGridCandidate : IAoiMovingCandidate
+    public sealed class MirrorGridCandidate : IActiveAoiCandidate
     {
         private const float CellSize = 32f;
         private Mirror.Grid2D<int> grid;
@@ -16,13 +16,16 @@ namespace AOITest
         private Bounds[] bodies;
         private Vector2Int minOccupied, maxOccupied;
         private float extentX, extentZ;
+        private bool[] active;
         public string Name => "Mirror Grid2D (rectangular adapter)";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register() => AoiRegistry.Register(() => new MirrorGridCandidate());
         private static Vector2Int Cell(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / CellSize), Mathf.FloorToInt(z / CellSize));
-        public void Build(Bounds[] input)
+        public void Build(Bounds[] input) => Build(input, null);
+        public void Build(Bounds[] input, bool[] active)
         {
+            this.active = active;
             bodies = input;
             grid = new Mirror.Grid2D<int>(Mathf.Max(1, Mathf.Min(4096, bodies.Length)));
             Populate();
@@ -35,6 +38,11 @@ namespace AOITest
             maxOccupied = new Vector2Int(int.MinValue, int.MinValue);
             for (var i = 0; i < bodies.Length; i++)
             {
+                if (active != null && !active[i])
+                {
+                    continue;
+                }
+
                 Bounds body = bodies[i];
                 var cell = Cell(body.center.x, body.center.z);
                 grid.Add(cell, i);
@@ -49,7 +57,8 @@ namespace AOITest
         /// 原版 Grid2D 没有逐对象 Remove。实体跨格时清空集合并批量重填；
         /// 没有跨格时仅切换最新包围盒快照，保证格内移动查询准确。
         /// </summary>
-        public void Update(Bounds[] updated)
+        public void Update(Bounds[] updated) => Update(updated, null);
+        public void Update(Bounds[] updated, bool[] active)
         {
             if (updated == null || bodies == null || updated.Length != bodies.Length)
             {
@@ -60,6 +69,19 @@ namespace AOITest
             float maxExtentX = 0f, maxExtentZ = 0f;
             for (int id = 0; id < bodies.Length; id++)
             {
+                bool wasAlive = this.active == null || this.active[id];
+                bool isAlive = active == null || active[id];
+                if (wasAlive != isAlive)
+                {
+                    crossedCell = true;
+                    break;
+                }
+
+                if (!isAlive)
+                {
+                    continue;
+                }
+
                 Vector3 previous = bodies[id].center;
                 Vector3 current = updated[id].center;
                 if (Cell(previous.x, previous.z) != Cell(current.x, current.z))
@@ -72,6 +94,7 @@ namespace AOITest
                 maxExtentZ = Mathf.Max(maxExtentZ, updated[id].extents.z);
             }
 
+            this.active = active;
             bodies = updated;
             if (crossedCell)
             {
@@ -108,7 +131,7 @@ namespace AOITest
             {
                 for (var i = 0; i < bodies.Length; i++)
                 {
-                    if (volume.Intersects(bodies[i]))
+                    if ((active == null || active[i]) && volume.Intersects(bodies[i]))
                     {
                         results.Add(i);
                     }
@@ -124,7 +147,7 @@ namespace AOITest
                     grid.GetWithNeighbours(new Vector2Int((int)(x + 1), (int)(z + 1)), neighbours);
                     foreach (int i in neighbours)
                     {
-                        if (volume.Intersects(bodies[i]))
+                        if ((active == null || active[i]) && volume.Intersects(bodies[i]))
                         {
                             results.Add(i);
                         }

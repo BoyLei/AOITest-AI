@@ -18,12 +18,28 @@ namespace AOITest
     {
         private static readonly string[] metricNames =
         {
-            "Motion_ms", "Index_update_ms", "Query_ms", "Mark_ms", "Classify_ms",
-            "Lease_ms", "Frustum_ms", "Presentation_ms", "CPU_total_ms", "Frame_wall_ms",
-            "GC_main_bytes", "GC_frame_bytes", "Candidates", "Active", "Inside", "Preview",
-            "Outside", "In_camera", "State_changes", "Rents", "Returns"
+            "Motion_ms",
+            "Index_update_ms",
+            "Query_ms",
+            "Mark_ms",
+            "Classify_ms",
+            "Lease_ms",
+            "Frustum_ms",
+            "Presentation_ms",
+            "CPU_total_ms",
+            "Frame_wall_ms",
+            "GC_main_bytes",
+            "GC_frame_bytes",
+            "Candidates",
+            "Active",
+            "Inside",
+            "Preview",
+            "Outside",
+            "In_camera",
+            "State_changes",
+            "Rents",
+            "Returns"
         };
-
         private AoiPerformanceStats[] liveStats;
         private int liveLastQuery;
         private bool showExtremes;
@@ -36,7 +52,6 @@ namespace AOITest
         private static bool? allocationCounterAvailable;
         private double nextStatsText;
         private string liveTop = "", liveBottom = "";
-
         private static long ReadAllocated()
         {
             try
@@ -94,7 +109,7 @@ namespace AOITest
         private void FillValues(double[] data, double cpuTotal, double frameWall, double mainBytes, double frameGc)
         {
             data[0] = motionMs;
-            data[1] = motion != null ? aoi.IndexUpdateMs : 0;
+            data[1] = aoi.IndexUpdateMs;
             data[2] = QueryMs;
             data[3] = aoi.MarkMs;
             data[4] = ClassifyMs;
@@ -131,11 +146,8 @@ namespace AOITest
                 gcFrameRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
             }
 
-            currentCpuTotalMs = motionMs + (motion != null ? aoi.IndexUpdateMs : 0) + aoi.QueryMs +
-                aoi.MarkMs + ClassifyMs + leaseMs + frustumMs + SubmitMs;
-            FillValues(liveValues, currentCpuTotalMs, Time.unscaledDeltaTime * 1000d,
-                liveAllocationAvailable && allocated >= liveAllocatedBefore ? allocated - liveAllocatedBefore : double.NaN,
-                gcFrameRecorder.Valid ? gcFrameRecorder.LastValue : double.NaN);
+            currentCpuTotalMs = motionMs + aoi.IndexUpdateMs + aoi.QueryMs + aoi.MarkMs + ClassifyMs + leaseMs + frustumMs + SubmitMs;
+            FillValues(liveValues, currentCpuTotalMs, Time.unscaledDeltaTime * 1000d, liveAllocationAvailable && allocated >= liveAllocatedBefore ? allocated - liveAllocatedBefore : double.NaN, gcFrameRecorder.Valid ? gcFrameRecorder.LastValue : double.NaN);
             for (int i = 0; i < liveStats.Length; i++)
             {
                 liveStats[i].Add(liveValues[i], Time.frameCount);
@@ -227,13 +239,17 @@ namespace AOITest
             cameraFieldOfView = 60;
             yaw = 0;
             reports.Add("AOI moving benchmark | Unity " + Application.unityVersion + " | " + SystemInfo.processorType + " | GPU " + SystemInfo.graphicsDeviceName);
-            reports.Add("200x200m, spacing 1.5, 17689 entities, capsule 1.2m, radius .2-.5m; seed " + Seed +
-                        "; speed .25–1.1m/s; warmup " + Warmup + "; samples " + Samples + "; dt=1/30; fixed common circle inner10/buffer2/create30; GameObject");
+            reports.Add("200x200m, spacing 1.5, 17689 entities, capsule 1.2m, radius .2-.5m; seed " + Seed + "; speed .25–1.1m/s; warmup " + Warmup + "; samples " + Samples + "; dt=1/30; fixed common circle inner10/buffer2/create30; GameObject");
             reports.Add("Control: exact mover counts 100%, 10% and 0% (full case reversed order versus run 1), same initial positions, deterministic moving entities, same center path, common rectangle query and circle classification. Oracle is excluded from CPU timings, but frame wall includes oracle/Editor/rendering. GC_main_bytes measures current-thread counter when supported; GC_frame_bytes is Unity frame recorder, not isolated algorithm GC.");
             reports.Add("GC main counter calibration: " + (ReadAllocated() >= 0 ? "supported" : "unavailable; NA"));
             reports.Add("Mirror adapter updates Bounds on every tick and clears/refills native grid only on cross-cell moves; Grid/Horizon update changed cells; octrees Remove/Add moved IDs; Linear switches arrays. Horizon is adapter only.");
-            int algorithms = aoi.Count;
-            int[] cases = { 100, 10, 0 };
+            int algorithms = AoiRegistry.Create().Count; // Existing six-algorithm baseline; new direct-event benchmark is separate.
+            int[] cases =
+            {
+                100,
+                10,
+                0
+            };
             var values = new double[metricNames.Length];
             double[][] rows = new double[Samples][];
             for (int i = 0; i < rows.Length; i++)
@@ -289,7 +305,6 @@ namespace AOITest
                             PublishWorld();
                             double cpu = Elapsed(start);
                             long after = ReadAllocated();
-
                             // 独立 oracle 必须在同一快照上验证，查询重复和漏查均不算通过。
                             if (!aoi.ValidateQuery() || !ValidateMovingZones(center))
                             {
@@ -309,9 +324,7 @@ namespace AOITest
                             yield return null;
                             if (tick >= 0)
                             {
-                                FillValues(values, cpu, Time.unscaledDeltaTime * 1000d,
-                                    before >= 0 && after >= before ? after - before : double.NaN,
-                                    frameRecorder.Valid ? frameRecorder.LastValue : double.NaN);
+                                FillValues(values, cpu, Time.unscaledDeltaTime * 1000d, before >= 0 && after >= before ? after - before : double.NaN, frameRecorder.Valid ? frameRecorder.LastValue : double.NaN);
                                 for (int metric = 0; metric < stats.Length; metric++)
                                 {
                                     stats[metric].Add(values[metric], tick);
@@ -321,9 +334,7 @@ namespace AOITest
                         }
 
                         reports.Add("");
-                        reports.Add("movers=" + percent + "% (" + moverCount + ") | " + name + " | cold_index_ms=" + Number(coldBuildMs) + " | probes=" + probes +
-                            " | oracle=" + oraclePasses + "/" + Samples + " | state_changes=" + stateChanges +
-                            " | rents=" + rents + " | returns=" + returns);
+                        reports.Add("movers=" + percent + "% (" + moverCount + ") | " + name + " | cold_index_ms=" + Number(coldBuildMs) + " | probes=" + probes + " | oracle=" + oraclePasses + "/" + Samples + " | state_changes=" + stateChanges + " | rents=" + rents + " | returns=" + returns);
                         foreach (var stat in stats)
                         {
                             reports.Add(stat.Summary());
@@ -378,7 +389,7 @@ namespace AOITest
                     cameraLocalPitch = oldLocalPitch;
                     cameraFieldOfView = oldFov;
                     home = oldHome;
-                    RebuildWorld(ReadConfig());
+                    RebuildWorldCore(ReadConfig(), true);
                     PanTo(oldTarget);
                     if (oldVision)
                     {
