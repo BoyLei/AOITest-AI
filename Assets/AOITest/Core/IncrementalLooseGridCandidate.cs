@@ -54,13 +54,19 @@ namespace AOITest
         private sealed class Entry
         {
             public readonly int Slot;
+            // 本槽最高已接受的身份代次；死亡也保留墓碑，拒绝同代重登记及更旧事件。
             public long Generation;
             public bool Alive;
+            // Body 是精确查询的真实镜像；Fat 是用于登记的膨胀区域，Body 留在 Fat 内通常无需移动桶，换代或缩小触发降层除外。
             public Bounds Body, Fat;
+            // 任意活动槽只属于细层、粗层或大对象层之一；-1 表示尚未登记。
             public int Layer = -1;
+            // 反向位置：大对象列表和活动列表各自密集，通过交换尾部元素删除。
             public int LargeSlot = -1;
             public int ActiveSlot = -1;
+            // 查询批次去重标记，与实体身份 Generation 无关。
             public int Stamp;
+            // 当前覆盖格→桶内位置；删除或交换桶成员必须同时维护此反向映射。
             public readonly Dictionary<CellKey, int> Members = new Dictionary<CellKey, int>();
             public Entry(int slot)
             {
@@ -83,17 +89,25 @@ namespace AOITest
         }
 
         private const int FineLayer = 0, CoarseLayer = 1, LargeLayer = 2;
+        // 两层共享固定世界原点，粗格为细格四倍。fatMargin 是索引松散余量，不是 AOI 显影缓冲。
         private readonly float fineCell, coarseCell, fatMargin;
+        // 升层允许的覆盖格数大于降层阈值，避免大小在阈值附近反复变化导致重登记。
         private readonly int finePromoteCells, fineDemoteCells, coarsePromoteCells, coarseDemoteCells;
+        // 包含死槽墓碑；活动实体单独存放在 activeEntries，巨范围 fallback 不扫描历史死槽。
         private readonly Dictionary<int, Entry> entries = new Dictionary<int, Entry>();
         private readonly List<Entry> activeEntries = new List<Entry>();
+        // pending 覆盖为同槽最终合法事件；dirty 仅记录第一次入队的槽号，Flush 每槽处理一次。
         private readonly Dictionary<int, Pending> pending = new Dictionary<int, Pending>();
         private readonly List<int> dirty = new List<int>();
+        // 桶仅引用同一 Entry，不复制实体 Bounds；空桶退回池，降低跨格移动的分配。
         private readonly Dictionary<CellKey, List<Entry>> buckets = new Dictionary<CellKey, List<Entry>>();
         private readonly Stack<List<Entry>> freeBuckets = new Stack<List<Entry>>();
+        // 超过粗格展开预算的大对象独立登记一次，查询按实际或虚拟格范围验证。
         private readonly List<Entry> large = new List<Entry>();
+        // 删除时先收集键，避免遍历 Members 的同时修改字典。
         private readonly List<CellKey> removedCells = new List<CellKey>();
         private int epoch;
+        // -1 为直接事件模式；旧快照入口必须先 Build，且快照槽数固定。
         private int snapshotLength = -1;
         public string Name => "Incremental Loose XZ Grid (fine/coarse)";
         public int ActiveCount => activeEntries.Count;
@@ -168,6 +182,7 @@ namespace AOITest
                 previousAlive = entry.Alive;
             }
 
+            // 先比较未发布动作，再比较已发布墓碑；杜绝同帧死亡后旧事件使实体复活。
             if (generation < previousGeneration || generation == previousGeneration && !previousAlive)
             {
                 RejectedEvents++;
@@ -224,11 +239,13 @@ namespace AOITest
                 if (!entry.Alive)
                 {
                     entry.Alive = true;
+                    // 死槽可能跨越 epoch 回绕，复活时不能继承历史查询标记。
                     entry.Stamp = 0;
                     entry.ActiveSlot = activeEntries.Count;
                     activeEntries.Add(entry);
                     Reindex(entry);
                 }
+                // 仅真实 Bounds 越出松散区、换代或实际缩小可降层时重登记；否则仅更新 Body。
                 else if (replaced || !Contains(entry.Fat, entry.Body) || shrank && CanDemote(entry))
                 {
                     Reindex(entry);
@@ -297,6 +314,7 @@ namespace AOITest
             return Range(fat, fineCell).Fits(fineDemoteCells) || entry.Layer == LargeLayer && Range(fat, coarseCell).Fits(coarseDemoteCells);
         }
 
+        /// <summary>根据新松散区域选择唯一层；原层不变时仅增删覆盖格差集。</summary>
         private void Reindex(Entry entry)
         {
             LastReindexedCount++;
@@ -304,6 +322,7 @@ namespace AOITest
             CellRange fine = Range(fat, fineCell);
             CellRange coarse = Range(fat, coarseCell);
             int oldLayer = entry.Layer;
+            // 已升层的对象必须达到更低覆盖格数才能降层；未升层对象允许较高阈值。
             int fineLimit = oldLayer == CoarseLayer || oldLayer == LargeLayer ? fineDemoteCells : finePromoteCells;
             int coarseLimit = oldLayer == LargeLayer ? coarseDemoteCells : coarsePromoteCells;
             int layer = fine.Fits(fineLimit) ? FineLayer : coarse.Fits(coarseLimit) ? CoarseLayer : LargeLayer;
@@ -377,6 +396,7 @@ namespace AOITest
             List<Entry> bucket = buckets[key];
             int index = entry.Members[key];
             int lastIndex = bucket.Count - 1;
+            // 交换尾元素 O(1) 删除，别忘了更新被移动成员的反向位置（包括自己恰在尾部）。
             Entry moved = bucket[lastIndex];
             bucket[index] = moved;
             moved.Members[key] = index;
@@ -500,6 +520,7 @@ namespace AOITest
             }
         }
 
+        // 每个实体最多精判一次；格子/Fat 只是索引保守粗筛，不能代替实际三维 Bounds。
         private void Visit(Entry entry, Bounds volume, List<int> results)
         {
             if (entry.Stamp == epoch)

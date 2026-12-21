@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace AOITest
 {
-    // IDs index immutable bodies. Query clears results and returns a conservative superset.
+    // 候选 ID 是 Bounds 数组槽号；Query 清空调用方结果后填入候选。
     /// <summary>
     /// 定义只返回保守候选 ID 的可替换空间查询接口。
     /// </summary>
@@ -21,6 +21,7 @@ namespace AOITest
     /// </summary>
     public static class AoiRegistry
     {
+        // 按适配器类型替换工厂，避免同类重复登记；每次 Create 调用工厂创建候选；工厂需返回独立实例。
         private static readonly Dictionary<Type, Func<IAoiCandidate>> factories = new Dictionary<Type, Func<IAoiCandidate>>();
         public static void Register(Func<IAoiCandidate> factory)
         {
@@ -51,7 +52,7 @@ namespace AOITest
                 a.Sort(2, a.Count - 2, Comparer<IAoiCandidate>.Create((x, y) => string.CompareOrdinal(x.Name, y.Name)));
             }
 
-            // Preserve the six existing dropdown indices and append the experimental grid.
+            // 保留原六种算法的下拉索引，新实验网格追加在末尾。
             if (includeIncremental)
             {
                 a.Add(new IncrementalLooseGridCandidate(incrementalFineCell));
@@ -70,7 +71,9 @@ namespace AOITest
         private bool[] active;
         public string Name => "Linear baseline";
 
+        // 密集的活动槽列表；查询只扫描存活实体，注销通过反向索引交换尾元素。
         private readonly List<int> activeSlots = new List<int>();
+        // 目录槽号→activeSlots 内位置，-1 表示死亡。交换尾元素后需同步反向位置。
         private int[] activeIndices;
         public void Build(Bounds[] bodies) => Build(bodies, null);
         public void Build(Bounds[] bodies, bool[] active)
@@ -110,6 +113,7 @@ namespace AOITest
                 return;
             }
 
+            // 完整掩码模式仍须逐槽比较死亡/重生，不是事件增量更新。
             if (active != null)
             {
                 for (int slot = 0; slot < active.Length; slot++)
@@ -171,13 +175,18 @@ namespace AOITest
     /// </summary>
     public sealed class GridCandidate : IActiveAoiCandidate
     {
+        // 固定世界原点的 8m XZ 网格；与上层九宫格观察区域尺寸无关。
         private const float Cell = 8;
+        // 一个实体 Bounds 可覆盖多个格，每格仅保存槽号。
         private Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
         private Bounds[] items;
         private bool[] active;
+        // 同一实体可能从多个桶命中；查询代号实现跨桶 O(1) 去重。
         private int[] seen;
         private int epoch;
+        // 用 floor 而不是强转整数，保证负坐标落入正确的世界格。
         private static int Bucket(float v) => Mathf.FloorToInt(v / Cell);
+        // 将两个有符号格坐标的位模式打包为唯一 64 位键，避免负 Z 符号扩展破坏 X。
         private static long Key(int x, int z) => ((long)x << 32) | (uint)z;
         public string Name => "XZ fixed-grid";
 
@@ -243,6 +252,7 @@ namespace AOITest
                 var oldMax = items[id].max;
                 var newMin = updated[id].min;
                 var newMax = updated[id].max;
+                // 闭区间覆盖允许边缘保守纳入相邻格，实际 Bounds 相交在查询阶段验证。
                 int oldLeft = Bucket(oldMin.x), oldRight = Bucket(oldMax.x);
                 int oldBottom = Bucket(oldMin.z), oldTop = Bucket(oldMax.z);
                 int newLeft = Bucket(newMin.x), newRight = Bucket(newMax.x);
@@ -258,6 +268,7 @@ namespace AOITest
                     {
                         if (!isAlive || x < newLeft || x > newRight || z < newBottom || z > newTop)
                         {
+                            // 旧基准使用 List.Remove 线性查找，非新松散网格的反向槽 O(1) 删除。
                             grid[Key(x, z)].Remove(id);
                         }
                     }

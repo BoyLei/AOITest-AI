@@ -47,8 +47,8 @@ namespace AOITest
         public static AoiConfig Default => new AoiConfig(200, 1.5f, 1.2f, .2f, .5f, 10, 2, 30);
     }
 
-    // Static capsule logic. Index is a dense table key, EntityId is the durable domain ID.
-    // Root position is on the ground; Center and Bounds describe the capsule view.
+    // 目录槽是密集数组索引，可复用；EntityId 标识本次实体生命，重生时分配新 ID。
+    // Position 是地面根坐标；Center/Bounds 为胶囊的真实包围盒。
     /// <summary>
     /// 表示测试实体的独立逻辑数据以及胶囊包围盒。
     /// </summary>
@@ -92,12 +92,16 @@ namespace AOITest
     /// </summary>
     internal sealed class EntityCatalog
     {
+        // 唯一权威实体数据表；空间索引只镜像 Bounds，不拥有实体生命周期。
         private readonly EntityData[] data;
         private readonly bool[] active;
+        // 世界内单调递增身份，避免复用槽接收上一生命的迟到动作。
         private long nextEntityId;
         public int AliveCount { get; private set; }
+        // 成功修改权威目录后递增，用于上层判断目录是否发生过实际变更。
         public long Revision { get; private set; }
 
+        /// <summary>同步通知槽号、当前生命 ID、真实 Bounds 与存活状态；状态先提交再通知。</summary>
         public event Action<int, long, Bounds, bool> Changed;
         public int Count => data.Length;
 

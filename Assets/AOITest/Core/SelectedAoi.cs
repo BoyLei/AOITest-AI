@@ -9,22 +9,33 @@ namespace AOITest
     /// </summary>
     internal sealed class SelectedAoi
     {
+        // 每个世界持有一份算法适配器实例；切换只更换查询入口，不改变逻辑实体身份。
         private readonly List<IAoiCandidate> options;
+        // 最近一次传统 Query 返回的逻辑目录槽号，不是跨重生稳定的 EntityId。
         private readonly List<int> ids;
+        // 记录各索引是否已按当前快照构建；事件模式单独维护当前候选，退出时使旧索引失效。
         private readonly bool[] built;
+        // 槽号→最近命中的查询代号，Zone 可 O(1) 判断本轮候选，不必每次清空整张表。
         private readonly int[] marks;
         private AoiConfig Config => entities.Config;
 
+        // 适配器查询/对照所用 Bounds 快照，EntityCatalog 才是实体位置及生存状态的权威。
         private Bounds[] bodies;
+        // 快照模式的存活掩码，null 表示全部槽存活；事件模式直接读取目录状态。
         private bool[] active;
+        // 与 ids/marks 对应的最近一次传统查询区间，独立对照测试使用。
         private Bounds queryVolume;
         private readonly EntityCatalog entities;
+        // epoch 为查询批次标记（不是实体代次），index 为当前适配器在 options 中的位置。
         private int epoch, index;
+        // 实时模式允许事件增量；历史 benchmark 可选快照模式，避免混用两种更新口径。
         private readonly bool preferEvents;
+        // 非空代表已订阅目录事件；切换/销毁必须解绑，不能再接收旧世界变更。
         private IncrementalLooseGridCandidate eventCandidate;
         private bool trackViewDeaths;
         private readonly List<int> viewDeaths = new List<int>();
         public IReadOnlyList<int> ViewDeaths => viewDeaths;
+        // 已登记 Bounds 的保守高度带，仅向外扩张，切入事件模式时重置。用于相机候选包络。
         public float MinEventY { get; private set; }
         public float MaxEventY { get; private set; }
 
@@ -68,6 +79,7 @@ namespace AOITest
         public int Queries { get; private set; }
 
         public void ClearIndexUpdateTiming() => IndexUpdateMs = 0;
+        /// <summary>选择有效适配器；退出事件模式时先发布待处理事件，再废弃其他旧索引。</summary>
         public bool Select(int i)
         {
             if (i < 0 || i >= Count)
@@ -90,6 +102,7 @@ namespace AOITest
             if (nextEvents != null && eventCandidate != nextEvents)
             {
                 long start = Stopwatch.GetTimestamp();
+                // 初次切入事件模式要重读权威目录；之后仅处理目录 Changed 事件。
                 nextEvents.ResetEvents();
                 MinEventY = float.PositiveInfinity;
                 MaxEventY = float.NegativeInfinity;
@@ -168,6 +181,7 @@ namespace AOITest
         }
 
         public void ClearViewDeaths() => viewDeaths.Clear();
+        // 同一目录槽可能重生；generation 来自新实体 ID，用来拒绝旧身份事件。
         private void OnEntityChanged(int slot, long generation, Bounds body, bool alive)
         {
             bodies[slot] = body;
@@ -202,6 +216,7 @@ namespace AOITest
         }
 
         public void Update(Bounds[] updated) => Update(updated, null);
+        /// <summary>应用完整快照；仅当前索引被更新，事件模式禁止混入快照。</summary>
         public void Update(Bounds[] updated, bool[] active)
         {
             if (eventCandidate != null)
@@ -233,6 +248,7 @@ namespace AOITest
             IndexUpdateMs = AoiDemo.Elapsed(start);
         }
 
+        /// <summary>旧圆形/九宫格模式的包围盒候选查询，并发布本轮命中标记。</summary>
         public void Query(Vector2 center)
         {
             Vector2 anchor = UsesGrid ? GridCenter(center, Config) : center;
@@ -243,6 +259,7 @@ namespace AOITest
             QueryMs = AoiDemo.Elapsed(start);
             Queries++;
             start = Stopwatch.GetTimestamp();
+            // 极少发生的计数回绕：清除旧批次，避免历史标记误当本轮命中。
             if (epoch == int.MaxValue)
             {
                 System.Array.Clear(marks, 0, marks.Length);
@@ -297,7 +314,7 @@ namespace AOITest
 
         public static Vector2 GridCenter(Vector2 center, AoiConfig config)
         {
-            // Canonical cell index in unrounded thirds of 20m; preserves exact 20m boundaries.
+            // 使用双精度计算未舍入的三等分格宽，避免 20m 等整边界受浮点舍入影响。
             double cell = config.Inner * 2.0 / 3.0;
             return new Vector2((float)((System.Math.Floor(center.x / cell) + .5) * cell), (float)((System.Math.Floor(center.y / cell) + .5) * cell));
         }
