@@ -1,0 +1,8 @@
+PASS dirty/coalescing/teleport/generation/tombstone
+PASS fat boundary jitter/true three-dimensional bounds/relocation
+PASS cross-cell dedup/Boss/coarse/large/negative/upgrade/downgrade
+PASS same-identity skill resize: 72 same-center oscillation batches, true XYZ, fine/coarse/large retention and demotion
+PASS forced epoch rollover/tombstone/swap-back
+PASS randomized 600 batches, fixed seed=89137
+PASS legacy snapshot compatibility; O(N) discovery still recorded
+PASS assertions=118082, queries=1820, seed=89137

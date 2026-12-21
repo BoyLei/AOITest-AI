@@ -1,0 +1,9 @@
+PASS dirty/coalescing/teleport/generation/tombstone
+PASS fat boundary jitter/true three-dimensional bounds/relocation
+PASS cross-cell dedup/Boss/coarse/large/negative/upgrade/downgrade
+PASS same-identity skill resize: 72 within-layer oscillations, 8 repeated coarse/fine grow-shrink cycles, same-center large demotion, true XYZ
+PASS pure Y shrink does not demote XZ layer; real 3D query updates
+PASS forced epoch rollover/tombstone/swap-back
+PASS randomized 600 batches, fixed seed=89137
+PASS legacy snapshot compatibility; O(N) discovery still recorded
+PASS assertions=118343, queries=1843, seed=89137

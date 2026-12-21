@@ -1,0 +1,37 @@
+batch 0 Horizon WorldGrid (adapter only) n=120 mean=11.37318 P95=15.93290 P99=17.25590
+batch 0 Linear baseline n=120 mean=1.56797 P95=2.83600 P99=4.60020
+batch 0 Mirror Grid2D (rectangular adapter) n=120 mean=7.36477 P95=10.27470 P99=12.19090
+batch 0 NetOctree n=120 mean=5.10725 P95=6.57050 P99=7.59300
+batch 0 UnityOctree n=120 mean=6.33614 P95=10.51870 P99=14.85250
+batch 0 XZ fixed-grid n=120 mean=3.36133 P95=9.18180 P99=11.36180
+batch 10 Horizon WorldGrid (adapter only) n=120 mean=20.31749 P95=26.26460 P99=38.79290
+batch 10 Linear baseline n=120 mean=6.83489 P95=11.39330 P99=14.96140
+batch 10 Mirror Grid2D (rectangular adapter) n=120 mean=11.29891 P95=16.24220 P99=18.42280
+batch 10 NetOctree n=120 mean=17.57546 P95=30.89520 P99=55.19810
+batch 10 UnityOctree n=120 mean=15.46730 P95=21.78330 P99=27.16750
+batch 10 XZ fixed-grid n=120 mean=9.52504 P95=13.81950 P99=22.46530
+batch 100 Horizon WorldGrid (adapter only) n=120 mean=19.83459 P95=27.17980 P99=37.69290
+batch 100 Linear baseline n=120 mean=6.97384 P95=10.92170 P99=17.30980
+batch 100 Mirror Grid2D (rectangular adapter) n=120 mean=10.81463 P95=15.20980 P99=23.17350
+batch 100 NetOctree n=120 mean=74.25468 P95=94.42360 P99=120.73130
+batch 100 UnityOctree n=120 mean=59.33582 P95=82.75270 P99=94.55960
+batch 100 XZ fixed-grid n=120 mean=10.03112 P95=14.60380 P99=22.52660
+staged 0 Horizon WorldGrid (adapter only) n=120 mean=40.21696 P95=53.43980 P99=71.84750
+staged 0 Linear baseline n=120 mean=7.93540 P95=11.96810 P99=20.49740
+staged 0 Mirror Grid2D (rectangular adapter) n=120 mean=19.86921 P95=27.43310 P99=44.54090
+staged 0 NetOctree n=120 mean=12.95995 P95=16.50200 P99=18.72340
+staged 0 UnityOctree n=120 mean=12.41395 P95=17.13700 P99=19.74640
+staged 0 XZ fixed-grid n=120 mean=19.40782 P95=26.23100 P99=50.22860
+staged 10 Horizon WorldGrid (adapter only) n=120 mean=60.47658 P95=78.69910 P99=117.10810
+staged 10 Linear baseline n=120 mean=7.40785 P95=11.11710 P99=15.77570
+staged 10 Mirror Grid2D (rectangular adapter) n=120 mean=27.11171 P95=38.10650 P99=41.82040
+staged 10 NetOctree n=120 mean=28.03605 P95=38.07570 P99=44.57560
+staged 10 UnityOctree n=120 mean=27.43548 P95=46.15890 P99=74.42640
+staged 10 XZ fixed-grid n=120 mean=29.15562 P95=38.67540 P99=62.36390
+staged 100 Horizon WorldGrid (adapter only) n=120 mean=55.89329 P95=74.11490 P99=81.97610
+staged 100 Linear baseline n=120 mean=8.05834 P95=14.77470 P99=21.05720
+staged 100 Mirror Grid2D (rectangular adapter) n=120 mean=29.68189 P95=38.92800 P99=56.92240
+staged 100 NetOctree n=120 mean=86.54803 P95=110.72310 P99=157.39040
+staged 100 UnityOctree n=120 mean=71.37917 P95=91.48110 P99=100.85420
+staged 100 XZ fixed-grid n=120 mean=29.45999 P95=38.36390 P99=49.95270
+PASS: 4320 samples, 25375 replayed events, 36 groups, run 20261221T151708961Z. No new Unity/renderer execution; oracle result only cross-checked against existing logs.

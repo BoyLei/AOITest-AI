@@ -1,0 +1,12 @@
+Lifecycle regression; UTC 2026-12-21T15:13:18.3555360Z
+Unity 2022.3.62f3c1 / Metal
+Seed=176381; fixed dt=.1s; random steps=80
+Independent oracle: candidate IDs, zones, live membership, lease deltas, actual GameObject binding; no GPU pixel claim.
+Linear baseline: PASS frames=93, observed death=6041, respawn=6041, sequence digest=078DDF3F9941842D
+XZ fixed-grid: PASS frames=93, observed death=6041, respawn=6041, sequence digest=078DDF3F9941842D
+Horizon WorldGrid (adapter only): PASS frames=93, observed death=6041, respawn=6041, sequence digest=078DDF3F9941842D
+Mirror Grid2D (rectangular adapter): PASS frames=93, observed death=6041, respawn=6041, sequence digest=078DDF3F9941842D
+NetOctree: PASS frames=93, observed death=6041, respawn=6041, sequence digest=078DDF3F9941842D
+UnityOctree: PASS frames=93, observed death=6041, respawn=6041, sequence digest=078DDF3F9941842D
+Completed algorithms=6/6
+PASS

@@ -1,0 +1,21 @@
+UTC=2026-12-21T15:40:30.1479010Z
+Unity 2022.3.62f3c1 / Metal
+Temporary real AoiDemo, static observer, motion/lifecycle disabled, manually sequenced ordinary Update/LateUpdate.
+PASS VerifyInitial
+PASS VerifyExternalMove
+PASS VerifyLateResize
+PASS VerifyLateMoveAndDeath
+PASS VerifyRebirthAndInvalid
+PASS VerifySwitchToLegacy
+PASS VerifyLegacyExternalMove
+PASS VerifyLegacy1
+PASS VerifyLegacy2
+PASS VerifyLegacy3
+PASS VerifyLegacy4
+PASS VerifyLegacy5
+PASS VerifySwitchBack
+PASS VerifyWorldRebuild
+PASS OnDestroy event unsubscribe
+Completed=15/15
+NOTE: candidate uses real Bounds; current AOI classification and creation radius are center-position semantics; no Boss render-size/pixel claim.
+PASS
