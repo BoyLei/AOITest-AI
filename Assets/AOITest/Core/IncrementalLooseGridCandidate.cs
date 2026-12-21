@@ -514,6 +514,98 @@ namespace AOITest
             }
         }
 
+        /// <summary>
+        /// 粗略展示用：查询XZ覆盖登记格内的所有成员，不做真实Body相交判定。
+        /// 大实体用相同粗格量化范围做虚拟成员相交；此API不改变精确Query契约。
+        /// </summary>
+        public void QueryBucketMembers(Bounds volume, List<int> results)
+        {
+            if (results == null)
+            {
+                throw new ArgumentNullException(nameof(results));
+            }
+
+            if (!ValidBounds(volume))
+            {
+                throw new ArgumentException("Query Bounds must be finite and nonnegative.", nameof(volume));
+            }
+
+            results.Clear();
+            if (epoch == int.MaxValue)
+            {
+                foreach (Entry entry in activeEntries)
+                {
+                    entry.Stamp = 0;
+                }
+
+                epoch = 0;
+            }
+
+            epoch++;
+            CellRange fine = Range(volume, fineCell);
+            CellRange coarse = Range(volume, coarseCell);
+            long visitLimit = Math.Max(64L, 2L * buckets.Count);
+            if (!fine.Fits(visitLimit) || !coarse.Fits(visitLimit))
+            {
+                // 不枚举巨大区间，仍比较量化登记范围，而非实际Body或无条件全体。
+                foreach (Entry entry in activeEntries)
+                {
+                    float width = entry.Layer == FineLayer ? fineCell : coarseCell;
+                    if (BucketRangesOverlap(entry.Fat, volume, width))
+                    {
+                        VisitBucket(entry, results);
+                    }
+                }
+
+                return;
+            }
+
+            SearchBuckets(FineLayer, fine, results);
+            SearchBuckets(CoarseLayer, coarse, results);
+            foreach (Entry entry in large)
+            {
+                if (BucketRangesOverlap(entry.Fat, volume, coarseCell))
+                {
+                    VisitBucket(entry, results);
+                }
+            }
+        }
+
+        private static bool BucketRangesOverlap(Bounds first, Bounds second, float width)
+        {
+            Vector3 a = first.min, b = first.max, c = second.min, d = second.max;
+            // 使用double量化以处理超出int格索引的有限大对象。
+            return Math.Floor((double)a.x / width) <= Math.Floor((double)d.x / width) && Math.Floor((double)b.x / width) >= Math.Floor((double)c.x / width) && Math.Floor((double)a.z / width) <= Math.Floor((double)d.z / width) && Math.Floor((double)b.z / width) >= Math.Floor((double)c.z / width);
+        }
+
+        private void SearchBuckets(int layer, CellRange range, List<int> results)
+        {
+            for (long z = range.MinZ; z <= range.MaxZ; z++)
+            {
+                for (long x = range.MinX; x <= range.MaxX; x++)
+                {
+                    if (buckets.TryGetValue(new CellKey(layer, (int)x, (int)z), out var bucket))
+                    {
+                        foreach (Entry entry in bucket)
+                        {
+                            VisitBucket(entry, results);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void VisitBucket(Entry entry, List<int> results)
+        {
+            if (entry.Stamp == epoch)
+            {
+                return;
+            }
+
+            entry.Stamp = epoch;
+            results.Add(entry.Slot);
+        }
+
         public void Build(Bounds[] bodies) => Build(bodies, null);
         public void Update(Bounds[] updated) => Update(updated, null);
         /// <summary>兼容旧快照 API：重置索引并扫描全部槽，不属于直接增量性能路径。</summary>

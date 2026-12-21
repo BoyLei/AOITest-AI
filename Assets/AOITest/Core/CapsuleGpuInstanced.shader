@@ -28,7 +28,7 @@ Shader "AOITest/CapsuleGpuInstanced" {
                 Varying o;
                 float2 uv = (float2(slotId % 128u, slotId / 128u) + .5) * _Slots_TexelSize.xy;
                 float4 slot = tex2Dlod(_Slots,float4(uv,0,0));
-                float state = tex2Dlod(_AoiState,float4(slot.xy * _AoiData.x,0,0)).r;
+                float state = _AoiData.w > .5 ? slot.w / 3. : tex2Dlod(_AoiState,float4(slot.xy * _AoiData.x,0,0)).r;
                 float signY = sign(vertex.y);
                 float3 p = float3(slot.x + vertex.x * (2 * slot.z),
                     (_AoiData.z*.5) + signY * (_AoiData.z*.5 - slot.z) + (vertex.y - signY * .1) * (2 * slot.z),

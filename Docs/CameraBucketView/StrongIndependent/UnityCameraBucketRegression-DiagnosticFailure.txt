@@ -1,0 +1,21 @@
+UTC=2026-12-21T16:03:46.4735010Z Unity 2022.3.62f3c1 / Metal
+PASS coarse membership and exact Query independent oracles; assertions=40082, queries=1006, seed=72943
+FAIL System.InvalidOperationException: initial orthographic: zone discrepancy 4 expected=1 actual=0
+body=Center: (-20.00, 0.60, 0.00), Extents: (0.40, 0.60, 0.40) modeledFat=Center: (-20.00, 0.60, 0.00), Extents: (1.40, 1.60, 1.40) expectedCell=8 actualLayer=0 actualFatMin=(-21.400000, -1.000000, -1.400000) actualFatMax=(-18.600000, 2.200000, 1.400000)
+oracle inside=(-6.010000, 0.000000, -6.010002)..(6.010000, 18.999990, 6.010000) preview=(-18.010000, 0.000000, -18.010000)..(18.010000, 18.999990, 18.010000)
+production has=True heightBand=0..41.2 inside=(-2.743485, -0.000001, -2.743488)..(2.743485, 19.000000, 2.743484) preview=(-14.743490, -0.000001, -14.743490)..(14.743490, 19.000000, 14.743480)
+interest inside=0,2,1,6,9,3 preview=8,10
+direct production coarse inside=0,2,1,6,9,3 preview=0,2,1,6,9,10,8,3
+direct independent coarse inside=0,2,1,6,9,3 preview=4,0,2,1,6,9,10,8,3
+camera aspect=1 size=6 near=1 far=45 position=(0.00, 20.00, 0.00) rotation=(0.70711, 0.00000, 0.00000, 0.70711)
+production corners=(-0.136674, 19.000000, -0.136674);(-0.136674, 19.000000, 0.136674);(0.136674, 19.000000, 0.136674);(0.136674, 19.000000, -0.136674);(-6.150342, -25.000000, -6.150349);(-6.150342, -25.000010, 6.150341);(6.150342, -25.000010, 6.150341);(6.150342, -25.000000, -6.150349)
+oracle corners=(-6.000000, 18.999990, -6.000000);(6.000000, 18.999990, -6.000000);(6.000000, 18.999990, 6.000000);(-6.000000, 18.999990, 6.000000);(-6.000000, -25.000000, -6.000005);(6.000000, -25.000000, -6.000005);(6.000000, -25.000000, 5.999994);(-6.000000, -25.000000, 5.999994)
+projection=0.16667	0.00000	0.00000	0.00000
+0.00000	0.16667	0.00000	0.00000
+0.00000	0.00000	-0.04545	-1.04546
+0.00000	0.00000	0.00000	1.00000
+
+  at AOITest.AoiCameraBucketRegression+Fixture.Require (System.Boolean valid, System.String context) [0x00018] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:276 
+  at AOITest.AoiCameraBucketRegression+Fixture.Oracle (System.Int32 capacity, System.String context) [0x00184] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:426 
+  at AOITest.AoiCameraBucketRegression+Fixture.RunChecks (System.Collections.Generic.List`1[T] lines) [0x0000b] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:602 
+  at AOITest.AoiCameraBucketRegression+<Run>d__8.MoveNext () [0x0009a] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:86 

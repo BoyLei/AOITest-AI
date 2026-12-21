@@ -11,7 +11,11 @@ namespace AOITest
     internal sealed class CapsuleLeases
     {
         private readonly AoiConfig config;
-        public int Capacity => config.Capacity;
+        public int Capacity { get; }
+
+        private float[] outsideSince;
+        public int PendingInside { get; private set; }
+        public int RetainedOutside { get; private set; }
 
         private readonly int[] slots, denseIndex;
         private readonly long[] leasedEntityIds;
@@ -26,9 +30,14 @@ namespace AOITest
         public int Moves { get; private set; }
         public int ReusedLastMove { get; private set; }
 
-        public CapsuleLeases(AoiConfig config)
+        public CapsuleLeases(AoiConfig config) : this(config, config.Capacity)
+        {
+        }
+
+        public CapsuleLeases(AoiConfig config, int capacity)
         {
             this.config = config;
+            Capacity = capacity;
             slots = new int[config.Count];
             leasedEntityIds = new long[config.Count];
             denseIndex = new int[config.Count];
@@ -226,6 +235,104 @@ namespace AOITest
                 {
                     Acquire(id);
                     leasedEntityIds[id] = entities[id].EntityId;
+                }
+            }
+
+            ReusedLastMove = Math.Min(ReleasedSlots.Count, AcquiredIds.Count);
+            return ReleasedSlots.Count + AcquiredIds.Count > 0;
+        }
+
+        /// <summary>
+        /// 新相机策略：Inside已选集合优先，离开立即不授权显示但保留短暂租约，
+        /// 超时或容量压力回收。Preview/Outside不新建视图。
+        /// </summary>
+        public bool MoveInterest(CameraBucketInterest interest, EntityCatalog entities, float now, float hold, int createBudget)
+        {
+            if (outsideSince == null)
+            {
+                outsideSince = new float[config.Count];
+                Array.Fill(outsideSince, -1f);
+            }
+
+            ReleasedSlots.Clear();
+            ReleasedIds.Clear();
+            AcquiredIds.Clear();
+            Moves++;
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                int id = active[i];
+                if (!entities.IsAlive(id) || leasedEntityIds[id] != entities[id].EntityId)
+                {
+                    Release(id);
+                    continue;
+                }
+
+                if (interest.IsDesired(id))
+                {
+                    outsideSince[id] = -1;
+                    continue;
+                }
+
+                if (interest.Zone(id) == 2)
+                {
+                    // 当前Inside超出容量，优先让给已选择的候选。
+                    Release(id);
+                    continue;
+                }
+
+                if (outsideSince[id] < 0)
+                {
+                    outsideSince[id] = now;
+                }
+
+                if (now - outsideSince[id] >= hold)
+                {
+                    Release(id);
+                }
+            }
+
+            int missing = 0;
+            foreach (int id in interest.Desired)
+            {
+                if (slots[id] < 0)
+                {
+                    missing++;
+                }
+            }
+
+            int need = Mathf.Min(missing, createBudget);
+            for (int i = active.Count - 1; i >= 0 && free.Count < need; i--)
+            {
+                int id = active[i];
+                if (!interest.IsDesired(id))
+                {
+                    Release(id);
+                }
+            }
+
+            foreach (int id in interest.Desired)
+            {
+                if (createBudget <= 0 || free.Count == 0)
+                {
+                    break;
+                }
+
+                if (slots[id] < 0)
+                {
+                    Acquire(id);
+                    leasedEntityIds[id] = entities[id].EntityId;
+                    outsideSince[id] = -1f;
+                    createBudget--;
+                }
+            }
+
+            PendingInside = missing - AcquiredIds.Count;
+            RetainedOutside = 0;
+            foreach (int id in active)
+            {
+                if (!interest.IsDesired(id))
+                {
+                    RetainedOutside++;
                 }
             }
 

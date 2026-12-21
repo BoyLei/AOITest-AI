@@ -34,7 +34,11 @@ namespace AOITest
         public int LiveCount { get; private set; }
         public int BoundCount { get; private set; }
 
-        public CapsuleGameObjects(Transform parent, Shader flatShader, EntityCatalog entities)
+        public CapsuleGameObjects(Transform parent, Shader flatShader, EntityCatalog entities) : this(parent, flatShader, entities, entities == null ? 0 : entities.Config.Capacity)
+        {
+        }
+
+        public CapsuleGameObjects(Transform parent, Shader flatShader, EntityCatalog entities, int capacity)
         {
             if (!parent)
             {
@@ -52,7 +56,7 @@ namespace AOITest
             }
 
             this.entities = entities;
-            views = new SlotView[entities.Config.Capacity];
+            views = new SlotView[capacity];
             root = new GameObject("Capsules (Unity GameObject pool)");
             root.transform.SetParent(parent, false);
             root.SetActive(false);

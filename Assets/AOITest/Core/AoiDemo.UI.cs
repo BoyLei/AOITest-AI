@@ -26,16 +26,28 @@ namespace AOITest
                 if (!selector.Draw(p, CandidateName, aoi.Count, aoi.At, Switch))
                 {
                     GUI.Label(new Rect(p.x + 10, 66, p.width - 20, 22), $"Inside {Visible:N0}  |  Preview {Buffered:N0}  |  Outside {Outside:N0}");
-                    GUI.Label(new Rect(p.x + 10, 87, p.width - 20, 22), $"Query {QueryMs:F3} ms | Classify {ClassifyMs:F3} ms | Cand {BroadCount:N0}");
+                    GUI.Label(new Rect(p.x + 10, 87, p.width - 20, 22), CameraBucketMode ? $"Bucket+zone {cameraBucketMs:F3} ms | Plane {(preciseFrustum ? cameraPlaneMs.ToString("F3") : "N/A")} | Cand {BroadCount:N0}" : $"Query {QueryMs:F3} ms | Classify {ClassifyMs:F3} ms | Cand {BroadCount:N0}");
                     GUI.Label(new Rect(p.x + 10, 108, p.width - 20, 22), $"Build {BuildMs:F2} ms | Update {aoi.IndexUpdateMs:F3} ms | Present {SubmitMs:F3} ms");
-                    GUI.Label(new Rect(p.x + 10, 129, p.width - 20, 22), $"Active {config.Activation:F1}m {ActiveCount:N0} | Alive {AliveCount:N0}/{entities.Count:N0} | Camera {InCamera:N0}");
-                    GUI.Label(new Rect(p.x + 10, 226, p.width - 20, 21), UsesGrid ? $"Green {2 * config.Inner:F1}m square / amber +{config.Buffer:F1}m / blue {config.Activation:F1}m" : $"Green {config.Inner:F1}m / amber {config.Inner + config.Buffer:F1}m / blue {config.Activation:F1}m");
-                    bool nextBlack = GUI.Toggle(new Rect(p.x + 10, 248, 220, 20), showBlack, "Show black outside AOI");
-                    if (nextBlack != showBlack)
+                    GUI.Label(new Rect(p.x + 10, 129, p.width - 20, 22), CameraBucketMode ? $"Leases {ActiveCount:N0}/{leases.Capacity:N0} | Alive {AliveCount:N0} | Plane cache {(preciseFrustum && cameraInterest != null ? cameraInterest.LastPlaneTests.ToString("N0") : "N/A")}" : $"Active {config.Activation:F1}m {ActiveCount:N0} | Alive {AliveCount:N0}/{entities.Count:N0} | Camera {InCamera:N0}");
+                    GUI.Label(new Rect(p.x + 10, 226, p.width - 20, 21), CameraBucketMode && cameraInterest != null ? $"Display {RenderedCount:N0} | Wait {leases.PendingInside:N0}+{cameraInterest.CapacityDenied:N0}(cap) | Prefetch(sim) {cameraInterest.PrefetchedCount:N0}" : UsesGrid ? $"Green {2 * config.Inner:F1}m square / amber +{config.Buffer:F1}m / blue {config.Activation:F1}m" : $"Green {config.Inner:F1}m / amber {config.Inner + config.Buffer:F1}m / blue {config.Activation:F1}m");
+                    if (CameraBucketMode)
                     {
-                        showBlack = nextBlack;
-                        dirty = true;
-                        presentation.SetBlack(showBlack);
+                        bool nextPrecise = GUI.Toggle(new Rect(p.x + 10, 248, 280, 20), preciseFrustum, "Precise frustum (actual Bounds)");
+                        if (nextPrecise != preciseFrustum)
+                        {
+                            preciseFrustum = nextPrecise;
+                            dirty = true;
+                        }
+                    }
+                    else
+                    {
+                        bool nextBlack = GUI.Toggle(new Rect(p.x + 10, 248, 220, 20), showBlack, "Show black outside AOI");
+                        if (nextBlack != showBlack)
+                        {
+                            showBlack = nextBlack;
+                            dirty = true;
+                            presentation.SetBlack(showBlack);
+                        }
                     }
 
                     GUI.Label(new Rect(p.x + 10, 269, 165, 20), $"Camera {EffectiveCameraHeight:F0}m / {EffectivePitch:F0}°");
@@ -96,7 +108,7 @@ namespace AOITest
 
                     GUI.Label(new Rect(p.x + 10, 365, 285, 22), benchmarkStatus + " | probes " + (motion?.BoundaryProbes ?? 0));
                     showExtremes = GUI.Toggle(new Rect(p.x + 310, 365, 130, 22), showExtremes, "Extremes");
-                    if (showExtremes && liveStats != null)
+                    if (!CameraBucketMode && showExtremes && liveStats != null)
                     {
                         if (GUI.Button(new Rect(p.x + 10, 390, 25, 22), "<"))
                         {
@@ -164,14 +176,18 @@ namespace AOITest
         {
             float n = MapWidth(Screen.width, Screen.height);
             Rect r = new Rect(17, 37, n, n);
-            GUI.Box(new Rect(r.x - 5, r.y - 25, n + 10, n + 42), "Overview: drag the view");
+            GUI.Box(new Rect(r.x - 5, r.y - 25, n + 10, n + 42), CameraBucketMode ? "Region history (drag view)" : "Overview: drag the view");
             float extent = config.TextureExtent / config.Size;
             GUI.DrawTexture(new Rect(r.x, r.y + r.height * (1 - extent), r.width * extent, r.height * extent), MapTexture);
             Vector2 c = OnMap(r, Target), a = OnMap(r, home);
             GUI.DrawTexture(new Rect(c.x - 4, c.y - 4, 9, 9), cyan);
             GUI.DrawTexture(new Rect(a.x - 4, a.y - 4, 9, 9), pink);
-            var fringe = OnMap(r, Target + new Vector2(0, config.Inner + config.Buffer));
-            GUI.DrawTexture(new Rect(fringe.x - 2, fringe.y - 2, 5, 5), blue);
+            if (!CameraBucketMode)
+            {
+                var fringe = OnMap(r, Target + new Vector2(0, config.Inner + config.Buffer));
+                GUI.DrawTexture(new Rect(fringe.x - 2, fringe.y - 2, 5, 5), blue);
+            }
+
             var ev = Event.current;
             if (ev.button != 0)
             {

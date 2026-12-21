@@ -15,6 +15,8 @@ namespace AOITest
         private readonly Transform transform;
         private readonly EntityCatalog entities;
         private readonly Vector4[] slotPixels;
+        private readonly int capacity;
+        private bool slotVisibilityMode;
         private readonly byte[] stateBytes;
         private readonly Color32[] mapPixels;
         private readonly Mesh[] batches;
@@ -61,14 +63,19 @@ namespace AOITest
         public byte State(int id) => stateBytes[id];
         public bool ShowBlack => showBlackNow;
 
-        public AoiPresentation(Transform parent, Shader flatShader, EntityCatalog entities, Camera camera)
+        public AoiPresentation(Transform parent, Shader flatShader, EntityCatalog entities, Camera camera) : this(parent, flatShader, entities, camera, entities == null ? 0 : entities.Config.Capacity)
         {
+        }
+
+        public AoiPresentation(Transform parent, Shader flatShader, EntityCatalog entities, Camera camera, int capacity)
+        {
+            this.capacity = capacity;
             this.entities = entities;
             this.camera = camera;
-            slotPixels = new Vector4[Config.Capacity];
+            slotPixels = new Vector4[capacity];
             stateBytes = new byte[Config.Count];
             mapPixels = new Color32[Config.Count];
-            batches = new Mesh[Config.Capacity / SlotsPerMesh];
+            batches = new Mesh[capacity / SlotsPerMesh];
             root = new GameObject("AOI presentation");
             transform = root.transform;
             transform.SetParent(parent, false);
@@ -79,7 +86,7 @@ namespace AOITest
                 wrapMode = TextureWrapMode.Clamp
             };
             SetupGround(flatShader);
-            gameObjects = new CapsuleGameObjects(transform, flatShader, entities);
+            gameObjects = new CapsuleGameObjects(transform, flatShader, entities, capacity);
         }
 
         private void EnsureTextures()
@@ -105,7 +112,7 @@ namespace AOITest
                 filterMode = FilterMode.Point,
                 wrapMode = TextureWrapMode.Clamp
             };
-            slotTexture = new Texture2D(Width, Config.Capacity / Width, TextureFormat.RGBAFloat, false, true)
+            slotTexture = new Texture2D(Width, capacity / Width, TextureFormat.RGBAFloat, false, true)
             {
                 filterMode = FilterMode.Point,
                 wrapMode = TextureWrapMode.Clamp
@@ -196,21 +203,41 @@ namespace AOITest
             showBlackNow = enabled;
             if (tileMat)
             {
-                tileMat.SetVector("_AoiData", new Vector4(1f / Config.TextureExtent, enabled ? 1 : 0, Config.Height, 0));
+                tileMat.SetVector("_AoiData", new Vector4(1f / Config.TextureExtent, enabled ? 1 : 0, Config.Height, slotVisibilityMode ? 1 : 0));
             }
 
-            gpu?.SetBlack(enabled);
+            gpu?.SetVisualMode(enabled, slotVisibilityMode);
         }
 
         public void HideUntilPublished() => root.SetActive(false);
         public void Publish(Vector2 target, bool square, bool showBlack, CapsuleLeases leases, int[] zones, bool moving = false)
         {
+            PublishCore(target, square, showBlack, leases, zones, moving, false);
+        }
+
+        /// <summary>相机粗格模式使用逐租约slot显示授权，不从出生格纹理反查颜色。</summary>
+        public void PublishCameraBuckets(Vector2 target, CapsuleLeases leases, int[] renderZones, bool moving)
+        {
+            PublishCore(target, false, false, leases, renderZones, moving, true);
+        }
+
+        private void PublishCore(Vector2 target, bool square, bool showBlack, CapsuleLeases leases, int[] zones, bool moving, bool slotVisibility)
+        {
+            slotVisibilityMode = slotVisibility;
             if (!root.activeSelf)
             {
                 root.SetActive(true);
             }
 
             SetContext(target, square);
+            bool legacyOutlines = !slotVisibilityMode;
+            if (contextInner.gameObject.activeSelf != legacyOutlines)
+            {
+                contextInner.gameObject.SetActive(legacyOutlines);
+                contextOuter.gameObject.SetActive(legacyOutlines);
+                contextActive.gameObject.SetActive(legacyOutlines);
+            }
+
             SetBlack(showBlack);
             if (modeDirty)
             {
@@ -250,6 +277,21 @@ namespace AOITest
             if (Mode == 0)
             {
                 gameObjects.Publish(leases, zones, showBlack);
+            }
+            else if (slotVisibilityMode)
+            {
+                foreach (int id in leases.Active)
+                {
+                    int slot = leases.Slot(id);
+                    Vector4 value = slotPixels[slot];
+                    float state = zones[id] < 0 ? 0 : zones[id] + 1;
+                    if (value.w != state)
+                    {
+                        value.w = state;
+                        slotPixels[slot] = value;
+                        slotsDirty = true;
+                    }
+                }
             }
 
             // Keep counters meaningful even in GameObject mode; no GPU upload there.
@@ -331,7 +373,7 @@ namespace AOITest
                 for (int i = 0; i < SlotsPerMesh; i++)
                 {
                     int slot = batch * SlotsPerMesh + i, start = vertices.Count;
-                    var sample = new Vector2((slot % Width + .5f) / Width, (slot / Width + .5f) / (Config.Capacity / Width));
+                    var sample = new Vector2((slot % Width + .5f) / Width, (slot / Width + .5f) / (capacity / Width));
                     foreach (var p in pattern)
                     {
                         vertices.Add(p);

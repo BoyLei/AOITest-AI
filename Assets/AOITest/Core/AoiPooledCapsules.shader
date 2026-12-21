@@ -21,7 +21,7 @@ Shader "AOITest/PooledCapsules" {
             Varying vert(App v) {
                 Varying o;
                 float4 slot=tex2Dlod(_Slots,float4(v.center,0,0));
-                float state=tex2Dlod(_AoiState,float4(slot.xy*_AoiData.x,0,0)).r;
+                float state=_AoiData.w>.5?slot.w/3.:tex2Dlod(_AoiState,float4(slot.xy*_AoiData.x,0,0)).r;
                 float signY=sign(v.vertex.y);
                 // Reference .5m sphere centers are ±.1m. Change cap radius uniformly; change cylinder separately.
                 float3 p=float3(slot.x+v.vertex.x*(2*slot.z),(_AoiData.z*.5)+signY*(_AoiData.z*.5-slot.z)+(v.vertex.y-signY*.1)*(2*slot.z),slot.y+v.vertex.z*(2*slot.z));

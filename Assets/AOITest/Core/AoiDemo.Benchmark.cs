@@ -133,7 +133,7 @@ namespace AOITest
 
         private void RecordLiveStats()
         {
-            if (ParameterProbe || liveStats == null || evaluatedFrame != Time.frameCount || aoi.Queries == liveLastQuery)
+            if (CameraBucketMode || ParameterProbe || liveStats == null || evaluatedFrame != Time.frameCount || aoi.Queries == liveLastQuery)
             {
                 return;
             }

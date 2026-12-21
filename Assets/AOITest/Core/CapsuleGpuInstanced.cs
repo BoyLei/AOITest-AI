@@ -113,15 +113,18 @@ namespace AOITest
             active = enabled;
         }
 
-        internal void SetBlack(bool enabled)
+        internal void SetBlack(bool enabled) => SetVisualMode(enabled, false);
+        internal void SetVisualMode(bool enabled, bool slotVisibility)
         {
             float next = enabled ? 1f : 0f;
-            if (aoiData.y == next || !material)
+            float mode = slotVisibility ? 1f : 0f;
+            if (aoiData.y == next && aoiData.w == mode || !material)
             {
                 return;
             }
 
             aoiData.y = next;
+            aoiData.w = mode;
             material.SetVector(aoiDataPropertyId, aoiData);
         }
 

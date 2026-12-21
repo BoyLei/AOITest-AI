@@ -1,0 +1,1 @@
+PASS coarse membership and exact Query independent oracles; assertions=40082, queries=1006, seed=72943

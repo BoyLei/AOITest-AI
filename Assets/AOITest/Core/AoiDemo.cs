@@ -85,6 +85,31 @@ namespace AOITest
         [SerializeField, Range(1, 32), Tooltip("增量网格细格宽度，粗格固定4倍；修改将重置演示世界。")]
         private float incrementalFineCell = 8;
         private float lastIncrementalFineCell;
+        [Header("Camera bucket view (incremental candidate)")]
+        [SerializeField, Tooltip("仅显示实际Bounds与相机视锥相交的已加载Inside；默认关闭。")]
+        private bool preciseFrustum;
+        [SerializeField, Range(256, 8192)]
+        private int cameraViewSlots = 4096;
+        [SerializeField, Range(1, 512)]
+        private int cameraCreatesPerFrame = 128;
+        [SerializeField, Range(0, 256)]
+        private int previewPrefetchPerFrame = 32;
+        [SerializeField, Range(0, 1024)]
+        private int previewCacheLimit = 256;
+        [SerializeField, Range(0, 10)]
+        private float outsideHoldSeconds = 2;
+        private CameraBucketInterest cameraInterest;
+        private int[] renderZones;
+        private long cameraInterestRevision = -1;
+        private float lastCameraInterestBuffer = -1;
+        private bool lastPreciseFrustum;
+        private int cameraAuthorizedDisplays;
+        private double cameraBucketMs, cameraPlaneMs;
+        private int cameraBudgetFrame = -1, remainingCameraCreates, remainingPreviewPrefetch;
+        private bool CameraBucketMode => aoi != null && aoi.UsesIncrementalEvents && !benchmarkRunning && !legacySmoke && !ParameterProbe;
+        private int CameraViewCapacity => Mathf.Max(256, Mathf.CeilToInt(Mathf.Min(entities.Count, Mathf.Clamp(cameraViewSlots, 256, 8192)) / 256f) * 256);
+
+        private int CapacityFor(int candidateIndex) => !benchmarkRunning && !legacySmoke && !ParameterProbe && aoi.IsIncrementalAt(candidateIndex) ? CameraViewCapacity : config.Capacity;
         [SerializeField, Range(0, 2)]
         private int selectedRenderer;
         // Test probe uses real frame dispatch but excludes unrelated physical input and GUI.
@@ -147,19 +172,19 @@ namespace AOITest
         public int Visible { get; private set; }
         public int Buffered { get; private set; }
         public int ActiveCount => leases.Active.Count;
-        public int Outside => ActiveCount - Visible - Buffered;
+        public int Outside => CameraBucketMode ? AliveCount - Visible - Buffered : ActiveCount - Visible - Buffered;
         public int InCamera { get; private set; }
         public int RenderedCount { get; private set; }
         public int ShaderUpdates { get; private set; }
         public int StaticTilesBuilt => presentation?.MeshCount ?? 0;
         public int GuardedVisibleTileCount => StaticTilesBuilt;
         private int RendererMode => presentation.Mode;
-        public int BroadCount => aoi.BroadCount;
+        public int BroadCount => CameraBucketMode && cameraInterest != null ? cameraInterest.Inside.Count : aoi.BroadCount;
 
         // No lease is separate from classification. The -1 upload sentinel is private.
         public DemoAoiState GetAoiState(int index) => zones[index] < 0 ? DemoAoiState.Outside : (DemoAoiState)zones[index];
         public bool HasCapsuleViewLease(int index) => leases.Slot(index) >= 0;
-        public double QueryMs => aoi.QueryMs;
+        public double QueryMs => CameraBucketMode ? cameraBucketMs : aoi.QueryMs;
         public double ClassifyMs { get; private set; }
         public double SubmitMs { get; private set; }
         private double BuildMs => aoi.BuildMs;
@@ -338,14 +363,20 @@ namespace AOITest
             nextMotionBounds = motion != null ? new Bounds[next.Count] : null;
             motionMs = 0;
             ResetLiveStats();
-            leases = new CapsuleLeases(next);
+            cameraInterest = null;
+            cameraInterestRevision = -1;
+            cameraBudgetFrame = -1;
+            renderZones = null;
             zones = new int[next.Count];
             Array.Fill(zones, -1);
             lastIncrementalFineCell = AoiConfig.FiniteClamp(incrementalFineCell, 1, 32, 8);
             aoi = legacySmoke ? new SelectedAoi(entities, frustumBounds, selectedAlgorithm) : new SelectedAoi(entities, frustumBounds, selectedAlgorithm, !benchmarkRunning || restoreEventMode, lastIncrementalFineCell);
             selectedAlgorithm = aoi.Index;
+            aoi.EnableViewDeathTracking(CameraBucketMode);
+            int capacity = CapacityFor(selectedAlgorithm);
+            leases = new CapsuleLeases(next, capacity);
             long started = Stopwatch.GetTimestamp();
-            presentation = new AoiPresentation(transform, flatShader, entities, observer);
+            presentation = new AoiPresentation(transform, flatShader, entities, observer, capacity);
             if (!presentation.Select(Mathf.Clamp(selectedRenderer, 0, 2)))
             {
                 rendererError = presentation.RendererError;
@@ -395,7 +426,8 @@ namespace AOITest
         private bool ReplaceRepresentation(int nextIndex, int nextMode)
         {
             // Prepare while old remains valid; preparation never enables a backend.
-            var next = new AoiPresentation(transform, flatShader, entities, observer);
+            int capacity = CapacityFor(nextIndex);
+            var next = new AoiPresentation(transform, flatShader, entities, observer, capacity);
             next.HideUntilPublished();
             if (!next.Select(nextMode))
             {
@@ -418,10 +450,20 @@ namespace AOITest
                 throw;
             }
 
+            aoi.EnableViewDeathTracking(CameraBucketMode);
             retiredStatePublishes += presentation.StateUploads;
             presentation.Dispose(); // disables old roots and detaches any old GPU command now
             presentation = next;
             lastResetReturns = leases.Reset();
+            if (leases.Capacity != capacity)
+            {
+                leases = new CapsuleLeases(config, capacity);
+            }
+
+            cameraInterest = null;
+            cameraInterestRevision = -1;
+            cameraBudgetFrame = -1;
+            renderZones = null;
             lastResetRents = 0;
             Array.Fill(zones, -1);
             lastAoiTarget = new Vector2(float.NaN, float.NaN);
@@ -634,8 +676,106 @@ namespace AOITest
             dirty = true;
         }
 
+        private void EvaluateCameraBuckets()
+        {
+            int before = totalStateChanges;
+            long start = Stopwatch.GetTimestamp();
+            if (cameraInterest == null)
+            {
+                cameraInterest = new CameraBucketInterest(entities);
+                renderZones = new int[entities.Count];
+                Array.Fill(renderZones, -1);
+                cameraInterestRevision = -1;
+            }
+
+            if (backendChanged || cameraInterestRevision != entities.Revision || cameraInterest.CameraChanged(observer) || lastCameraInterestBuffer != config.Buffer)
+            {
+                cameraInterest.Evaluate(observer, aoi, config.Buffer, leases.Capacity);
+                cameraInterestRevision = entities.Revision;
+                lastCameraInterestBuffer = config.Buffer;
+                foreach (int id in cameraInterest.Changed)
+                {
+                    SetZone(id, entities.IsAlive(id) ? cameraInterest.Zone(id) : -1);
+                }
+            }
+
+            foreach (int id in aoi.ViewDeaths)
+            {
+                if (!entities.IsAlive(id))
+                {
+                    SetZone(id, -1);
+                }
+            }
+
+            aoi.ClearViewDeaths();
+            cameraBucketMs = Elapsed(start);
+            ClassifyMs = 0; // 新面板报告合并的粗格+三态时间，而非历史单项。
+            backendChanged = false;
+            Visible = cameraInterest.Inside.Count;
+            Buffered = cameraInterest.Preview.Count;
+            start = Stopwatch.GetTimestamp();
+            if (cameraBudgetFrame != Time.frameCount)
+            {
+                cameraBudgetFrame = Time.frameCount;
+                remainingCameraCreates = Mathf.Clamp(cameraCreatesPerFrame, 1, 512);
+                remainingPreviewPrefetch = Mathf.Clamp(previewPrefetchPerFrame, 0, 256);
+            }
+
+            remainingPreviewPrefetch -= cameraInterest.Prewarm(remainingPreviewPrefetch, Mathf.Clamp(previewCacheLimit, 0, 1024));
+            frameRents = frameReturns = 0;
+            if (leases.MoveInterest(cameraInterest, entities, Time.unscaledTime, AoiConfig.FiniteClamp(outsideHoldSeconds, 0, 10, 2), remainingCameraCreates))
+            {
+                frameRents = leases.AcquiredIds.Count;
+                frameReturns = leases.ReleasedIds.Count;
+                remainingCameraCreates -= frameRents;
+                presentation.ApplyLeases(leases);
+            }
+
+            leaseMs = Elapsed(start);
+            cameraPlaneMs = 0;
+            if (preciseFrustum && !cameraInterest.ExactReady)
+            {
+                start = Stopwatch.GetTimestamp();
+                cameraInterest.RefreshExact(observer);
+                cameraPlaneMs = Elapsed(start);
+            }
+
+            start = Stopwatch.GetTimestamp();
+            cameraAuthorizedDisplays = 0;
+            InCamera = preciseFrustum ? 0 : -1;
+            foreach (int id in leases.Active)
+            {
+                bool visible = cameraInterest.IsVisible(id, preciseFrustum);
+                renderZones[id] = visible ? 2 : -1;
+                if (visible)
+                {
+                    cameraAuthorizedDisplays++;
+                }
+
+                if (preciseFrustum && cameraInterest.Zone(id) == 2 && cameraInterest.IntersectsFrustum(id))
+                {
+                    InCamera++;
+                }
+            }
+
+            frustumMs = Elapsed(start);
+            frameChanges = totalStateChanges - before;
+            evaluatedFrame = Time.frameCount;
+            stateTimestamp = Time.realtimeSinceStartupAsDouble;
+            lastAoiTarget = Target;
+            rebuilding = false;
+            dirty = false;
+        }
+
+        private bool CameraBucketNeedsTick() => CameraBucketMode && (cameraInterest == null || cameraInterest.CameraChanged(observer) || leases.PendingInside > 0 || leases.RetainedOutside > 0 || cameraInterest.PrefetchedCount > Mathf.Clamp(previewCacheLimit, 0, 1024) || cameraInterest.WaitingPreviewCount > 0 && cameraInterest.PrefetchedCount < previewCacheLimit && previewPrefetchPerFrame > 0);
         private void Evaluate()
         {
+            if (CameraBucketMode)
+            {
+                EvaluateCameraBuckets();
+                return;
+            }
+
             int changesBefore = totalStateChanges;
             long frustumStart = Stopwatch.GetTimestamp();
             GeometryUtility.CalculateFrustumPlanes(observer, inside);
@@ -712,10 +852,18 @@ namespace AOITest
         private void PublishWorld()
         {
             long start = Stopwatch.GetTimestamp();
-            presentation.Publish(Target, UsesGrid, showBlack, leases, zones, motion != null || committedEventChanges);
+            if (CameraBucketMode)
+            {
+                presentation.PublishCameraBuckets(Target, leases, renderZones, motion != null || committedEventChanges);
+            }
+            else
+            {
+                presentation.Publish(Target, UsesGrid, showBlack, leases, zones, motion != null || committedEventChanges);
+            }
+
             publishedFrame = Time.frameCount;
             ShaderUpdates++;
-            RenderedCount = InCamera;
+            RenderedCount = CameraBucketMode ? cameraAuthorizedDisplays : InCamera;
             publishLagMs = Math.Max(0, (Time.realtimeSinceStartupAsDouble - stateTimestamp) * 1000d);
             SubmitMs = Elapsed(start);
         }
@@ -769,6 +917,17 @@ namespace AOITest
                 Switch(Mathf.Clamp(selectedAlgorithm, 0, aoi.Count - 1));
             }
 
+            if (CameraBucketMode && leases.Capacity != CameraViewCapacity)
+            {
+                ReplaceRepresentation(aoi.Index, RendererMode);
+            }
+
+            if (lastPreciseFrustum != preciseFrustum)
+            {
+                lastPreciseFrustum = preciseFrustum;
+                dirty = true;
+            }
+
             if (Mathf.Clamp(selectedRenderer, 0, 2) != RendererMode)
             {
                 SwitchRenderer(Mathf.Clamp(selectedRenderer, 0, 2));
@@ -811,7 +970,7 @@ namespace AOITest
             liveAllocatedBefore = ReadAllocated();
             liveAllocationAvailable = liveAllocatedBefore >= 0;
             AdvanceLifecycleAndMotion(Mathf.Min(Time.unscaledDeltaTime, .05f));
-            if (dirty || measureEvery || viewportChanged || motion != null)
+            if (dirty || measureEvery || viewportChanged || motion != null || CameraBucketNeedsTick())
             {
                 Evaluate();
             }
@@ -854,6 +1013,12 @@ namespace AOITest
             else if (!benchmarkRunning && !aoi.UsesIncrementalEvents && entities.Revision != lastIndexedRevision)
             {
                 PublishCatalogSnapshot(0, false);
+                Evaluate();
+            }
+
+            if (CameraBucketMode && cameraInterest != null && cameraInterest.CameraChanged(observer))
+            {
+                publishedFrame = -1;
                 Evaluate();
             }
 

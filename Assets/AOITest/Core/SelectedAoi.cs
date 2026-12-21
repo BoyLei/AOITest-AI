@@ -22,6 +22,12 @@ namespace AOITest
         private int epoch, index;
         private readonly bool preferEvents;
         private IncrementalLooseGridCandidate eventCandidate;
+        private bool trackViewDeaths;
+        private readonly List<int> viewDeaths = new List<int>();
+        public IReadOnlyList<int> ViewDeaths => viewDeaths;
+        public float MinEventY { get; private set; }
+        public float MaxEventY { get; private set; }
+
         public SelectedAoi(EntityCatalog entities, Bounds[] bodies, int initialIndex = 0) : this(entities, bodies, initialIndex, false, 8, false)
         {
         }
@@ -44,6 +50,9 @@ namespace AOITest
 
         public int Count => options.Count;
         public bool UsesIncrementalEvents => eventCandidate != null;
+
+        public bool IsIncrementalAt(int candidateIndex) => options[candidateIndex] is IncrementalLooseGridCandidate;
+        public void QueryBucketMembers(Bounds volume, List<int> results) => eventCandidate.QueryBucketMembers(volume, results);
         public bool HasPendingEvents => eventCandidate != null && eventCandidate.PendingCount > 0;
         public int Index => index;
         public string Name => At(index);
@@ -82,12 +91,15 @@ namespace AOITest
             {
                 long start = Stopwatch.GetTimestamp();
                 nextEvents.ResetEvents();
+                MinEventY = float.PositiveInfinity;
+                MaxEventY = float.NegativeInfinity;
                 for (int slot = 0; slot < entities.Count; slot++)
                 {
                     bodies[slot] = entities[slot].Bounds;
                     if (entities.IsAlive(slot))
                     {
                         nextEvents.QueueUpsert(slot, entities[slot].EntityId, bodies[slot]);
+                        ExtendHeightBand(bodies[slot]);
                     }
                 }
 
@@ -135,19 +147,42 @@ namespace AOITest
             {
                 entities.Changed -= OnEntityChanged;
                 eventCandidate = null;
+                EnableViewDeathTracking(false);
             }
         }
 
+        private void ExtendHeightBand(Bounds body)
+        {
+            MinEventY = Mathf.Min(MinEventY, body.min.y);
+            MaxEventY = Mathf.Max(MaxEventY, body.max.y);
+        }
+
+        /// <summary>相机粗格模式仅记录确有发生的死亡事件，供历史区域图清理。</summary>
+        public void EnableViewDeathTracking(bool enabled)
+        {
+            trackViewDeaths = enabled;
+            if (!enabled)
+            {
+                viewDeaths.Clear();
+            }
+        }
+
+        public void ClearViewDeaths() => viewDeaths.Clear();
         private void OnEntityChanged(int slot, long generation, Bounds body, bool alive)
         {
             bodies[slot] = body;
             if (alive)
             {
+                ExtendHeightBand(body);
                 eventCandidate.QueueUpsert(slot, generation, body);
             }
             else
             {
                 eventCandidate.QueueRemove(slot, generation);
+                if (trackViewDeaths)
+                {
+                    viewDeaths.Add(slot);
+                }
             }
         }
 

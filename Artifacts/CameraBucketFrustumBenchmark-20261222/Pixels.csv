@@ -1,0 +1,19 @@
+run_id,renderer,precise,tick,width,height,bright_white_pixels,image_file
+20261221T160606272Z,Unity GameObject,0,0,640,360,90051,Renderer-0-Precise-0-Tick-0.png
+20261221T160606272Z,Unity GameObject,0,59,640,360,101280,Renderer-0-Precise-0-Tick-59.png
+20261221T160606272Z,Unity GameObject,0,119,640,360,99319,Renderer-0-Precise-0-Tick-119.png
+20261221T160606272Z,Unity GameObject,1,0,640,360,90051,Renderer-0-Precise-1-Tick-0.png
+20261221T160606272Z,Unity GameObject,1,59,640,360,101280,Renderer-0-Precise-1-Tick-59.png
+20261221T160606272Z,Unity GameObject,1,119,640,360,99319,Renderer-0-Precise-1-Tick-119.png
+20261221T160606272Z,GPU DrawInstanced (indirect),0,0,640,360,90051,Renderer-1-Precise-0-Tick-0.png
+20261221T160606272Z,GPU DrawInstanced (indirect),0,59,640,360,101280,Renderer-1-Precise-0-Tick-59.png
+20261221T160606272Z,GPU DrawInstanced (indirect),0,119,640,360,99319,Renderer-1-Precise-0-Tick-119.png
+20261221T160606272Z,GPU DrawInstanced (indirect),1,0,640,360,90051,Renderer-1-Precise-1-Tick-0.png
+20261221T160606272Z,GPU DrawInstanced (indirect),1,59,640,360,101280,Renderer-1-Precise-1-Tick-59.png
+20261221T160606272Z,GPU DrawInstanced (indirect),1,119,640,360,99319,Renderer-1-Precise-1-Tick-119.png
+20261221T160606272Z,Persistent mesh (pooled DrawMesh equivalent),0,0,640,360,90051,Renderer-2-Precise-0-Tick-0.png
+20261221T160606272Z,Persistent mesh (pooled DrawMesh equivalent),0,59,640,360,101280,Renderer-2-Precise-0-Tick-59.png
+20261221T160606272Z,Persistent mesh (pooled DrawMesh equivalent),0,119,640,360,99319,Renderer-2-Precise-0-Tick-119.png
+20261221T160606272Z,Persistent mesh (pooled DrawMesh equivalent),1,0,640,360,90051,Renderer-2-Precise-1-Tick-0.png
+20261221T160606272Z,Persistent mesh (pooled DrawMesh equivalent),1,59,640,360,101280,Renderer-2-Precise-1-Tick-59.png
+20261221T160606272Z,Persistent mesh (pooled DrawMesh equivalent),1,119,640,360,99319,Renderer-2-Precise-1-Tick-119.png
