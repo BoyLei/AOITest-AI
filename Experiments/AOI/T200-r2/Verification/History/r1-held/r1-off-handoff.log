@@ -1,0 +1,11 @@
+MIXED,order=0,offOrOn=O,oldAccepted=False,newAccepted=False,actual=3.0625,expected=3.0625,writes=0,active=True,fast=0
+PASS old 50ms source dispatch 0
+MIXED,order=1,offOrOn=O,oldAccepted=False,newAccepted=True,actual=3.0541666,expected=3.0541666,writes=1,active=True,fast=0
+PASS old 50ms source dispatch 1
+MIXED,order=2,offOrOn=O,oldAccepted=False,newAccepted=True,actual=3.0541666,expected=3.0541666,writes=1,active=True,fast=0
+PASS old 50ms source dispatch 2
+PASS valid new 50ms takeover
+PASS valid new 50ms takeover
+PASS valid new 50ms takeover
+PASS valid new 50ms takeover
+groups=7 integer_assertions=319 failed=0

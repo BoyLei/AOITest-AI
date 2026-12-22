@@ -47,3 +47,10 @@
 [R10 修复与工作流日志](R10-GreenBox-WorkflowLog.md) · [前一轮 R9 独立交叉对照](../../Experiments/AOI/R9/CrossValidation.md)
 
 恢复独立绿色200ms扫掠P与正式防抖A；明确原设计转译偏差、各职责关卡、双审冻结、旧版RED和修订后独立反例。独立22组922断言通过，固定A两臂开P反而慢19.62%，P95慢12.98%，尚不启用。日志提供源与证据包哈希，实际 R10 代码及实验原件仍在项目资料空间。
+
+
+## T200 r2：200ms 客户端已承诺表现计划
+
+[设计、流程图与边界](T200-r2/Design.md) · [冻结源码、测试与复现](../../Experiments/AOI/T200-r2/) · [逐帧数据与复算](../../Experiments/AOI/T200-r2/Verification/performance/report/REPORT.md) · [独立审查与归因](../../Experiments/AOI/T200-r2/Review/)。
+
+17,689 个全移动实体、已持有完整 200ms 路线的云端对照：均值 11.7878→5.6229 ms/帧，P95 20.2671→14.9982 ms；不含真实 Unity 控制器接入，不改默认配置。50ms 仅作原模拟接包输入的历史对照。

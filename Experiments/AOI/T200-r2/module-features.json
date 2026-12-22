@@ -1,0 +1,44 @@
+[
+  {
+    "id": "P1",
+    "requirement": "真实生产者、会话、时钟和可撤回计划",
+    "source": "Prediction/IncrementalLooseGridCandidate.Presentation.cs",
+    "locally_tested": true,
+    "local_evidence": "Evidence/Plan.log"
+  },
+  {
+    "id": "P2",
+    "requirement": "三分支和可存储的严格安全前缀",
+    "source": "Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs",
+    "locally_tested": true,
+    "local_evidence": "Evidence/Plan.log"
+  },
+  {
+    "id": "P3",
+    "requirement": "旧路和事务发布接合",
+    "source": "Prediction/IncrementalLooseGridCandidate.cs",
+    "locally_tested": true,
+    "local_evidence": "Evidence/Plan.log"
+  },
+  {
+    "id": "P4",
+    "requirement": "实跑行为及其反例",
+    "source": "Evidence/Plan.log",
+    "locally_tested": true,
+    "local_evidence": "Evidence/Plan.log"
+  },
+  {
+    "id": "A1-2",
+    "requirement": "新旧来源唯一与同事务一次实际发布",
+    "source": "Prediction/IncrementalLooseGridCandidate.Certified.cs + Presentation.cs",
+    "locally_tested": true,
+    "local_evidence": "Evidence/Ownership.log"
+  },
+  {
+    "id": "A1-1",
+    "requirement": "到期优先真实B的元数据扩张；正负闭边分辨",
+    "source": "Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs + Presentation.cs",
+    "locally_tested": true,
+    "local_evidence": "Evidence/Boundary.log"
+  }
+]
