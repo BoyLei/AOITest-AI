@@ -1,0 +1,8 @@
+Unity=2022.3.62f3c1
+platform=OSXEditor
+bounds=UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+backend=Mono.Runtime
+CPU=Apple M1 Pro
+N=17689
+seed=0
+arm=O

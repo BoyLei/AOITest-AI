@@ -54,3 +54,6 @@
 [设计、流程图与边界](T200-r2/Design.md) · [冻结源码、测试与复现](../../Experiments/AOI/T200-r2/) · [逐帧数据与复算](../../Experiments/AOI/T200-r2/Verification/performance/report/REPORT.md) · [独立审查与归因](../../Experiments/AOI/T200-r2/Review/)。
 
 17,689 个全移动实体、已持有完整 200ms 路线的云端对照：均值 11.7878→5.6229 ms/帧，P95 20.2671→14.9982 ms；不含真实 Unity 控制器接入，不改默认配置。50ms 仅作原模拟接包输入的历史对照。
+
+
+[同一 T200 r2，Mac Unity/Mono 独立复测](../../Experiments/AOI/T200-r2/Mac-Unity/Output/Mac-K-Report.md) · [复现与逐帧数据](../../Experiments/AOI/T200-r2/Mac-Unity/)。固定 200ms 真实计划的 17,689 满移：平均 17.6827→7.3319 ms/帧（−58.54%），P95 37.9615→30.1000 ms（−20.71%）。本机两臂逐帧同轨，跨平台坐标位哈希不完全相同，不能混算两机耗时。
