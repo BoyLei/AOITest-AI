@@ -1,0 +1,1 @@
+PASS Fish source + adapter C# 7.3 against SDK netstandard reference (no implicit framework or third-party deps)

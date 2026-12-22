@@ -1,0 +1,50 @@
+{
+  "upstream/Celerity/LICENSE": {
+    "blob": "fd2490b906868b290205e58e9abd2c51cdf3d621",
+    "url": "https://raw.githubusercontent.com/marius-bughiu/Celerity/b83f066516b6fb03732c212f156848ba599bbe6c/LICENSE"
+  },
+  "upstream/Celerity/ScheduledTimer.cs": {
+    "blob": "21c292cf31116118cb89e044e13110f63d1fe605",
+    "url": "https://raw.githubusercontent.com/marius-bughiu/Celerity/b83f066516b6fb03732c212f156848ba599bbe6c/src/Celerity/Collections/ScheduledTimer.cs"
+  },
+  "upstream/Celerity/TimerHandle.cs": {
+    "blob": "ddd4482c5bbfaaf6e59f9347d42631bb99a1dbde",
+    "url": "https://raw.githubusercontent.com/marius-bughiu/Celerity/b83f066516b6fb03732c212f156848ba599bbe6c/src/Celerity/Collections/TimerHandle.cs"
+  },
+  "upstream/Celerity/TimerWheel.cs": {
+    "blob": "cb759b110693d20c0c072e023809bdb313ea7520",
+    "url": "https://raw.githubusercontent.com/marius-bughiu/Celerity/b83f066516b6fb03732c212f156848ba599bbe6c/src/Celerity/Collections/TimerWheel.cs"
+  },
+  "upstream/Fancy/0.TimerWheel.cs": {
+    "blob": "494021dd1146bcff7374be80aa283613af19a0bf",
+    "url": "https://raw.githubusercontent.com/fancyhub/UnityLibs/e1b05839d86f2255d7f50b2bfeb79ad1bc44f075/UnityLibs/Packages/com.fancyhub.unitylibs.timewheel/Runtime/0.TimerWheel.cs"
+  },
+  "upstream/Fancy/BitUtil.cs": {
+    "blob": "8a1dac0a13d2fcffbce891f147c11c223458f472",
+    "url": "https://raw.githubusercontent.com/fancyhub/UnityLibs/e1b05839d86f2255d7f50b2bfeb79ad1bc44f075/UnityLibs/Packages/com.fancyhub.unitylibs.bitutil/Runtime/BitUtil.cs"
+  },
+  "upstream/Fancy/LICENSE": {
+    "blob": "cbb0349752850350b78a3b6b16568bfcd6afeb16",
+    "url": "https://raw.githubusercontent.com/fancyhub/UnityLibs/e1b05839d86f2255d7f50b2bfeb79ad1bc44f075/LICENSE"
+  },
+  "upstream/Fancy/LinkListExt.cs": {
+    "blob": "3d995dff89100dd61fd0509bcdd67dc475387b2b",
+    "url": "https://raw.githubusercontent.com/fancyhub/UnityLibs/e1b05839d86f2255d7f50b2bfeb79ad1bc44f075/UnityLibs/Packages/com.fancyhub.unitylibs.collection/Runtime/LinkListExt.cs"
+  },
+  "upstream/FishMMO/LICENSE": {
+    "blob": "e0e50fc66b80a274019cc49aac43682cb2fe121c",
+    "url": "https://raw.githubusercontent.com/jimdroberts/FishMMO/1155a0dee2f99be82fb358628c88f1bb4c280577/LICENSE"
+  },
+  "upstream/FishMMO/TimerWheel.cs": {
+    "blob": "a263d0aab5125448b72984ec1b4de9f0d4251091",
+    "url": "https://raw.githubusercontent.com/jimdroberts/FishMMO/1155a0dee2f99be82fb358628c88f1bb4c280577/FishMMO-Unity/Assets/FishMMO/Core/Runtime/Systems/TimerWheel.cs"
+  },
+  "upstream/Mark/LICENSE": {
+    "blob": "30380b38c247013e8d5a32d98c80bfd2a5c77d69",
+    "url": "https://raw.githubusercontent.com/markhammond/timerwheel/942e32038f6631f83051387db28c505e8fb0153e/LICENSE"
+  },
+  "upstream/Mark/TimerWheel.cs": {
+    "blob": "395fe24b5af3945e8af377d7144bfc84ad726337",
+    "url": "https://raw.githubusercontent.com/markhammond/timerwheel/942e32038f6631f83051387db28c505e8fb0153e/src/TimerWheel/TimerWheel.cs"
+  }
+}
