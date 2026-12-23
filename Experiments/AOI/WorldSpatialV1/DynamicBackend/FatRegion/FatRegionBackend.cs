@@ -1,0 +1,948 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+
+namespace WorldSpatial.V1.DynamicBackend.FatRegion;
+
+/// <summary>
+/// 单世界单写者的动态抗抖区带后端：为每个稳定实体维护正式 A、真实紧致 B 标量、完整登记 G 与单实体复查预约。
+/// 使用 A05 直接计算保守 A（不物化 B）、使用 A06 原子写入正式成员差量；预测只在已证明 G 内扩 A，
+/// 不提前登记预测格，实际跨界只按真实目标重建局部 A/G，转向保留已安全扩过的边，失效运动使旧预约修订作废。
+/// </summary>
+public sealed class FatRegionBackend
+{
+    private enum ExpansionKind
+    {
+        None,
+        Contained,
+        Expanded,
+        Truncated,
+        Blocked
+    }
+
+    /// <summary>单个实体的正式抗抖外盒、紧致形状标量、已登记格集合与当前预约/计划。</summary>
+    private sealed class EntityRegion
+    {
+        /// <summary>以初建结果创建记录；后续 A/G 与预约由后端单写者维护。</summary>
+        public EntityRegion(WorldBounds fatBounds, WorldBounds tightBounds, HashSet<CellKey> cells, RealPose pose, ShapeConfig shape, MotionPlan? plan)
+        {
+            FatBounds = fatBounds;
+            TightBounds = tightBounds;
+            Cells = cells;
+            LastPose = pose;
+            Shape = shape;
+            Plan = plan;
+        }
+
+        /// <summary>当前已发布正式抗抖外盒 A。</summary>
+        public WorldBounds FatBounds { get; set; }
+
+        /// <summary>当前真实形状的紧致外接标量 B，用于包含与预约判断。</summary>
+        public WorldBounds TightBounds { get; set; }
+
+        /// <summary>当前正式登记在 A06 的完整格集合 G；始终完整覆盖 A 与真实 B。</summary>
+        public HashSet<CellKey> Cells { get; set; }
+
+        /// <summary>最近一次权威实际位姿。</summary>
+        public RealPose LastPose { get; set; }
+
+        /// <summary>最近一次权威冷形状配置。</summary>
+        public ShapeConfig Shape { get; set; }
+
+        /// <summary>当前有效运动计划；null 表示没有可信运动依据。</summary>
+        public MotionPlan? Plan { get; set; }
+
+        /// <summary>单调预约修订号；每次重签或作废递增。</summary>
+        public long ReservationRevision { get; set; }
+
+        /// <summary>下一次必须读取权威实际值复查的绝对 tick。</summary>
+        public long NextCheckTick { get; set; }
+    }
+
+    private readonly WorldSession owner;
+    private readonly CellMembershipIndex membership;
+    private readonly OnDemandGeometry geometry;
+    private readonly FatRegionSettings settings;
+    private readonly Dictionary<EntityHandle, EntityRegion> regions = new();
+
+    /// <summary>创建绑定到世界会话、A06 成员索引与 A05 几何入口的 FatRegion 后端；所有引用须属同世界，不启动线程。</summary>
+    public FatRegionBackend(WorldSession owner, CellMembershipIndex membership, OnDemandGeometry geometry, FatRegionSettings settings)
+    {
+        if (owner.WorldId <= 0 || owner.SessionId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(owner));
+        }
+        if (membership is null)
+        {
+            throw new ArgumentNullException(nameof(membership));
+        }
+        if (geometry is null)
+        {
+            throw new ArgumentNullException(nameof(geometry));
+        }
+        if (settings is null)
+        {
+            throw new ArgumentNullException(nameof(settings));
+        }
+        if (membership.Owner != owner)
+        {
+            throw new ArgumentException("Membership index belongs to another world session.", nameof(membership));
+        }
+        this.owner = owner;
+        this.membership = membership;
+        this.geometry = geometry;
+        this.settings = settings;
+    }
+
+    /// <summary>本后端唯一接受的世界会话归属。</summary>
+    public WorldSession Owner => owner;
+
+    /// <summary>本后端使用的格层、格宽、余量、时基与预测上限配置。</summary>
+    public FatRegionSettings Settings => settings;
+
+    /// <summary>成功初次登记的次数。</summary>
+    public long RegistrationCount { get; private set; }
+
+    /// <summary>实际到期或触发复核的次数（不含普通 A 内快速路径）。</summary>
+    public long RecheckCount { get; private set; }
+
+    /// <summary>按实际输入重建正式 G 的次数。</summary>
+    public long RebuildCount { get; private set; }
+
+    /// <summary>P 出 A 且整盒全格已在 G 内、只扩 A 的次数。</summary>
+    public long ExpansionCount { get; private set; }
+
+    /// <summary>P 出 A 且只能截断扩到 G 已覆盖边界的次数。</summary>
+    public long TruncationCount { get; private set; }
+
+    /// <summary>运动证据或形状/朝向变化使预约失效的次数。</summary>
+    public long InvalidationCount { get; private set; }
+
+    /// <summary>注销并清理正式成员记录的次数。</summary>
+    public long RemovedCount { get; private set; }
+
+    /// <summary>当前仍在管理的实体记录数。</summary>
+    public int TrackedEntityCount => regions.Count;
+
+    /// <summary>共享几何入口累计物化精确 BodyGeometry 的次数；FatRegion 正常登记路径应为 0。</summary>
+    public long BodyBuildCount => geometry.BodyBuildCount;
+
+    /// <summary>共享几何入口累计直接计算保守登记标量的次数。</summary>
+    public long RegistrationScalarCount => geometry.RegistrationScalarCount;
+
+    /// <summary>
+    /// 初次登记：按真实位姿与冷形状计算 A、完整 G 并原子写入 A06；若有可信计划则按同规则建立初始预约与格内扩展。
+    /// 无效句柄/输入或成员索引拒绝时不留下记录或桶成员。
+    /// </summary>
+    public FatRegionResult Register(EntityHandle entity, RealPose pose, ShapeConfig shape, MotionPlan? plan, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidHandle);
+        }
+        if (regions.ContainsKey(entity))
+        {
+            return Failure(entity, FatRegionOutcome.AlreadyRegistered);
+        }
+        if (nowTick < 0 || !IsValidActualInput(entity, pose, shape) || (plan.HasValue && !IsValidPlan(plan.Value)))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidInput);
+        }
+        WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+        RegistrationExtent extent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
+        WorldBounds fatBounds = extent.Bounds;
+        CellKey[] targetCells = FatCoverageRules.CellsForBox(fatBounds, settings.Layer, settings.CellWidth);
+        MembershipUpdate update = membership.SetMembership(entity, targetCells);
+        if (!IsMembershipAccepted(update.Status))
+        {
+            return Failure(entity, MapMembershipFailure(update.Status));
+        }
+        var region = new EntityRegion(fatBounds, tightBounds, new HashSet<CellKey>(targetCells), pose, shape, plan);
+        regions.Add(entity, region);
+        RegistrationCount++;
+        Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
+        return new FatRegionResult(
+            entity,
+            FatRegionOutcome.Registered,
+            region.FatBounds,
+            MakeReservation(entity, region),
+            false,
+            region.FatBounds != fatBounds,
+            update.AddedCount,
+            update.RemovedCount);
+    }
+
+    /// <summary>
+    /// 更新有效运动计划并按有效运动/期限生成扫掠 P：P 全在 A 内保留 A/G；合并整盒全格都在 G 内才扩 A；
+    /// 否则只截断扩到可证 G 边界并预约最早边界复查。整个过程绝不写正式桶。相同计划重复提交为无变化幂等。
+    /// </summary>
+    public FatRegionResult ApplyMotion(EntityHandle entity, MotionPlan plan, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidHandle);
+        }
+        if (nowTick < 0 || !IsValidPlan(plan))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidInput);
+        }
+        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        {
+            return Failure(entity, FatRegionOutcome.NotRegistered);
+        }
+        if (region.Plan.HasValue && region.Plan.Value == plan)
+        {
+            return CurrentResult(region, entity, FatRegionOutcome.Unchanged, false, false, 0, 0);
+        }
+        long priorRevision = region.ReservationRevision;
+        WorldBounds priorFat = region.FatBounds;
+        region.Plan = plan;
+        bool hasGuarantee = Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
+        FatRegionOutcome outcome;
+        if (!hasGuarantee)
+        {
+            outcome = FatRegionOutcome.NoGuaranteedMotion;
+        }
+        else
+        {
+            outcome = expansion switch
+            {
+                ExpansionKind.Contained => FatRegionOutcome.Contained,
+                ExpansionKind.Expanded => FatRegionOutcome.Expanded,
+                ExpansionKind.Truncated => FatRegionOutcome.Truncated,
+                ExpansionKind.Blocked => FatRegionOutcome.Blocked,
+                _ => FatRegionOutcome.Contained
+            };
+        }
+        return new FatRegionResult(
+            entity,
+            outcome,
+            region.FatBounds,
+            MakeReservation(entity, region),
+            region.ReservationRevision != priorRevision,
+            region.FatBounds != priorFat,
+            0,
+            0);
+    }
+
+    /// <summary>
+    /// 施加权威实际位姿与冷形状。普通 A 内且未到期的移动只更新已见实际值；到期或离开 A 时读取真实输入复核：
+    /// 真实 B 仍被旧 G 覆盖则保留 G、只在可证范围内更新/裁剪 A；否则按当前真实输入重建局部 A/G 并只写真实集合差量。
+    /// 形状版本、形状或朝向变化会先作废旧运动证据与预约，不把旧预测格写入登记。
+    /// </summary>
+    public FatRegionResult ApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidHandle);
+        }
+        if (nowTick < 0 || !IsValidActualInput(entity, pose, shape))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidInput);
+        }
+        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        {
+            return Failure(entity, FatRegionOutcome.NotRegistered);
+        }
+        WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+        bool geometryChanged = pose.Orientation != region.LastPose.Orientation
+            || pose.ShapeVersion != region.LastPose.ShapeVersion
+            || shape != region.Shape;
+        bool isDue = nowTick >= region.NextCheckTick;
+        if (!geometryChanged && !isDue && region.FatBounds.Contains(tightBounds))
+        {
+            region.LastPose = pose;
+            region.Shape = shape;
+            region.TightBounds = tightBounds;
+            return CurrentResult(region, entity, FatRegionOutcome.Retained, false, false, 0, 0);
+        }
+        RecheckCount++;
+        long priorRevision = region.ReservationRevision;
+        WorldBounds priorFat = region.FatBounds;
+        bool actualCovered = FatCoverageRules.AreCellsCovered(region.Cells, tightBounds, settings.Layer, settings.CellWidth);
+        if (actualCovered)
+        {
+            RegistrationExtent extent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
+            WorldBounds candidate = extent.Bounds;
+            WorldBounds selected = SelectFatBoundsWithinCoverage(region, candidate, tightBounds);
+            if (geometryChanged)
+            {
+                region.Plan = null;
+                InvalidationCount++;
+            }
+            region.LastPose = pose;
+            region.Shape = shape;
+            region.TightBounds = tightBounds;
+            region.FatBounds = selected;
+            Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
+            return new FatRegionResult(
+                entity,
+                FatRegionOutcome.Rechecked,
+                region.FatBounds,
+                MakeReservation(entity, region),
+                region.ReservationRevision != priorRevision,
+                region.FatBounds != priorFat,
+                0,
+                0);
+        }
+        RegistrationExtent rebuiltExtent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
+        WorldBounds rebuiltBounds = rebuiltExtent.Bounds;
+        CellKey[] targetCells = FatCoverageRules.CellsForBox(rebuiltBounds, settings.Layer, settings.CellWidth);
+        MembershipUpdate update = membership.SetMembership(entity, targetCells);
+        if (!IsMembershipAccepted(update.Status))
+        {
+            return Failure(entity, MapMembershipFailure(update.Status));
+        }
+        if (geometryChanged)
+        {
+            region.Plan = null;
+            InvalidationCount++;
+        }
+        region.LastPose = pose;
+        region.Shape = shape;
+        region.TightBounds = tightBounds;
+        region.FatBounds = rebuiltBounds;
+        region.Cells = new HashSet<CellKey>(targetCells);
+        RebuildCount++;
+        Reschedule(region, nowTick, out ExpansionKind rebuiltExpansion, out long rebuiltDue);
+        return new FatRegionResult(
+            entity,
+            FatRegionOutcome.Rebuilt,
+            region.FatBounds,
+            MakeReservation(entity, region),
+            region.ReservationRevision != priorRevision,
+            region.FatBounds != priorFat,
+            update.AddedCount,
+            update.RemovedCount);
+    }
+
+    /// <summary>主动作废当前运动证据与预约修订；A/G 不变，旧票据立即失效且要求立即以实际值复查。</summary>
+    public FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidHandle);
+        }
+        if (nowTick < 0)
+        {
+            return Failure(entity, FatRegionOutcome.InvalidInput);
+        }
+        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        {
+            return Failure(entity, FatRegionOutcome.NotRegistered);
+        }
+        region.Plan = null;
+        region.ReservationRevision++;
+        region.NextCheckTick = nowTick;
+        InvalidationCount++;
+        return new FatRegionResult(
+            entity,
+            FatRegionOutcome.MotionInvalidated,
+            region.FatBounds,
+            MakeReservation(entity, region),
+            true,
+            false,
+            0,
+            0);
+    }
+
+    /// <summary>注销实体：清空该句柄在 A06 的全部正式成员并删除本地记录，不影响其他世代或其他实体。</summary>
+    public FatRegionResult Remove(EntityHandle entity)
+    {
+        if (!IsOwned(entity))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidHandle);
+        }
+        if (!regions.ContainsKey(entity))
+        {
+            return Failure(entity, FatRegionOutcome.NotRegistered);
+        }
+        MembershipUpdate update = membership.ClearMembership(entity);
+        if (!IsMembershipAccepted(update.Status))
+        {
+            return Failure(entity, MapMembershipFailure(update.Status));
+        }
+        regions.Remove(entity);
+        RemovedCount++;
+        return new FatRegionResult(
+            entity,
+            FatRegionOutcome.Removed,
+            default,
+            default,
+            true,
+            false,
+            0,
+            update.RemovedCount);
+    }
+
+    /// <summary>读取指定实体的只读快照；句柄不属于本世界或未登记返回 false。</summary>
+    public bool TryGetSnapshot(EntityHandle entity, out FatRegionSnapshot snapshot)
+    {
+        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
+        {
+            snapshot = null!;
+            return false;
+        }
+        CellKey[] cells = new CellKey[region.Cells.Count];
+        region.Cells.CopyTo(cells);
+        Array.Sort(cells, CompareCell);
+        snapshot = new FatRegionSnapshot(
+            entity,
+            region.FatBounds,
+            region.TightBounds,
+            Array.AsReadOnly(cells),
+            region.LastPose,
+            region.Shape,
+            region.Plan,
+            MakeReservation(entity, region));
+        return true;
+    }
+
+    /// <summary>读取当前预约票据；未登记或无效句柄返回 false。</summary>
+    public bool TryGetReservation(EntityHandle entity, out FatReservation reservation)
+    {
+        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
+        {
+            reservation = default;
+            return false;
+        }
+        reservation = MakeReservation(entity, region);
+        return true;
+    }
+
+    /// <summary>核对票据是否是当前记录的有效预约；旧修订、错到期或已注销/新世代均返回 false。</summary>
+    public bool IsReservationCurrent(FatReservation reservation)
+    {
+        if (!IsOwned(reservation.Entity) || !regions.TryGetValue(reservation.Entity, out EntityRegion? region))
+        {
+            return false;
+        }
+        return reservation.Revision == region.ReservationRevision
+            && reservation.DueTick == region.NextCheckTick;
+    }
+
+    private bool Reschedule(EntityRegion region, long nowTick, out ExpansionKind expansion, out long dueTick)
+    {
+        expansion = ExpansionKind.None;
+        region.ReservationRevision++;
+        if (region.Plan is not MotionPlan plan || !TryGetHorizonSeconds(plan, nowTick, out long horizonTicks, out double horizonSeconds))
+        {
+            region.NextCheckTick = nowTick;
+            dueTick = nowTick;
+            return false;
+        }
+        WorldBounds sweep = SweepBounds(region.TightBounds, plan.VelocityPerSecond, horizonSeconds);
+        if (!sweep.IsValid)
+        {
+            region.NextCheckTick = nowTick;
+            dueTick = nowTick;
+            return false;
+        }
+        if (region.FatBounds.Contains(sweep))
+        {
+            expansion = ExpansionKind.Contained;
+        }
+        else
+        {
+            WorldBounds desired = UnionBounds(region.FatBounds, sweep);
+            if (FatCoverageRules.AreCellsCovered(region.Cells, desired, settings.Layer, settings.CellWidth))
+            {
+                region.FatBounds = desired;
+                expansion = ExpansionKind.Expanded;
+                ExpansionCount++;
+            }
+            else
+            {
+                WorldBounds truncated = TruncateToCovered(region.FatBounds, desired, region.Cells);
+                if (truncated != region.FatBounds)
+                {
+                    region.FatBounds = truncated;
+                    expansion = ExpansionKind.Truncated;
+                    TruncationCount++;
+                }
+                else
+                {
+                    expansion = ExpansionKind.Blocked;
+                }
+            }
+        }
+        double edgeSeconds = EarliestUncoveredSeconds(region.TightBounds, plan.VelocityPerSecond, region.Cells, horizonSeconds);
+        long due = nowTick + horizonTicks;
+        if (edgeSeconds < horizonSeconds)
+        {
+            long edgeTicks = 0;
+            if (edgeSeconds > 0)
+            {
+                double raw = Math.Floor(edgeSeconds * settings.TicksPerSecond);
+                edgeTicks = raw <= 0 ? 0 : raw >= horizonTicks ? horizonTicks : (long)raw;
+            }
+            long edgeDue = nowTick + edgeTicks;
+            if (edgeDue < due)
+            {
+                due = edgeDue;
+            }
+        }
+        if (due < nowTick)
+        {
+            due = nowTick;
+        }
+        region.NextCheckTick = due;
+        dueTick = due;
+        return true;
+    }
+
+    private bool TryGetHorizonSeconds(MotionPlan plan, long nowTick, out long horizonTicks, out double horizonSeconds)
+    {
+        horizonTicks = 0;
+        horizonSeconds = 0;
+        if (plan.Trust != MotionTrust.GuaranteedLinear || plan.ValidUntilTick <= nowTick)
+        {
+            return false;
+        }
+        long remaining = plan.ValidUntilTick - nowTick;
+        horizonTicks = Math.Min(settings.PredictionLimitTicks, remaining);
+        if (horizonTicks <= 0)
+        {
+            return false;
+        }
+        horizonSeconds = horizonTicks / (double)settings.TicksPerSecond;
+        return horizonSeconds > 0 && double.IsFinite(horizonSeconds);
+    }
+
+    private WorldBounds SelectFatBoundsWithinCoverage(EntityRegion region, WorldBounds candidate, WorldBounds tightBounds)
+    {
+        if (FatCoverageRules.AreCellsCovered(region.Cells, candidate, settings.Layer, settings.CellWidth))
+        {
+            return candidate;
+        }
+        if (region.FatBounds.Contains(tightBounds))
+        {
+            return region.FatBounds;
+        }
+        return tightBounds;
+    }
+
+    private WorldBounds TruncateToCovered(WorldBounds current, WorldBounds desired, HashSet<CellKey> covered)
+    {
+        WorldBounds result = current;
+        result = ExpandMinX(result, desired.MinX, covered);
+        result = ExpandMaxX(result, desired.MaxX, covered);
+        result = ExpandMinZ(result, desired.MinZ, covered);
+        result = ExpandMaxZ(result, desired.MaxZ, covered);
+        return result;
+    }
+
+    private WorldBounds ExpandMinX(WorldBounds box, double desiredMinX, HashSet<CellKey> covered)
+    {
+        if (desiredMinX >= box.MinX)
+        {
+            return box;
+        }
+        WorldBounds full = new WorldBounds(desiredMinX, box.MinY, box.MinZ, box.MaxX, box.MaxY, box.MaxZ);
+        if (FatCoverageRules.AreCellsCovered(covered, full, settings.Layer, settings.CellWidth))
+        {
+            return full;
+        }
+        FatCoverageRules.GetCellRange(box, settings.Layer, settings.CellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
+        int targetMin = WorldConventions.PointCell(desiredMinX, settings.CellWidth);
+        if (targetMin >= minX)
+        {
+            return box;
+        }
+        int low = targetMin;
+        int high = minX;
+        while (low < high)
+        {
+            int mid = low + (int)(((long)high - low) / 2);
+            if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, mid, maxX, minZ, maxZ))
+            {
+                high = mid;
+            }
+            else
+            {
+                low = mid + 1;
+            }
+        }
+        double safeMin = SafeLowerCoordinate(low, settings.CellWidth);
+        if (safeMin < desiredMinX)
+        {
+            safeMin = desiredMinX;
+        }
+        if (safeMin >= box.MinX)
+        {
+            return box;
+        }
+        WorldBounds candidate = new WorldBounds(safeMin, box.MinY, box.MinZ, box.MaxX, box.MaxY, box.MaxZ);
+        return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+    }
+
+    private WorldBounds ExpandMaxX(WorldBounds box, double desiredMaxX, HashSet<CellKey> covered)
+    {
+        if (desiredMaxX <= box.MaxX)
+        {
+            return box;
+        }
+        WorldBounds full = new WorldBounds(box.MinX, box.MinY, box.MinZ, desiredMaxX, box.MaxY, box.MaxZ);
+        if (FatCoverageRules.AreCellsCovered(covered, full, settings.Layer, settings.CellWidth))
+        {
+            return full;
+        }
+        FatCoverageRules.GetCellRange(box, settings.Layer, settings.CellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
+        int targetMax = WorldConventions.PointCell(desiredMaxX, settings.CellWidth);
+        if (targetMax <= maxX)
+        {
+            return box;
+        }
+        int low = maxX;
+        int high = targetMax;
+        while (low < high)
+        {
+            int mid = low + (int)(((long)high - low + 1) / 2);
+            if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, minX, mid, minZ, maxZ))
+            {
+                low = mid;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+        double safeMax = SafeUpperCoordinate(low, settings.CellWidth);
+        if (safeMax > desiredMaxX)
+        {
+            safeMax = desiredMaxX;
+        }
+        if (safeMax <= box.MaxX)
+        {
+            return box;
+        }
+        WorldBounds candidate = new WorldBounds(box.MinX, box.MinY, box.MinZ, safeMax, box.MaxY, box.MaxZ);
+        return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+    }
+
+    private WorldBounds ExpandMinZ(WorldBounds box, double desiredMinZ, HashSet<CellKey> covered)
+    {
+        if (desiredMinZ >= box.MinZ)
+        {
+            return box;
+        }
+        WorldBounds full = new WorldBounds(box.MinX, box.MinY, desiredMinZ, box.MaxX, box.MaxY, box.MaxZ);
+        if (FatCoverageRules.AreCellsCovered(covered, full, settings.Layer, settings.CellWidth))
+        {
+            return full;
+        }
+        FatCoverageRules.GetCellRange(box, settings.Layer, settings.CellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
+        int targetMin = WorldConventions.PointCell(desiredMinZ, settings.CellWidth);
+        if (targetMin >= minZ)
+        {
+            return box;
+        }
+        int low = targetMin;
+        int high = minZ;
+        while (low < high)
+        {
+            int mid = low + (int)(((long)high - low) / 2);
+            if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, minX, maxX, mid, maxZ))
+            {
+                high = mid;
+            }
+            else
+            {
+                low = mid + 1;
+            }
+        }
+        double safeMin = SafeLowerCoordinate(low, settings.CellWidth);
+        if (safeMin < desiredMinZ)
+        {
+            safeMin = desiredMinZ;
+        }
+        if (safeMin >= box.MinZ)
+        {
+            return box;
+        }
+        WorldBounds candidate = new WorldBounds(box.MinX, box.MinY, safeMin, box.MaxX, box.MaxY, box.MaxZ);
+        return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+    }
+
+    private WorldBounds ExpandMaxZ(WorldBounds box, double desiredMaxZ, HashSet<CellKey> covered)
+    {
+        if (desiredMaxZ <= box.MaxZ)
+        {
+            return box;
+        }
+        WorldBounds full = new WorldBounds(box.MinX, box.MinY, box.MinZ, box.MaxX, box.MaxY, desiredMaxZ);
+        if (FatCoverageRules.AreCellsCovered(covered, full, settings.Layer, settings.CellWidth))
+        {
+            return full;
+        }
+        FatCoverageRules.GetCellRange(box, settings.Layer, settings.CellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
+        int targetMax = WorldConventions.PointCell(desiredMaxZ, settings.CellWidth);
+        if (targetMax <= maxZ)
+        {
+            return box;
+        }
+        int low = maxZ;
+        int high = targetMax;
+        while (low < high)
+        {
+            int mid = low + (int)(((long)high - low + 1) / 2);
+            if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, minX, maxX, minZ, mid))
+            {
+                low = mid;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+        double safeMax = SafeUpperCoordinate(low, settings.CellWidth);
+        if (safeMax > desiredMaxZ)
+        {
+            safeMax = desiredMaxZ;
+        }
+        if (safeMax <= box.MaxZ)
+        {
+            return box;
+        }
+        WorldBounds candidate = new WorldBounds(box.MinX, box.MinY, box.MinZ, box.MaxX, box.MaxY, safeMax);
+        return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+    }
+
+    private double EarliestUncoveredSeconds(WorldBounds tightBounds, Position velocity, HashSet<CellKey> covered, double horizonSeconds)
+    {
+        if (velocity.X == 0 && velocity.Z == 0)
+        {
+            return double.PositiveInfinity;
+        }
+        WorldBounds sweep = SweepBounds(tightBounds, velocity, horizonSeconds);
+        if (!sweep.IsValid)
+        {
+            return 0;
+        }
+        FatCoverageRules.GetCellRange(sweep, settings.Layer, settings.CellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
+        double best = double.PositiveInfinity;
+        double tolerance = 1e-12 * Math.Max(1.0, horizonSeconds);
+        for (long x = minX; x <= maxX; x++)
+        {
+            for (long z = minZ; z <= maxZ; z++)
+            {
+                CellKey cell = new CellKey(settings.Layer, (int)x, (int)z);
+                if (covered.Contains(cell))
+                {
+                    continue;
+                }
+                double low = 0;
+                double high = horizonSeconds;
+                if (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref low, ref high))
+                {
+                    continue;
+                }
+                if (!ConstrainAxis(tightBounds.MinZ, tightBounds.MaxZ, velocity.Z, z, settings.CellWidth, ref low, ref high))
+                {
+                    continue;
+                }
+                if (low <= high + tolerance && low <= horizonSeconds)
+                {
+                    double candidate = low > 0 ? low : 0;
+                    if (candidate < best)
+                    {
+                        best = candidate;
+                        if (best <= 0)
+                        {
+                            return 0;
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static bool ConstrainAxis(
+        double minimumStart,
+        double maximumStart,
+        double velocity,
+        long cellIndex,
+        double cellWidth,
+        ref double low,
+        ref double high)
+    {
+        double lowerBoundary = cellIndex * cellWidth;
+        double upperBoundary = (cellIndex + 1.0) * cellWidth;
+        if (velocity > 0)
+        {
+            double enterMax = (lowerBoundary - maximumStart) / velocity;
+            if (enterMax > low)
+            {
+                low = enterMax;
+            }
+            double leaveMin = (upperBoundary - minimumStart) / velocity;
+            if (leaveMin < high)
+            {
+                high = leaveMin;
+            }
+        }
+        else if (velocity < 0)
+        {
+            double leaveMax = (maximumStart - lowerBoundary) / (-velocity);
+            if (leaveMax < high)
+            {
+                high = leaveMax;
+            }
+            double enterMin = (minimumStart - upperBoundary) / (-velocity);
+            if (enterMin > low)
+            {
+                low = enterMin;
+            }
+        }
+        else
+        {
+            if (maximumStart < lowerBoundary || !(minimumStart < upperBoundary))
+            {
+                return false;
+            }
+        }
+        return low <= high + 1e-12 * Math.Max(1.0, Math.Abs(high));
+    }
+
+    private static WorldBounds SweepBounds(WorldBounds bounds, Position velocity, double seconds)
+    {
+        double dx = velocity.X * seconds;
+        double dy = velocity.Y * seconds;
+        double dz = velocity.Z * seconds;
+        return new WorldBounds(
+            bounds.MinX + Math.Min(0, dx),
+            bounds.MinY + Math.Min(0, dy),
+            bounds.MinZ + Math.Min(0, dz),
+            bounds.MaxX + Math.Max(0, dx),
+            bounds.MaxY + Math.Max(0, dy),
+            bounds.MaxZ + Math.Max(0, dz));
+    }
+
+    private static WorldBounds UnionBounds(WorldBounds left, WorldBounds right)
+    {
+        return new WorldBounds(
+            Math.Min(left.MinX, right.MinX),
+            Math.Min(left.MinY, right.MinY),
+            Math.Min(left.MinZ, right.MinZ),
+            Math.Max(left.MaxX, right.MaxX),
+            Math.Max(left.MaxY, right.MaxY),
+            Math.Max(left.MaxZ, right.MaxZ));
+    }
+
+    private static double SafeLowerCoordinate(int cellIndex, double cellWidth)
+    {
+        double value = cellIndex * cellWidth;
+        while (WorldConventions.PointCell(value, cellWidth) < cellIndex)
+        {
+            value = Math.BitIncrement(value);
+        }
+        while (WorldConventions.PointCell(value, cellWidth) > cellIndex)
+        {
+            value = Math.BitDecrement(value);
+        }
+        return value;
+    }
+
+    private static double SafeUpperCoordinate(int cellIndex, double cellWidth)
+    {
+        double value = Math.BitDecrement((cellIndex + 1.0) * cellWidth);
+        while (WorldConventions.PointCell(value, cellWidth) > cellIndex)
+        {
+            value = Math.BitDecrement(value);
+        }
+        while (WorldConventions.PointCell(value, cellWidth) < cellIndex)
+        {
+            value = Math.BitIncrement(value);
+        }
+        return value;
+    }
+
+    private bool IsValidActualInput(EntityHandle entity, RealPose pose, ShapeConfig shape)
+    {
+        return ShapeGeometry.IsValidPose(pose) && pose.Owner == entity && ShapeGeometry.IsValidShape(shape);
+    }
+
+    private static bool IsValidPlan(MotionPlan plan)
+    {
+        if (plan.Trust != MotionTrust.InstantaneousOnly && plan.Trust != MotionTrust.GuaranteedLinear)
+        {
+            return false;
+        }
+        if (!double.IsFinite(plan.VelocityPerSecond.X)
+            || !double.IsFinite(plan.VelocityPerSecond.Y)
+            || !double.IsFinite(plan.VelocityPerSecond.Z))
+        {
+            return false;
+        }
+        return plan.ValidUntilTick >= 0 && plan.Revision >= 0;
+    }
+
+    private bool IsOwned(EntityHandle entity)
+    {
+        return entity.Owner == owner && entity.Slot >= 0 && entity.Generation > 0;
+    }
+
+    private static bool IsMembershipAccepted(MembershipChangeStatus status)
+    {
+        return status == MembershipChangeStatus.Applied || status == MembershipChangeStatus.Unchanged;
+    }
+
+    private static FatRegionOutcome MapMembershipFailure(MembershipChangeStatus status)
+    {
+        switch (status)
+        {
+            case MembershipChangeStatus.InvalidHandle:
+            case MembershipChangeStatus.StaleGeneration:
+                return FatRegionOutcome.InvalidHandle;
+            case MembershipChangeStatus.InvalidInput:
+                return FatRegionOutcome.InvalidInput;
+            default:
+                return FatRegionOutcome.MembershipRejected;
+        }
+    }
+
+    private static FatRegionResult Failure(EntityHandle entity, FatRegionOutcome outcome)
+    {
+        return new FatRegionResult(entity, outcome, default, default, false, false, 0, 0);
+    }
+
+    private static FatRegionResult CurrentResult(
+        EntityRegion region,
+        EntityHandle entity,
+        FatRegionOutcome outcome,
+        bool reservationInvalidated,
+        bool fatBoundsChanged,
+        int addedCells,
+        int removedCells)
+    {
+        return new FatRegionResult(
+            entity,
+            outcome,
+            region.FatBounds,
+            MakeReservation(entity, region),
+            reservationInvalidated,
+            fatBoundsChanged,
+            addedCells,
+            removedCells);
+    }
+
+    private static FatReservation MakeReservation(EntityHandle entity, EntityRegion region)
+    {
+        return new FatReservation(entity, region.ReservationRevision, region.NextCheckTick);
+    }
+
+    private static int CompareCell(CellKey left, CellKey right)
+    {
+        int order = ((byte)left.Layer).CompareTo((byte)right.Layer);
+        if (order != 0)
+        {
+            return order;
+        }
+        order = left.X.CompareTo(right.X);
+        return order != 0 ? order : left.Z.CompareTo(right.Z);
+    }
+}
