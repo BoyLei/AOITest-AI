@@ -84,14 +84,6 @@ internal sealed class ReplayDigestWriter : IDisposable
         Add(shape.Height);
     }
 
-    public void Add(ViewSpec view)
-    {
-        Add(view.Visible);
-        Add(view.Preload);
-        Add(view.VisibleFootprint != null);
-        Add(view.PreloadFootprint != null);
-    }
-
     public string Finish()
     {
         byte[] result = hash.GetHashAndReset();

@@ -12,6 +12,7 @@ public sealed class ReplayScript
     private readonly ReplayEvent[] events;
     private readonly int[] tickStart;
     private readonly ReplayFrameKind[] frameKinds;
+    private readonly ReplayCell[][] frameFootprintProbeCells;
     private readonly string digest;
 
     internal ReplayScript(
@@ -62,6 +63,7 @@ public sealed class ReplayScript
             frameKinds[sameTickExpiryTick.Value] = ReplayFrameKind.SameTickExpiry;
         }
 
+        frameFootprintProbeCells = CollectFrameFootprintProbeTimeline();
         digest = ComputeScriptDigest();
     }
 
@@ -106,25 +108,31 @@ public sealed class ReplayScript
         return frameKinds[tick];
     }
 
-    /// <summary>每帧输入指纹：绑定种子、初始身份与视域、帧类别及本帧实际事件。</summary>
+    /// <summary>每帧输入指纹：仅绑定种子、初始身份/视域、帧类别、本帧事件及截至该帧的占用格 footprint 分类。</summary>
     public string FrameDigest(long tick)
     {
+        if (tick < 0 || tick >= FrameCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tick));
+        }
+
+        ReplayCell[] probeCells = frameFootprintProbeCells[(int)tick];
         using ReplayDigestWriter writer = new ReplayDigestWriter();
         writer.Add("WorldSpatial.A19.Replay.Frame.v1");
-        WriteHeader(writer);
+        WriteHeader(writer, probeCells);
         writer.Add(tick);
         writer.Add((int)FrameKind(tick));
         ReadOnlySpan<ReplayEvent> frameEvents = EventsAt(tick);
         writer.Add(frameEvents.Length);
         for (int index = 0; index < frameEvents.Length; index++)
         {
-            ReplayDigestEncoding.AddEvent(writer, frameEvents[index]);
+            ReplayDigestEncoding.AddEvent(writer, frameEvents[index], probeCells, CellSize);
         }
 
         return writer.Finish();
     }
 
-    private void WriteHeader(ReplayDigestWriter writer)
+    private void WriteHeader(ReplayDigestWriter writer, ReadOnlySpan<ReplayCell> footprintProbeCells)
     {
         writer.Add(Seed);
         writer.Add(Owner.WorldId);
@@ -147,19 +155,107 @@ public sealed class ReplayScript
         {
             ReplayObserverSeed observer = observers[index];
             writer.Add(observer.Handle);
-            writer.Add(observer.View);
+            ReplayDigestEncoding.AddView(writer, observer.View, footprintProbeCells, CellSize);
         }
+    }
+
+    /// <summary>真值帧摘要按该帧以前的占用格探针绑定当前观察者 footprint，不读取未来帧信息。</summary>
+    internal void AddViewDigestForTick(ReplayDigestWriter writer, ViewSpec view, long tick)
+    {
+        if (tick < 0 || tick >= FrameCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tick));
+        }
+
+        ReplayDigestEncoding.AddView(writer, view, frameFootprintProbeCells[(int)tick], CellSize);
+    }
+
+    private ReplayCell[][] CollectFrameFootprintProbeTimeline()
+    {
+        ReplayCell[][] result = new ReplayCell[FrameCount][];
+        if (!HasFootprintInputs())
+        {
+            for (int tick = 0; tick < FrameCount; tick++)
+            {
+                result[tick] = Array.Empty<ReplayCell>();
+            }
+
+            return result;
+        }
+
+        ReplayTruth truth = new ReplayTruth(this);
+        HashSet<ReplayCell> cells = new HashSet<ReplayCell>();
+        ReplayCell[] current = Array.Empty<ReplayCell>();
+        IReadOnlyList<TruthFrame> frames = truth.Frames;
+        for (int frameIndex = 0; frameIndex < frames.Count; frameIndex++)
+        {
+            bool changed = false;
+            ReadOnlySpan<TruthEntityFrame> frameEntities = frames[frameIndex].Entities;
+            for (int entityIndex = 0; entityIndex < frameEntities.Length; entityIndex++)
+            {
+                ReadOnlySpan<ReplayCell> occupied = frameEntities[entityIndex].Cells.Span;
+                for (int cellIndex = 0; cellIndex < occupied.Length; cellIndex++)
+                {
+                    if (cells.Add(occupied[cellIndex]))
+                    {
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                current = new ReplayCell[cells.Count];
+                cells.CopyTo(current);
+                Array.Sort(current, CompareCells);
+            }
+
+            result[frameIndex] = current;
+        }
+
+        return result;
+    }
+
+    private bool HasFootprintInputs()
+    {
+        for (int index = 0; index < observers.Length; index++)
+        {
+            ViewSpec view = observers[index].View;
+            if (view.VisibleFootprint != null || view.PreloadFootprint != null)
+            {
+                return true;
+            }
+        }
+
+        for (int index = 0; index < events.Length; index++)
+        {
+            ReplayEvent value = events[index];
+            if (value.Kind == ReplayEventKind.ObserverUpdate &&
+                (value.View.VisibleFootprint != null || value.View.PreloadFootprint != null))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int CompareCells(ReplayCell first, ReplayCell second)
+    {
+        int xOrder = first.X.CompareTo(second.X);
+        return xOrder != 0 ? xOrder : first.Z.CompareTo(second.Z);
     }
 
     private string ComputeScriptDigest()
     {
+        ReplayCell[] globalProbeCells = frameFootprintProbeCells[FrameCount - 1];
         using ReplayDigestWriter writer = new ReplayDigestWriter();
         writer.Add("WorldSpatial.A19.Replay.Script.v1");
-        WriteHeader(writer);
+        WriteHeader(writer, globalProbeCells);
         writer.Add(events.Length);
         for (int index = 0; index < events.Length; index++)
         {
-            ReplayDigestEncoding.AddEvent(writer, events[index]);
+            ReplayDigestEncoding.AddEvent(writer, events[index], globalProbeCells, CellSize);
         }
 
         for (int tick = 0; tick < frameKinds.Length; tick++)
@@ -174,7 +270,7 @@ public sealed class ReplayScript
 /// <summary>回放事件的规范摘要字段顺序，供脚本与真值共用。</summary>
 internal static class ReplayDigestEncoding
 {
-    public static void AddEvent(ReplayDigestWriter writer, ReplayEvent value)
+    public static void AddEvent(ReplayDigestWriter writer, ReplayEvent value, ReadOnlySpan<ReplayCell> footprintProbeCells, double cellSize)
     {
         writer.Add(value.Tick);
         writer.Add(value.Sequence);
@@ -186,7 +282,43 @@ internal static class ReplayDigestEncoding
         writer.Add(value.ValidUntilTick);
         writer.Add(value.Shape);
         writer.Add(value.Observer);
-        writer.Add(value.View);
+        AddView(writer, value.View, footprintProbeCells, cellSize);
+    }
+
+    public static void AddView(ReplayDigestWriter writer, ViewSpec view, ReadOnlySpan<ReplayCell> footprintProbeCells, double cellSize)
+    {
+        writer.Add(view.Visible);
+        writer.Add(view.Preload);
+        AddFootprint(writer, view.VisibleFootprint, footprintProbeCells, cellSize);
+        AddFootprint(writer, view.PreloadFootprint, footprintProbeCells, cellSize);
+    }
+
+    private static void AddFootprint(
+        ReplayDigestWriter writer,
+        IViewFootprint? footprint,
+        ReadOnlySpan<ReplayCell> footprintProbeCells,
+        double cellSize)
+    {
+        writer.Add(footprint != null);
+        if (footprint == null)
+        {
+            return;
+        }
+
+        writer.Add(footprint.Version);
+        writer.Add(footprintProbeCells.Length);
+        for (int index = 0; index < footprintProbeCells.Length; index++)
+        {
+            ReplayCell cell = footprintProbeCells[index];
+            writer.Add(cell.X);
+            writer.Add(cell.Z);
+            ViewRect cellRect = new ViewRect(
+                cell.X * cellSize,
+                cell.Z * cellSize,
+                (cell.X + 1) * cellSize,
+                (cell.Z + 1) * cellSize);
+            writer.Add((int)footprint.ClassifyCell(cellRect));
+        }
     }
 }
 

@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../TestHarness/Replay/WorldSpatial.A19.csproj" />
+    <Compile Remove="Fp05TruthProbe/**/*.cs" />
   </ItemGroup>
 </Project>

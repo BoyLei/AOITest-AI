@@ -174,7 +174,7 @@ public sealed class ReplayTruth
         TruthFrame frame = FrameAt(tick);
         using ReplayDigestWriter writer = new ReplayDigestWriter();
         writer.Add("WorldSpatial.A19.Replay.TruthFrame.v1");
-        writer.Add(script.Digest);
+        writer.Add(script.FrameDigest(tick));
         writer.Add(tick);
         writer.Add((int)frame.Kind);
         ReadOnlySpan<TruthEntityFrame> entities = frame.Entities;
@@ -200,7 +200,7 @@ public sealed class ReplayTruth
         {
             TruthObserverFrame observer = observers[index];
             writer.Add(observer.Observer);
-            writer.Add(observer.View);
+            script.AddViewDigestForTick(writer, observer.View, tick);
             ReadOnlySpan<ZoneChange> changes = observer.Changes.Span;
             writer.Add(changes.Length);
             for (int changeIndex = 0; changeIndex < changes.Length; changeIndex++)

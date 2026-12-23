@@ -256,22 +256,37 @@ internal sealed class IndependentTruth
             cell.Z >= FloorCell(rect.MinZ, cellSize) && cell.Z <= FloorCell(rect.MaxZ, cellSize);
     }
 
-    /// <summary>独立按几何占用格与观察者视域分类粗区带。</summary>
+    /// <summary>独立按几何占用格与观察者视域（含非空 footprint 分类）判定粗区带。</summary>
     public static Zone Classify(HashSet<GridCell> cells, ViewSpec view, double cellSize)
     {
         bool preload = false;
         foreach (GridCell cell in cells)
         {
-            if (CellInRect(cell, view.Visible, cellSize))
+            if (CellInRegion(cell, view.Visible, view.VisibleFootprint, cellSize))
             {
                 return Zone.Visible;
             }
-            if (!preload && CellInRect(cell, view.Preload, cellSize))
+            if (!preload && CellInRegion(cell, view.Preload, view.PreloadFootprint, cellSize))
             {
                 preload = true;
             }
         }
         return preload ? Zone.Preload : Zone.Hidden;
+    }
+
+    /// <summary>按闭区间矩形或非空 footprint 的格分类结果判断粗格是否落入区域。</summary>
+    private static bool CellInRegion(GridCell cell, ViewRect rect, IViewFootprint? footprint, double cellSize)
+    {
+        if (footprint != null)
+        {
+            ViewRect cellRect = new ViewRect(
+                cell.X * cellSize,
+                cell.Z * cellSize,
+                (cell.X + 1) * cellSize,
+                (cell.Z + 1) * cellSize);
+            return footprint.ClassifyCell(cellRect) != RegionCellRelation.Outside;
+        }
+        return CellInRect(cell, rect, cellSize);
     }
 
     /// <summary>独立闭式分段积分：新指令只从当前位置续行，不回出生点或旧目标。</summary>

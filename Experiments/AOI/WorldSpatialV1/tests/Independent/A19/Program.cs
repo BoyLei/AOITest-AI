@@ -45,6 +45,7 @@ internal static class Program
         RunSeedMatrixCases();
         RunTrajectoryAndTruthCases();
         RunNegativeControls();
+        RunFootprintDigestCases();
         Console.WriteLine($"CASES={caseCount} FAILURES={failureCount}");
         if (firstError.Length > 0)
         {
@@ -541,24 +542,36 @@ internal static class Program
         RunCase("N04_TruthComparatorDetectsCorruption", () =>
         {
             ReplayScript script = ReplayScenario.M01Fixed(session);
-            FrameTruth real = new IndependentTruth(script).FrameAt(200);
             EntityHandle handle = new EntityHandle(session, 0, 1);
+            EntityTruth expected = new IndependentTruth(script).FrameAt(200).Entities[handle];
+            TruthFrame productFrame = TruthOf(script).FrameAt(200);
+            bool found = productFrame.TryGetEntity(handle, out TruthEntityFrame actual);
+            Require(found, "N04_actual", "产品真值帧缺少待比较实体");
+            if (!found)
+            {
+                return;
+            }
+            string? normalError = CompareEntity("N04_normal", expected, actual);
+            Require(normalError is null, "N04_normal", normalError ?? "正常比对路径不应报错");
             EntityTruth corrupted = new EntityTruth(
-                handle, real.Entities[handle].Alive,
-                new Position(real.Entities[handle].Position.X + 0.5, 0, 0),
-                real.Entities[handle].Cells);
-            string? error = CompareEntityTruths("N04", real.Entities[handle], corrupted);
+                handle,
+                expected.Alive,
+                new Position(expected.Position.X + 0.5, expected.Position.Y, expected.Position.Z),
+                expected.Cells);
+            string? error = CompareEntity("N04_corrupt", corrupted, actual);
             Require(error is not null && error.Contains("坐标", StringComparison.Ordinal),
-                "N04", "负控：坐标篡改必须被真值比对判红");
+                "N04", "负控：坐标篡改经正常路径 CompareEntity 必须判红");
+            Console.WriteLine("FAULT_CONTROL N04 comparator=CompareEntity normal=PASS corruptedPosition=FAIL");
         });
 
-        RunCase("N05_SeedDomainValidatorRejectsNegative", () =>
+        RunCase("N05_ProductNegativeSeedEntryControl", () =>
         {
-            string? minusOne = CheckSeedDomain(-1);
-            string? minValue = CheckSeedDomain(long.MinValue);
-            Require(minusOne is not null && minValue is not null, "N05", "负控：负种子必须被合法域检查拒绝");
-            Require(CheckSeedDomain(0) is null && CheckSeedDomain(long.MaxValue) is null,
-                "N05_boundary", "0 与 long.MaxValue 应在合法域内");
+            ReplayScript valid = NewGeneratedLikeBuilder().Build(0);
+            Require(valid.Seed == 0 && valid.InitialEntities.Length == 2 && valid.FrameCount == 240,
+                "N05_positive", "同一有效构建器使用合法种子 0 应成功构建");
+            ExpectArgumentOutOfRangeWithParam("N05_negative", "seed",
+                () => NewGeneratedLikeBuilder().Build(-1));
+            Console.WriteLine("FAULT_CONTROL N05 entry=ReplayScriptBuilder.Build populated=true negativeSeed=-1 rejected=seed validSeed=0=PASS");
         });
 
         RunCase("N06_32BitTruncationWouldBeCaught", () =>
@@ -571,6 +584,301 @@ internal static class Program
                 "N06_full", "完整 64 位种子应区分 1 与 2^32+1");
             Require(one.Digest != plus32.Digest, "N06_productDigest", "产品摘要应区分 1 与 2^32+1");
         });
+    }
+
+    /// <summary>独立构造 footprint 摘要、真值敏感性与未来探针隔离用例。</summary>
+    private static void RunFootprintDigestCases()
+    {
+        RunCase("FP01_FootprintClassificationSensitivity", () =>
+        {
+            EntityHandle entity = new EntityHandle(session, 0, 1);
+            ObserverHandle observer = new ObserverHandle(session, 0, 1);
+            ViewRect visibleRect = new ViewRect(0, 0, 4, 4);
+            ViewRect preloadRect = new ViewRect(-8, -8, 16, 16);
+            CellSetFootprint inside = new CellSetFootprint(7, 8, new GridCell(0, 0));
+            CellSetFootprint outside = new CellSetFootprint(7, 8);
+            CellSetFootprint equivalent = new CellSetFootprint(7, 8, new GridCell(0, 0));
+            CellSetFootprint extraUnoccupied = new CellSetFootprint(7, 8, new GridCell(0, 0), new GridCell(5, 5));
+            ViewSpec viewInside = new ViewSpec(visibleRect, preloadRect, inside, null);
+            ViewSpec viewOutside = new ViewSpec(visibleRect, preloadRect, outside, null);
+            ViewSpec viewEquivalent = new ViewSpec(visibleRect, preloadRect, equivalent, null);
+            ViewSpec viewExtra = new ViewSpec(visibleRect, preloadRect, extraUnoccupied, null);
+            Require(viewInside.Visible == viewOutside.Visible && viewInside.Preload == viewOutside.Preload &&
+                viewInside.VisibleFootprint!.Version == viewOutside.VisibleFootprint!.Version,
+                "FP01_sameEnvelope", "两个 footprint 必须同矩形且同 Version");
+            ReplayScript scriptInside = NewFootprintBuilder(viewInside).Build(11);
+            ReplayScript scriptOutside = NewFootprintBuilder(viewOutside).Build(11);
+            ReplayScript scriptEquivalent = NewFootprintBuilder(viewEquivalent).Build(11);
+            ReplayScript scriptExtra = NewFootprintBuilder(viewExtra).Build(11);
+            IndependentTruth truthInside = new IndependentTruth(scriptInside);
+            IndependentTruth truthOutside = new IndependentTruth(scriptOutside);
+            Require(truthInside.FrameAt(0).Entities[entity].Cells.SetEquals(new HashSet<GridCell> { new GridCell(0, 0) }),
+                "FP01_occupied", "夹具实体应只占用格 0:0");
+            Require(IndependentTruth.Classify(truthInside.FrameAt(0).Entities[entity].Cells, viewInside, scriptInside.CellSize) == Zone.Visible &&
+                IndependentTruth.Classify(truthOutside.FrameAt(0).Entities[entity].Cells, viewOutside, scriptOutside.CellSize) == Zone.Preload,
+                "FP01_independentZone", "独立真值应仅按实际占用格分类得到 Visible 与 Preload");
+            ReplayTruth productInside = new ReplayTruth(scriptInside);
+            ReplayTruth productOutside = new ReplayTruth(scriptOutside);
+            Require(productInside.ZoneAt(0, observer, entity) == Zone.Visible &&
+                productOutside.ZoneAt(0, observer, entity) == Zone.Preload,
+                "FP01_productZone", "产品真值区带应与独立分类一致");
+            string? errorInside = CompareAllFrames("FP01_inside", scriptInside);
+            Require(errorInside is null, "FP01_truthInside", errorInside ?? string.Empty);
+            string? errorOutside = CompareAllFrames("FP01_outside", scriptOutside);
+            Require(errorOutside is null, "FP01_truthOutside", errorOutside ?? string.Empty);
+            Require(scriptInside.Digest != scriptOutside.Digest, "FP01_scriptDigest",
+                "占用格分类变化必须改变脚本摘要");
+            Require(scriptInside.FrameDigest(0) != scriptOutside.FrameDigest(0), "FP01_frameDigest",
+                "占用格分类变化必须改变帧输入摘要");
+            Require(productInside.FrameDigest(0) != productOutside.FrameDigest(0), "FP01_truthFrameDigest",
+                "占用格分类变化必须改变真值帧摘要");
+            Require(scriptInside.Digest == scriptEquivalent.Digest && SameFrameInputDigests(scriptInside, scriptEquivalent),
+                "FP01_equivalentDigest", "等价 footprint 实例必须保持脚本与全部帧输入摘要");
+            Require(productInside.FrameDigest(0) == new ReplayTruth(scriptEquivalent).FrameDigest(0),
+                "FP01_equivalentTruthDigest", "等价 footprint 实例必须保持真值帧摘要");
+            Require(scriptInside.Digest == scriptExtra.Digest && SameFrameInputDigests(scriptInside, scriptExtra),
+                "FP01_unoccupiedDigest", "仅未占用格分类差异不得改变脚本或帧输入摘要");
+        });
+
+        RunCase("FP02_FootprintVersionOnly", () =>
+        {
+            EntityHandle entity = new EntityHandle(session, 0, 1);
+            ObserverHandle observer = new ObserverHandle(session, 0, 1);
+            ViewRect visibleRect = new ViewRect(0, 0, 4, 4);
+            ViewRect preloadRect = new ViewRect(-8, -8, 16, 16);
+            CellSetFootprint version7 = new CellSetFootprint(7, 8, new GridCell(0, 0));
+            CellSetFootprint version8 = new CellSetFootprint(8, 8, new GridCell(0, 0));
+            ViewSpec view7 = new ViewSpec(visibleRect, preloadRect, version7, null);
+            ViewSpec view8 = new ViewSpec(visibleRect, preloadRect, version8, null);
+            ReplayScript script7 = NewFootprintBuilder(view7).Build(11);
+            ReplayScript script8 = NewFootprintBuilder(view8).Build(11);
+            Require(IndependentTruth.Classify(new HashSet<GridCell> { new GridCell(0, 0) }, view7, script7.CellSize) == Zone.Visible &&
+                IndependentTruth.Classify(new HashSet<GridCell> { new GridCell(0, 0) }, view8, script8.CellSize) == Zone.Visible,
+                "FP02_independentZone", "仅 Version 变化时独立真值区带保持不变");
+            ReplayTruth product7 = new ReplayTruth(script7);
+            ReplayTruth product8 = new ReplayTruth(script8);
+            Require(product7.ZoneAt(0, observer, entity) == Zone.Visible && product8.ZoneAt(0, observer, entity) == Zone.Visible,
+                "FP02_productZone", "仅 Version 变化时产品真值区带保持不变");
+            string? error7 = CompareAllFrames("FP02_v7", script7);
+            Require(error7 is null, "FP02_truth7", error7 ?? string.Empty);
+            string? error8 = CompareAllFrames("FP02_v8", script8);
+            Require(error8 is null, "FP02_truth8", error8 ?? string.Empty);
+            Require(script7.Digest != script8.Digest, "FP02_scriptDigest", "仅 Version 变化必须改变脚本摘要");
+            Require(script7.FrameDigest(0) != script8.FrameDigest(0), "FP02_frameDigest", "仅 Version 变化必须改变帧输入摘要");
+            Require(product7.FrameDigest(0) != product8.FrameDigest(0), "FP02_truthFrameDigest",
+                "仅 Version 变化必须改变真值帧摘要");
+        });
+
+        RunCase("FP03_FootprintObserverUpdate", () =>
+        {
+            EntityHandle entity = new EntityHandle(session, 0, 1);
+            ObserverHandle observer = new ObserverHandle(session, 0, 1);
+            ViewRect visibleRect = new ViewRect(0, 0, 4, 4);
+            ViewRect preloadRect = new ViewRect(-8, -8, 16, 16);
+            ViewSpec initialView = new ViewSpec(visibleRect, preloadRect);
+            ViewSpec updateInside = new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(7, 8, new GridCell(0, 0)), null);
+            ViewSpec updateOutside = new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(7, 8), null);
+            ViewSpec updateVersion8 = new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(8, 8, new GridCell(0, 0)), null);
+            ReplayScriptBuilder builderInside = NewFootprintBuilder(initialView);
+            builderInside.AddObserverUpdate(2, observer, updateInside);
+            ReplayScript scriptInside = builderInside.Build(11);
+            ReplayScriptBuilder builderOutside = NewFootprintBuilder(initialView);
+            builderOutside.AddObserverUpdate(2, observer, updateOutside);
+            ReplayScript scriptOutside = builderOutside.Build(11);
+            ReplayScriptBuilder builderVersion8 = NewFootprintBuilder(initialView);
+            builderVersion8.AddObserverUpdate(2, observer, updateVersion8);
+            ReplayScript scriptVersion8 = builderVersion8.Build(11);
+            ReplayTruth productInside = new ReplayTruth(scriptInside);
+            ReplayTruth productOutside = new ReplayTruth(scriptOutside);
+            ReplayTruth productVersion8 = new ReplayTruth(scriptVersion8);
+            Require(productInside.ZoneAt(0, observer, entity) == Zone.Visible &&
+                productInside.ZoneAt(1, observer, entity) == Zone.Visible &&
+                productInside.ZoneAt(2, observer, entity) == Zone.Visible &&
+                productOutside.ZoneAt(0, observer, entity) == Zone.Visible &&
+                productOutside.ZoneAt(1, observer, entity) == Zone.Visible &&
+                productOutside.ZoneAt(2, observer, entity) == Zone.Preload &&
+                productVersion8.ZoneAt(2, observer, entity) == Zone.Visible,
+                "FP03_zones", "更新前两臂应同区带，更新帧应仅因占用格分类变化分化");
+            string? errorInside = CompareAllFrames("FP03_inside", scriptInside);
+            Require(errorInside is null, "FP03_truthInside", errorInside ?? string.Empty);
+            string? errorOutside = CompareAllFrames("FP03_outside", scriptOutside);
+            Require(errorOutside is null, "FP03_truthOutside", errorOutside ?? string.Empty);
+            string? errorVersion8 = CompareAllFrames("FP03_version8", scriptVersion8);
+            Require(errorVersion8 is null, "FP03_truthVersion8", errorVersion8 ?? string.Empty);
+            Require(scriptInside.Digest != scriptOutside.Digest && scriptInside.Digest != scriptVersion8.Digest,
+                "FP03_scriptDigest", "更新事件 footprint 分类或 Version 变化必须改变脚本摘要");
+            Require(scriptInside.FrameDigest(0) == scriptOutside.FrameDigest(0) &&
+                scriptInside.FrameDigest(1) == scriptOutside.FrameDigest(1) &&
+                scriptInside.FrameDigest(2) != scriptOutside.FrameDigest(2),
+                "FP03_updateFrameDigest", "占用格分类变化应仅定位到更新帧输入摘要");
+            Require(scriptInside.FrameDigest(0) == scriptVersion8.FrameDigest(0) &&
+                scriptInside.FrameDigest(1) == scriptVersion8.FrameDigest(1) &&
+                scriptInside.FrameDigest(2) != scriptVersion8.FrameDigest(2),
+                "FP03_updateVersionDigest", "更新事件仅 Version 变化应仅定位到更新帧输入摘要");
+            Require(productInside.FrameDigest(2) != productOutside.FrameDigest(2) &&
+                productInside.FrameDigest(2) != productVersion8.FrameDigest(2),
+                "FP03_truthFrameDigest", "更新帧真值摘要必须绑定 footprint 内容与 Version");
+        });
+
+        RunCase("FP04_FootprintRepeatDeterminism", () =>
+        {
+            ViewRect visibleRect = new ViewRect(0, 0, 4, 4);
+            ViewRect preloadRect = new ViewRect(-8, -8, 16, 16);
+            ViewSpec initialA = new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(7, 8, new GridCell(0, 0)), null);
+            ViewSpec initialB = new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(7, 8, new GridCell(0, 0)), null);
+            ReplayScript scriptA = NewFootprintBuilder(initialA).Build(11);
+            ReplayScript scriptB = NewFootprintBuilder(initialB).Build(11);
+            Require(scriptA.Digest == scriptB.Digest && SameFrameInputDigests(scriptA, scriptB),
+                "FP04_initialInputDigest", "重复构造初始 footprint 必须得到相同脚本与全部帧输入摘要");
+            Require(SameTruthFrameDigests(scriptA, scriptB), "FP04_initialTruthDigest",
+                "重复构造初始 footprint 必须得到相同全部真值帧摘要");
+            ObserverHandle observer = new ObserverHandle(session, 0, 1);
+            ViewSpec initialView = new ViewSpec(visibleRect, preloadRect);
+            ReplayScriptBuilder builderA = NewFootprintBuilder(initialView);
+            builderA.AddObserverUpdate(2, observer, new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(7, 8, new GridCell(0, 0)), null));
+            ReplayScript updateA = builderA.Build(11);
+            ReplayScriptBuilder builderB = NewFootprintBuilder(initialView);
+            builderB.AddObserverUpdate(2, observer, new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(7, 8, new GridCell(0, 0)), null));
+            ReplayScript updateB = builderB.Build(11);
+            Require(updateA.Digest == updateB.Digest && SameFrameInputDigests(updateA, updateB),
+                "FP04_updateInputDigest", "重复构造更新 footprint 必须得到相同脚本与全部帧输入摘要");
+            Require(SameTruthFrameDigests(updateA, updateB), "FP04_updateTruthDigest",
+                "重复构造更新 footprint 必须得到相同全部真值帧摘要");
+        });
+
+        RunCase("FP05_FutureTrajectoryProbeIsolation", () =>
+        {
+            EntityHandle entity = new EntityHandle(session, 0, 1);
+            ObserverHandle observer = new ObserverHandle(session, 0, 1);
+            ViewRect visibleRect = new ViewRect(0, 0, 4, 4);
+            ViewRect preloadRect = new ViewRect(-8, -8, 16, 16);
+            ViewSpec view = new ViewSpec(visibleRect, preloadRect, new CellSetFootprint(7, 8, new GridCell(0, 0)), null);
+            ReplayScript prefix = NewFootprintBuilder(view).Build(11);
+            ReplayScriptBuilder futureBuilder = NewFootprintBuilder(view);
+            futureBuilder.AddTeleport(4, entity, new Position(41, 0, 41));
+            ReplayScript future = futureBuilder.Build(11);
+            IndependentTruth prefixTruth = new IndependentTruth(prefix);
+            IndependentTruth futureTruth = new IndependentTruth(future);
+            bool prefixHasFutureCell = prefixTruth.FrameAt(7).Entities[entity].Cells.Contains(new GridCell(5, 5));
+            bool futureHasFutureCell = futureTruth.FrameAt(7).Entities[entity].Cells.Contains(new GridCell(5, 5));
+            Require(!prefixHasFutureCell && futureHasFutureCell, "FP05_fixture",
+                "分叉脚本必须只在未来帧新增占用格 5:5");
+            bool sameTruthPrefix = true;
+            for (long tick = 0; tick < 4; tick++)
+            {
+                EntityTruth prefixEntity = prefixTruth.FrameAt(tick).Entities[entity];
+                EntityTruth futureEntity = futureTruth.FrameAt(tick).Entities[entity];
+                if (!prefixEntity.Alive || !futureEntity.Alive ||
+                    prefixEntity.Position != futureEntity.Position ||
+                    !prefixEntity.Cells.SetEquals(futureEntity.Cells) ||
+                    prefixTruth.FrameAt(tick).Views[observer] != futureTruth.FrameAt(tick).Views[observer])
+                {
+                    sameTruthPrefix = false;
+                }
+            }
+            Require(sameTruthPrefix, "FP05_fixturePrefix", "分叉前四帧独立真值输入必须相同");
+            string? prefixTruthError = CompareAllFrames("FP05_prefix", prefix);
+            Require(prefixTruthError is null, "FP05_prefixTruth", prefixTruthError ?? string.Empty);
+            string? futureTruthError = CompareAllFrames("FP05_future", future);
+            Require(futureTruthError is null, "FP05_futureTruth", futureTruthError ?? string.Empty);
+            bool prefixInputDigestSame = true;
+            long firstDifference = -1;
+            for (long tick = 0; tick < 4; tick++)
+            {
+                if (prefix.FrameDigest(tick) != future.FrameDigest(tick))
+                {
+                    prefixInputDigestSame = false;
+                    if (firstDifference < 0)
+                    {
+                        firstDifference = tick;
+                    }
+                }
+            }
+            Console.WriteLine($"FP05_FRAME_DIGEST prefix0={prefix.FrameDigest(0)} future0={future.FrameDigest(0)} prefix4={prefix.FrameDigest(4)} future4={future.FrameDigest(4)} firstDiff={firstDifference}");
+            Require(prefixInputDigestSame, "FP05_prefixInputDigest",
+                $"分叉前帧输入摘要应保持一致，实际首个差异 tick={firstDifference}");
+            Require(prefix.FrameDigest(4) != future.FrameDigest(4), "FP05_divergentDigest",
+                "分叉帧输入摘要应不同");
+        });
+    }
+
+    /// <summary>构造带单一盒体实体与观察者的 8 帧 footprint 摘要测试构建器。</summary>
+    private static ReplayScriptBuilder NewFootprintBuilder(ViewSpec initialView)
+    {
+        ReplayScriptBuilder builder = new ReplayScriptBuilder(session, 1000, 8, 8);
+        EntityHandle entity = new EntityHandle(session, 0, 1);
+        ObserverHandle observer = new ObserverHandle(session, 0, 1);
+        ShapeConfig box = new ShapeConfig(ShapeKind.Box, default, new Position(1, 1, 1), 0, 0);
+        builder.AddEntity(entity, 1, new Position(1, 0, 1), box);
+        builder.AddObserver(observer, initialView);
+        return builder;
+    }
+
+    /// <summary>核对两个脚本全部帧输入摘要是否一致。</summary>
+    private static bool SameFrameInputDigests(ReplayScript first, ReplayScript second)
+    {
+        if (first.FrameCount != second.FrameCount)
+        {
+            return false;
+        }
+        for (long tick = 0; tick < first.FrameCount; tick++)
+        {
+            if (first.FrameDigest(tick) != second.FrameDigest(tick))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>核对两个脚本全部产品真值帧摘要是否一致。</summary>
+    private static bool SameTruthFrameDigests(ReplayScript first, ReplayScript second)
+    {
+        if (first.FrameCount != second.FrameCount)
+        {
+            return false;
+        }
+        ReplayTruth firstTruth = new ReplayTruth(first);
+        ReplayTruth secondTruth = new ReplayTruth(second);
+        for (long tick = 0; tick < first.FrameCount; tick++)
+        {
+            if (firstTruth.FrameDigest(tick) != secondTruth.FrameDigest(tick))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>固定版本与固定占用格分类集合的独立 footprint，仅用于摘要与真值核对。</summary>
+    private sealed class CellSetFootprint : IViewFootprint
+    {
+        private readonly long version;
+        private readonly double cellSize;
+        private readonly HashSet<GridCell> insideCells;
+
+        /// <summary>以版本、格宽与分类为 Inside 的格构造测试 footprint。</summary>
+        public CellSetFootprint(long version, double cellSize, params GridCell[] cells)
+        {
+            this.version = version;
+            this.cellSize = cellSize;
+            insideCells = new HashSet<GridCell>(cells);
+        }
+
+        /// <summary>视域版本号。</summary>
+        public long Version => version;
+
+        /// <summary>按闭合格边界匹配格坐标并返回固定分类。</summary>
+        public RegionCellRelation ClassifyCell(ViewRect cell)
+        {
+            int x = (int)Math.Floor(cell.MinX / cellSize);
+            int z = (int)Math.Floor(cell.MinZ / cellSize);
+            bool aligned = cell.MinX == x * cellSize && cell.MinZ == z * cellSize &&
+                cell.MaxX == (x + 1) * cellSize && cell.MaxZ == (z + 1) * cellSize;
+            return aligned && insideCells.Contains(new GridCell(x, z))
+                ? RegionCellRelation.Inside
+                : RegionCellRelation.Outside;
+        }
     }
 
     /// <summary>构造不含额外实体的最小合法构建器，供拒绝用例复用。</summary>
@@ -596,16 +904,6 @@ internal static class Program
         builder.MarkConcentratedRenewal(80);
         builder.MarkSameTickExpiry(160);
         return builder;
-    }
-
-    /// <summary>校验负种子域并检查器预期拒绝描述。</summary>
-    private static string? CheckSeedDomain(long seed)
-    {
-        if (seed < 0)
-        {
-            return "seed outside nonnegative 64-bit domain: " + seed;
-        }
-        return null;
     }
 
     /// <summary>核对单个非负种子的生成回放一致性、事件结构、真值与连续性。</summary>
@@ -810,24 +1108,6 @@ internal static class Program
         return null;
     }
 
-    /// <summary>比较两份独立实体真值，供负控验证比对器有效性。</summary>
-    private static string? CompareEntityTruths(string context, EntityTruth expected, EntityTruth actual)
-    {
-        if (expected.Alive != actual.Alive || expected.Handle != actual.Handle)
-        {
-            return context + " 实体身份或存活状态不一致";
-        }
-        if (!ClosePosition(expected.Position, actual.Position))
-        {
-            return context + " 实体坐标不一致";
-        }
-        if (!expected.Cells.SetEquals(actual.Cells))
-        {
-            return context + " 实体粗格集合不一致";
-        }
-        return null;
-    }
-
     /// <summary>读取产品真值帧中指定观察者的当前视域。</summary>
     private static ViewSpec ViewOf(TruthFrame frame, ObserverHandle observer)
     {
@@ -895,6 +1175,27 @@ internal static class Program
         }
     }
 
+    /// <summary>断言指定参数名抛出越界异常，确保负种子由产品入口守卫拒绝。</summary>
+    private static void ExpectArgumentOutOfRangeWithParam(string name, string expectedParam, Action action)
+    {
+        try
+        {
+            action();
+            RecordFailure(name, "期望抛出 ArgumentOutOfRangeException(" + expectedParam + ")，但调用成功");
+        }
+        catch (ArgumentOutOfRangeException error)
+        {
+            if (error.ParamName != expectedParam)
+            {
+                RecordFailure(name, "期望参数名 " + expectedParam + "，实际 " + error.ParamName);
+            }
+        }
+        catch (Exception error)
+        {
+            RecordFailure(name, "期望 ArgumentOutOfRangeException，实际 " + error.GetType().Name + ": " + error.Message);
+        }
+    }
+
     /// <summary>断言指定异常类型被抛出且无其它异常逃逸。</summary>
     private static void ExpectThrows<TException>(string name, Action action) where TException : Exception
     {
@@ -932,14 +1233,15 @@ internal static class Program
         }
     }
 
-    /// <summary>运行具名用例并捕获未处理异常。</summary>
+    /// <summary>运行具名用例并捕获未处理异常；本用例任一断言失败则标为 FAIL。</summary>
     private static void RunCase(string name, Action body)
     {
         caseCount++;
+        int failuresBefore = failureCount;
         try
         {
             body();
-            Console.WriteLine($"PASS {name}");
+            Console.WriteLine(failureCount == failuresBefore ? $"PASS {name}" : $"FAIL {name}");
         }
         catch (Exception error)
         {

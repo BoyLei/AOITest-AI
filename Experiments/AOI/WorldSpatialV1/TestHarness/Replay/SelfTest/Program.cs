@@ -21,6 +21,8 @@ internal static class Program
             RunIdentityAndSeedDomain();
             RunBadInputs();
             RunDigestControls();
+            RunFootprintDigestBindings();
+            RunFrameLocalFootprintDigestBindings();
             ReplayScript generated = ReplayScenario.Generated(1, new WorldSession(11, 22));
             ReplayTruth generatedTruth = new ReplayTruth(generated);
             ReplayScript m01 = ReplayScenario.M01Fixed(new WorldSession(1, 1));
@@ -894,6 +896,228 @@ internal static class Program
         Ok(baselineTruth.FrameDigest(4) == baselineTruth.FrameDigest(4), "truth digest deterministic");
     }
 
+    private static void RunFootprintDigestBindings()
+    {
+        WorldSession owner = new WorldSession(5, 6);
+        EntityHandle entity = new EntityHandle(owner, 0, 1);
+        ObserverHandle observer = new ObserverHandle(owner, 0, 1);
+        ViewRect visibleRect = new ViewRect(0, 0, 4, 4);
+        ViewRect preloadRect = new ViewRect(-4, -4, 8, 8);
+        FixedCellFootprint visibleA = new FixedCellFootprint(7, 8, new ReplayCell(0, 0));
+        FixedCellFootprint visibleB = new FixedCellFootprint(7, 8, new ReplayCell(5, 5));
+        FixedCellFootprint visibleEquivalent = new FixedCellFootprint(7, 8, new ReplayCell(0, 0));
+        FixedCellFootprint visibleOtherCell = new FixedCellFootprint(7, 8, new ReplayCell(0, 0), new ReplayCell(5, 5));
+        FixedCellFootprint visibleVersion8 = new FixedCellFootprint(8, 8, new ReplayCell(0, 0));
+        ViewSpec viewA = new ViewSpec(visibleRect, preloadRect, visibleA, null);
+        ViewSpec viewB = new ViewSpec(visibleRect, preloadRect, visibleB, null);
+        ViewSpec viewEquivalent = new ViewSpec(visibleRect, preloadRect, visibleEquivalent, null);
+        ViewSpec viewOtherCell = new ViewSpec(visibleRect, preloadRect, visibleOtherCell, null);
+        ViewSpec viewVersion8 = new ViewSpec(visibleRect, preloadRect, visibleVersion8, null);
+        ReplayScript scriptA = BuildFootprintScript(owner, new Position(1, 0, 1), viewA, null);
+        ReplayScript scriptB = BuildFootprintScript(owner, new Position(1, 0, 1), viewB, null);
+        ReplayScript scriptEquivalent = BuildFootprintScript(owner, new Position(1, 0, 1), viewEquivalent, null);
+        ReplayScript scriptOtherCell = BuildFootprintScript(owner, new Position(1, 0, 1), viewOtherCell, null);
+        ReplayScript scriptVersion8 = BuildFootprintScript(owner, new Position(1, 0, 1), viewVersion8, null);
+        Ok(scriptA.Digest != scriptB.Digest, "footprint classification content bound into script digest");
+        Ok(scriptA.FrameDigest(0) != scriptB.FrameDigest(0), "footprint classification content bound into frame input digest");
+        ReplayTruth truthA = new ReplayTruth(scriptA);
+        ReplayTruth truthB = new ReplayTruth(scriptB);
+        Ok(truthA.ZoneAt(0, observer, entity) == Zone.Visible && truthB.ZoneAt(0, observer, entity) == Zone.Preload,
+            "footprint classification difference yields different coarse truth zones");
+        Ok(truthA.FrameDigest(0) != truthB.FrameDigest(0), "footprint classification difference changes truth frame digest");
+        Ok(scriptA.Digest == scriptEquivalent.Digest && scriptA.FrameDigest(0) == scriptEquivalent.FrameDigest(0),
+            "equivalent footprint instance keeps digest");
+        Ok(scriptA.Digest != scriptVersion8.Digest && scriptA.FrameDigest(0) != scriptVersion8.FrameDigest(0),
+            "footprint version bound into digest");
+        Ok(new ReplayTruth(scriptVersion8).ZoneAt(0, observer, entity) == Zone.Visible,
+            "footprint version change alone preserves truth zone");
+        Ok(scriptA.Digest == scriptOtherCell.Digest && scriptA.FrameDigest(0) == scriptOtherCell.FrameDigest(0),
+            "unoccupied cell classification difference does not alter digest");
+
+        FixedCellFootprint preloadA = new FixedCellFootprint(7, 8, new ReplayCell(1, 1));
+        FixedCellFootprint preloadB = new FixedCellFootprint(7, 8, new ReplayCell(5, 5));
+        ViewRect narrowVisible = new ViewRect(0, 0, 4, 4);
+        ViewRect widePreload = new ViewRect(-4, -4, 16, 16);
+        ViewSpec preloadViewA = new ViewSpec(narrowVisible, widePreload, null, preloadA);
+        ViewSpec preloadViewB = new ViewSpec(narrowVisible, widePreload, null, preloadB);
+        ReplayScript preloadScriptA = BuildFootprintScript(owner, new Position(10, 0, 10), preloadViewA, null);
+        ReplayScript preloadScriptB = BuildFootprintScript(owner, new Position(10, 0, 10), preloadViewB, null);
+        Ok(preloadScriptA.Digest != preloadScriptB.Digest && preloadScriptA.FrameDigest(0) != preloadScriptB.FrameDigest(0),
+            "preload footprint content bound into digest");
+        Ok(new ReplayTruth(preloadScriptA).ZoneAt(0, observer, entity) == Zone.Preload &&
+            new ReplayTruth(preloadScriptB).ZoneAt(0, observer, entity) == Zone.Hidden,
+            "preload footprint difference yields different truth zones");
+
+        FixedCellFootprint updateA = new FixedCellFootprint(7, 8, new ReplayCell(0, 0));
+        FixedCellFootprint updateB = new FixedCellFootprint(7, 8, new ReplayCell(5, 5));
+        ViewSpec initialView = new ViewSpec(visibleRect, preloadRect);
+        ViewSpec updateViewA = new ViewSpec(visibleRect, preloadRect, updateA, null);
+        ViewSpec updateViewB = new ViewSpec(visibleRect, preloadRect, updateB, null);
+        ReplayScript updateScriptA = BuildFootprintScript(owner, new Position(1, 0, 1), initialView, updateViewA);
+        ReplayScript updateScriptB = BuildFootprintScript(owner, new Position(1, 0, 1), initialView, updateViewB);
+        Ok(updateScriptA.Digest != updateScriptB.Digest, "observer update footprint content bound into script digest");
+        Ok(updateScriptA.FrameDigest(0) == updateScriptB.FrameDigest(0) &&
+            updateScriptA.FrameDigest(1) == updateScriptB.FrameDigest(1) &&
+            updateScriptA.FrameDigest(2) != updateScriptB.FrameDigest(2),
+            "observer update footprint difference localized to event frame digest");
+        ReplayTruth updateTruthA = new ReplayTruth(updateScriptA);
+        ReplayTruth updateTruthB = new ReplayTruth(updateScriptB);
+        Ok(updateTruthA.ZoneAt(1, observer, entity) == updateTruthB.ZoneAt(1, observer, entity) &&
+            updateTruthA.ZoneAt(2, observer, entity) == Zone.Visible &&
+            updateTruthB.ZoneAt(2, observer, entity) == Zone.Preload,
+            "observer update footprint change reflected at update tick");
+    }
+
+    private static void RunFrameLocalFootprintDigestBindings()
+    {
+        WorldSession owner = new WorldSession(1, 1);
+        EntityHandle entity = new EntityHandle(owner, 0, 1);
+        ViewRect visibleRect = new ViewRect(0, 0, 4, 4);
+        ViewRect preloadRect = new ViewRect(-8, -8, 16, 16);
+        FixedCellFootprint inside = new FixedCellFootprint(7, 8, new ReplayCell(0, 0));
+        FixedCellFootprint outside = new FixedCellFootprint(7, 8, new ReplayCell(5, 5));
+        ViewSpec footprintView = new ViewSpec(visibleRect, preloadRect, inside, null);
+        ViewSpec noFootprintView = new ViewSpec(visibleRect, preloadRect);
+        ViewSpec updateView = new ViewSpec(visibleRect, preloadRect, outside, null);
+
+        ReplayScript prefix = BuildFutureFootprintScript(owner, footprintView, false, null);
+        ReplayScript future = BuildFutureFootprintScript(owner, footprintView, true, null);
+        ReplayTruth prefixTruth = new ReplayTruth(prefix);
+        ReplayTruth futureTruth = new ReplayTruth(future);
+        Ok(prefix.Digest != future.Digest, "FP05 whole script digest binds future teleport");
+        bool samePrefixCoordinates = true;
+        for (int tick = 0; tick < 4; tick++)
+        {
+            Ok(prefix.FrameDigest(tick) == future.FrameDigest(tick), "FP05 prefix input digest tick " + tick);
+            Ok(prefixTruth.FrameDigest(tick) == futureTruth.FrameDigest(tick), "FP05 prefix truth digest tick " + tick);
+            if (prefixTruth.FrameAt(tick).TryGetEntity(entity, out TruthEntityFrame prefixSample) &&
+                futureTruth.FrameAt(tick).TryGetEntity(entity, out TruthEntityFrame futureSample))
+            {
+                if (prefixSample.Position != futureSample.Position ||
+                    !prefixSample.Cells.Span.SequenceEqual(futureSample.Cells.Span))
+                {
+                    samePrefixCoordinates = false;
+                }
+            }
+            else
+            {
+                samePrefixCoordinates = false;
+            }
+        }
+
+        Ok(samePrefixCoordinates, "FP05 prefix positions and cells identical");
+        Ok(prefix.FrameDigest(4) != future.FrameDigest(4), "FP05 divergent input digest tick4");
+        Ok(prefixTruth.FrameDigest(4) != futureTruth.FrameDigest(4), "FP05 divergent truth digest tick4");
+
+        ReplayScript noFootprintPrefix = BuildFutureFootprintScript(owner, noFootprintView, false, null);
+        ReplayScript firstFootprint = BuildFutureFootprintScript(owner, noFootprintView, false, updateView);
+        ReplayTruth noFootprintTruth = new ReplayTruth(noFootprintPrefix);
+        ReplayTruth firstFootprintTruth = new ReplayTruth(firstFootprint);
+        Ok(noFootprintPrefix.Digest != firstFootprint.Digest, "FP06 whole script digest binds future first footprint");
+        for (int tick = 0; tick < 4; tick++)
+        {
+            Ok(noFootprintPrefix.FrameDigest(tick) == firstFootprint.FrameDigest(tick), "FP06 prefix input digest tick " + tick);
+            Ok(noFootprintTruth.FrameDigest(tick) == firstFootprintTruth.FrameDigest(tick), "FP06 prefix truth digest tick " + tick);
+        }
+
+        Ok(noFootprintPrefix.FrameDigest(4) != firstFootprint.FrameDigest(4), "FP06 divergent input digest tick4");
+        Ok(noFootprintTruth.FrameDigest(4) != firstFootprintTruth.FrameDigest(4), "FP06 divergent truth digest tick4");
+
+        ReplayScript updatePrefix = BuildFutureFootprintScript(owner, footprintView, false, null);
+        ReplayScript futureUpdate = BuildFutureFootprintScript(owner, footprintView, false, updateView);
+        ReplayTruth updatePrefixTruth = new ReplayTruth(updatePrefix);
+        ReplayTruth futureUpdateTruth = new ReplayTruth(futureUpdate);
+        Ok(updatePrefix.Digest != futureUpdate.Digest, "FP07 whole script digest binds future update");
+        for (int tick = 0; tick < 4; tick++)
+        {
+            Ok(updatePrefix.FrameDigest(tick) == futureUpdate.FrameDigest(tick), "FP07 prefix input digest tick " + tick);
+            Ok(updatePrefixTruth.FrameDigest(tick) == futureUpdateTruth.FrameDigest(tick), "FP07 prefix truth digest tick " + tick);
+        }
+
+        Ok(updatePrefix.FrameDigest(4) != futureUpdate.FrameDigest(4), "FP07 divergent input digest tick4");
+        Ok(updatePrefixTruth.FrameDigest(4) != futureUpdateTruth.FrameDigest(4), "FP07 divergent truth digest tick4");
+
+        ReplayScript combinedUpdate = BuildFutureFootprintScript(owner, footprintView, true, updateView);
+        ReplayTruth combinedTruth = new ReplayTruth(combinedUpdate);
+        Ok(updatePrefix.Digest != combinedUpdate.Digest, "FP08 whole script digest binds combined future update and teleport");
+        for (int tick = 0; tick < 4; tick++)
+        {
+            Ok(updatePrefix.FrameDigest(tick) == combinedUpdate.FrameDigest(tick), "FP08 prefix input digest tick " + tick);
+            Ok(updatePrefixTruth.FrameDigest(tick) == combinedTruth.FrameDigest(tick), "FP08 prefix truth digest tick " + tick);
+        }
+
+        Ok(updatePrefix.FrameDigest(4) != combinedUpdate.FrameDigest(4), "FP08 divergent input digest tick4");
+        Ok(updatePrefixTruth.FrameDigest(4) != combinedTruth.FrameDigest(4), "FP08 divergent truth digest tick4");
+
+        ReplayScript m01 = ReplayScenario.M01Fixed(owner);
+        ReplayScript generated = ReplayScenario.Generated(1, new WorldSession(11, 22));
+        ReplayTruth generatedTruth = new ReplayTruth(generated);
+        Ok(m01.Digest == "a02d233a3741d2d6681902095ad43d662f2673955aa2fee3187596c480b08769",
+            "FP09 no-footprint M01 script digest compatibility");
+        Ok(generated.Digest == "94f136343a783bf23db49bd42fa669c3fdd8804064b7cf4a319cc88322324730",
+            "FP09 no-footprint generated script digest compatibility");
+        ReplayScript plainPrefix = BuildFutureFootprintScript(owner, noFootprintView, false, null);
+        ReplayScript plainFuture = BuildFutureFootprintScript(owner, noFootprintView, true, null);
+        ReplayTruth plainPrefixTruth = new ReplayTruth(plainPrefix);
+        ReplayTruth plainFutureTruth = new ReplayTruth(plainFuture);
+        Ok(plainPrefix.Digest != plainFuture.Digest, "FP09 no-footprint whole script digest binds future teleport");
+        for (int tick = 0; tick < 4; tick++)
+        {
+            Ok(plainPrefix.FrameDigest(tick) == plainFuture.FrameDigest(tick), "FP09 no-footprint prefix input digest tick " + tick);
+            Ok(plainPrefixTruth.FrameDigest(tick) == plainFutureTruth.FrameDigest(tick), "FP09 no-footprint prefix truth digest tick " + tick);
+        }
+
+        Ok(plainPrefix.FrameDigest(4) != plainFuture.FrameDigest(4), "FP09 no-footprint divergent input digest tick4");
+        Ok(plainPrefixTruth.FrameDigest(4) != plainFutureTruth.FrameDigest(4), "FP09 no-footprint divergent truth digest tick4");
+        Ok(new ReplayTruth(m01).FrameDigest(200) == new ReplayTruth(ReplayScenario.M01Fixed(owner)).FrameDigest(200),
+            "FP09 M01 truth digest deterministic");
+        Ok(generatedTruth.FrameDigest(160) == new ReplayTruth(ReplayScenario.Generated(1, new WorldSession(11, 22))).FrameDigest(160),
+            "FP09 generated truth digest deterministic");
+    }
+
+    private static ReplayScript BuildFutureFootprintScript(
+        WorldSession owner,
+        ViewSpec initialView,
+        bool teleportAtTick4,
+        ViewSpec? updateAtTick4)
+    {
+        ReplayScriptBuilder builder = new ReplayScriptBuilder(owner, 1000, 8, 8);
+        EntityHandle entity = new EntityHandle(owner, 0, 1);
+        ObserverHandle observer = new ObserverHandle(owner, 0, 1);
+        builder.AddEntity(entity, 1, new Position(1, 0, 1), BoxShape(1));
+        builder.AddObserver(observer, initialView);
+        if (updateAtTick4.HasValue)
+        {
+            builder.AddObserverUpdate(4, observer, updateAtTick4.Value);
+        }
+
+        if (teleportAtTick4)
+        {
+            builder.AddTeleport(4, entity, new Position(41, 0, 41));
+        }
+
+        return builder.Build(11);
+    }
+
+    private static ReplayScript BuildFootprintScript(
+        WorldSession owner,
+        Position position,
+        ViewSpec initialView,
+        ViewSpec? updatedView)
+    {
+        ReplayScriptBuilder builder = new ReplayScriptBuilder(owner, 1000, 8, 8);
+        EntityHandle entity = new EntityHandle(owner, 0, 1);
+        ObserverHandle observer = new ObserverHandle(owner, 0, 1);
+        builder.AddEntity(entity, 1, position, BoxShape(1));
+        builder.AddObserver(observer, initialView);
+        if (updatedView.HasValue)
+        {
+            builder.AddObserverUpdate(2, observer, updatedView.Value);
+        }
+
+        return builder.Build(11);
+    }
+
     private static void CheckTruthInvariants(ReplayScript script, ReplayTruth truth, string label)
     {
         int metaMismatch = 0;
@@ -1016,5 +1240,37 @@ internal static class Program
         int minZ = (int)Math.Floor(rect.MinZ / cellSize);
         int maxZ = (int)Math.Floor(rect.MaxZ / cellSize);
         return cell.X >= minX && cell.X <= maxX && cell.Z >= minZ && cell.Z <= maxZ;
+    }
+
+    /// <summary>固定版本与固定粗格集合的测试视域 footprint，用于校验摘要内容绑定。</summary>
+    private sealed class FixedCellFootprint : IViewFootprint
+    {
+        private readonly long version;
+        private readonly double cellSize;
+        private readonly ReplayCell[] insideCells;
+
+        public FixedCellFootprint(long version, double cellSize, params ReplayCell[] insideCells)
+        {
+            this.version = version;
+            this.cellSize = cellSize;
+            this.insideCells = insideCells;
+        }
+
+        public long Version => version;
+
+        public RegionCellRelation ClassifyCell(ViewRect cell)
+        {
+            for (int index = 0; index < insideCells.Length; index++)
+            {
+                ReplayCell probe = insideCells[index];
+                if (cell.MinX == probe.X * cellSize && cell.MinZ == probe.Z * cellSize &&
+                    cell.MaxX == (probe.X + 1) * cellSize && cell.MaxZ == (probe.Z + 1) * cellSize)
+                {
+                    return RegionCellRelation.Inside;
+                }
+            }
+
+            return RegionCellRelation.Outside;
+        }
     }
 }
