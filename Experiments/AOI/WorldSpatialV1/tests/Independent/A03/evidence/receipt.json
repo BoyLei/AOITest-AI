@@ -1,8 +1,8 @@
 {
   "suite": "A03",
   "task": "M01坐标合并＋F05失效｜运动执行席",
-  "startedUtc": "2026-12-23T11:07:57.908179+00:00",
-  "productSha": "d8e5f48d26137e825c8556532a1455d39ef62840958d270717d97b353c73e7ea",
+  "startedUtc": "2026-12-23T14:45:49.849310+00:00",
+  "productSha": "a8a612fbeedc1ecc7b7999d8e65343c542e4c9a6edf06a71a6286859e4669ab2",
   "suiteSha": "933db4d5e32563def3e81a318e7fe570c96276480e4d004ca9fed23cf308020a",
   "sdk": "10.0.404",
   "minChecks": 300,
@@ -283,5 +283,5 @@
     }
   ],
   "status": "PASS",
-  "finishedUtc": "2026-12-23T11:09:04.078965+00:00"
+  "finishedUtc": "2026-12-23T14:46:03.719528+00:00"
 }
