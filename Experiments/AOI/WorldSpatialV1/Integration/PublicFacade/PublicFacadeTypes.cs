@@ -1,0 +1,82 @@
+using System;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Storage.Rows;
+
+namespace WorldSpatial.V1.Integration.PublicFacade;
+
+/// <summary>外部回调异常隔离后保留的单条诊断记录：观察者、发布版本与错误摘要。</summary>
+public readonly record struct CallbackFailure
+{
+    /// <summary>记录一次失败的回调交付。</summary>
+    public CallbackFailure(ObserverHandle observer, long version, string message)
+    {
+        Observer = observer;
+        Version = version;
+        Message = message;
+    }
+
+    public ObserverHandle Observer { get; }
+    public long Version { get; }
+    public string Message { get; }
+
+    /// <summary>按观察者、版本、摘要顺序解构。</summary>
+    public void Deconstruct(out ObserverHandle observer, out long version, out string message)
+    {
+        observer = Observer;
+        version = Version;
+        message = Message;
+    }
+}
+
+/// <summary>
+/// 公共外观的只读诊断见证：密集行尾换绑定、观察者格读取量与回调期间池借据。
+/// 不暴露内部热行数组，也不作为业务寻址替代品；业务寻址只用 TryFindById。
+/// </summary>
+public sealed class PublicFacadeDiagnostics
+{
+    private readonly PublicAoiWorld world;
+
+    internal PublicFacadeDiagnostics(PublicAoiWorld world)
+    {
+        this.world = world;
+    }
+
+    /// <summary>当前密集热行连续数量（有效下标为 [0, DenseRowCount)）。</summary>
+    public int DenseRowCount => world.DenseRowCount;
+
+    /// <summary>累计发生的密集行尾换次数。</summary>
+    public long DenseTailSwapCount => world.DenseTailSwapCount;
+
+    /// <summary>读取指定活体稳定身份的当前密集热行下标；旧代、已注销或异世界返回 false。</summary>
+    public bool TryGetDenseRow(EntityHandle handle, out HotRow row)
+    {
+        if (world.TryGetDenseRowIndex(handle, out int denseIndex))
+        {
+            row = new HotRow(handle, denseIndex);
+            return true;
+        }
+        row = default;
+        return false;
+    }
+
+    /// <summary>读取指定连续热行下标对应的稳定身份；越界或空槽返回 false。</summary>
+    public bool TryGetDenseHandle(int denseIndex, out EntityHandle handle)
+    {
+        return world.TryGetDenseHandleAt(denseIndex, out handle);
+    }
+
+    /// <summary>A13 观察者登记累计读取格成员的次数，用于核验单查/批读不扫描全世界。</summary>
+    public long SubscriptionCellReads => world.SubscriptionCellReads;
+
+    /// <summary>等待在下一个前进 Tick 应用的排队写数量（含回调内写入与待发布创建）。</summary>
+    public int QueuedWriteCount => world.QueuedWriteCount;
+
+    /// <summary>当前仍被外部回调借用的 A20 缓冲租约数；回调返回后应为 0。</summary>
+    public int ActiveCallbackLeaseCount => world.ActiveCallbackLeaseCount;
+
+    /// <summary>已交付外部回调的观察者批次累计数。</summary>
+    public long CallbackBatchCount => world.CallbackBatchCount;
+
+    /// <summary>已交付外部回调的净变化条目累计数。</summary>
+    public long CallbackChangeCount => world.CallbackChangeCount;
+}

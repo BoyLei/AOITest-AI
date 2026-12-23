@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.a24.notify.callbackSeesCommittedState","ok":false}
+{"kind":"assert","id":"fish.a24.notify.callbackSeesCommittedState","ok":false}
+{"kind":"faultResult","fault":"reentrant-pollute","expectedRed":["ref.a24.notify.callbackSeesCommittedState","fish.a24.notify.callbackSeesCommittedState"],"redIds":["ref.a24.notify.callbackSeesCommittedState","fish.a24.notify.callbackSeesCommittedState"],"hit":true,"checks":1038,"failures":2}

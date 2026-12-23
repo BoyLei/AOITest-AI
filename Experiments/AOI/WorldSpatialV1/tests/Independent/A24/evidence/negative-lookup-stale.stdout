@@ -1,0 +1,13 @@
+{"kind":"assert","id":"ref.a24.identity.findReflectsRemoval","ok":false}
+{"kind":"assert","id":"ref.a24.identity.removeThenNotFound","ok":false}
+{"kind":"assert","id":"ref.a24.identity.respawnFindNewGeneration","ok":false}
+{"kind":"assert","id":"ref.a24.identity.oldHandleNoEffectOnNew","ok":false}
+{"kind":"assert","id":"ref.a24.identity.sameIdScopedPerWorld","ok":false}
+{"kind":"assert","id":"ref.a24.identity.allLiveLookupsAfterChurn","ok":false}
+{"kind":"assert","id":"fish.a24.identity.findReflectsRemoval","ok":false}
+{"kind":"assert","id":"fish.a24.identity.removeThenNotFound","ok":false}
+{"kind":"assert","id":"fish.a24.identity.respawnFindNewGeneration","ok":false}
+{"kind":"assert","id":"fish.a24.identity.oldHandleNoEffectOnNew","ok":false}
+{"kind":"assert","id":"fish.a24.identity.sameIdScopedPerWorld","ok":false}
+{"kind":"assert","id":"fish.a24.identity.allLiveLookupsAfterChurn","ok":false}
+{"kind":"faultResult","fault":"lookup-stale","expectedRed":["ref.a24.identity.respawnFindNewGeneration","fish.a24.identity.respawnFindNewGeneration"],"redIds":["ref.a24.identity.findReflectsRemoval","ref.a24.identity.removeThenNotFound","ref.a24.identity.respawnFindNewGeneration","ref.a24.identity.oldHandleNoEffectOnNew","ref.a24.identity.sameIdScopedPerWorld","ref.a24.identity.allLiveLookupsAfterChurn","fish.a24.identity.findReflectsRemoval","fish.a24.identity.removeThenNotFound","fish.a24.identity.respawnFindNewGeneration","fish.a24.identity.oldHandleNoEffectOnNew","fish.a24.identity.sameIdScopedPerWorld","fish.a24.identity.allLiveLookupsAfterChurn"],"hit":true,"checks":1038,"failures":12}

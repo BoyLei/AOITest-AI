@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.precision.largeFullCoverage","ok":false}
+{"kind":"assert","id":"fish.precision.largeFullCoverage","ok":false}
+{"kind":"faultResult","fault":"large-representative","expectedRed":["ref.precision.largeFullCoverage","fish.precision.largeFullCoverage"],"redIds":["ref.precision.largeFullCoverage","fish.precision.largeFullCoverage"],"hit":true,"checks":1038,"failures":2}

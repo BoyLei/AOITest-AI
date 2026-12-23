@@ -1,0 +1,7 @@
+{"kind":"assert","id":"ref.staged.batchContents","ok":false}
+{"kind":"assert","id":"ref.a24.notify.spanStableAcrossTicks","ok":false}
+{"kind":"assert","id":"ref.a24.notify.copySurvivesLaterPublish","ok":false}
+{"kind":"assert","id":"fish.staged.batchContents","ok":false}
+{"kind":"assert","id":"fish.a24.notify.spanStableAcrossTicks","ok":false}
+{"kind":"assert","id":"fish.a24.notify.copySurvivesLaterPublish","ok":false}
+{"kind":"faultResult","fault":"borrow-tamper","expectedRed":["ref.a24.notify.spanStableAcrossTicks","fish.a24.notify.spanStableAcrossTicks"],"redIds":["ref.staged.batchContents","ref.a24.notify.spanStableAcrossTicks","ref.a24.notify.copySurvivesLaterPublish","fish.staged.batchContents","fish.a24.notify.spanStableAcrossTicks","fish.a24.notify.copySurvivesLaterPublish"],"hit":true,"checks":1038,"failures":6}

@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.a24.e05.visibleInsufficientAtomic","ok":false}
+{"kind":"assert","id":"fish.a24.e05.visibleInsufficientAtomic","ok":false}
+{"kind":"faultResult","fault":"bulk-truncate","expectedRed":["ref.a24.e05.visibleInsufficientAtomic","fish.a24.e05.visibleInsufficientAtomic"],"redIds":["ref.a24.e05.visibleInsufficientAtomic","fish.a24.e05.visibleInsufficientAtomic"],"hit":true,"checks":1038,"failures":2}

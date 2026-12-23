@@ -1,0 +1,5 @@
+{"kind":"assert","id":"ref.a24.static.versionSeparate","ok":false}
+{"kind":"assert","id":"ref.a24.static.noDynamicEntity","ok":false}
+{"kind":"assert","id":"fish.a24.static.versionSeparate","ok":false}
+{"kind":"assert","id":"fish.a24.static.noDynamicEntity","ok":false}
+{"kind":"faultResult","fault":"static-dynamic","expectedRed":["ref.a24.static.noDynamicEntity","fish.a24.static.noDynamicEntity"],"redIds":["ref.a24.static.versionSeparate","ref.a24.static.noDynamicEntity","fish.a24.static.versionSeparate","fish.a24.static.noDynamicEntity"],"hit":true,"checks":1038,"failures":4}

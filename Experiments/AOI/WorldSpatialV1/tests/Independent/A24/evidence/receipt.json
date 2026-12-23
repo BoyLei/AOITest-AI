@@ -1,0 +1,530 @@
+{
+  "a23SourceLinks": 3,
+  "a24NewChecks": 355,
+  "architecture": "arm64",
+  "baseRegressionChecks": 683,
+  "baselineCommit": "0f51294199e07686db74c48fb728562c5dcdd0ea",
+  "bindingSha256": "396b69d2a1e0074150f65c6c7adfdb2fb3e6ad916fa6c41b8861ebabd818cb1d",
+  "changeGateExit": 0,
+  "changeGateSha256": "c9cb744ff3756a6af2a591dc7f10a0aaed88b561561695ed07707ec91705b8b2",
+  "checks": 1038,
+  "cleanExit": "0",
+  "cleanStderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "cleanStdoutSha256": "562840d7d8205d5a5afa28cdf9a3d1d5204fb5d88258b2bda81f5e39b6a1bffb",
+  "dependencyFiles": 127,
+  "evidenceFiles": 57,
+  "exitCode": 0,
+  "failures": 0,
+  "firstError": "",
+  "fishChecks": 520,
+  "negativeControls": [
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "fish.provider.id"
+      ],
+      "failures": 1,
+      "fault": "wrong-fish",
+      "hit": true,
+      "redIds": [
+        "fish.provider.id"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.observer.targetPosition",
+        "fish.observer.targetPosition"
+      ],
+      "failures": 32,
+      "fault": "noop-motion",
+      "hit": true,
+      "redIds": [
+        "ref.observer.targetPosition",
+        "ref.observer.publishedCells",
+        "ref.observer.moveVersion",
+        "ref.observer.moveBatches",
+        "ref.observer.batchVersion",
+        "ref.observer.westBatch",
+        "ref.observer.eastBatch",
+        "ref.observer.westZone",
+        "ref.observer.eastZone",
+        "ref.observer.movePublishedMembership",
+        "ref.updateObserver.westVisible",
+        "ref.updateObserver.westBatch",
+        "ref.observer.returnVersion",
+        "ref.observer.returnWestBatch",
+        "ref.observer.returnEastBatch",
+        "ref.observer.returnTwoBatches",
+        "fish.observer.targetPosition",
+        "fish.observer.publishedCells",
+        "fish.observer.moveVersion",
+        "fish.observer.moveBatches",
+        "fish.observer.batchVersion",
+        "fish.observer.westBatch",
+        "fish.observer.eastBatch",
+        "fish.observer.westZone",
+        "fish.observer.eastZone",
+        "fish.observer.movePublishedMembership",
+        "fish.updateObserver.westVisible",
+        "fish.updateObserver.westBatch",
+        "fish.observer.returnVersion",
+        "fish.observer.returnWestBatch",
+        "fish.observer.returnEastBatch",
+        "fish.observer.returnTwoBatches"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.observer.publishedCells",
+        "fish.observer.publishedCells"
+      ],
+      "failures": 2,
+      "fault": "bucket-bypass",
+      "hit": true,
+      "redIds": [
+        "ref.observer.publishedCells",
+        "fish.observer.publishedCells"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.notify.callbackSameVersion",
+        "fish.a24.notify.callbackSameVersion",
+        "ref.observer.batchVersion",
+        "fish.observer.batchVersion"
+      ],
+      "failures": 4,
+      "fault": "early-notify",
+      "hit": true,
+      "redIds": [
+        "ref.observer.batchVersion",
+        "ref.a24.notify.callbackSameVersion",
+        "fish.observer.batchVersion",
+        "fish.a24.notify.callbackSameVersion"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.precision.endpointFallback",
+        "fish.precision.endpointFallback"
+      ],
+      "failures": 2,
+      "fault": "missing-endpoint",
+      "hit": true,
+      "redIds": [
+        "ref.precision.endpointFallback",
+        "fish.precision.endpointFallback"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.precision.largeFullCoverage",
+        "fish.precision.largeFullCoverage"
+      ],
+      "failures": 2,
+      "fault": "large-representative",
+      "hit": true,
+      "redIds": [
+        "ref.precision.largeFullCoverage",
+        "fish.precision.largeFullCoverage"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.precision.incompleteFallback",
+        "fish.precision.incompleteFallback"
+      ],
+      "failures": 2,
+      "fault": "ignore-incomplete",
+      "hit": true,
+      "redIds": [
+        "ref.precision.incompleteFallback",
+        "fish.precision.incompleteFallback"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.p1_1.ratio2Zones",
+        "fish.p1_1.ratio2Zones"
+      ],
+      "failures": 20,
+      "fault": "wrong-coverage-scale",
+      "hit": true,
+      "redIds": [
+        "ref.p1_1.ratio2Version",
+        "ref.p1_1.ratio2Zones",
+        "ref.p1_1.ratio2PublishedCell",
+        "ref.p1_1.ratio2WestBatch",
+        "ref.p1_1.ratio2EastBatch",
+        "ref.p1_1.ratio2OnlyWestEast",
+        "ref.p1_1.backVersion",
+        "ref.p1_1.backWestBatch",
+        "ref.p1_1.backEastBatch",
+        "ref.p1_1.backOnlyWestEast",
+        "fish.p1_1.ratio2Version",
+        "fish.p1_1.ratio2Zones",
+        "fish.p1_1.ratio2PublishedCell",
+        "fish.p1_1.ratio2WestBatch",
+        "fish.p1_1.ratio2EastBatch",
+        "fish.p1_1.ratio2OnlyWestEast",
+        "fish.p1_1.backVersion",
+        "fish.p1_1.backWestBatch",
+        "fish.p1_1.backEastBatch",
+        "fish.p1_1.backOnlyWestEast"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.p1_2.positionZones",
+        "fish.p1_2.positionZones"
+      ],
+      "failures": 20,
+      "fault": "stale-explicit-coverage",
+      "hit": true,
+      "redIds": [
+        "ref.p1_2.positionVersion",
+        "ref.p1_2.positionZones",
+        "ref.p1_2.positionPublishedCells",
+        "ref.p1_2.positionWestBatch",
+        "ref.p1_2.positionEastBatch",
+        "ref.p1_2.positionOnlyWestEast",
+        "ref.p1_2.precisionCurrent",
+        "ref.p1_2.precisionNoRewrite",
+        "ref.p1_2.precisionCoverageCurrent",
+        "ref.p1_2.currentCoverageAccepted",
+        "fish.p1_2.positionVersion",
+        "fish.p1_2.positionZones",
+        "fish.p1_2.positionPublishedCells",
+        "fish.p1_2.positionWestBatch",
+        "fish.p1_2.positionEastBatch",
+        "fish.p1_2.positionOnlyWestEast",
+        "fish.p1_2.precisionCurrent",
+        "fish.p1_2.precisionNoRewrite",
+        "fish.p1_2.precisionCoverageCurrent",
+        "fish.p1_2.currentCoverageAccepted"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.p1_2.dueVersion",
+        "fish.p1_2.dueVersion"
+      ],
+      "failures": 10,
+      "fault": "due-recheck-stale-coverage",
+      "hit": true,
+      "redIds": [
+        "ref.p1_2.dueVersion",
+        "ref.p1_2.dueZones",
+        "ref.p1_2.duePublishedCells",
+        "ref.p1_2.dueUnrelatedNoBatch",
+        "ref.p1_2.duePrecisionCoverageCurrent",
+        "fish.p1_2.dueVersion",
+        "fish.p1_2.dueZones",
+        "fish.p1_2.duePublishedCells",
+        "fish.p1_2.dueUnrelatedNoBatch",
+        "fish.p1_2.duePrecisionCoverageCurrent"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.identity.findAfterCreate",
+        "fish.a24.identity.findAfterCreate"
+      ],
+      "failures": 16,
+      "fault": "lookup-empty",
+      "hit": true,
+      "redIds": [
+        "ref.a24.identity.findAfterCreate",
+        "ref.a24.identity.duplicateIdRejectedNoOverwrite",
+        "ref.a24.identity.findReflectsRemoval",
+        "ref.a24.identity.identityStableAfterWrite",
+        "ref.a24.identity.respawnFindNewGeneration",
+        "ref.a24.identity.oldHandleNoEffectOnNew",
+        "ref.a24.identity.sameIdScopedPerWorld",
+        "ref.a24.identity.allLiveLookupsAfterChurn",
+        "fish.a24.identity.findAfterCreate",
+        "fish.a24.identity.duplicateIdRejectedNoOverwrite",
+        "fish.a24.identity.findReflectsRemoval",
+        "fish.a24.identity.identityStableAfterWrite",
+        "fish.a24.identity.respawnFindNewGeneration",
+        "fish.a24.identity.oldHandleNoEffectOnNew",
+        "fish.a24.identity.sameIdScopedPerWorld",
+        "fish.a24.identity.allLiveLookupsAfterChurn"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.identity.respawnFindNewGeneration",
+        "fish.a24.identity.respawnFindNewGeneration"
+      ],
+      "failures": 12,
+      "fault": "lookup-stale",
+      "hit": true,
+      "redIds": [
+        "ref.a24.identity.findReflectsRemoval",
+        "ref.a24.identity.removeThenNotFound",
+        "ref.a24.identity.respawnFindNewGeneration",
+        "ref.a24.identity.oldHandleNoEffectOnNew",
+        "ref.a24.identity.sameIdScopedPerWorld",
+        "ref.a24.identity.allLiveLookupsAfterChurn",
+        "fish.a24.identity.findReflectsRemoval",
+        "fish.a24.identity.removeThenNotFound",
+        "fish.a24.identity.respawnFindNewGeneration",
+        "fish.a24.identity.oldHandleNoEffectOnNew",
+        "fish.a24.identity.sameIdScopedPerWorld",
+        "fish.a24.identity.allLiveLookupsAfterChurn"
+      ]
+    },
+    {
+      "checks": 1036,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.identity.oldGenerationRejected",
+        "fish.a24.identity.oldGenerationRejected"
+      ],
+      "failures": 12,
+      "fault": "old-generation-alias",
+      "hit": true,
+      "redIds": [
+        "ref.a24.identity.oldGenerationRejected",
+        "ref.a24.identity.oldGenerationRemoveRejected",
+        "ref.a24.identity.oldHandleNoEffectOnNew",
+        "ref.a24.identity.sameIdScopedPerWorld",
+        "ref.a24.identity.denseMembersSet",
+        "ref.a24.identity.allLiveLookupsAfterChurn",
+        "fish.a24.identity.oldGenerationRejected",
+        "fish.a24.identity.oldGenerationRemoveRejected",
+        "fish.a24.identity.oldHandleNoEffectOnNew",
+        "fish.a24.identity.sameIdScopedPerWorld",
+        "fish.a24.identity.denseMembersSet",
+        "fish.a24.identity.allLiveLookupsAfterChurn"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.static.noDynamicEntity",
+        "fish.a24.static.noDynamicEntity"
+      ],
+      "failures": 4,
+      "fault": "static-dynamic",
+      "hit": true,
+      "redIds": [
+        "ref.a24.static.versionSeparate",
+        "ref.a24.static.noDynamicEntity",
+        "fish.a24.static.versionSeparate",
+        "fish.a24.static.noDynamicEntity"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.e05.visibleInsufficientAtomic",
+        "fish.a24.e05.visibleInsufficientAtomic"
+      ],
+      "failures": 2,
+      "fault": "bulk-truncate",
+      "hit": true,
+      "redIds": [
+        "ref.a24.e05.visibleInsufficientAtomic",
+        "fish.a24.e05.visibleInsufficientAtomic"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.notify.singleCallbackPerObserver",
+        "fish.a24.notify.singleCallbackPerObserver"
+      ],
+      "failures": 40,
+      "fault": "duplicate-notify",
+      "hit": true,
+      "redIds": [
+        "ref.add.unrelatedNoBatch",
+        "ref.motion.predictionNoMembership",
+        "ref.poseWithinWindow.noPublish",
+        "ref.observer.moveBatches",
+        "ref.updateObserver.onlyWest",
+        "ref.observer.returnTwoBatches",
+        "ref.layer.staticDualObserversOnce",
+        "ref.batch.onlyWestNetNotice",
+        "ref.replay.versionContinues",
+        "ref.staged.twoObserverNetBatches",
+        "ref.p1_1.ratio2OnlyWestEast",
+        "ref.p1_1.backOnlyWestEast",
+        "ref.p1_2.positionOnlyWestEast",
+        "ref.p1_2.dueUnrelatedNoBatch",
+        "ref.a24.geom.explicitSetup",
+        "ref.a24.geom.orientNetBatches",
+        "ref.a24.geom.shapeNetBatch",
+        "ref.a24.geom.invalidateNetBatches",
+        "ref.a24.notify.singleCallbackPerObserver",
+        "ref.a24.notify.copySurvivesLaterPublish",
+        "fish.add.unrelatedNoBatch",
+        "fish.motion.predictionNoMembership",
+        "fish.poseWithinWindow.noPublish",
+        "fish.observer.moveBatches",
+        "fish.updateObserver.onlyWest",
+        "fish.observer.returnTwoBatches",
+        "fish.layer.staticDualObserversOnce",
+        "fish.batch.onlyWestNetNotice",
+        "fish.replay.versionContinues",
+        "fish.staged.twoObserverNetBatches",
+        "fish.p1_1.ratio2OnlyWestEast",
+        "fish.p1_1.backOnlyWestEast",
+        "fish.p1_2.positionOnlyWestEast",
+        "fish.p1_2.dueUnrelatedNoBatch",
+        "fish.a24.geom.explicitSetup",
+        "fish.a24.geom.orientNetBatches",
+        "fish.a24.geom.shapeNetBatch",
+        "fish.a24.geom.invalidateNetBatches",
+        "fish.a24.notify.singleCallbackPerObserver",
+        "fish.a24.notify.copySurvivesLaterPublish"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.notify.spanStableAcrossTicks",
+        "fish.a24.notify.spanStableAcrossTicks"
+      ],
+      "failures": 6,
+      "fault": "borrow-tamper",
+      "hit": true,
+      "redIds": [
+        "ref.staged.batchContents",
+        "ref.a24.notify.spanStableAcrossTicks",
+        "ref.a24.notify.copySurvivesLaterPublish",
+        "fish.staged.batchContents",
+        "fish.a24.notify.spanStableAcrossTicks",
+        "fish.a24.notify.copySurvivesLaterPublish"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.notify.callbackSeesCommittedState",
+        "fish.a24.notify.callbackSeesCommittedState"
+      ],
+      "failures": 2,
+      "fault": "reentrant-pollute",
+      "hit": true,
+      "redIds": [
+        "ref.a24.notify.callbackSeesCommittedState",
+        "fish.a24.notify.callbackSeesCommittedState"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.notify.nestedTickReentrant",
+        "fish.a24.notify.nestedTickReentrant"
+      ],
+      "failures": 2,
+      "fault": "reentrant-nested-tick",
+      "hit": true,
+      "redIds": [
+        "ref.a24.notify.nestedTickReentrant",
+        "fish.a24.notify.nestedTickReentrant"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.notify.abortedQueuedNotApplied",
+        "fish.a24.notify.abortedQueuedNotApplied"
+      ],
+      "failures": 4,
+      "fault": "reentrant-abort-drop",
+      "hit": true,
+      "redIds": [
+        "ref.a24.notify.abortedQueuedNotApplied",
+        "ref.a24.notify.abortDropPersistsNextTick",
+        "fish.a24.notify.abortedQueuedNotApplied",
+        "fish.a24.notify.abortDropPersistsNextTick"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "fish.provider.kind",
+        "fish.provider.explicitFish"
+      ],
+      "failures": 3,
+      "fault": "silent-fallback",
+      "hit": true,
+      "redIds": [
+        "fish.provider.id",
+        "fish.provider.kind",
+        "fish.provider.explicitFish"
+      ]
+    },
+    {
+      "checks": 1038,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.a16.layerAlignedInsideNoBody",
+        "fish.a24.a16.layerAlignedInsideNoBody"
+      ],
+      "failures": 2,
+      "fault": "precision-layer-mismatch",
+      "hit": true,
+      "redIds": [
+        "ref.a24.a16.layerAlignedInsideNoBody",
+        "fish.a24.a16.layerAlignedInsideNoBody"
+      ]
+    }
+  ],
+  "note": "A24 independent retest PASS; 1038 assertions (ref 518 / fish 520); 22 negative controls hit; static gate 17 files 0 violations; change gate exit 0 on 72 A24 test/evidence files; Tools existing 4 Assets violations disclosed.",
+  "passed": 1038,
+  "productFiles": 4,
+  "providerIds": [
+    "reference-deadline-m1",
+    "fishmmo-timerwheel-1155a0dee2f9"
+  ],
+  "providers": 2,
+  "refChecks": 518,
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Independent.csproj -c Release",
+  "runtime": "dotnet 10.0.404",
+  "sourceSha256": "1f993796944db50817f07e70e7e942776c4c55b28fb35348ffb3fb75a6d03348",
+  "stage": "independent test",
+  "staticGateExit": 0,
+  "staticGateSha256": "b2c0eefcad93fba6d75de8a76382fe2ea39f9efff3d05b491bd86db734a5d026",
+  "suite": "A24",
+  "suiteFiles": 12,
+  "task": "A24 independent retest",
+  "testedCommit": "1c4e1d34c57f147564a4b73c6a18d9b327f361ab",
+  "toolsStyleGateExit": 1,
+  "toolsStyleGateViolations": 4
+}

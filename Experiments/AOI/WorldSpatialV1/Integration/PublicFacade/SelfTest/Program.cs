@@ -1,0 +1,385 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Safety;
+using WorldSpatial.V1.Precision;
+using WorldSpatial.V1.StaticIndex;
+
+namespace A24SelfTest;
+
+/// <summary>A24 作者自测：真实公共外观两 provider 正控（E01–E07/API01–07）与测试侧可撤故障负控；非独立验收。</summary>
+internal static partial class Program
+{
+    private static int checks;
+    private static int nextWorldId = 240;
+
+    private static FaultWorld NewWorld(DeadlineProviderKind provider, DeadlineHostOptions options, string fault)
+    {
+        WorldSession owner = new WorldSession(nextWorldId, 1);
+        nextWorldId++;
+        DeadlineProviderKind actual = fault == "wrong-fish" && provider == DeadlineProviderKind.FishMMO
+            ? DeadlineProviderKind.Reference
+            : provider;
+        return new FaultWorld(new PublicAoiWorld(owner, actual, options), fault);
+    }
+
+    private static DeadlineHostOptions DefaultOptions()
+    {
+        return new DeadlineHostOptions
+        {
+            Capacity = 64,
+            CellWidth = 8,
+            SafetyMargin = 0.25,
+            TicksPerSecond = 1000,
+            PredictionLimitTicks = 200,
+            VisibleTicks = 200,
+            PreloadTicks = 300,
+            ExternalTicks = 500
+        };
+    }
+
+    private static DeadlineHostOptions LayerOptions(int fineLimit, int coarseLimit, int ratio)
+    {
+        return new DeadlineHostOptions
+        {
+            Capacity = 64,
+            CellWidth = 8,
+            SafetyMargin = 0.25,
+            TicksPerSecond = 1000,
+            PredictionLimitTicks = 200,
+            VisibleTicks = 200,
+            PreloadTicks = 300,
+            ExternalTicks = 500,
+            FineCellLimit = fineLimit,
+            CoarseCellLimit = coarseLimit,
+            CoarseRatio = ratio
+        };
+    }
+
+    private static ShapeConfig Box(double size)
+    {
+        return new ShapeConfig(ShapeKind.Box, default, new Position(size, size, size), 0, 0);
+    }
+
+    private static ShapeConfig OffsetBox(double localX, double localY, double localZ, double sizeX, double sizeY, double sizeZ)
+    {
+        return new ShapeConfig(ShapeKind.Box, new Position(localX, localY, localZ), new Position(sizeX, sizeY, sizeZ), 0, 0);
+    }
+
+    private static ShapeConfig Sphere(double radius)
+    {
+        return new ShapeConfig(ShapeKind.Sphere, default, default, radius, 0);
+    }
+
+    private static MotionPlan Plan(double vx, double vz, long validUntil, long revision)
+    {
+        return new MotionPlan(new Position(vx, 0, vz), validUntil, revision, MotionTrust.GuaranteedLinear);
+    }
+
+    private static ViewRect Rect(int x, int z, double width = 8.0)
+    {
+        return new ViewRect(x * width, z * width, (x + 1) * width - 0.001, (z + 1) * width - 0.001);
+    }
+
+    private static ViewSpec View(int x, int z)
+    {
+        return new ViewSpec(Rect(x, z), Rect(x, z + 50));
+    }
+
+    private static ViewSpec ViewWithPreload(int x, int z, int preloadX, int preloadZ)
+    {
+        return new ViewSpec(Rect(x, z), Rect(preloadX, preloadZ));
+    }
+
+    private static BakedCell BC(int x, int z)
+    {
+        return new BakedCell(x, z);
+    }
+
+    private static CellKey Key(IndexLayer layer, int x, int z)
+    {
+        return new CellKey(layer, x, z);
+    }
+
+    private static HashSet<CellKey> CellSet(params CellKey[] cells)
+    {
+        return new HashSet<CellKey>(cells);
+    }
+
+    private static void Ok(bool condition, string label)
+    {
+        checks++;
+        if (!condition)
+        {
+            throw new InvalidOperationException("A24 self-test failed: " + label);
+        }
+    }
+
+    private static void Near(double actual, double expected, string label)
+    {
+        if (double.IsNaN(actual) || Math.Abs(actual - expected) > 1e-9)
+        {
+            throw new InvalidOperationException("A24 self-test failed: " + label + " expected " + expected + " actual " + actual);
+        }
+        checks++;
+    }
+
+    private static List<EntityHandle> ReadCell(FaultWorld world, CellKey cell, out ReadCount count)
+    {
+        EntityHandle[] buffer = new EntityHandle[16];
+        count = world.ReadPublishedCell(cell, buffer);
+        if (count.Status == ReadStatus.InsufficientCapacity)
+        {
+            buffer = new EntityHandle[count.Required];
+            count = world.ReadPublishedCell(cell, buffer);
+        }
+        List<EntityHandle> result = new();
+        for (int i = 0; i < count.Written; i++)
+        {
+            result.Add(buffer[i]);
+        }
+        return result;
+    }
+
+    private static bool ContainsHandle(List<EntityHandle> handles, EntityHandle handle)
+    {
+        for (int i = 0; i < handles.Count; i++)
+        {
+            if (handles[i] == handle)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool SameHandleSet(List<EntityHandle> handles, params EntityHandle[] expected)
+    {
+        if (handles.Count != expected.Length)
+        {
+            return false;
+        }
+        for (int i = 0; i < expected.Length; i++)
+        {
+            if (!ContainsHandle(handles, expected[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>自测回调记录：观察者、发布版本与当次净变化的独立副本。</summary>
+    private sealed class CallbackRecord
+    {
+        public CallbackRecord(ObserverHandle observer, long version, ZoneChange[] changes)
+        {
+            Observer = observer;
+            Version = version;
+            Changes = changes;
+        }
+
+        public ObserverHandle Observer { get; }
+        public long Version { get; }
+        public ZoneChange[] Changes { get; }
+    }
+
+    private static int CountRecords(List<CallbackRecord> records, ObserverHandle observer, long version)
+    {
+        int count = 0;
+        for (int i = 0; i < records.Count; i++)
+        {
+            if (records[i].Observer == observer && records[i].Version == version)
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static CallbackRecord FindRecord(List<CallbackRecord> records, int startIndex, ObserverHandle observer, long version)
+    {
+        for (int i = startIndex; i < records.Count; i++)
+        {
+            if (records[i].Observer == observer && records[i].Version == version)
+            {
+                return records[i];
+            }
+        }
+        return null;
+    }
+
+    private static DeadlineHostOptions StrictOptions(long visibleTicks, long preloadTicks, long externalTicks)
+    {
+        return new DeadlineHostOptions
+        {
+            Capacity = 64,
+            CellWidth = 8,
+            SafetyMargin = 0.25,
+            TicksPerSecond = 1000,
+            PredictionLimitTicks = 200,
+            VisibleTicks = visibleTicks,
+            PreloadTicks = preloadTicks,
+            ExternalTicks = externalTicks
+        };
+    }
+
+    private static DeadlineHostOptions ClosedOptions()
+    {
+        return new DeadlineHostOptions
+        {
+            Capacity = 64,
+            CellWidth = 8,
+            SafetyMargin = 0,
+            TicksPerSecond = 1000,
+            PredictionLimitTicks = 200,
+            VisibleTicks = 200,
+            PreloadTicks = 300,
+            ExternalTicks = 500
+        };
+    }
+
+    private static bool ContainsKey(CellKey[] cells, CellKey key)
+    {
+        for (int i = 0; i < cells.Length; i++)
+        {
+            if (cells[i] == key)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void RunProvider(DeadlineProviderKind provider)
+    {
+        int before = checks;
+        StaticScenario(provider, "none");
+        IdentityScenario(provider, "none");
+        PosePlanScenario(provider, "none");
+        ObserverScenario(provider, "none");
+        QueryScenario(provider, "none");
+        NotifyScenario(provider, "none");
+        TickProviderScenario(provider, "none");
+        LargeLayerScenario(provider, "none");
+        PrecisionScenario(provider, "none");
+        Console.WriteLine("A24 provider " + DeadlineProviders.GetProviderId(provider) + " PASS checks=" + (checks - before));
+    }
+
+    private static int Main(string[] args)
+    {
+        string fault = args.Length > 0 ? args[0] : "none";
+        if (fault == "none")
+        {
+            try
+            {
+                RunProvider(DeadlineProviderKind.Reference);
+                RunProvider(DeadlineProviderKind.FishMMO);
+                Console.WriteLine("A24 developer self-test PASS: " + checks + " assertions; providers=2; scenarios=9");
+                return 0;
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine(exception.Message);
+                return 1;
+            }
+        }
+        DeadlineProviderKind negativeProvider = fault == "wrong-fish" || fault == "silent-fallback"
+            ? DeadlineProviderKind.FishMMO
+            : DeadlineProviderKind.Reference;
+        string expected = ExpectedLabel(fault);
+        try
+        {
+            RunFaultScenario(fault, negativeProvider);
+            Console.WriteLine("A24 NEGATIVE " + fault + " NOT HIT (no assertion failed)");
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            bool hit = exception.Message.StartsWith("A24 self-test failed: " + expected, StringComparison.Ordinal);
+            Console.WriteLine("A24 NEGATIVE " + fault + " " + (hit ? "HIT " : "MISMATCH ") + exception.Message);
+            Console.Error.WriteLine(exception.Message);
+            return hit ? 1 : 2;
+        }
+    }
+
+    private static void RunFaultScenario(string fault, DeadlineProviderKind provider)
+    {
+        switch (fault)
+        {
+            case "lookup-empty":
+            case "lookup-stale":
+            case "old-generation-alias":
+            case "bucket-bypass":
+                IdentityScenario(provider, fault);
+                return;
+            case "static-dynamic":
+                StaticScenario(provider, fault);
+                return;
+            case "bulk-truncate":
+                QueryScenario(provider, fault);
+                return;
+            case "early-notify":
+            case "duplicate-notify":
+            case "borrow-tamper":
+            case "reentrant-pollute":
+            case "reentrant-nested-tick":
+            case "reentrant-abort-drop":
+                NotifyScenario(provider, fault);
+                return;
+            case "wrong-fish":
+            case "silent-fallback":
+                TickProviderScenario(provider, fault);
+                return;
+            case "precision-layer-mismatch":
+                PrecisionScenario(provider, fault);
+                return;
+            default:
+                throw new InvalidOperationException("unknown fault: " + fault);
+        }
+    }
+
+    private static string ExpectedLabel(string fault)
+    {
+        switch (fault)
+        {
+            case "lookup-empty":
+                return "identity.lookupAfterCreate";
+            case "lookup-stale":
+                return "identity.respawnLookupNewGeneration";
+            case "old-generation-alias":
+                return "identity.oldGenerationNotFound";
+            case "bucket-bypass":
+                return "identity.tailSwapMovePublished";
+            case "static-dynamic":
+                return "static.importCounts";
+            case "bulk-truncate":
+                return "query.visibleInsufficientAtomic";
+            case "early-notify":
+                return "notify.callbackSameCommittedVersion";
+            case "duplicate-notify":
+                return "notify.singleCallback";
+            case "borrow-tamper":
+                return "notify.singleNetChangeDelivered";
+            case "reentrant-pollute":
+                return "notify.duringCallbackOldState";
+            case "reentrant-nested-tick":
+                return "notify.nestedTickReentrant";
+            case "reentrant-abort-drop":
+                return "notify.abortedQueuedNotApplied";
+            case "precision-layer-mismatch":
+                return "precision.layerAlignedInsideNoBody";
+            case "wrong-fish":
+            case "silent-fallback":
+                return "tick.providerKindExplicit";
+            default:
+                throw new InvalidOperationException("unknown fault: " + fault);
+        }
+    }
+}

@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.a24.a16.layerAlignedInsideNoBody","ok":false}
+{"kind":"assert","id":"fish.a24.a16.layerAlignedInsideNoBody","ok":false}
+{"kind":"faultResult","fault":"precision-layer-mismatch","expectedRed":["ref.a24.a16.layerAlignedInsideNoBody","fish.a24.a16.layerAlignedInsideNoBody"],"redIds":["ref.a24.a16.layerAlignedInsideNoBody","fish.a24.a16.layerAlignedInsideNoBody"],"hit":true,"checks":1038,"failures":2}
