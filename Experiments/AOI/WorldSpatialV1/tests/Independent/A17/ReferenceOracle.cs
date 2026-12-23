@@ -10,10 +10,62 @@ namespace Independent.A17;
 internal static class ReferenceOracle
 {
     /// <summary>一步中已经正式登记的格集合及其已发布版本。</summary>
-    internal readonly record struct Step(int[] CoveredCells, long Version);
+    internal readonly record struct Step
+    {
+        /// <summary>用已正式登记的格集合与其已发布版本构造步骤值。</summary>
+        public Step(int[] coveredCells, long version)
+        {
+            CoveredCells = coveredCells;
+            Version = version;
+        }
+
+        /// <summary>本步已经正式登记的格集合。</summary>
+        public int[] CoveredCells { get; init; }
+
+        /// <summary>本步对应的已发布版本号。</summary>
+        public long Version { get; init; }
+
+        /// <summary>按属性顺序解构步骤值，保持既有位置解构与值语义。</summary>
+        public void Deconstruct(out int[] coveredCells, out long version)
+        {
+            coveredCells = CoveredCells;
+            version = Version;
+        }
+    }
 
     /// <summary>手算的黄金净转换：只有旧态与新态不同的观察者才有一条。</summary>
-    internal readonly record struct GoldenEvent(int StepIndex, ObserverHandle Observer, Zone OldZone, Zone NewZone);
+    internal readonly record struct GoldenEvent
+    {
+        /// <summary>用步号、观察者、旧区带与新区带构造黄金净转换期望值。</summary>
+        public GoldenEvent(int stepIndex, ObserverHandle observer, Zone oldZone, Zone newZone)
+        {
+            StepIndex = stepIndex;
+            Observer = observer;
+            OldZone = oldZone;
+            NewZone = newZone;
+        }
+
+        /// <summary>对应手算步骤的索引。</summary>
+        public int StepIndex { get; init; }
+
+        /// <summary>收到该净转换的观察者。</summary>
+        public ObserverHandle Observer { get; init; }
+
+        /// <summary>转换前粗区带。</summary>
+        public Zone OldZone { get; init; }
+
+        /// <summary>转换后粗区带。</summary>
+        public Zone NewZone { get; init; }
+
+        /// <summary>按属性顺序解构黄金净转换，保持既有位置解构与值语义。</summary>
+        public void Deconstruct(out int stepIndex, out ObserverHandle observer, out Zone oldZone, out Zone newZone)
+        {
+            stepIndex = StepIndex;
+            observer = Observer;
+            oldZone = OldZone;
+            newZone = NewZone;
+        }
+    }
 
     internal static readonly WorldSession World = new(31, 7);
     internal static readonly ObserverHandle ObserverA = new(World, 0, 1);

@@ -8,12 +8,13 @@ using WorldSpatial.V1.Presentation;
 internal static class Program
 {
     private static int checks;
-    private static readonly WorldSession World = new(21, 5);
-    private static readonly ObserverHandle ObserverA = new(World, 0, 1);
-    private static readonly ObserverHandle ObserverB = new(World, 1, 1);
-    private static readonly EntityHandle Boss = new(World, 3, 4);
-    private static readonly EntityHandle Other = new(World, 4, 7);
+    private static readonly WorldSession world = new(21, 5);
+    private static readonly ObserverHandle observerA = new(world, 0, 1);
+    private static readonly ObserverHandle observerB = new(world, 1, 1);
+    private static readonly EntityHandle boss = new(world, 3, 4);
+    private static readonly EntityHandle other = new(world, 4, 7);
 
+    /// <summary>按可见与预载格集合独立重算观察者区带与期望转换的自测参考。</summary>
     private sealed class ReferenceObserver
     {
         private readonly ObserverHandle handle;
@@ -62,6 +63,7 @@ internal static class Program
         }
     }
 
+    /// <summary>模拟宿主发布事件与反向订阅计数的自测替身；不依赖真实世界。</summary>
     private sealed class FakeWorldPublisher
     {
         public event NetZoneBatch? Changed;
@@ -91,6 +93,7 @@ internal static class Program
         }
     }
 
+    /// <summary>模拟异步资源失败与隐藏的表现消费者；用于验证不反写空间状态。</summary>
     private sealed class FailingResourceConsumer : IZoneTransitionConsumer
     {
         public TaskCompletionSource<bool> Load { get; } = new();
@@ -173,14 +176,14 @@ internal static class Program
         foreach (ReferenceObserver observer in observers)
         {
             int prior = observer.Expected.Count;
-            observer.Apply(Boss, covered, version);
+            observer.Apply(boss, covered, version);
             if (observer.Expected.Count == prior)
             {
                 continue;
             }
             ZoneTransition transition = observer.Expected[^1];
             boundary.OnZoneBatch(observer.Handle, version,
-                new[] { new ZoneChange(Boss, transition.OldZone, transition.NewZone) });
+                new[] { new ZoneChange(boss, transition.OldZone, transition.NewZone) });
         }
     }
 
@@ -189,18 +192,18 @@ internal static class Program
         int[] initial = { 1, 2 };
         int[] middle = { 2, 3 };
         int[] final = { 3, 4 };
-        ReferenceObserver a = new(ObserverA, new[] { 1, 2 }, new[] { 3 }, initial);
-        ReferenceObserver b = new(ObserverB, new[] { 4 }, new[] { 2 }, initial);
+        ReferenceObserver a = new(observerA, new[] { 1, 2 }, new[] { 3 }, initial);
+        ReferenceObserver b = new(observerB, new[] { 4 }, new[] { 2 }, initial);
         ReferenceObserver[] observers = swapObservers ? new[] { b, a } : new[] { a, b };
         ZoneTransitionRecorder recorder = new();
         ZonePresentationBoundary boundary = new(recorder);
         ApplyStep(boundary, observers, middle, 1);
         ApplyStep(boundary, observers, final, 2);
         Expect(a.Expected.Count == 1 && b.Expected.Count == 1, "O01 reference transitions");
-        Expect(a.Expected[0] == new ZoneTransition(ObserverA, Boss, Zone.Visible, Zone.Preload, 2), "O01 A Visible->Preload");
-        Expect(b.Expected[0] == new ZoneTransition(ObserverB, Boss, Zone.Preload, Zone.Visible, 2), "O01 B Preload->Visible");
-        ExpectList(Filter(recorder, ObserverA), a.Expected, "O01 recorded A");
-        ExpectList(Filter(recorder, ObserverB), b.Expected, "O01 recorded B");
+        Expect(a.Expected[0] == new ZoneTransition(observerA, boss, Zone.Visible, Zone.Preload, 2), "O01 A Visible->Preload");
+        Expect(b.Expected[0] == new ZoneTransition(observerB, boss, Zone.Preload, Zone.Visible, 2), "O01 B Preload->Visible");
+        ExpectList(Filter(recorder, observerA), a.Expected, "O01 recorded A");
+        ExpectList(Filter(recorder, observerB), b.Expected, "O01 recorded B");
         Expect(recorder.Count == 2, "O01 total net stream");
     }
 
@@ -208,46 +211,46 @@ internal static class Program
     {
         ZoneTransitionRecorder recorder = new();
         ZonePresentationBoundary boundary = new(recorder);
-        EntityHandle first = new(World, 5, 2);
-        EntityHandle second = new(World, 6, 3);
+        EntityHandle first = new(world, 5, 2);
+        EntityHandle second = new(world, 6, 3);
         ZoneChange[] batch =
         {
             new ZoneChange(first, Zone.Hidden, Zone.Hidden),
             new ZoneChange(first, Zone.Hidden, Zone.Preload),
             new ZoneChange(second, Zone.Visible, Zone.NotFound)
         };
-        boundary.OnZoneBatch(ObserverA, 7, batch);
+        boundary.OnZoneBatch(observerA, 7, batch);
         ExpectEvents(recorder,
-            new ZoneTransition(ObserverA, first, Zone.Hidden, Zone.Preload, 7),
-            new ZoneTransition(ObserverA, second, Zone.Visible, Zone.NotFound, 7));
+            new ZoneTransition(observerA, first, Zone.Hidden, Zone.Preload, 7),
+            new ZoneTransition(observerA, second, Zone.Visible, Zone.NotFound, 7));
     }
 
     private static void IdempotenceAndIsolation()
     {
         ZoneTransitionRecorder recorder = new();
         ZonePresentationBoundary boundary = new(recorder);
-        ZoneChange[] first = { new ZoneChange(Boss, Zone.Hidden, Zone.Visible) };
-        boundary.OnZoneBatch(ObserverA, 0, first);
-        ExpectEvents(recorder, new ZoneTransition(ObserverA, Boss, Zone.Hidden, Zone.Visible, 0));
-        boundary.OnZoneBatch(ObserverA, 0, first);
-        boundary.OnZoneBatch(ObserverA, 0, new[] { new ZoneChange(Boss, Zone.Hidden, Zone.Preload) });
+        ZoneChange[] first = { new ZoneChange(boss, Zone.Hidden, Zone.Visible) };
+        boundary.OnZoneBatch(observerA, 0, first);
+        ExpectEvents(recorder, new ZoneTransition(observerA, boss, Zone.Hidden, Zone.Visible, 0));
+        boundary.OnZoneBatch(observerA, 0, first);
+        boundary.OnZoneBatch(observerA, 0, new[] { new ZoneChange(boss, Zone.Hidden, Zone.Preload) });
         Expect(recorder.Count == 1, "duplicate version ignored regardless payload");
-        boundary.OnZoneBatch(ObserverA, 2, new[] { new ZoneChange(Boss, Zone.Visible, Zone.Preload) });
-        boundary.OnZoneBatch(ObserverA, 1, new[] { new ZoneChange(Boss, Zone.Preload, Zone.Hidden) });
+        boundary.OnZoneBatch(observerA, 2, new[] { new ZoneChange(boss, Zone.Visible, Zone.Preload) });
+        boundary.OnZoneBatch(observerA, 1, new[] { new ZoneChange(boss, Zone.Preload, Zone.Hidden) });
         Expect(recorder.Count == 2, "older version ignored after newer");
-        boundary.OnZoneBatch(ObserverA, 3, Array.Empty<ZoneChange>());
-        boundary.OnZoneBatch(ObserverA, 2, first);
-        boundary.OnZoneBatch(ObserverA, 4, new[] { new ZoneChange(Boss, Zone.Preload, Zone.Hidden) });
+        boundary.OnZoneBatch(observerA, 3, Array.Empty<ZoneChange>());
+        boundary.OnZoneBatch(observerA, 2, first);
+        boundary.OnZoneBatch(observerA, 4, new[] { new ZoneChange(boss, Zone.Preload, Zone.Hidden) });
         Expect(recorder.Count == 3 && recorder.Transitions[2].Version == 4, "empty higher version advances watermark");
-        boundary.OnZoneBatch(ObserverB, 0, new[] { new ZoneChange(Other, Zone.Hidden, Zone.Preload) });
-        Expect(recorder.Count == 4 && recorder.Transitions[3].Observer == ObserverB, "observer watermark independent");
-        ObserverHandle regenerated = new(World, ObserverA.Slot, ObserverA.Generation + 1);
-        EntityHandle regeneratedEntity = new(World, Boss.Slot, Boss.Generation + 1);
+        boundary.OnZoneBatch(observerB, 0, new[] { new ZoneChange(other, Zone.Hidden, Zone.Preload) });
+        Expect(recorder.Count == 4 && recorder.Transitions[3].Observer == observerB, "observer watermark independent");
+        ObserverHandle regenerated = new(world, observerA.Slot, observerA.Generation + 1);
+        EntityHandle regeneratedEntity = new(world, boss.Slot, boss.Generation + 1);
         boundary.OnZoneBatch(regenerated, 1, new[] { new ZoneChange(regeneratedEntity, Zone.Hidden, Zone.Visible) });
         Expect(recorder.Count == 5 && recorder.Transitions[4].Observer == regenerated, "observer generation independent");
         WorldSession foreign = new(22, 6);
-        ObserverHandle foreignObserver = new(foreign, ObserverA.Slot, 1);
-        EntityHandle foreignEntity = new(foreign, Boss.Slot, 1);
+        ObserverHandle foreignObserver = new(foreign, observerA.Slot, 1);
+        EntityHandle foreignEntity = new(foreign, boss.Slot, 1);
         boundary.OnZoneBatch(foreignObserver, 0, new[] { new ZoneChange(foreignEntity, Zone.Hidden, Zone.Preload) });
         Expect(recorder.Count == 6 && recorder.Transitions[5].Observer == foreignObserver, "world/session isolated");
     }
@@ -258,23 +261,23 @@ internal static class Program
         ZoneTransitionRecorder recorder = new();
         ZonePresentationBoundary boundary = new(recorder);
         WorldSession foreign = new(22, 6);
-        EntityHandle foreignEntity = new(foreign, Boss.Slot, Boss.Generation);
-        ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(ObserverA, 1, new[]
+        EntityHandle foreignEntity = new(foreign, boss.Slot, boss.Generation);
+        ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(observerA, 1, new[]
         {
-            new ZoneChange(Boss, Zone.Hidden, Zone.Visible),
+            new ZoneChange(boss, Zone.Hidden, Zone.Visible),
             new ZoneChange(foreignEntity, Zone.Hidden, Zone.Visible)
         }), "cross-world entity rejects whole batch");
         Expect(recorder.Count == 0, "invalid batch has no partial delivery");
-        boundary.OnZoneBatch(ObserverA, 1, new[] { new ZoneChange(Boss, Zone.Hidden, Zone.Visible) });
+        boundary.OnZoneBatch(observerA, 1, new[] { new ZoneChange(boss, Zone.Hidden, Zone.Visible) });
         Expect(recorder.Count == 1, "rejected batch leaves watermark unrecorded");
         ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(default(ObserverHandle), 2, Array.Empty<ZoneChange>()), "default observer");
         ObserverHandle invalidWorld = new(new WorldSession(0, 5), 0, 1);
         ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(invalidWorld, 0, Array.Empty<ZoneChange>()), "invalid observer owner");
-        ExpectThrows<ArgumentOutOfRangeException>(() => boundary.OnZoneBatch(ObserverA, -1, Array.Empty<ZoneChange>()), "negative version");
-        ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(ObserverA, 2,
+        ExpectThrows<ArgumentOutOfRangeException>(() => boundary.OnZoneBatch(observerA, -1, Array.Empty<ZoneChange>()), "negative version");
+        ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(observerA, 2,
             new[] { new ZoneChange(default(EntityHandle), Zone.Hidden, Zone.Visible) }), "default entity");
-        ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(ObserverA, 2,
-            new[] { new ZoneChange(Boss, Zone.Hidden, (Zone)99) }), "unknown zone");
+        ExpectThrows<ArgumentException>(() => boundary.OnZoneBatch(observerA, 2,
+            new[] { new ZoneChange(boss, Zone.Hidden, (Zone)99) }), "unknown zone");
         Expect(recorder.Count == 1, "rejected batches never deliver");
     }
 
@@ -282,11 +285,11 @@ internal static class Program
     {
         ZoneTransitionRecorder recorder = new();
         ZonePresentationBoundary boundary = new(recorder);
-        EntityHandle entity = new(World, 9, 2);
+        EntityHandle entity = new(world, 9, 2);
         ZoneChange[] buffer = { new ZoneChange(entity, Zone.Hidden, Zone.Preload) };
-        boundary.OnZoneBatch(ObserverB, 5, buffer);
-        buffer[0] = new ZoneChange(Other, Zone.Visible, Zone.Hidden);
-        ExpectEvents(recorder, new ZoneTransition(ObserverB, entity, Zone.Hidden, Zone.Preload, 5));
+        boundary.OnZoneBatch(observerB, 5, buffer);
+        buffer[0] = new ZoneChange(other, Zone.Visible, Zone.Hidden);
+        ExpectEvents(recorder, new ZoneTransition(observerB, entity, Zone.Hidden, Zone.Preload, 5));
         Expect(recorder.Transitions[0].Entity == entity && recorder.Transitions[0].NewZone == Zone.Preload,
             "retained copy independent of caller buffer");
     }
@@ -295,9 +298,9 @@ internal static class Program
     {
         ZoneTransitionRecorder recorder = new();
         ZonePresentationBoundary boundary = new(recorder);
-        EntityHandle oldEntity = new(World, 7, 1);
-        EntityHandle newEntity = new(World, 7, 2);
-        ObserverHandle observer = new(World, 2, 1);
+        EntityHandle oldEntity = new(world, 7, 1);
+        EntityHandle newEntity = new(world, 7, 2);
+        ObserverHandle observer = new(world, 2, 1);
         boundary.OnZoneBatch(observer, 1, new[] { new ZoneChange(oldEntity, Zone.Visible, Zone.NotFound) });
         boundary.OnZoneBatch(observer, 2, new[] { new ZoneChange(newEntity, Zone.Hidden, Zone.Preload) });
         ExpectEvents(recorder,
@@ -313,16 +316,16 @@ internal static class Program
         FailingResourceConsumer consumer = new();
         ZonePresentationBoundary boundary = new(consumer);
         source.Changed += boundary.OnZoneBatch;
-        source.Publish(ObserverA, 3, new[] { new ZoneChange(Boss, Zone.Hidden, Zone.Visible) });
+        source.Publish(observerA, 3, new[] { new ZoneChange(boss, Zone.Hidden, Zone.Visible) });
         Expect(consumer.Received == 1 && consumer.LoadFailed && consumer.Hidden,
             "fake async load failure and hide handled only in presentation");
         Expect(source.SpatialVersion == 1 && source.PublishedVersion == 3,
             "presentation outcome cannot rewrite G or version");
         Expect(source.RegistrationRequests == 0 && source.ReverseSubscriptionAttempts == 0,
             "no reverse server subscription");
-        source.Publish(ObserverA, 4, new[] { new ZoneChange(Boss, Zone.Visible, Zone.Preload) });
+        source.Publish(observerA, 4, new[] { new ZoneChange(boss, Zone.Visible, Zone.Preload) });
         Expect(consumer.Received == 2, "stream continues after resource failure/hide");
-        source.Publish(ObserverA, 4, new[] { new ZoneChange(Boss, Zone.Preload, Zone.Hidden) });
+        source.Publish(observerA, 4, new[] { new ZoneChange(boss, Zone.Preload, Zone.Hidden) });
         Expect(consumer.Received == 2, "duplicate publish still idempotent");
         Expect(source.SpatialVersion == 2 && source.PublishedVersion == 4, "only host publishes advance source state");
     }
