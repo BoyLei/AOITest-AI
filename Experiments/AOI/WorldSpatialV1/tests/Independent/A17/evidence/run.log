@@ -1,0 +1,11 @@
+none exit=0
+drop-event exit=3
+swap-zone exit=3
+emit-equal exit=3
+ignore-idempotence exit=3
+ignore-validation exit=3
+partial-delivery exit=3
+write-back-g exit=3
+reverse-subscribe exit=3
+stale-generation exit=3
+ignore-observer-watermark exit=3
