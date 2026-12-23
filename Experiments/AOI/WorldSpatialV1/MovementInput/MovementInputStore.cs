@@ -1,0 +1,386 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Storage.Handles;
+
+namespace WorldSpatial.V1.MovementInput
+{
+    /// <summary>单写者、单世界的实际值写入暂存与批内合并；维护唯一待维护身份、优先原因和最新真实值，不计算格登记或预测。</summary>
+    public sealed class MovementInputStore
+    {
+        private readonly struct BackupEntry
+        {
+            public BackupEntry(bool hadValue, EntitySnapshot value)
+            {
+                HadValue = hadValue;
+                Value = value;
+            }
+
+            public bool HadValue { get; }
+
+            public EntitySnapshot Value { get; }
+        }
+
+        private readonly EntityHandleStore handles;
+        private readonly Dictionary<EntityHandle, EntitySnapshot> publishedStates;
+        private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;
+        private readonly Dictionary<EntityHandle, BackupEntry> backup;
+        private readonly Dictionary<EntityHandle, int> pendingIndex;
+        private readonly List<PendingMaintenance> pending;
+
+        /// <summary>共享既有稳定身份槽表；调用方仍须通过本类提交或撤销本批写入，行映射由 A02 负责。</summary>
+        public MovementInputStore(EntityHandleStore handles)
+        {
+            ArgumentNullException.ThrowIfNull(handles);
+            this.handles = handles;
+            publishedStates = new Dictionary<EntityHandle, EntitySnapshot>();
+            stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();
+            backup = new Dictionary<EntityHandle, BackupEntry>();
+            pendingIndex = new Dictionary<EntityHandle, int>();
+            pending = new List<PendingMaintenance>();
+        }
+
+        /// <summary>创建独立的世界会话写入存储；容量仅预分配，不是硬上限。</summary>
+        public MovementInputStore(WorldSession owner, int initialCapacity = 16, long generationLimit = long.MaxValue)
+            : this(new EntityHandleStore(owner, initialCapacity, generationLimit))
+        {
+        }
+
+        /// <summary>共享的真实身份槽表；外部读取身份可经此访问，不要绕过本类单独 Commit 或 AbortPending。</summary>
+        public EntityHandleStore Handles => handles;
+
+        /// <summary>当前批内不同稳定身份的数量，每个身份至多一项。</summary>
+        public int PendingCount => pending.Count;
+
+        /// <summary>按本批首次写入顺序返回待维护项；越界抛出参数异常。</summary>
+        public PendingMaintenance GetPending(int index)
+        {
+            if ((uint)index >= (uint)pending.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+            return pending[index];
+        }
+
+        /// <summary>查询当前批内指定身份的待维护项；已合并时返回最新原因与真实值。</summary>
+        public bool TryGetPending(EntityHandle handle, out PendingMaintenance item)
+        {
+            if (pendingIndex.TryGetValue(handle, out int index))
+            {
+                item = pending[index];
+                return true;
+            }
+            item = default;
+            return false;
+        }
+
+        /// <summary>一次复制全部待维护项；容量不足时不写入任何元素并报告所需数量。</summary>
+        public bool TryCopyPending(Span<PendingMaintenance> destination, out int required)
+        {
+            required = pending.Count;
+            if (destination.Length < required)
+            {
+                return false;
+            }
+            for (int i = 0; i < required; i++)
+            {
+                destination[i] = pending[i];
+            }
+            return true;
+        }
+
+        /// <summary>按业务 ID 查询已提交当前活体 Handle；未提交创建与已注销身份查不到。</summary>
+        public bool TryFindById(long entityId, out EntityHandle handle)
+        {
+            return handles.TryFindById(entityId, out handle);
+        }
+
+        /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
+        public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
+        {
+            return publishedStates.TryGetValue(handle, out state);
+        }
+
+        /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
+        public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
+        {
+            return stagedStates.TryGetValue(handle, out state);
+        }
+
+        /// <summary>暂存创建；非法位置、非法体型、重复活体业务 ID 或无效行返回默认 Handle，不产生待维护项。</summary>
+        public EntityHandle Create(long entityId, Position initialPosition, ShapeConfig shape)
+        {
+            return Create(entityId, initialPosition, shape, 0);
+        }
+
+        /// <summary>带密集行绑定的暂存创建；行归属由 A02 管理，本类只转交身份槽表。</summary>
+        public EntityHandle Create(long entityId, Position initialPosition, ShapeConfig shape, int row)
+        {
+            if (!IsFinite(initialPosition) || !IsValidShape(shape) || row < 0)
+            {
+                return default;
+            }
+            EntityHandle handle = handles.StageCreate(entityId, row);
+            if (handle == default)
+            {
+                return default;
+            }
+            Touch(handle);
+            EntitySnapshot state = new EntitySnapshot(
+                initialPosition,
+                Rotation.Identity,
+                shape,
+                false,
+                default,
+                1,
+                1);
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.Created, true, state);
+            return handle;
+        }
+
+        /// <summary>暂存注销；已注销或旧世代 Handle 返回 InvalidHandle，本批保留独立 Removed 待维护项。</summary>
+        public WriteStatus Remove(EntityHandle handle)
+        {
+            if (!IsLive(handle))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (!handles.StageRemove(handle))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            EntitySnapshot state = stagedStates[handle];
+            Touch(handle);
+            stagedStates.Remove(handle);
+            RecordPending(handle, MaintenanceReason.Removed, false, state);
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>只写实际坐标并保留原运动计划；每次受理推进姿态版本，同一身份同批合并为一项 Position 待维护。</summary>
+        public WriteStatus SetPosition(EntityHandle handle, Position position)
+        {
+            if (!IsLive(handle))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (!IsFinite(position))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            Touch(handle);
+            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot state = previous with
+            {
+                Position = position,
+                PoseVersion = previous.PoseVersion + 1
+            };
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.Position, true, state);
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>只替换有限单位四元数朝向；固定位置也推进姿态版本，并保留原坐标、体型与运动计划。</summary>
+        public WriteStatus SetOrientation(EntityHandle handle, Rotation orientation)
+        {
+            if (!IsLive(handle))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (!IsValidRotation(orientation))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            Touch(handle);
+            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot state = previous with
+            {
+                Orientation = orientation,
+                PoseVersion = previous.PoseVersion + 1
+            };
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.Orientation, true, state);
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>替换有效体型并推进体型版本；即使坐标未动也登记 Shape 待维护，不改变位姿与运动计划。</summary>
+        public WriteStatus SetShape(EntityHandle handle, ShapeConfig shape)
+        {
+            if (!IsLive(handle))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (!IsValidShape(shape))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            Touch(handle);
+            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot state = previous with
+            {
+                Shape = shape,
+                ShapeVersion = previous.ShapeVersion + 1
+            };
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.Shape, true, state);
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>替换运动计划并标记 Motion 待维护；不修改当前实际坐标、朝向、体型或姿态版本。</summary>
+        public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
+        {
+            if (!IsLive(handle))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (!IsValidMotion(plan))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            Touch(handle);
+            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot state = previous with
+            {
+                HasMotionPlan = true,
+                MotionPlan = plan
+            };
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.Motion, true, state);
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>清除可信运动计划并标记最高优先级的 ForcedChange；不改变实际位姿，后续普通坐标写入不恢复也不降级该原因。</summary>
+        public WriteStatus InvalidateMotion(EntityHandle handle)
+        {
+            if (!IsLive(handle))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            Touch(handle);
+            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot state = previous with
+            {
+                HasMotionPlan = false,
+                MotionPlan = default
+            };
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>发布本批工作值并提交身份槽表；清空已被本批消费的待维护项，下一批写入从新边界重新登记。</summary>
+        public void Commit()
+        {
+            handles.Commit();
+            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            {
+                if (stagedStates.TryGetValue(item.Key, out EntitySnapshot current))
+                {
+                    publishedStates[item.Key] = current;
+                }
+                else
+                {
+                    publishedStates.Remove(item.Key);
+                }
+            }
+            ClearBatch();
+        }
+
+        /// <summary>丢弃本批全部写入、创建、注销和待维护项并恢复上次已发布快照；已发出的代次不回收。</summary>
+        public void AbortPending()
+        {
+            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            {
+                if (item.Value.HadValue)
+                {
+                    stagedStates[item.Key] = item.Value.Value;
+                }
+                else
+                {
+                    stagedStates.Remove(item.Key);
+                }
+            }
+            handles.AbortPending();
+            ClearBatch();
+        }
+
+        private void Touch(EntityHandle handle)
+        {
+            if (backup.ContainsKey(handle))
+            {
+                return;
+            }
+            bool hadValue = stagedStates.TryGetValue(handle, out EntitySnapshot previous);
+            backup.Add(handle, new BackupEntry(hadValue, previous));
+        }
+
+        private void RecordPending(EntityHandle handle, MaintenanceReason reason, bool alive, EntitySnapshot state)
+        {
+            if (pendingIndex.TryGetValue(handle, out int index))
+            {
+                PendingMaintenance previous = pending[index];
+                MaintenanceReason merged = (int)reason > (int)previous.Reason ? reason : previous.Reason;
+                pending[index] = new PendingMaintenance(handle, merged, alive, state);
+                return;
+            }
+            pendingIndex.Add(handle, pending.Count);
+            pending.Add(new PendingMaintenance(handle, reason, alive, state));
+        }
+
+        private void ClearBatch()
+        {
+            backup.Clear();
+            pending.Clear();
+            pendingIndex.Clear();
+        }
+
+        private bool IsLive(EntityHandle handle)
+        {
+            return handles.TryResolveWritable(handle, out _) && stagedStates.ContainsKey(handle);
+        }
+
+        private static bool IsFinite(Position position)
+        {
+            return double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z);
+        }
+
+        private static bool IsValidShape(ShapeConfig shape)
+        {
+            if (!IsFinite(shape.LocalCenter) || !IsFinite(shape.Size) ||
+                !double.IsFinite(shape.Radius) || !double.IsFinite(shape.Height))
+            {
+                return false;
+            }
+            switch (shape.Kind)
+            {
+                case ShapeKind.Box:
+                    return shape.Size.X > 0 && shape.Size.Y > 0 && shape.Size.Z > 0;
+                case ShapeKind.Sphere:
+                    return shape.Radius > 0;
+                case ShapeKind.Capsule:
+                    return shape.Radius > 0 && shape.Height > 0;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsValidRotation(Rotation rotation)
+        {
+            if (!double.IsFinite(rotation.X) || !double.IsFinite(rotation.Y) ||
+                !double.IsFinite(rotation.Z) || !double.IsFinite(rotation.W))
+            {
+                return false;
+            }
+            double normSq = rotation.X * rotation.X + rotation.Y * rotation.Y +
+                rotation.Z * rotation.Z + rotation.W * rotation.W;
+            return double.IsFinite(normSq) && Math.Abs(normSq - 1.0) <= 1e-6;
+        }
+
+        private static bool IsValidMotion(MotionPlan plan)
+        {
+            return IsFinite(plan.VelocityPerSecond) &&
+                plan.ValidUntilTick >= 0 &&
+                (plan.Trust == MotionTrust.InstantaneousOnly || plan.Trust == MotionTrust.GuaranteedLinear);
+        }
+    }
+}
