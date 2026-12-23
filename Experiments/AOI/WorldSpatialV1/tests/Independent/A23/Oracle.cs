@@ -94,6 +94,25 @@ internal static class TruthOracle
         return cells.ToArray();
     }
 
+    public static CellKey[] ExplicitObserverCells(IndexLayer layer, params BakedCell[] coverage)
+    {
+        HashSet<CellKey> unique = new();
+        foreach (BakedCell cell in coverage)
+        {
+            unique.Add(new CellKey(layer, cell.X, cell.Z));
+        }
+        CellKey[] result = new CellKey[unique.Count];
+        unique.CopyTo(result);
+        Array.Sort(result, CompareCells);
+        return result;
+    }
+
+    public static CellKey[] ExplicitPrecisionCells(DynamicRoute route, params BakedCell[] coverage)
+    {
+        IndexLayer layer = route == DynamicRoute.Fine ? IndexLayer.Fine : route == DynamicRoute.Large ? IndexLayer.Large : IndexLayer.Coarse;
+        return ExplicitObserverCells(layer, coverage);
+    }
+
     public static bool SameCells(CellKey[] left, CellKey[] right)
     {
         if (left.Length != right.Length)

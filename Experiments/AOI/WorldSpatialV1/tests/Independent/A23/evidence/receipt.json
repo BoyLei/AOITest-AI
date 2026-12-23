@@ -1,17 +1,17 @@
 {
   "architecture": "arm64",
-  "bindingSha256": "1559418664fa7e08f4b88cca2008ac04f0c1ec38c825318f868ba708052e8045",
-  "checks": 499,
+  "bindingSha256": "333118e995f90666ca72b65270789b695cc8d9ebe2b7cfb20476a8430a4a88c0",
+  "checks": 683,
   "cleanStderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "cleanStdoutSha256": "c748c3c5c48be7c3f71c81e84e2ac5c89591104dc8d6d8a33dd031df58a041f6",
+  "cleanStdoutSha256": "a29ac39df9ca55466d63d0f2b5f543413980809f73ff09c2c5de43e8cf69164a",
   "dependencyFiles": 143,
   "exitCode": 0,
   "failures": 0,
   "firstError": "",
-  "fishChecks": 250,
+  "fishChecks": 342,
   "negativeControls": [
     {
-      "checks": 499,
+      "checks": 683,
       "exitCode": 3,
       "expectedRed": [
         "fish.provider.id"
@@ -24,7 +24,7 @@
       ]
     },
     {
-      "checks": 499,
+      "checks": 683,
       "exitCode": 3,
       "expectedRed": [
         "ref.observer.targetPosition",
@@ -69,7 +69,7 @@
       ]
     },
     {
-      "checks": 499,
+      "checks": 683,
       "exitCode": 3,
       "expectedRed": [
         "ref.observer.publishedCells",
@@ -84,7 +84,7 @@
       ]
     },
     {
-      "checks": 499,
+      "checks": 683,
       "exitCode": 3,
       "expectedRed": [
         "ref.observer.batchVersion",
@@ -99,7 +99,7 @@
       ]
     },
     {
-      "checks": 499,
+      "checks": 683,
       "exitCode": 3,
       "expectedRed": [
         "ref.precision.endpointFallback",
@@ -114,7 +114,7 @@
       ]
     },
     {
-      "checks": 499,
+      "checks": 683,
       "exitCode": 3,
       "expectedRed": [
         "ref.precision.largeFullCoverage",
@@ -129,7 +129,7 @@
       ]
     },
     {
-      "checks": 499,
+      "checks": 683,
       "exitCode": 3,
       "expectedRed": [
         "ref.precision.incompleteFallback",
@@ -142,22 +142,117 @@
         "ref.precision.incompleteFallback",
         "fish.precision.incompleteFallback"
       ]
+    },
+    {
+      "checks": 683,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.p1_1.ratio2Zones",
+        "fish.p1_1.ratio2Zones"
+      ],
+      "failures": 20,
+      "fault": "wrong-coverage-scale",
+      "hit": true,
+      "redIds": [
+        "ref.p1_1.ratio2Version",
+        "ref.p1_1.ratio2Zones",
+        "ref.p1_1.ratio2PublishedCell",
+        "ref.p1_1.ratio2WestBatch",
+        "ref.p1_1.ratio2EastBatch",
+        "ref.p1_1.ratio2OnlyWestEast",
+        "ref.p1_1.backVersion",
+        "ref.p1_1.backWestBatch",
+        "ref.p1_1.backEastBatch",
+        "ref.p1_1.backOnlyWestEast",
+        "fish.p1_1.ratio2Version",
+        "fish.p1_1.ratio2Zones",
+        "fish.p1_1.ratio2PublishedCell",
+        "fish.p1_1.ratio2WestBatch",
+        "fish.p1_1.ratio2EastBatch",
+        "fish.p1_1.ratio2OnlyWestEast",
+        "fish.p1_1.backVersion",
+        "fish.p1_1.backWestBatch",
+        "fish.p1_1.backEastBatch",
+        "fish.p1_1.backOnlyWestEast"
+      ]
+    },
+    {
+      "checks": 683,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.p1_2.positionZones",
+        "fish.p1_2.positionZones"
+      ],
+      "failures": 20,
+      "fault": "stale-explicit-coverage",
+      "hit": true,
+      "redIds": [
+        "ref.p1_2.positionVersion",
+        "ref.p1_2.positionZones",
+        "ref.p1_2.positionPublishedCells",
+        "ref.p1_2.positionWestBatch",
+        "ref.p1_2.positionEastBatch",
+        "ref.p1_2.positionOnlyWestEast",
+        "ref.p1_2.precisionCurrent",
+        "ref.p1_2.precisionNoRewrite",
+        "ref.p1_2.precisionCoverageCurrent",
+        "ref.p1_2.currentCoverageAccepted",
+        "fish.p1_2.positionVersion",
+        "fish.p1_2.positionZones",
+        "fish.p1_2.positionPublishedCells",
+        "fish.p1_2.positionWestBatch",
+        "fish.p1_2.positionEastBatch",
+        "fish.p1_2.positionOnlyWestEast",
+        "fish.p1_2.precisionCurrent",
+        "fish.p1_2.precisionNoRewrite",
+        "fish.p1_2.precisionCoverageCurrent",
+        "fish.p1_2.currentCoverageAccepted"
+      ]
+    },
+    {
+      "checks": 683,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.p1_2.dueVersion",
+        "fish.p1_2.dueVersion"
+      ],
+      "failures": 14,
+      "fault": "due-recheck-stale-coverage",
+      "hit": true,
+      "redIds": [
+        "ref.p1_2.dueVersion",
+        "ref.p1_2.dueZones",
+        "ref.p1_2.duePublishedCells",
+        "ref.p1_2.dueWestBatch",
+        "ref.p1_2.dueEastBatch",
+        "ref.p1_2.dueUnrelatedNoBatch",
+        "ref.p1_2.duePrecisionCoverageCurrent",
+        "fish.p1_2.dueVersion",
+        "fish.p1_2.dueZones",
+        "fish.p1_2.duePublishedCells",
+        "fish.p1_2.dueWestBatch",
+        "fish.p1_2.dueEastBatch",
+        "fish.p1_2.dueUnrelatedNoBatch",
+        "fish.p1_2.duePrecisionCoverageCurrent"
+      ]
     }
   ],
-  "note": "Independent black-box test on clean ef570da; DSF-A23 same commit verified clean and product identical. Evidence paths relative to HYF workspace.",
+  "note": "Fix2 PASS; due-recheck explicit coverage publication fixed; old 499 + fix1 178 + fix2 6 checks = 683; evidence paths relative to HYF workspace.",
+  "passed": 683,
   "productFiles": 6,
   "providers": [
     "reference-deadline-m1",
     "fishmmo-timerwheel-1155a0dee2f9"
   ],
-  "refChecks": 249,
+  "refChecks": 341,
   "result": "PASS",
   "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A23/Independent.csproj -c Release",
   "runtime": "dotnet 10.0.404",
-  "sourceSha256": "be6a99bfbb68f16d3503a1f75ef3f2280fa47c6986e553d84595f8162498bcd6",
+  "sourceSha256": "cb0970e6246d85337cda00a01bdfc48062c7f73d3807c0a2ffe5704a1db0b99f",
+  "stage": "fix2 independent retest",
   "staticGateSha256": "d379572f07dc9f90066c927ec8ac42a915a9bbf60cb62461aa47de27321b0791",
   "suite": "A23",
   "suiteFiles": 5,
-  "testedProductCommit": "ef570da93262cc0ceaee122d1e20930f322b7909",
+  "testedProductCommit": "f5e0187b615bae533d78e7d71b6fe65ff92e0882",
   "toolsStyleGateExit": 1
 }

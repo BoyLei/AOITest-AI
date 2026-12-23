@@ -206,7 +206,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
         movement.Commit();
         liveEntities.Add(handle);
         SyncRouterFromA08(handle);
-        PublishMembershipChanges(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle)));
+        if (!PublishMembershipChanges(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle))))
+        {
+            return default;
+        }
         return handle;
     }
 
@@ -219,13 +222,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return WriteStatus.InvalidHandle;
         }
         CellKey[] before = GetObserverCells(entity);
-        dueBook.Cancel(entity);
-        safety.RevokeCertificate(entity);
         FatRegionResult removed = backend.Remove(entity);
         if (removed.Outcome != FatRegionOutcome.Removed)
         {
             return removed.Outcome == FatRegionOutcome.InvalidHandle ? WriteStatus.InvalidHandle : WriteStatus.Conflict;
         }
+        dueBook.Cancel(entity);
+        safety.RevokeCertificate(entity);
         layerRouter.Remove(entity);
         layerStates.Remove(entity);
         if (movement.Remove(entity) != WriteStatus.Queued)
@@ -234,8 +237,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         movement.Commit();
         liveEntities.Remove(entity);
-        PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-        return WriteStatus.Queued;
+        return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
     }
 
     /// <summary>公开 SetPosition：仅通过 A10 写入权威姿态；窗口内不换格/不续签，窗口外保守重核后发布实际差量。</summary>
@@ -251,19 +253,21 @@ public sealed partial class DeadlineAoiHost : IDisposable
         switch (result.Status)
         {
             case SafetySampleStatus.PoseOnly:
+                InvalidateExplicitCoverage(entity);
                 SyncRouterFromA08(entity);
-                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                return WriteStatus.Queued;
+                return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedAndReissued:
+                InvalidateExplicitCoverage(entity);
                 SyncRouterFromA08(entity);
-                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                bool reissuedPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
                 RearmFromCertificate(entity, result.Certificate);
-                return WriteStatus.Queued;
+                return reissuedPublished ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
+                InvalidateExplicitCoverage(entity);
                 SyncRouterFromA08(entity);
-                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                bool checkedPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
                 dueBook.Cancel(entity);
-                return WriteStatus.Queued;
+                return checkedPublished ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
             case SafetySampleStatus.InvalidHandle:
@@ -287,14 +291,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             case SafetyOperationStatus.Reissued:
                 SyncRouterFromA08(entity);
-                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                bool motionPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
                 RearmFromCertificate(entity, result.Certificate);
-                return WriteStatus.Queued;
+                return motionPublished ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetyOperationStatus.AppliedNoWindow:
                 SyncRouterFromA08(entity);
-                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                bool noWindowPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
                 dueBook.Cancel(entity);
-                return WriteStatus.Queued;
+                return noWindowPublished ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetyOperationStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
             case SafetyOperationStatus.InvalidHandle:
@@ -507,7 +511,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 }
                 if (!beforeByEntity.ContainsKey(due.Entity))
                 {
-                    beforeByEntity.Add(due.Entity, GetCells(due.Entity));
+                    beforeByEntity.Add(due.Entity, GetObserverCells(due.Entity));
                     touched.Add(due.Entity);
                 }
                 RealPose actual = ToRealPose(due.Entity, state);
@@ -517,6 +521,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 {
                     continue;
                 }
+                InvalidateExplicitCoverage(due.Entity);
+                SyncRouterFromA08(due.Entity);
                 processed++;
                 processedDueCount++;
                 SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
@@ -535,7 +541,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             EntityHandle entity = touched[i];
             CellKey[] before = beforeByEntity[entity];
-            CellKey[] after = GetCells(entity);
+            CellKey[] after = GetObserverCells(entity);
             batchChanges.AddRange(DiffCells(entity, before, after));
         }
         if (batchChanges.Count > 0 && PublishMembershipChanges(batchChanges))
@@ -575,11 +581,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
     {
         if (batchApplying)
         {
-            return false;
+            return true;
         }
         if (changes.Count == 0)
         {
-            return false;
+            return true;
         }
         for (int i = 0; i < changes.Count; i++)
         {
@@ -588,13 +594,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
         PublishStatus status = publication.Commit();
         if (status != PublishStatus.Published)
         {
+            PublishFailures++;
             return false;
         }
-        SyncObservers(publication.PublishedVersion, changes, null);
-        return true;
+        return SyncObservers(publication.PublishedVersion, changes, null);
     }
 
-    private void SyncObservers(long version, List<CellDelta> changes, List<ObserverSubscriptionUpdate> observerUpdates)
+    private bool SyncObservers(long version, List<CellDelta> changes, List<ObserverSubscriptionUpdate> observerUpdates)
     {
         CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
         for (int i = 0; i < changes.Count; i++)
@@ -609,9 +615,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
         if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
         {
             observerSyncFailures++;
-            return;
+            PublishFailures++;
+            return false;
         }
         ReduceCurrentBatch(version);
+        return true;
     }
 
     private static CellMemberDelta[] BuildMemberDeltas(List<CellDelta> changes)

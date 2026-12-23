@@ -1,3 +1,3 @@
 {"kind":"assert","id":"ref.observer.publishedCells","ok":false}
 {"kind":"assert","id":"fish.observer.publishedCells","ok":false}
-{"kind":"faultResult","fault":"bucket-bypass","expectedRed":["ref.observer.publishedCells","fish.observer.publishedCells"],"redIds":["ref.observer.publishedCells","fish.observer.publishedCells"],"hit":true,"checks":499,"failures":2}
+{"kind":"faultResult","fault":"bucket-bypass","expectedRed":["ref.observer.publishedCells","fish.observer.publishedCells"],"redIds":["ref.observer.publishedCells","fish.observer.publishedCells"],"hit":true,"checks":683,"failures":2}

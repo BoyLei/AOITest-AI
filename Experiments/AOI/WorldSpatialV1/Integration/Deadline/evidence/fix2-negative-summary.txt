@@ -1,0 +1,9 @@
+wrong-fish exit=1
+noop-motion exit=1
+bucket-bypass exit=1
+early-notify exit=1
+missing-endpoint exit=1
+large-representative exit=1
+ignore-incomplete exit=1
+stale-explicit exit=1
+due-stale-coverage exit=1

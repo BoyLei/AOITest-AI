@@ -18,16 +18,27 @@ public sealed partial class DeadlineAoiHost
     /// <summary>单个实体的完整实际覆盖、映射到的观察粗格与当前唯一 A07 路由。</summary>
     private sealed class LayerCoverageState
     {
-        public LayerCoverageState(BakedCell[] coverage, CellKey[] observerCells, DynamicRoute route)
+        public LayerCoverageState(BakedCell[] coverage, CellKey[] observerCells, DynamicRoute route, EntitySnapshot signature)
         {
             Coverage = coverage;
             ObserverCells = observerCells;
             Route = route;
+            Signature = signature;
         }
 
         public BakedCell[] Coverage { get; }
         public CellKey[] ObserverCells { get; }
         public DynamicRoute Route { get; }
+        public EntitySnapshot Signature { get; }
+
+        public bool Matches(EntitySnapshot current)
+        {
+            return Signature.Position == current.Position &&
+                Signature.Orientation == current.Orientation &&
+                Signature.Shape == current.Shape &&
+                Signature.PoseVersion == current.PoseVersion &&
+                Signature.ShapeVersion == current.ShapeVersion;
+        }
     }
 
     private enum PendingKind
@@ -71,6 +82,9 @@ public sealed partial class DeadlineAoiHost
 
     /// <summary>当前待提交批操作数（AbortPending 或 CommitPending 清空）。</summary>
     public int PendingOperationCount => pendingOps.Count;
+
+    /// <summary>发布或观察者同步失败累计次数；公开入口不得伪装成功。</summary>
+    public long PublishFailures { get; private set; }
 
     /// <summary>A07 ApplyCoverage 成功应用（含 Unchanged）的累计次数。</summary>
     public long LayerCoverageApplyCount => layerCoverageApplies;
@@ -287,6 +301,10 @@ public sealed partial class DeadlineAoiHost
                         break;
                     }
                 }
+                if (applied != HostBatchStatus.Committed)
+                {
+                    break;
+                }
             }
         }
         finally
@@ -306,7 +324,12 @@ public sealed partial class DeadlineAoiHost
         }
         pendingOps.Clear();
         bool published = PublishBatchAtomic(changes, updates, out int changeCount);
-        if (published && changeCount > 0)
+        if (!published)
+        {
+            PublishFailures++;
+            return new HostBatchCommitResult(HostBatchStatus.PublishFailed, 0, publication.PublishedVersion);
+        }
+        if (changeCount > 0)
         {
             largeObserverDiffs++;
         }
@@ -321,16 +344,35 @@ public sealed partial class DeadlineAoiHost
     {
         ThrowIfDisposed();
         coverage = null;
-        if (!movement.TryGetPublished(entity, out _) || !backend.TryGetSnapshot(entity, out _))
+        if (!movement.TryGetPublished(entity, out EntitySnapshot current) || !backend.TryGetSnapshot(entity, out _))
         {
             return false;
         }
         IndexLayer layer = options.Layer;
         CellKey[] cells;
+        bool complete = coverageProved;
         if (layerStates.TryGetValue(entity, out LayerCoverageState state))
         {
-            layer = LayerForRoute(state.Route);
-            cells = PrecisionCellsForCoverage(state.Route, state.Coverage);
+            if (state.Matches(current))
+            {
+                layer = LayerForRoute(state.Route);
+                cells = PrecisionCellsForCoverage(state.Route, state.Coverage);
+            }
+            else
+            {
+                CellKey[] g = GetCells(entity);
+                layer = options.Layer;
+                if (layerRouter.TryGetRoute(entity, out DynamicRoute route) && route != DynamicRoute.None)
+                {
+                    layer = LayerForRoute(route);
+                }
+                cells = new CellKey[g.Length];
+                for (int i = 0; i < g.Length; i++)
+                {
+                    cells[i] = new CellKey(layer, g[i].X, g[i].Z);
+                }
+                complete = false;
+            }
         }
         else
         {
@@ -345,7 +387,7 @@ public sealed partial class DeadlineAoiHost
                 cells[i] = new CellKey(layer, g[i].X, g[i].Z);
             }
         }
-        coverage = new PrecisionCoverage(layer, publication.PublishedVersion, coverageProved, cells);
+        coverage = new PrecisionCoverage(layer, publication.PublishedVersion, complete, cells);
         return true;
     }
 
@@ -366,7 +408,7 @@ public sealed partial class DeadlineAoiHost
         {
             return false;
         }
-        return TryEvaluatePrecision(observer, entity, view, coverage, out result);
+        return EvaluatePrecisionCore(observer, entity, view, coverage, out result);
     }
 
     /// <summary>用调用方提供的覆盖证明调用 A16 动态精判；仍校验已提交活体/观察者/版本，结果不反写粗区带。</summary>
@@ -382,6 +424,20 @@ public sealed partial class DeadlineAoiHost
         {
             return false;
         }
+        if (!TryGetPrecisionCoverage(entity, true, out PrecisionCoverage expected) || !SameCoverage(expected, coverage))
+        {
+            return false;
+        }
+        return EvaluatePrecisionCore(observer, entity, view, coverage, out result);
+    }
+
+    private bool EvaluatePrecisionCore(ObserverHandle observer, EntityHandle entity, IPrecisionView view, PrecisionCoverage coverage, out PrecisionResult result)
+    {
+        result = default;
+        if (!movement.TryGetPublished(entity, out EntitySnapshot state) || !backend.TryGetSnapshot(entity, out _))
+        {
+            return false;
+        }
         RealPose pose = new RealPose(entity, state.Position, state.Orientation, state.PoseVersion, state.ShapeVersion);
         try
         {
@@ -392,6 +448,23 @@ public sealed partial class DeadlineAoiHost
         {
             return false;
         }
+    }
+
+    private static bool SameCoverage(PrecisionCoverage left, PrecisionCoverage right)
+    {
+        if (left.Layer != right.Layer || left.RegistrationVersion != right.RegistrationVersion ||
+            left.IsComplete != right.IsComplete || left.CellCount != right.CellCount)
+        {
+            return false;
+        }
+        for (int i = 0; i < left.CellCount; i++)
+        {
+            if (left.Cells[i] != right.Cells[i])
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void SyncRouterFromA08(EntityHandle entity)
@@ -414,7 +487,7 @@ public sealed partial class DeadlineAoiHost
 
     private LayerDecision ApplyLayerCoverageInternal(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
-        if (!movement.TryGetPublished(entity, out _))
+        if (!movement.TryGetPublished(entity, out EntitySnapshot current))
         {
             return new LayerDecision(layerRouter.Version, LayerRouteStatus.InvalidHandle, DynamicRoute.None, false, 0, 0, 0, 0);
         }
@@ -422,8 +495,8 @@ public sealed partial class DeadlineAoiHost
         LayerDecision decision = layerRouter.ApplyCoverage(entity, copy);
         if (decision.Status == LayerRouteStatus.Applied || decision.Status == LayerRouteStatus.Unchanged)
         {
-            CellKey[] observerCells = CoarseCellsForCoverage(copy);
-            layerStates[entity] = new LayerCoverageState(copy, observerCells, decision.Route);
+            CellKey[] observerCells = ObserverCellsForCoverage(copy);
+            layerStates[entity] = new LayerCoverageState(copy, observerCells, decision.Route, current);
             layerCoverageApplies++;
         }
         return decision;
@@ -440,15 +513,13 @@ public sealed partial class DeadlineAoiHost
         return GetCells(entity);
     }
 
-    private CellKey[] CoarseCellsForCoverage(BakedCell[] coverage)
+    private CellKey[] ObserverCellsForCoverage(BakedCell[] coverage)
     {
         HashSet<CellKey> unique = new();
         for (int i = 0; i < coverage.Length; i++)
         {
             BakedCell cell = coverage[i];
-            int x = FloorDiv(cell.X, layerPolicy.CoarseRatio);
-            int z = FloorDiv(cell.Z, layerPolicy.CoarseRatio);
-            unique.Add(new CellKey(IndexLayer.Coarse, x, z));
+            unique.Add(new CellKey(options.Layer, cell.X, cell.Z));
         }
         CellKey[] result = new CellKey[unique.Count];
         unique.CopyTo(result);
@@ -458,26 +529,21 @@ public sealed partial class DeadlineAoiHost
 
     private CellKey[] PrecisionCellsForCoverage(DynamicRoute route, BakedCell[] coverage)
     {
-        if (route == DynamicRoute.Fine)
+        IndexLayer layer = LayerForRoute(route);
+        HashSet<CellKey> unique = new();
+        for (int i = 0; i < coverage.Length; i++)
         {
-            HashSet<CellKey> fine = new();
-            for (int i = 0; i < coverage.Length; i++)
-            {
-                fine.Add(new CellKey(IndexLayer.Fine, coverage[i].X, coverage[i].Z));
-            }
-            CellKey[] fineResult = new CellKey[fine.Count];
-            fine.CopyTo(fineResult);
-            Array.Sort(fineResult, CompareCells);
-            return fineResult;
+            unique.Add(new CellKey(layer, coverage[i].X, coverage[i].Z));
         }
-        CellKey[] coarse = CoarseCellsForCoverage(coverage);
-        IndexLayer layer = route == DynamicRoute.Large ? IndexLayer.Large : IndexLayer.Coarse;
-        CellKey[] result = new CellKey[coarse.Length];
-        for (int i = 0; i < coarse.Length; i++)
-        {
-            result[i] = new CellKey(layer, coarse[i].X, coarse[i].Z);
-        }
+        CellKey[] result = new CellKey[unique.Count];
+        unique.CopyTo(result);
+        Array.Sort(result, CompareCells);
         return result;
+    }
+
+    private void InvalidateExplicitCoverage(EntityHandle entity)
+    {
+        layerStates.Remove(entity);
     }
 
     private static IndexLayer LayerForRoute(DynamicRoute route)
@@ -496,6 +562,10 @@ public sealed partial class DeadlineAoiHost
     private bool PublishBatchAtomic(List<CellDelta> changes, List<ObserverSubscriptionUpdate> updates, out int changeCount)
     {
         changeCount = 0;
+        if (changes.Count == 0 && updates.Count == 0)
+        {
+            return true;
+        }
         if (changes.Count > 0)
         {
             for (int i = 0; i < changes.Count; i++)
@@ -505,27 +575,30 @@ public sealed partial class DeadlineAoiHost
             PublishStatus status = publication.Commit();
             if (status != PublishStatus.Published)
             {
+                PublishFailures++;
                 return false;
             }
-            SyncObservers(publication.PublishedVersion, changes, updates);
+            if (!SyncObservers(publication.PublishedVersion, changes, updates))
+            {
+                PublishFailures++;
+                return false;
+            }
             changeCount = changes.Count;
             return true;
         }
-        if (updates.Count > 0)
+        for (int i = 0; i < updates.Count; i++)
         {
-            for (int i = 0; i < updates.Count; i++)
+            ObserverSubscriptionUpdate update = updates[i];
+            MemberDispatchStatus status = dispatcher.UpdateSubscription(update.Observer, publication.PublishedVersion, update.Cells, update.Diff);
+            if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
             {
-                ObserverSubscriptionUpdate update = updates[i];
-                MemberDispatchStatus status = dispatcher.UpdateSubscription(update.Observer, publication.PublishedVersion, update.Cells, update.Diff);
-                if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
-                {
-                    observerSyncFailures++;
-                }
+                observerSyncFailures++;
+                PublishFailures++;
+                return false;
             }
-            ReduceCurrentBatch(publication.PublishedVersion);
-            return true;
         }
-        return false;
+        ReduceCurrentBatch(publication.PublishedVersion);
+        return true;
     }
 
     private HostBatchStatus ValidatePendingBatch()
@@ -601,13 +674,6 @@ public sealed partial class DeadlineAoiHost
             return false;
         }
         return plan.Trust == MotionTrust.InstantaneousOnly || plan.Trust == MotionTrust.GuaranteedLinear;
-    }
-
-    private static int FloorDiv(int value, int divisor)
-    {
-        int quotient = value / divisor;
-        int remainder = value % divisor;
-        return remainder < 0 ? quotient - 1 : quotient;
     }
 
     private static int CompareCells(CellKey left, CellKey right)

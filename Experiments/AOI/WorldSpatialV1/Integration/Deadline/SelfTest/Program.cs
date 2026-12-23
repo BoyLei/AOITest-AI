@@ -123,6 +123,10 @@ internal static class Program
         ObserverMovementAndFaultTargets(provider);
         LayerCoverageAndBatch(provider);
         PrecisionResponsibility(provider);
+        RatioTwoAndLayerObserverTruth(provider);
+        ExplicitCoverageInvalidatedByWrites(provider);
+        ExplicitDueRecheck(provider);
+        StricterRegionAndClosedEndpoints(provider);
         EightyTwoHundredSixty(provider);
         EdgeAndBacklogAndStationary(provider);
         CancellationAndRestart(provider);
@@ -368,6 +372,262 @@ internal static class Program
         Ok(host.TryGetObserverZone(far, entity, out Zone farZone) && farZone == Zone.Hidden, "precision.unrelatedObserverStillHidden");
         Ok(host.Remove(entity) == WriteStatus.Queued, "precision.remove");
         Ok(!host.TryGetPrecisionCoverage(entity, true, out _) && !host.TryEvaluatePrecision(west, entity, insideView, true, out _), "precision.oldHandleRejected");
+    }
+
+
+
+    private static void ConfigureFineLayer(DeadlineHostOptionsBuilder options)
+    {
+        options.Layer = IndexLayer.Fine;
+        options.CoarseRatio = 2;
+    }
+
+    private static void ConfigureVisible120(DeadlineHostOptionsBuilder options)
+    {
+        options.VisibleTicks = 120;
+        options.PreloadTicks = 300;
+        options.ExternalTicks = 500;
+        options.PredictionLimitTicks = 200;
+    }
+
+    private static void ConfigurePreload90(DeadlineHostOptionsBuilder options)
+    {
+        options.VisibleTicks = 150;
+        options.PreloadTicks = 90;
+        options.ExternalTicks = 300;
+        options.PredictionLimitTicks = 200;
+    }
+
+    private static void ConfigureClosedEndpoint(DeadlineHostOptionsBuilder options)
+    {
+        options.SafetyMargin = 0;
+        options.CellWidth = 8;
+    }
+
+    private static DeadlineAoiHost NewOptionsHost(DeadlineProviderKind provider, Action<DeadlineHostOptionsBuilder> configure)
+    {
+        DeadlineHostOptionsBuilder builder = new();
+        configure(builder);
+        return new DeadlineAoiHost(world, provider, builder.Build());
+    }
+
+    /// <summary>测试侧宿主选项构建器，便于按场景配置更严格期限与分层倍率。</summary>
+    private sealed class DeadlineHostOptionsBuilder
+    {
+        public double CellWidth { get; set; } = 8;
+        public double SafetyMargin { get; set; } = 0.25;
+        public IndexLayer Layer { get; set; } = IndexLayer.Coarse;
+        public long PredictionLimitTicks { get; set; } = 200;
+        public long VisibleTicks { get; set; } = 200;
+        public long PreloadTicks { get; set; } = 300;
+        public long ExternalTicks { get; set; } = 500;
+        public int FineCellLimit { get; set; } = 64;
+        public int CoarseCellLimit { get; set; } = 16;
+        public int CoarseRatio { get; set; } = 2;
+
+        public DeadlineHostOptions Build()
+        {
+            return new DeadlineHostOptions
+            {
+                Capacity = 32, CellWidth = CellWidth, SafetyMargin = SafetyMargin, Layer = Layer,
+                TicksPerSecond = 1000, PredictionLimitTicks = PredictionLimitTicks, VisibleTicks = VisibleTicks,
+                PreloadTicks = PreloadTicks, ExternalTicks = ExternalTicks, FineCellLimit = FineCellLimit,
+                CoarseCellLimit = CoarseCellLimit, CoarseRatio = CoarseRatio
+            };
+        }
+    }
+
+    private static CellKey[] ObservedCellsAfterMove(DeadlineAoiHost host, EntityHandle entity, CellKey[] oldCells)
+    {
+        if (HasFault("stale-explicit"))
+        {
+            return oldCells;
+        }
+        return host.TryGetPublishedEntity(entity, out HostEntitySnapshot snapshot) ? snapshot.RegisteredCells : Array.Empty<CellKey>();
+    }
+
+    private static bool CellsArrayContains(CellKey[] cells, CellKey cell)
+    {
+        for (int i = 0; i < cells.Length; i++)
+        {
+            if (cells[i] == cell)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void RatioTwoAndLayerObserverTruth(DeadlineProviderKind provider)
+    {
+        using (DeadlineAoiHost host = NewHost(provider))
+        {
+            EntityHandle entity = host.Add(91, new Position(4, 0, 4), box1);
+            Ok(host.UpdateLayerCoverage(entity, new[] { BC(1, 0) }).Route == DynamicRoute.Fine, "ratio2.explicitRoute");
+            ObserverHandle west = host.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(2, 0)));
+            ObserverHandle east = host.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(2, 0)));
+            Ok(host.TryGetObserverZone(west, entity, out Zone w0) && w0 == Zone.Hidden, "ratio2.default.observerWestHiddenAtCoverage1");
+            Ok(host.TryGetObserverZone(east, entity, out Zone e0) && e0 == Zone.Visible, "ratio2.default.observerEastVisibleAtCoverage1");
+            host.ClearPublishedBatches();
+            Ok(host.UpdateLayerCoverage(entity, new[] { BC(0, 0) }).Status == LayerRouteStatus.Applied, "ratio2.moveCoverageTo0");
+            PublishedObserverBatch? westMoved = FindBatch(host, west, host.PublishedVersion);
+            PublishedObserverBatch? eastMoved = FindBatch(host, east, host.PublishedVersion);
+            Ok(westMoved != null && westMoved.Changes.Length == 1 && westMoved.Changes[0].Old == Zone.Hidden && westMoved.Changes[0].New == Zone.Visible, "ratio2.default.westHiddenToVisible");
+            Ok(eastMoved != null && eastMoved.Changes.Length == 1 && eastMoved.Changes[0].Old == Zone.Visible && eastMoved.Changes[0].New == Zone.Hidden, "ratio2.default.eastVisibleToHidden");
+        }
+        using (DeadlineAoiHost host = NewOptionsHost(provider, ConfigureFineLayer))
+        {
+            EntityHandle entity = host.Add(92, new Position(4, 0, 4), box1);
+            host.UpdateLayerCoverage(entity, new[] { BC(1, 0) });
+            ObserverHandle west = host.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(2, 0)));
+            ObserverHandle east = host.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(2, 0)));
+            Ok(host.TryGetObserverZone(west, entity, out Zone wFine) && wFine == Zone.Hidden, "ratio2.fineLayer.westHidden");
+            Ok(host.TryGetObserverZone(east, entity, out Zone eFine) && eFine == Zone.Visible, "ratio2.fineLayer.eastVisible");
+            host.ClearPublishedBatches();
+            host.UpdateLayerCoverage(entity, new[] { BC(0, 0) });
+            Ok(FindBatch(host, west, host.PublishedVersion) != null && FindBatch(host, east, host.PublishedVersion) != null, "ratio2.fineLayer.bothObserversNotified");
+        }
+    }
+
+    private static void ExplicitCoverageInvalidatedByWrites(DeadlineProviderKind provider)
+    {
+        using (DeadlineAoiHost host = NewHost(provider))
+        {
+            EntityHandle entity = host.Add(101, new Position(4, 0, 4), box1);
+            host.UpdateLayerCoverage(entity, new[] { BC(0, 0), BC(-1, 0) });
+            ObserverHandle west = host.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(-1, 0)));
+            ObserverHandle east = host.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(2, 0)));
+            Ok(host.TryGetObserverZone(west, entity, out Zone baseWest) && baseWest == Zone.Visible, "explicitWrite.baselineWestVisible");
+            Ok(host.TryGetObserverZone(east, entity, out Zone baseEast) && baseEast == Zone.Hidden, "explicitWrite.baselineEastHidden");
+            host.ClearPublishedBatches();
+            long beforeVersion = host.PublishedVersion;
+            CellKey[] oldCells = new[] { new CellKey(IndexLayer.Coarse, 0, 0), new CellKey(IndexLayer.Coarse, -1, 0) };
+            Ok(host.SetPosition(entity, new Position(12, 0, 4)) == WriteStatus.Queued, "explicitWrite.setPositionEast");
+            Ok(host.PublishedVersion == beforeVersion + 1, "explicitWrite.invalidatedPublishesVersion");
+            CellKey[] observedCells = ObservedCellsAfterMove(host, entity, oldCells);
+            Ok(CellsArrayContains(observedCells, new CellKey(IndexLayer.Coarse, 1, 0)) && !CellsArrayContains(observedCells, new CellKey(IndexLayer.Coarse, 0, 0)), "fault.staleExplicit.publishedCellsUpdated");
+            EntityHandle[] readBuffer = new EntityHandle[4];
+            ReadCount readEast = host.ReadPublishedCell(new CellKey(IndexLayer.Coarse, 1, 0), readBuffer);
+            Ok(readEast.Written == 1 && readBuffer[0] == entity, "explicitWrite.publishedCellEastHasEntity");
+            ReadCount readWest = host.ReadPublishedCell(new CellKey(IndexLayer.Coarse, 0, 0), readBuffer);
+            Ok(readWest.Written == 0, "explicitWrite.publishedCellWestEmpty");
+            Ok(host.TryGetObserverZone(west, entity, out Zone movedWest) && movedWest == Zone.Hidden, "explicitWrite.westHiddenAfterMove");
+            Ok(host.TryGetObserverZone(east, entity, out Zone movedEast) && movedEast == Zone.Visible, "explicitWrite.eastVisibleAfterMove");
+            PublishedObserverBatch? westBatch = FindBatch(host, west, host.PublishedVersion);
+            PublishedObserverBatch? eastBatch = FindBatch(host, east, host.PublishedVersion);
+            Ok(westBatch != null && westBatch.Changes.Length == 1 && westBatch.Changes[0].Old == Zone.Visible && westBatch.Changes[0].New == Zone.Hidden, "explicitWrite.westNotice");
+            Ok(eastBatch != null && eastBatch.Changes.Length == 1 && eastBatch.Changes[0].Old == Zone.Hidden && eastBatch.Changes[0].New == Zone.Visible, "explicitWrite.eastNotice");
+            Ok(host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage currentCoverage) && currentCoverage.CellCount > 0 && currentCoverage.Cells[0].Layer == IndexLayer.Fine && currentCoverage.Cells[0].X == 1, "explicitWrite.precisionCoverageRefreshed");
+            CellKey currentCell = currentCoverage.Cells[0];
+            ProbeView view = new ProbeView(11, Relations((currentCell, RegionCellRelation.Inside)), false);
+            Ok(host.TryEvaluatePrecision(east, entity, view, true, out PrecisionResult currentPrecision) && currentPrecision.Verdict == PrecisionVerdict.Visible && currentPrecision.Decision == PrecisionDecision.FullInsideProof, "explicitWrite.precisionVisibleNotStaleOutside");
+            // Host-side forged coverage must be rejected.
+            CellKey[] forgedCells = new[] { new CellKey(IndexLayer.Fine, 0, 0) };
+            PrecisionCoverage forged = new PrecisionCoverage(currentCoverage.Layer, currentCoverage.RegistrationVersion, true, forgedCells);
+            ProbeView forgedView = new ProbeView(12, Relations((new CellKey(IndexLayer.Fine, 0, 0), RegionCellRelation.Outside)), false);
+            Ok(!host.TryEvaluatePrecision(east, entity, forgedView, forged, out _), "explicitWrite.forgedCoverageRejected");
+        }
+        using (DeadlineAoiHost host = NewHost(provider))
+        {
+            EntityHandle entity = host.Add(102, new Position(4, 0, 4), box1);
+            host.UpdateLayerCoverage(entity, new[] { BC(0, 0), BC(-1, 0) });
+            ObserverHandle west = host.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(-1, 0)));
+            ObserverHandle east = host.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(2, 0)));
+            host.ClearPublishedBatches();
+            long versionBefore = host.PublishedVersion;
+            Ok(host.StageSetPosition(entity, new Position(12, 0, 4)) == WriteStatus.Queued, "explicitBatch.stageMove");
+            HostBatchCommitResult commit = host.CommitPending();
+            Ok(commit.Status == HostBatchStatus.Committed && commit.PublishedVersion == versionBefore + 1, "explicitBatch.singleVersion");
+            Ok(host.TryGetPublishedEntity(entity, out HostEntitySnapshot snap) && CellsArrayContains(snap.RegisteredCells, new CellKey(IndexLayer.Coarse, 1, 0)) && !CellsArrayContains(snap.RegisteredCells, new CellKey(IndexLayer.Coarse, 0, 0)), "explicitBatch.publishedCellsCurrent");
+            Ok(host.TryGetObserverZone(west, entity, out Zone wz) && wz == Zone.Hidden && host.TryGetObserverZone(east, entity, out Zone ez) && ez == Zone.Visible, "explicitBatch.observerZonesCurrent");
+            Ok(host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage batchCoverage) && batchCoverage.Cells[0].Layer == IndexLayer.Fine && batchCoverage.Cells[0].X == 1, "explicitBatch.precisionCoverageCurrent");
+        }
+        using (DeadlineAoiHost host = NewHost(provider))
+        {
+            EntityHandle entity = host.Add(103, new Position(4, 0, 4), box1);
+            host.UpdateLayerCoverage(entity, new[] { BC(0, 0), BC(-1, 0) });
+            ObserverHandle west = host.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(-1, 0)));
+            Ok(host.SetMotion(entity, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, "dueRecheck.plan");
+            host.ClearPublishedBatches();
+            Ok(host.Tick(200).ProcessedDue == 1, "dueRecheck.at200");
+            Ok(host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage dueCoverage) && dueCoverage.Cells[0].Layer == IndexLayer.Fine && dueCoverage.Cells[0].X == 0 && dueCoverage.CellCount == 1, "dueRecheck.explicitInvalidatedToCurrentA08");
+        }
+    }
+
+
+    private static CellKey[] ObservedCellsAfterDue(DeadlineAoiHost host, EntityHandle entity, CellKey[] oldCells)
+    {
+        if (HasFault("due-stale-coverage"))
+        {
+            return oldCells;
+        }
+        return host.TryGetPublishedEntity(entity, out HostEntitySnapshot snapshot) ? snapshot.RegisteredCells : Array.Empty<CellKey>();
+    }
+
+    private static void ExplicitDueRecheck(DeadlineProviderKind provider)
+    {
+        using DeadlineAoiHost host = NewHost(provider);
+        EntityHandle entity = host.Add(201, new Position(7.1, 0, 4), box1);
+        Ok(host.UpdateLayerCoverage(entity, new[] { BC(-2, 0), BC(-1, 0) }).Route == DynamicRoute.Fine, "dueExplicit.coverageWestern");
+        ObserverHandle west = host.RegisterObserver(new ViewSpec(CellRect(-2, 0), CellRect(-1, 0)));
+        ObserverHandle east = host.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(1, 0)));
+        ObserverHandle far = host.RegisterObserver(new ViewSpec(CellRect(10, 10), CellRect(11, 10)));
+        Ok(host.TryGetObserverZone(west, entity, out Zone west0) && west0 == Zone.Visible, "dueExplicit.baselineWestVisible");
+        Ok(host.TryGetObserverZone(east, entity, out Zone east0) && east0 == Zone.Hidden, "dueExplicit.baselineEastHidden");
+        host.ClearPublishedBatches();
+        Ok(host.SetMotion(entity, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, "dueExplicit.motionPlan");
+        Ok(host.TryGetAppointment(entity, out EntityAppointment app) && app.DueTick == 80, "dueExplicit.independentDue80");
+        long versionBeforeDue = host.PublishedVersion;
+        Ok(host.Tick(79).ProcessedDue == 0 && host.PublishedBatches.Count == 0, "dueExplicit.notBefore80");
+        HostTickResult atDue = host.Tick(80);
+        Ok(atDue.ProcessedDue == 1 && host.ProcessedDueCount == 1, "dueExplicit.dueAt80");
+        Ok(host.PublishedVersion == versionBeforeDue + 1, "dueExplicit.versionAdvanced");
+        CellKey[] oldExplicit = new[] { new CellKey(IndexLayer.Coarse, -2, 0), new CellKey(IndexLayer.Coarse, -1, 0) };
+        CellKey[] cells = ObservedCellsAfterDue(host, entity, oldExplicit);
+        Ok(CellsArrayContains(cells, new CellKey(IndexLayer.Coarse, 0, 0)) && !CellsArrayContains(cells, new CellKey(IndexLayer.Coarse, -2, 0)) && !CellsArrayContains(cells, new CellKey(IndexLayer.Coarse, -1, 0)), "fault.staleDue.publishedCellsUpdated");
+        Ok(host.TryGetPublishedEntity(entity, out HostEntitySnapshot snap) && CellsArrayContains(snap.RegisteredCells, new CellKey(IndexLayer.Coarse, 0, 0)) && !CellsArrayContains(snap.RegisteredCells, new CellKey(IndexLayer.Coarse, -2, 0)), "dueExplicit.snapshotCurrentCells");
+        EntityHandle[] buffer = new EntityHandle[4];
+        ReadCount readCurrent = host.ReadPublishedCell(new CellKey(IndexLayer.Coarse, 0, 0), buffer);
+        Ok(readCurrent.Written == 1 && buffer[0] == entity, "dueExplicit.currentCellHasEntity");
+        Ok(host.ReadPublishedCell(new CellKey(IndexLayer.Coarse, -2, 0), buffer).Written == 0, "dueExplicit.oldWestCellEmpty");
+        Ok(host.ReadPublishedCell(new CellKey(IndexLayer.Coarse, -1, 0), buffer).Written == 0, "dueExplicit.oldWestCellMinus1Empty");
+        Ok(host.TryGetObserverZone(west, entity, out Zone westAfter) && westAfter == Zone.Hidden, "dueExplicit.westHiddenAfterDue");
+        Ok(host.TryGetObserverZone(east, entity, out Zone eastAfter) && eastAfter == Zone.Visible, "dueExplicit.eastVisibleAfterDue");
+        PublishedObserverBatch? westBatch = FindBatch(host, west, host.PublishedVersion);
+        PublishedObserverBatch? eastBatch = FindBatch(host, east, host.PublishedVersion);
+        Ok(westBatch != null && westBatch.Changes.Length == 1 && westBatch.Changes[0].Entity == entity && westBatch.Changes[0].Old == Zone.Visible && westBatch.Changes[0].New == Zone.Hidden, "dueExplicit.westVisibleToHiddenOnce");
+        Ok(eastBatch != null && eastBatch.Changes.Length == 1 && eastBatch.Changes[0].Entity == entity && eastBatch.Changes[0].Old == Zone.Hidden && eastBatch.Changes[0].New == Zone.Visible, "dueExplicit.eastHiddenToVisibleOnce");
+        Ok(FindBatch(host, far, host.PublishedVersion) == null && host.PublishedBatches.Count == 2, "dueExplicit.farObserverNoBatch");
+        Ok(host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage coverage) && CoverageContains(coverage, new CellKey(IndexLayer.Fine, 0, 0)) && !CoverageContains(coverage, new CellKey(IndexLayer.Fine, -2, 0)) && coverage.CellCount == 1, "dueExplicit.precisionMatchesPublished");
+        ProbeView view = new ProbeView(21, Relations((new CellKey(IndexLayer.Fine, 0, 0), RegionCellRelation.Inside)), false);
+        Ok(host.TryEvaluatePrecision(east, entity, view, true, out PrecisionResult result) && result.Decision == PrecisionDecision.FullInsideProof && result.Verdict == PrecisionVerdict.Visible, "dueExplicit.precisionVisibleCurrent");
+        Ok(host.Tick(80).Status == HostTickStatus.Unchanged && host.PublishedVersion == versionBeforeDue + 1, "dueExplicit.duplicateTickNoExtraVersion");
+    }
+
+    private static void StricterRegionAndClosedEndpoints(DeadlineProviderKind provider)
+    {
+        using (DeadlineAoiHost host = NewOptionsHost(provider, ConfigureVisible120))
+        {
+            EntityHandle entity = host.Add(111, new Position(4, 0, 4), box1);
+            Ok(host.SetMotion(entity, Plan(1, 0, 1000, 1)) == WriteStatus.Queued, "strictRegion.plan");
+            Ok(host.TryGetAppointment(entity, out EntityAppointment app) && app.DueTick == 120, "strictRegion.visibleTicksEarlierThanPredictionLimit");
+            Ok(host.TryGetCertificate(entity, out SafetyCertificate cert) && cert.ExpiresTick == 120, "strictRegion.certificateExpires120");
+            Ok(host.Tick(119).ProcessedDue == 0 && host.Tick(120).ProcessedDue == 1, "strictRegion.deliveredAt120");
+        }
+        using (DeadlineAoiHost host = NewOptionsHost(provider, ConfigurePreload90))
+        {
+            EntityHandle entity = host.Add(112, new Position(4, 0, 4), box1);
+            Ok(host.SetMotion(entity, Plan(1, 0, 1000, 1)) == WriteStatus.Queued, "strictRegion.preloadPlan");
+            Ok(host.TryGetAppointment(entity, out EntityAppointment app) && app.DueTick == 90, "strictRegion.preloadTicksStrictest");
+        }
+        using (DeadlineAoiHost host = NewOptionsHost(provider, ConfigureClosedEndpoint))
+        {
+            EntityHandle positive = host.Add(121, new Position(7.5, 0, 4), box1);
+            Ok(host.TryGetPublishedEntity(positive, out HostEntitySnapshot posSnap) && CellsArrayContains(posSnap.RegisteredCells, new CellKey(IndexLayer.Coarse, 0, 0)) && CellsArrayContains(posSnap.RegisteredCells, new CellKey(IndexLayer.Coarse, 1, 0)), "closedEndpoint.maxTouchesGridIncludesNextCell");
+            EntityHandle negative = host.Add(122, new Position(-8.5, 0, 4), box1);
+            Ok(host.TryGetPublishedEntity(negative, out HostEntitySnapshot negSnap) && CellsArrayContains(negSnap.RegisteredCells, new CellKey(IndexLayer.Coarse, -2, 0)) && CellsArrayContains(negSnap.RegisteredCells, new CellKey(IndexLayer.Coarse, -1, 0)), "closedEndpoint.negativeMaxTouchesGridIncludesRightCell");
+            Ok(host.TryGetPrecisionCoverage(positive, true, out PrecisionCoverage posCoverage) && CoverageContains(posCoverage, new CellKey(IndexLayer.Fine, 1, 0)), "closedEndpoint.precisionIncludesEndpointCell");
+        }
     }
 
     private static void ProviderAndDualObserver(DeadlineProviderKind provider)

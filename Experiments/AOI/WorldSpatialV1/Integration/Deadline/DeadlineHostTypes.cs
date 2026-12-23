@@ -170,7 +170,9 @@ public enum HostBatchStatus
     /// <summary>包含无效/已移除句柄，整批未应用。</summary>
     InvalidHandle,
     /// <summary>包含无效位置/计划/覆盖/视域，整批未应用。</summary>
-    InvalidInput
+    InvalidInput,
+    /// <summary>应用后发布/观察者同步失败，结果未伪装成功。</summary>
+    PublishFailed
 }
 
 /// <summary>批提交结果：状态、净成员差量数与提交后版本。</summary>
