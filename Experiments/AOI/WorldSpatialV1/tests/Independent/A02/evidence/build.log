@@ -1,0 +1,12 @@
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  WorldSpatial.Contracts -> $WORLD/Experiments/AOI/WorldSpatialV1/Contracts/bin/Release/net10.0/WorldSpatial.Contracts.dll
+  WorldSpatial.Handles -> $WORLD/Experiments/AOI/WorldSpatialV1/Storage/Handles/bin/Release/net10.0/WorldSpatial.Handles.dll
+  WorldSpatial.A02 -> $WORLD/Experiments/AOI/WorldSpatialV1/Storage/Rows/bin/Release/net10.0/WorldSpatial.A02.dll
+  Independent -> $WORLD/Experiments/AOI/WorldSpatialV1/tests/Independent/A02/bin/Release/net10.0/Independent.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:03.76

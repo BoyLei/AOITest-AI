@@ -1,0 +1,16 @@
+COMMAND: dotnet run --project Tools/CSharpStyleGate -- .
+EXIT=1
+STDOUT:
+Owned C# files: 60; violations: 4
+
+STDERR:
+./Assets/AOITest/Core/AoiPerformanceStats.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiCameraBucketRegression.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiFrustumBenchmarkEditor.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiMovingBenchmarkEditor.cs: formatting, braces or explicit accessibility violation
+
+NOTE: 4 violations are pre-existing in untouched Assets/AOITest files (baseline f853a43); A02 introduces none.
+
+COMMAND: dotnet /tmp/a02-csharpgate/CSharpGate.dll 9.0 <A02>/Program.cs
+EXIT=0
+Checked C# files: 1; violations: 0
