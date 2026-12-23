@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../../Prediction/Boundaries/WorldSpatial.A09.csproj" />
+    <ProjectReference Include="../Providers/WorldSpatial.A11.csproj" />
+    <Compile Include="DueUpdateStatus.cs" />
+    <Compile Include="EntityAppointment.cs" />
+    <Compile Include="DueUpdateResult.cs" />
+    <Compile Include="EntityDue.cs" />
+    <Compile Include="DueCollectStatus.cs" />
+    <Compile Include="DueCollectResult.cs" />
+    <Compile Include="FallbackStatus.cs" />
+    <Compile Include="DueFallbackResult.cs" />
+    <Compile Include="EntityDueBook.cs" />
+  </ItemGroup>
+</Project>
