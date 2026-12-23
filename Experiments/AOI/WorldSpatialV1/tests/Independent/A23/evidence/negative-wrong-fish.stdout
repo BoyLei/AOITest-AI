@@ -1,0 +1,2 @@
+{"kind":"assert","id":"fish.provider.id","ok":false}
+{"kind":"faultResult","fault":"wrong-fish","expectedRed":["fish.provider.id"],"redIds":["fish.provider.id"],"hit":true,"checks":499,"failures":1}

@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.precision.incompleteFallback","ok":false}
+{"kind":"assert","id":"fish.precision.incompleteFallback","ok":false}
+{"kind":"faultResult","fault":"ignore-incomplete","expectedRed":["ref.precision.incompleteFallback","fish.precision.incompleteFallback"],"redIds":["ref.precision.incompleteFallback","fish.precision.incompleteFallback"],"hit":true,"checks":499,"failures":2}

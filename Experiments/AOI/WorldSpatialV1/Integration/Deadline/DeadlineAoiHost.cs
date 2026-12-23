@@ -1,0 +1,795 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.ObserverChanges;
+using WorldSpatial.V1.Observers.Reducer;
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Prediction.Safety;
+using WorldSpatial.V1.Publication;
+
+namespace WorldSpatial.V1.Integration.Deadline;
+
+/// <summary>
+/// A23 正式宿主子集：真实 A03 姿态/计划入口、A08 实际动态登记、A10 证书、A11/A12 真实时间轮调度、
+/// A13/A14/A15 观察者订阅与净区带归约、A18 完整版本发布；显式 Tick 驱动逐实体到期、保守重核与双观察者通知。
+/// </summary>
+public sealed partial class DeadlineAoiHost : IDisposable
+{
+    /// <summary>同时实现 A13 成员只读源与 A14 发布快照源，均读取 A18 已提交版本。</summary>
+    private sealed class PublicationMemberSource : ICellMemberSource, ICellSnapshotSource
+    {
+        private readonly SpatialPublication publication;
+
+        public PublicationMemberSource(SpatialPublication publication)
+        {
+            this.publication = publication;
+        }
+
+        public long Version => publication.PublishedVersion;
+
+        public void ReadCell(CellKey cell, List<EntityHandle> destination)
+        {
+            destination.Clear();
+            EntityHandle[] buffer = new EntityHandle[16];
+            ReadCount count = publication.ReadCell(cell, buffer);
+            if (count.Status == ReadStatus.InsufficientCapacity)
+            {
+                buffer = new EntityHandle[count.Required];
+                count = publication.ReadCell(cell, buffer);
+            }
+            for (int i = 0; i < count.Written; i++)
+            {
+                destination.Add(buffer[i]);
+            }
+        }
+    }
+
+    private readonly WorldSession owner;
+    private readonly DeadlineHostOptions options;
+    private readonly RegionLimits regions;
+    private readonly CellMembershipIndex membership;
+    private readonly OnDemandGeometry geometry;
+    private readonly FatRegionSettings settings;
+    private readonly FatRegionBackend backend;
+    private readonly MovementInputStore movement;
+    private readonly SafetyWindowBook safety;
+    private readonly EntityDueBook dueBook;
+    private readonly SpatialPublication publication;
+    private readonly PublicationMemberSource memberSource;
+    private readonly ObserverSubscriptionRegistry subscriptions;
+    private readonly ObserverChangeDispatcher dispatcher;
+    private readonly ObserverZoneReducer reducer;
+    private readonly List<PublishedObserverBatch> publishedBatches = new();
+    private EntityDue[] dueScratch;
+    private long processedDueCount;
+    private long observerSyncFailures;
+    private bool disposed;
+
+    /// <summary>创建真实装配的 A23 宿主；配置校验失败、字段非法或依赖构造失败立即抛出参数异常。</summary>
+    public DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options = null)
+    {
+        if (owner.WorldId <= 0 || owner.SessionId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(owner));
+        }
+        if (provider != DeadlineProviderKind.Reference && provider != DeadlineProviderKind.FishMMO)
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider));
+        }
+        this.owner = owner;
+        this.options = options ?? new DeadlineHostOptions();
+        if (this.options.Capacity <= 0 || this.options.CellWidth <= 0 || this.options.SafetyMargin < 0 ||
+            this.options.TicksPerSecond <= 0 || this.options.PredictionLimitTicks <= 0 || this.options.FishSpokes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options));
+        }
+        regions = new RegionLimits(this.options.VisibleTicks, this.options.PreloadTicks, this.options.ExternalTicks);
+        membership = new CellMembershipIndex(owner);
+        geometry = new OnDemandGeometry();
+        settings = new FatRegionSettings(this.options.Layer, this.options.CellWidth, this.options.SafetyMargin,
+            this.options.TicksPerSecond, this.options.PredictionLimitTicks);
+        backend = new FatRegionBackend(owner, membership, geometry, settings);
+        movement = new MovementInputStore(owner, this.options.Capacity);
+        safety = new SafetyWindowBook(owner, movement, backend, regions);
+        dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes);
+        publication = SpatialPublication.Create(owner, Math.Max(64, this.options.Capacity * 4));
+        memberSource = new PublicationMemberSource(publication);
+        subscriptions = new ObserverSubscriptionRegistry(owner, this.options.CellWidth, memberSource, IsLiveEntity, this.options.Layer);
+        dispatcher = new ObserverChangeDispatcher(owner, memberSource, 0);
+        reducer = new ObserverZoneReducer(owner);
+        dispatcher.MemberFlow += OnMemberFlow;
+        dueScratch = new EntityDue[Math.Max(4, this.options.Capacity)];
+        InitializeSupplementFields();
+    }
+
+    /// <summary>本宿主世界会话。</summary>
+    public WorldSession Owner => owner;
+
+    /// <summary>当前真实调度后端种类；回退参考后固定为 Reference。</summary>
+    public DeadlineProviderKind ProviderKind => dueBook.ProviderKind;
+
+    /// <summary>当前真实 provider 标识。</summary>
+    public string ProviderId => dueBook.ProviderId;
+
+    /// <summary>当前权威绝对 tick，与真实调度器共享同一时钟。</summary>
+    public long NowTick => dueBook.NowTick;
+
+    /// <summary>已提交世界/观察者发布版本。</summary>
+    public long PublishedVersion => publication.PublishedVersion;
+
+    /// <summary>当前独立观察者数量。</summary>
+    public int ObserverCount => subscriptions.ObserverCount;
+
+    /// <summary>已累计处理的真实到期批数量。</summary>
+    public long ProcessedDueCount => processedDueCount;
+
+    /// <summary>所有已发布观察者净批次历史（按发布顺序，副本数组）。</summary>
+    public IReadOnlyList<PublishedObserverBatch> PublishedBatches => publishedBatches;
+
+    /// <summary>累计观察者分发同步失败次数。</summary>
+    public long ObserverSyncFailures => observerSyncFailures;
+
+    /// <summary>A08 直接几何标量计算次数。</summary>
+    public long RegistrationScalarCount => geometry.RegistrationScalarCount;
+
+    /// <summary>A08 构建精确 BodyGeometry 次数，正常路径应为 0。</summary>
+    public long BodyBuildCount => backend.BodyBuildCount;
+
+    /// <summary>A08 实际到期/复核次数。</summary>
+    public long RecheckCount => backend.RecheckCount;
+
+    /// <summary>A08 按实际输入重建 G 次数。</summary>
+    public long RebuildCount => backend.RebuildCount;
+
+    /// <summary>A08 预测扩展次数。</summary>
+    public long ExpansionCount => backend.ExpansionCount;
+
+    /// <summary>A08 预测截断次数。</summary>
+    public long TruncationCount => backend.TruncationCount;
+
+    /// <summary>A10/A09 预测次数。</summary>
+    public long BoundaryPredictionCount => safety.BoundaryPredictionCount;
+
+    /// <summary>A10 窗口内姿态专用样本次数。</summary>
+    public long PoseOnlySampleCount => safety.PoseOnlySampleCount;
+
+    /// <summary>A10 保守重核样本次数。</summary>
+    public long RecheckSampleCount => safety.RecheckSampleCount;
+
+    /// <summary>A10 累计签发（含重签）证书次数。</summary>
+    public long IssuedCertificateCount => safety.IssuedCertificateCount;
+
+    /// <summary>A12 累计拒绝的无效/旧票投递数。</summary>
+    public long RejectedDue => dueBook.RejectedDue;
+
+    /// <summary>A18 已发布版本内当前成员格读取（供外部核对已提交快照）。</summary>
+    public ReadCount ReadPublishedCell(CellKey cell, Span<EntityHandle> destination)
+    {
+        return publication.ReadCell(cell, destination);
+    }
+
+    /// <summary>清空本机保存的已发布净批次历史，不影响世界状态或其他观察者。</summary>
+    public void ClearPublishedBatches()
+    {
+        publishedBatches.Clear();
+    }
+
+    /// <summary>公开 Add：创建实体、初始权威姿态/冷形状、真实动态初建登记并发布首个完整版本。</summary>
+    public EntityHandle Add(long entityId, Position initialPosition, ShapeConfig shape)
+    {
+        ThrowIfDisposed();
+        EntityHandle handle = movement.Create(entityId, initialPosition, shape);
+        if (handle == default)
+        {
+            return default;
+        }
+        if (!movement.TryGetLatest(handle, out EntitySnapshot staged))
+        {
+            movement.AbortPending();
+            return default;
+        }
+        RealPose pose = ToRealPose(handle, staged);
+        FatRegionResult registered = backend.Register(handle, pose, shape, null, dueBook.NowTick);
+        if (registered.Outcome != FatRegionOutcome.Registered)
+        {
+            movement.AbortPending();
+            return default;
+        }
+        movement.Commit();
+        liveEntities.Add(handle);
+        SyncRouterFromA08(handle);
+        PublishMembershipChanges(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle)));
+        return handle;
+    }
+
+    /// <summary>公开 Remove：移除实体正式动态成员、撤销证书/预约、清理 A03 并发布移除成员差量。</summary>
+    public WriteStatus Remove(EntityHandle entity)
+    {
+        ThrowIfDisposed();
+        if (!movement.TryGetPublished(entity, out _))
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        CellKey[] before = GetObserverCells(entity);
+        dueBook.Cancel(entity);
+        safety.RevokeCertificate(entity);
+        FatRegionResult removed = backend.Remove(entity);
+        if (removed.Outcome != FatRegionOutcome.Removed)
+        {
+            return removed.Outcome == FatRegionOutcome.InvalidHandle ? WriteStatus.InvalidHandle : WriteStatus.Conflict;
+        }
+        layerRouter.Remove(entity);
+        layerStates.Remove(entity);
+        if (movement.Remove(entity) != WriteStatus.Queued)
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        movement.Commit();
+        liveEntities.Remove(entity);
+        PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+        return WriteStatus.Queued;
+    }
+
+    /// <summary>公开 SetPosition：仅通过 A10 写入权威姿态；窗口内不换格/不续签，窗口外保守重核后发布实际差量。</summary>
+    public WriteStatus SetPosition(EntityHandle entity, Position position)
+    {
+        ThrowIfDisposed();
+        if (!movement.TryGetPublished(entity, out _))
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        CellKey[] before = GetObserverCells(entity);
+        SafetySampleResult result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick);
+        switch (result.Status)
+        {
+            case SafetySampleStatus.PoseOnly:
+                SyncRouterFromA08(entity);
+                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                return WriteStatus.Queued;
+            case SafetySampleStatus.RecheckedAndReissued:
+                SyncRouterFromA08(entity);
+                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                RearmFromCertificate(entity, result.Certificate);
+                return WriteStatus.Queued;
+            case SafetySampleStatus.RecheckedPoseWritten:
+                SyncRouterFromA08(entity);
+                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                dueBook.Cancel(entity);
+                return WriteStatus.Queued;
+            case SafetySampleStatus.InvalidInput:
+                return WriteStatus.InvalidInput;
+            case SafetySampleStatus.InvalidHandle:
+                return WriteStatus.InvalidHandle;
+            default:
+                return WriteStatus.Conflict;
+        }
+    }
+
+    /// <summary>公开 SetMotion：通过 A10 替换运动计划、撤销旧证书和旧票，按新计划重签证书并登记 A12 期限。</summary>
+    public WriteStatus SetMotion(EntityHandle entity, MotionPlan plan)
+    {
+        ThrowIfDisposed();
+        if (!movement.TryGetPublished(entity, out _))
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        CellKey[] before = GetObserverCells(entity);
+        SafetyOperationResult result = safety.ApplyMotionChange(entity, plan, dueBook.NowTick);
+        switch (result.Status)
+        {
+            case SafetyOperationStatus.Reissued:
+                SyncRouterFromA08(entity);
+                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                RearmFromCertificate(entity, result.Certificate);
+                return WriteStatus.Queued;
+            case SafetyOperationStatus.AppliedNoWindow:
+                SyncRouterFromA08(entity);
+                PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
+                dueBook.Cancel(entity);
+                return WriteStatus.Queued;
+            case SafetyOperationStatus.InvalidInput:
+                return WriteStatus.InvalidInput;
+            case SafetyOperationStatus.InvalidHandle:
+            case SafetyOperationStatus.NotRegistered:
+                return WriteStatus.InvalidHandle;
+            default:
+                return WriteStatus.Conflict;
+        }
+    }
+
+    /// <summary>登记独立观察者：A13 建立互斥 V/U、A14 建立同版本局部成员基线、A15 建立不通知的批初区带。</summary>
+    public ObserverHandle RegisterObserver(ViewSpec view)
+    {
+        ThrowIfDisposed();
+        ObserverHandle observer = subscriptions.RegisterObserver(view);
+        if (observer == default(ObserverHandle))
+        {
+            return default(ObserverHandle);
+        }
+        if (!subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot subscription))
+        {
+            return default(ObserverHandle);
+        }
+        publication.RegisterObserver(observer);
+        MemberDispatchStatus status = dispatcher.RegisterObserver(observer, publication.PublishedVersion, subscription.Cells);
+        if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
+        {
+            observerSyncFailures++;
+        }
+        return observer;
+    }
+
+    /// <summary>更新独立观察者视域：同一发布版本内经 A13/A14 局部更新并只归约净区带变化。</summary>
+    public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view)
+    {
+        ThrowIfDisposed();
+        SubscriptionUpdateResult result = subscriptions.UpdateObserver(observer, view);
+        if (result.Status != WriteStatus.Queued)
+        {
+            return result.Status;
+        }
+        if (!subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot subscription))
+        {
+            return WriteStatus.Conflict;
+        }
+        MemberDispatchStatus status = dispatcher.UpdateSubscription(observer, publication.PublishedVersion, subscription.Cells, result.Diff);
+        if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
+        {
+            observerSyncFailures++;
+            return WriteStatus.Conflict;
+        }
+        ReduceCurrentBatch(publication.PublishedVersion);
+        return WriteStatus.Queued;
+    }
+
+    /// <summary>显式 Tick：仅由宿主调用；先取走到期项，再推进真实 A12 调度器，逐实体保守重核/重签，批末统一发布与通知。</summary>
+    public HostTickResult Tick(long nowTick)
+    {
+        ThrowIfDisposed();
+        long oldTick = dueBook.NowTick;
+        if (nowTick < oldTick)
+        {
+            return new HostTickResult(HostTickStatus.Backwards, 0, 0, publication.PublishedVersion);
+        }
+        int totalProcessed = 0;
+        int totalChanges = 0;
+        totalProcessed += ProcessCurrentDue(oldTick, ref totalChanges);
+        bool advanced = nowTick > oldTick;
+        if (advanced)
+        {
+            dueBook.AdvanceTo(nowTick);
+            totalProcessed += ProcessCurrentDue(nowTick, ref totalChanges);
+        }
+        HostTickStatus status = advanced ? HostTickStatus.Advanced : HostTickStatus.Unchanged;
+        return new HostTickResult(status, totalProcessed, totalChanges, publication.PublishedVersion);
+    }
+
+    /// <summary>在事务边界以全新参考调度器按当前有效预约原到期集合重建（A12 FallbackToReference），旧票失效且不延后。</summary>
+    public DueFallbackResult FallbackToReference()
+    {
+        ThrowIfDisposed();
+        return dueBook.FallbackToReference();
+    }
+
+    /// <summary>丢弃尚未提交到发布容器的候选成员/发布写入；已提交版本、已发布观察者结果不回拨。</summary>
+    public void AbortPending()
+    {
+        ThrowIfDisposed();
+        pendingOps.Clear();
+        publication.AbortPending();
+        movement.AbortPending();
+    }
+
+    /// <summary>查询公开已发布实体状态：姿态、形状、A/B/G、计划与安全证书均来自同一已提交宿主状态。</summary>
+    public bool TryGetPublishedEntity(EntityHandle entity, out HostEntitySnapshot snapshot)
+    {
+        ThrowIfDisposed();
+        snapshot = null;
+        if (!movement.TryGetPublished(entity, out EntitySnapshot state) ||
+            !backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        {
+            return false;
+        }
+        CellKey[] cells = new CellKey[region.RegisteredCells.Count];
+        for (int i = 0; i < cells.Length; i++)
+        {
+            cells[i] = region.RegisteredCells[i];
+        }
+        bool hasCertificate = safety.TryGetCertificate(entity, out SafetyCertificate certificate);
+        snapshot = new HostEntitySnapshot(
+            entity,
+            state.Position.X,
+            state.Position.Y,
+            state.Position.Z,
+            state.Orientation,
+            state.Shape,
+            state.PoseVersion,
+            state.ShapeVersion,
+            state.HasMotionPlan,
+            state.MotionPlan,
+            region.FatBounds,
+            region.TightBounds,
+            cells,
+            region.Reservation.Revision,
+            region.Reservation.DueTick,
+            hasCertificate,
+            certificate);
+        return true;
+    }
+
+    /// <summary>查询当前有效实体预约（真实 provider 票据与期限）；无预约或无效句柄返回 false。</summary>
+    public bool TryGetAppointment(EntityHandle entity, out EntityAppointment appointment)
+    {
+        ThrowIfDisposed();
+        return dueBook.TryGetAppointment(entity, out appointment);
+    }
+
+    /// <summary>查询当前有效安全证书；无有效证书返回 false。</summary>
+    public bool TryGetCertificate(EntityHandle entity, out SafetyCertificate certificate)
+    {
+        ThrowIfDisposed();
+        return safety.TryGetCertificate(entity, out certificate);
+    }
+
+    /// <summary>查询独立观察者对实体当前已归约粗区带；无效观察者或非活体/旧代实体返回 false。</summary>
+    public bool TryGetObserverZone(ObserverHandle observer, EntityHandle entity, out Zone zone)
+    {
+        ThrowIfDisposed();
+        zone = Zone.NotFound;
+        if (observer.Owner != owner || observer.Slot < 0 || observer.Generation <= 0 ||
+            !subscriptions.TryGetSubscription(observer, out _))
+        {
+            return false;
+        }
+        if (!movement.TryGetPublished(entity, out _) || !backend.TryGetSnapshot(entity, out _))
+        {
+            return false;
+        }
+        if (reducer.TryGetState(observer, entity, out ObserverZoneState state))
+        {
+            zone = state.Band;
+        }
+        else
+        {
+            zone = Zone.Hidden;
+        }
+        return true;
+    }
+
+    /// <summary>释放真实调度器并移除观察者事件订阅；重复释放安全。</summary>
+    public void Dispose()
+    {
+        if (disposed)
+        {
+            return;
+        }
+        disposed = true;
+        dispatcher.MemberFlow -= OnMemberFlow;
+        dueBook.Dispose();
+    }
+
+    private int ProcessCurrentDue(long tick, ref int totalChanges)
+    {
+        Dictionary<EntityHandle, CellKey[]> beforeByEntity = new();
+        List<EntityHandle> touched = new();
+        int processed = 0;
+        for (int guard = 0; guard < 1024; guard++)
+        {
+            DueCollectResult collected = dueBook.DrainDue(dueScratch);
+            if (collected.Status == DueCollectStatus.InsufficientCapacity)
+            {
+                dueScratch = new EntityDue[Math.Max(collected.Required, dueScratch.Length * 2)];
+                continue;
+            }
+            if (collected.Written == 0)
+            {
+                break;
+            }
+            for (int i = 0; i < collected.Written; i++)
+            {
+                EntityDue due = dueScratch[i];
+                if (!movement.TryGetPublished(due.Entity, out EntitySnapshot state) ||
+                    !backend.TryGetSnapshot(due.Entity, out _))
+                {
+                    continue;
+                }
+                if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)
+                {
+                    continue;
+                }
+                if (!beforeByEntity.ContainsKey(due.Entity))
+                {
+                    beforeByEntity.Add(due.Entity, GetCells(due.Entity));
+                    touched.Add(due.Entity);
+                }
+                RealPose actual = ToRealPose(due.Entity, state);
+                FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
+                if (rechecked.Outcome == FatRegionOutcome.InvalidHandle || rechecked.Outcome == FatRegionOutcome.InvalidInput ||
+                    rechecked.Outcome == FatRegionOutcome.NotRegistered || rechecked.Outcome == FatRegionOutcome.MembershipRejected)
+                {
+                    continue;
+                }
+                processed++;
+                processedDueCount++;
+                SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
+                if (issued.Status == SafetyIssueStatus.Issued)
+                {
+                    RearmFromCertificate(due.Entity, issued.Certificate);
+                }
+                else
+                {
+                    dueBook.Cancel(due.Entity);
+                }
+            }
+        }
+        List<CellDelta> batchChanges = new();
+        for (int i = 0; i < touched.Count; i++)
+        {
+            EntityHandle entity = touched[i];
+            CellKey[] before = beforeByEntity[entity];
+            CellKey[] after = GetCells(entity);
+            batchChanges.AddRange(DiffCells(entity, before, after));
+        }
+        if (batchChanges.Count > 0 && PublishMembershipChanges(batchChanges))
+        {
+            totalChanges += batchChanges.Count;
+        }
+        return processed;
+    }
+
+    private void RearmFromCertificate(EntityHandle entity, SafetyCertificate certificate)
+    {
+        if (!certificate.Entity.Equals(entity))
+        {
+            return;
+        }
+        if (certificate.Plan.VelocityPerSecond.X == 0 && certificate.Plan.VelocityPerSecond.Z == 0)
+        {
+            dueBook.Park(entity);
+            return;
+        }
+        if (dueBook.TryGetAppointment(entity, out EntityAppointment existing))
+        {
+            if (existing.MotionRevision == certificate.MotionRevision &&
+                existing.DueTick <= certificate.ExpiresTick && existing.DueTick > dueBook.NowTick)
+            {
+                return;
+            }
+            if (existing.MotionRevision == certificate.MotionRevision)
+            {
+                dueBook.Cancel(entity);
+            }
+        }
+        dueBook.Arm(entity, certificate.MotionRevision, certificate.ExpiresTick);
+    }
+
+    private bool PublishMembershipChanges(List<CellDelta> changes)
+    {
+        if (batchApplying)
+        {
+            return false;
+        }
+        if (changes.Count == 0)
+        {
+            return false;
+        }
+        for (int i = 0; i < changes.Count; i++)
+        {
+            publication.Stage(changes[i]);
+        }
+        PublishStatus status = publication.Commit();
+        if (status != PublishStatus.Published)
+        {
+            return false;
+        }
+        SyncObservers(publication.PublishedVersion, changes, null);
+        return true;
+    }
+
+    private void SyncObservers(long version, List<CellDelta> changes, List<ObserverSubscriptionUpdate> observerUpdates)
+    {
+        CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
+        for (int i = 0; i < changes.Count; i++)
+        {
+            CellDelta change = changes[i];
+            subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
+        }
+        subscriptions.ApplyMemberChanges(subscriptionChanges);
+        CellMemberDelta[] deltas = BuildMemberDeltas(changes);
+        ReadOnlySpan<ObserverSubscriptionUpdate> updateSpan = observerUpdates == null ? ReadOnlySpan<ObserverSubscriptionUpdate>.Empty : observerUpdates.ToArray();
+        MemberDispatchStatus status = dispatcher.ApplyVersion(version, deltas, updateSpan);
+        if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
+        {
+            observerSyncFailures++;
+            return;
+        }
+        ReduceCurrentBatch(version);
+    }
+
+    private static CellMemberDelta[] BuildMemberDeltas(List<CellDelta> changes)
+    {
+        Dictionary<CellKey, List<EntityHandle>> added = new();
+        Dictionary<CellKey, List<EntityHandle>> removed = new();
+        List<CellKey> order = new();
+        for (int i = 0; i < changes.Count; i++)
+        {
+            CellDelta change = changes[i];
+            if (!added.ContainsKey(change.Cell) && !removed.ContainsKey(change.Cell))
+            {
+                order.Add(change.Cell);
+            }
+            Dictionary<CellKey, List<EntityHandle>> target = change.Added ? added : removed;
+            if (!target.TryGetValue(change.Cell, out List<EntityHandle> list))
+            {
+                list = new List<EntityHandle>();
+                target.Add(change.Cell, list);
+            }
+            list.Add(change.Entity);
+        }
+        CellMemberDelta[] deltas = new CellMemberDelta[order.Count];
+        for (int i = 0; i < order.Count; i++)
+        {
+            CellKey cell = order[i];
+            EntityHandle[] addSpan = added.TryGetValue(cell, out List<EntityHandle> a) ? a.ToArray() : Array.Empty<EntityHandle>();
+            EntityHandle[] removeSpan = removed.TryGetValue(cell, out List<EntityHandle> r) ? r.ToArray() : Array.Empty<EntityHandle>();
+            deltas[i] = new CellMemberDelta(cell, addSpan, removeSpan);
+        }
+        return deltas;
+    }
+
+    private void OnMemberFlow(ObserverHandle observer, long version, MemberFlowKind kind, ReadOnlySpan<ObserverMemberChange> changes)
+    {
+        if (kind == MemberFlowKind.Snapshot)
+        {
+            Dictionary<EntityHandle, List<CellHit>> byEntity = new();
+            for (int i = 0; i < changes.Length; i++)
+            {
+                ObserverMemberChange change = changes[i];
+                if (!change.Added)
+                {
+                    continue;
+                }
+                if (!byEntity.TryGetValue(change.Entity, out List<CellHit> hits))
+                {
+                    hits = new List<CellHit>();
+                    byEntity.Add(change.Entity, hits);
+                }
+                ZoneHitKind hitKind = change.Band == MemberBand.Visible ? ZoneHitKind.Visible : ZoneHitKind.Preload;
+                hits.Add(new CellHit(change.Cell, hitKind));
+            }
+            foreach (KeyValuePair<EntityHandle, List<CellHit>> pair in byEntity)
+            {
+                reducer.Establish(observer, pair.Key, pair.Value.ToArray());
+            }
+            return;
+        }
+        for (int i = 0; i < changes.Length; i++)
+        {
+            ObserverMemberChange change = changes[i];
+            ZoneHitKind hitKind = change.Band == MemberBand.Visible ? ZoneHitKind.Visible : ZoneHitKind.Preload;
+            reducer.Apply(new ZoneHitDelta(observer, change.Entity, change.Cell, hitKind, change.Added));
+        }
+    }
+
+    private void ReduceCurrentBatch(long version)
+    {
+        ZoneBatchResult batch = reducer.PublishBatch();
+        if (batch.Changes.Length == 0)
+        {
+            return;
+        }
+        Dictionary<ObserverHandle, List<ZoneChange>> grouped = new();
+        List<ObserverHandle> order = new();
+        for (int i = 0; i < batch.Changes.Length; i++)
+        {
+            ObserverZoneChange item = batch.Changes[i];
+            if (!grouped.TryGetValue(item.Observer, out List<ZoneChange> list))
+            {
+                list = new List<ZoneChange>();
+                grouped.Add(item.Observer, list);
+                order.Add(item.Observer);
+            }
+            list.Add(item.Change);
+        }
+        order.Sort(CompareObservers);
+        for (int i = 0; i < order.Count; i++)
+        {
+            ObserverHandle observer = order[i];
+            publishedBatches.Add(new PublishedObserverBatch(observer, version, grouped[observer].ToArray()));
+        }
+    }
+
+    private static int CompareObservers(ObserverHandle left, ObserverHandle right)
+    {
+        int compare = left.Owner.WorldId.CompareTo(right.Owner.WorldId);
+        if (compare != 0)
+        {
+            return compare;
+        }
+        compare = left.Owner.SessionId.CompareTo(right.Owner.SessionId);
+        if (compare != 0)
+        {
+            return compare;
+        }
+        compare = left.Slot.CompareTo(right.Slot);
+        return compare != 0 ? compare : left.Generation.CompareTo(right.Generation);
+    }
+
+    private bool IsLiveEntity(EntityHandle entity)
+    {
+        return movement.TryGetPublished(entity, out _);
+    }
+
+    private CellKey[] GetCells(EntityHandle entity)
+    {
+        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot snapshot))
+        {
+            return Array.Empty<CellKey>();
+        }
+        CellKey[] cells = new CellKey[snapshot.RegisteredCells.Count];
+        for (int i = 0; i < cells.Length; i++)
+        {
+            cells[i] = snapshot.RegisteredCells[i];
+        }
+        return cells;
+    }
+
+    private static List<CellDelta> DiffCells(EntityHandle entity, CellKey[] before, CellKey[] after)
+    {
+        List<CellDelta> changes = new();
+        for (int i = 0; i < before.Length; i++)
+        {
+            bool found = false;
+            for (int j = 0; j < after.Length; j++)
+            {
+                if (before[i] == after[j])
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                changes.Add(new CellDelta(entity, before[i], false));
+            }
+        }
+        for (int i = 0; i < after.Length; i++)
+        {
+            bool found = false;
+            for (int j = 0; j < before.Length; j++)
+            {
+                if (after[i] == before[j])
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                changes.Add(new CellDelta(entity, after[i], true));
+            }
+        }
+        return changes;
+    }
+
+    private static RealPose ToRealPose(EntityHandle entity, EntitySnapshot state)
+    {
+        return new RealPose(entity, state.Position, state.Orientation, state.PoseVersion, state.ShapeVersion);
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (disposed)
+        {
+            throw new ObjectDisposedException(nameof(DeadlineAoiHost));
+        }
+    }
+}

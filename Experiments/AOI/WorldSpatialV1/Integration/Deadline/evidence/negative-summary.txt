@@ -1,0 +1,4 @@
+wrong-fish exit=1 stderr=A23 self-test failed: fault.wrongFish.explicitProvider
+noop-motion exit=1 stderr=A23 self-test failed: fault.noopMotion.positionApplies
+bucket-bypass exit=1 stderr=A23 self-test failed: fault.bucketBypass.publishedCellUpdated
+early-notify exit=1 stderr=A23 self-test failed: fault.earlyNotify.matchesPublishedVersion

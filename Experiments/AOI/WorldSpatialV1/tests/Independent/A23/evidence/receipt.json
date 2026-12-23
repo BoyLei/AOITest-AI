@@ -1,0 +1,163 @@
+{
+  "architecture": "arm64",
+  "bindingSha256": "1559418664fa7e08f4b88cca2008ac04f0c1ec38c825318f868ba708052e8045",
+  "checks": 499,
+  "cleanStderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "cleanStdoutSha256": "c748c3c5c48be7c3f71c81e84e2ac5c89591104dc8d6d8a33dd031df58a041f6",
+  "dependencyFiles": 143,
+  "exitCode": 0,
+  "failures": 0,
+  "firstError": "",
+  "fishChecks": 250,
+  "negativeControls": [
+    {
+      "checks": 499,
+      "exitCode": 3,
+      "expectedRed": [
+        "fish.provider.id"
+      ],
+      "failures": 1,
+      "fault": "wrong-fish",
+      "hit": true,
+      "redIds": [
+        "fish.provider.id"
+      ]
+    },
+    {
+      "checks": 499,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.observer.targetPosition",
+        "fish.observer.targetPosition"
+      ],
+      "failures": 32,
+      "fault": "noop-motion",
+      "hit": true,
+      "redIds": [
+        "ref.observer.targetPosition",
+        "ref.observer.publishedCells",
+        "ref.observer.moveVersion",
+        "ref.observer.moveBatches",
+        "ref.observer.batchVersion",
+        "ref.observer.westBatch",
+        "ref.observer.eastBatch",
+        "ref.observer.westZone",
+        "ref.observer.eastZone",
+        "ref.observer.movePublishedMembership",
+        "ref.updateObserver.westVisible",
+        "ref.updateObserver.westBatch",
+        "ref.observer.returnVersion",
+        "ref.observer.returnWestBatch",
+        "ref.observer.returnEastBatch",
+        "ref.observer.returnTwoBatches",
+        "fish.observer.targetPosition",
+        "fish.observer.publishedCells",
+        "fish.observer.moveVersion",
+        "fish.observer.moveBatches",
+        "fish.observer.batchVersion",
+        "fish.observer.westBatch",
+        "fish.observer.eastBatch",
+        "fish.observer.westZone",
+        "fish.observer.eastZone",
+        "fish.observer.movePublishedMembership",
+        "fish.updateObserver.westVisible",
+        "fish.updateObserver.westBatch",
+        "fish.observer.returnVersion",
+        "fish.observer.returnWestBatch",
+        "fish.observer.returnEastBatch",
+        "fish.observer.returnTwoBatches"
+      ]
+    },
+    {
+      "checks": 499,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.observer.publishedCells",
+        "fish.observer.publishedCells"
+      ],
+      "failures": 2,
+      "fault": "bucket-bypass",
+      "hit": true,
+      "redIds": [
+        "ref.observer.publishedCells",
+        "fish.observer.publishedCells"
+      ]
+    },
+    {
+      "checks": 499,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.observer.batchVersion",
+        "fish.observer.batchVersion"
+      ],
+      "failures": 2,
+      "fault": "early-notify",
+      "hit": true,
+      "redIds": [
+        "ref.observer.batchVersion",
+        "fish.observer.batchVersion"
+      ]
+    },
+    {
+      "checks": 499,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.precision.endpointFallback",
+        "fish.precision.endpointFallback"
+      ],
+      "failures": 2,
+      "fault": "missing-endpoint",
+      "hit": true,
+      "redIds": [
+        "ref.precision.endpointFallback",
+        "fish.precision.endpointFallback"
+      ]
+    },
+    {
+      "checks": 499,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.precision.largeFullCoverage",
+        "fish.precision.largeFullCoverage"
+      ],
+      "failures": 2,
+      "fault": "large-representative",
+      "hit": true,
+      "redIds": [
+        "ref.precision.largeFullCoverage",
+        "fish.precision.largeFullCoverage"
+      ]
+    },
+    {
+      "checks": 499,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.precision.incompleteFallback",
+        "fish.precision.incompleteFallback"
+      ],
+      "failures": 2,
+      "fault": "ignore-incomplete",
+      "hit": true,
+      "redIds": [
+        "ref.precision.incompleteFallback",
+        "fish.precision.incompleteFallback"
+      ]
+    }
+  ],
+  "note": "Independent black-box test on clean ef570da; DSF-A23 same commit verified clean and product identical. Evidence paths relative to HYF workspace.",
+  "productFiles": 6,
+  "providers": [
+    "reference-deadline-m1",
+    "fishmmo-timerwheel-1155a0dee2f9"
+  ],
+  "refChecks": 249,
+  "result": "PASS",
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A23/Independent.csproj -c Release",
+  "runtime": "dotnet 10.0.404",
+  "sourceSha256": "be6a99bfbb68f16d3503a1f75ef3f2280fa47c6986e553d84595f8162498bcd6",
+  "staticGateSha256": "d379572f07dc9f90066c927ec8ac42a915a9bbf60cb62461aa47de27321b0791",
+  "suite": "A23",
+  "suiteFiles": 5,
+  "testedProductCommit": "ef570da93262cc0ceaee122d1e20930f322b7909",
+  "toolsStyleGateExit": 1
+}
