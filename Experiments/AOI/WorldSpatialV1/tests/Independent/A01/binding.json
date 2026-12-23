@@ -1,0 +1,26 @@
+{
+  "base": "d9f00d9fc8e9522a97583e3248bd8be5f98d2edd",
+  "contractSha": "9e6a4ba673b2a0cc25fcf8dca3bffd86584b3c8d92653f28e062b40d9dd05749",
+  "minChecks": 100,
+  "negative": {
+    "abort-commits": "abort.restored.present",
+    "always-empty": "commit.a.exists",
+    "forget-remap": "tail.newRow",
+    "ignore-session": "scope.session",
+    "ignore-world": "scope.world",
+    "only-slot": "forged.generation",
+    "retire-wrap": "retire.no.alias",
+    "stale-lookup": "reusedID.lookup.value",
+    "summed-pair": "pair.not.sum"
+  },
+  "ownerFreeze": "e0380a218b9899c7abe6f69cc69e9615f1dc6f965ffcce2c439cd9a9f7c63209",
+  "productDir": "Storage/Handles",
+  "project": "Storage/Handles/WorldSpatial.Handles.csproj",
+  "sdk": "10.0.100",
+  "sourceSha": "79a87203831fb7af7f18268955fd94cbca091970636c2152d3f61733557b81d1",
+  "sources": [
+    "Storage/Handles/EntityHandleStore.cs",
+    "Storage/Handles/WorldSpatial.Handles.csproj"
+  ],
+  "suite": "A01"
+}
