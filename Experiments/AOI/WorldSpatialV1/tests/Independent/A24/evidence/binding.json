@@ -4,13 +4,12 @@
     "Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineHostTypes.cs": "27b131341a160ada2e3c98c74c4738401da3530110e2e65a0c744275593b164f",
     "Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineLayerPrecision.cs": "b062c1dd5ebc5e5d424b598ec0993b9c870c1a99bdc33dba145ab4de292dc76d"
   },
-  "baselineCommit": "0f51294199e07686db74c48fb728562c5dcdd0ea",
   "counts": {
     "a23SourceLinks": 3,
     "dependencyFiles": 127,
-    "evidenceFiles": 57,
+    "evidenceFiles": 63,
     "productFiles": 4,
-    "suiteFiles": 12
+    "suiteFiles": 15
   },
   "dependencyFiles": {
     "Experiments/AOI/WorldSpatialV1/Contracts/Ports/SpatialPrimitives.cs": "eab919f951f1ed1b5202330e59b5614ef39ccd7a93aecb2e896cdd9647383e4a",
@@ -154,6 +153,8 @@
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-bucket-bypass.stdout",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-bulk-truncate.stderr",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-bulk-truncate.stdout",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-callback-layer-immediate.stderr",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-callback-layer-immediate.stdout",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-due-recheck-stale-coverage.stderr",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-due-recheck-stale-coverage.stdout",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-duplicate-notify.stderr",
@@ -184,6 +185,10 @@
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-reentrant-pollute.stdout",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-silent-fallback.stderr",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-silent-fallback.stdout",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-staged-create-abort-alive.stderr",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-staged-create-abort-alive.stdout",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-staged-create-early-visible.stderr",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-staged-create-early-visible.stdout",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-stale-explicit-coverage.stderr",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-stale-explicit-coverage.stdout",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/negative-static-dynamic.stderr",
@@ -200,28 +205,34 @@
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/tools-stylegate.stderr",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/evidence/tools-stylegate.stdout"
   ],
+  "parentCommit": "0f51294199e07686db74c48fb728562c5dcdd0ea",
+  "previousIndependentCommit": "1c4e1d34c57f147564a4b73c6a18d9b327f361ab",
   "productFiles": {
-    "Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs": "9aa187ff475137f4353c8780b6b9a949a58dac6d594ef451dcc2194e02632f0b",
-    "Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeHostExtensions.cs": "0d953743b0dde692e32abfbbc749db9d779020eae8017137b7e1b87da58bf26d",
-    "Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeTypes.cs": "e07041ee125e8667335fe0ad751062eb3e6ae27d154bf57d0d39be79739848ac",
+    "Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs": "519f40fe96b6f9298019692598241fde4c74db35a2d0647ec47b52df75f768b6",
+    "Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeHostExtensions.cs": "56df7333dd94670999a3dd8b43a8efc5206a7d049cfef272f1ee87e4404a644c",
+    "Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeTypes.cs": "9f9efd0a45f98ee187d20ce70f0c69b2aedb7d7c3887cdd9b7d2dbf8863d806e",
     "Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/WorldSpatial.A24.csproj": "1e660c4c6bf5eb9f55c2156b468e9077523fc4e928d7e9b80a8c1b65f155e116"
   },
-  "sourceSha256": "1f993796944db50817f07e70e7e942776c4c55b28fb35348ffb3fb75a6d03348",
+  "publishedCommit": "0df57d0208971e7e07d295ed93b9f485c83fc0bf",
+  "sourceSha256": "5b73e67b4343a3cbed63c8d5a6403744ec7d975249038162d21329c00f433973",
   "suiteFiles": {
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24Fix1CallbackTests.cs": "5385968cca70ff4d4992e89c830609d91c09bf4cb0d185a0dbe18e3e9f1dbe3d",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24Fix1OrderDisposeTests.cs": "3114e6e3f773e009867ebb20c4f97387bb14fba3a0e0a5b4e28f3b9fec756e85",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24Fix1StagedTests.cs": "6949f0d081136803d181794671f9fbb1d71be4c621291544d4a2b3564ad6676e",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24GeometryTests.cs": "7bb63dc265831e8962f23465aba13325a9de10a08bf662b26247645776e5cf2e",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24NotifyTests.cs": "8edcffe9bea780d161967d4aa049e327a2d9cdc0370693a24c4baa826afd15a1",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24ObserverReadTests.cs": "fef5d8198703c45fad30be7160f16a0cc26ae891c8f7cf0c9db2d4daf3d00032",
-    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24StaticIdentity.cs": "e3a3055b720fe687cb58533f7c33641aea8433ae08ac4c5e756420c234652273",
-    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24Suite.cs": "993cb3686e06f8361ede93b9afbf88126e9fef906f6b26038371cb8ca7330be8",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24StaticIdentity.cs": "4e11889d327e53f6b83ac649aa34fbcab7894f6287880c911c7dbff1d55968c8",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24Suite.cs": "7d85c44b510178fec0d8f69d3aab7697fc26f99a3c387c61aa82f23d04bb79a9",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/A24TestSupport.cs": "d5b450b6196bfc026414b819ecee18a8c9da566d5c31abaed7492015d50c2600",
-    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Independent.csproj": "3d778d2a1f4718877dfa3effbdd0ed26170c4f768f0a602e7eebe26d7855a13b",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Independent.csproj": "9b868f352d9eca2fc5aca80489f467b7573499d554c33a5adc52eac5d66ea59a",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/NuGet.Config": "3eb413f39fb8791745d58c6769618f9ada15a480caca042d72838817c4b7c359",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Oracle.cs": "cc9d67318cb8992a9a83f2a13ee1bb33694b1e2db313748ca52a24b3bfe26ac5",
-    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Program.cs": "f81486860f5584285b8774cc8ecdaa93fa538f7e46c60e22df5f678bebe6df1c",
+    "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Program.cs": "68471d2282922eff74b60030a4edfbde540a307ef212675ecb1f74580e0ca647",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Support.cs": "b39f9239c28e5eef1e9813bb01f2ccb27f999900dcb9beb4b6a37671d1c969ae",
     "Experiments/AOI/WorldSpatialV1/tests/Independent/A24/TestWorld.cs": "50a3acba039731925ba89ca1e33170d7124a3b518b48714f432ea44d7d1e8fde"
   },
-  "task": "A24-independent-retest",
-  "testedCommit": "1c4e1d34c57f147564a4b73c6a18d9b327f361ab",
-  "worktree": "HYF-A24"
+  "task": "A24-fix1-independent-retest",
+  "testedCommit": "9d7cfb29ce5e44d1b3999eb3a42b65dfee141323",
+  "worktree": "HYF-A24-fix1"
 }

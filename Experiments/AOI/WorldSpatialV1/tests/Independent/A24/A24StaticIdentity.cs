@@ -237,7 +237,7 @@ internal static partial class PublicFacadeSuite
         EntityHandle b = CreateTracked(w1, 502, new Position(12, 0, 4), first1);
         EntityHandle c = CreateTracked(w1, 503, new Position(16, 0, 4), first1);
         log.Expect(a != default && b != default && c != default && a != b && b != c && a != c, prefix + ".a24.identity.createThree");
-        log.Expect(w1.Diagnostics.DenseRowCount == 3 && w1.Diagnostics.DenseTailSwapCount == 0, prefix + ".a24.identity.denseInitialThree");
+        log.Expect(w1.Diagnostics.DenseRowCount == 3 && w1.Diagnostics.DenseTailSwapCount == 0 && w1.Diagnostics.DenseRemapFailureCount == 0, prefix + ".a24.identity.denseInitialThree");
         log.Expect(w1.Diagnostics.TryGetDenseHandle(0, out EntityHandle row0) && row0 == a &&
             w1.Diagnostics.TryGetDenseHandle(1, out EntityHandle row1) && row1 == b &&
             w1.Diagnostics.TryGetDenseHandle(2, out EntityHandle row2) && row2 == c, prefix + ".a24.identity.denseOrder");
@@ -312,9 +312,11 @@ internal static partial class PublicFacadeSuite
         log.Expect(w2.TryGetPublishedEntity(w2Same, out HostEntitySnapshot w2Snap) && w2Snap.X == 44, prefix + ".a24.identity.foreignRejectNoSideEffect");
 
         HashSet<EntityHandle> live = new();
-        for (int i = 0; i < w1.Diagnostics.DenseRowCount; i++)
+        for (int i = 0; i < 3; i++)
         {
-            bool rowOk = w1.Diagnostics.TryGetDenseHandle(i, out EntityHandle h) && h != default &&
+            bool available = i < w1.Diagnostics.DenseRowCount;
+            EntityHandle h = default;
+            bool rowOk = available && w1.Diagnostics.TryGetDenseHandle(i, out h) && h != default &&
                 w1.Diagnostics.TryGetDenseRow(h, out HotRow back) && back.DenseIndex == i && back.Handle == h;
             log.Expect(rowOk, prefix + ".a24.identity.denseEnumerateConsistent." + i);
             if (rowOk)
@@ -322,7 +324,7 @@ internal static partial class PublicFacadeSuite
                 live.Add(h);
             }
         }
-        log.Expect(live.Count == 3 && live.Contains(newA) && live.Contains(c) && live.Contains(d), prefix + ".a24.identity.denseMembersSet");
+        log.Expect(live.Count == 3 && live.Contains(newA) && live.Contains(c) && live.Contains(d) && w1.Diagnostics.DenseRemapFailureCount == 0, prefix + ".a24.identity.denseMembersSet");
         log.Expect(FindById(w1, 501, first1, out EntityHandle f1) && f1 == newA &&
             FindById(w1, 503, first1, out EntityHandle f3) && f3 == c &&
             FindById(w1, 504, first1, out EntityHandle f4) && f4 == d, prefix + ".a24.identity.allLiveLookupsAfterChurn");

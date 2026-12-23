@@ -2,4 +2,4 @@
 {"kind":"assert","id":"ref.a24.notify.callbackSameVersion","ok":false}
 {"kind":"assert","id":"fish.observer.batchVersion","ok":false}
 {"kind":"assert","id":"fish.a24.notify.callbackSameVersion","ok":false}
-{"kind":"faultResult","fault":"early-notify","expectedRed":["ref.a24.notify.callbackSameVersion","fish.a24.notify.callbackSameVersion","ref.observer.batchVersion","fish.observer.batchVersion"],"redIds":["ref.observer.batchVersion","ref.a24.notify.callbackSameVersion","fish.observer.batchVersion","fish.a24.notify.callbackSameVersion"],"hit":true,"checks":1038,"failures":4}
+{"kind":"faultResult","fault":"early-notify","expectedRed":["ref.a24.notify.callbackSameVersion","fish.a24.notify.callbackSameVersion","ref.observer.batchVersion","fish.observer.batchVersion"],"redIds":["ref.observer.batchVersion","ref.a24.notify.callbackSameVersion","fish.observer.batchVersion","fish.a24.notify.callbackSameVersion"],"hit":true,"checks":1170,"failures":4}

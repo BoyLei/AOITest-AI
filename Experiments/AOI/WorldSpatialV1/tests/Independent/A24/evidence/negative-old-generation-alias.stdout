@@ -2,12 +2,14 @@
 {"kind":"assert","id":"ref.a24.identity.oldGenerationRemoveRejected","ok":false}
 {"kind":"assert","id":"ref.a24.identity.oldHandleNoEffectOnNew","ok":false}
 {"kind":"assert","id":"ref.a24.identity.sameIdScopedPerWorld","ok":false}
+{"kind":"assert","id":"ref.a24.identity.denseEnumerateConsistent.2","ok":false}
 {"kind":"assert","id":"ref.a24.identity.denseMembersSet","ok":false}
 {"kind":"assert","id":"ref.a24.identity.allLiveLookupsAfterChurn","ok":false}
 {"kind":"assert","id":"fish.a24.identity.oldGenerationRejected","ok":false}
 {"kind":"assert","id":"fish.a24.identity.oldGenerationRemoveRejected","ok":false}
 {"kind":"assert","id":"fish.a24.identity.oldHandleNoEffectOnNew","ok":false}
 {"kind":"assert","id":"fish.a24.identity.sameIdScopedPerWorld","ok":false}
+{"kind":"assert","id":"fish.a24.identity.denseEnumerateConsistent.2","ok":false}
 {"kind":"assert","id":"fish.a24.identity.denseMembersSet","ok":false}
 {"kind":"assert","id":"fish.a24.identity.allLiveLookupsAfterChurn","ok":false}
-{"kind":"faultResult","fault":"old-generation-alias","expectedRed":["ref.a24.identity.oldGenerationRejected","fish.a24.identity.oldGenerationRejected"],"redIds":["ref.a24.identity.oldGenerationRejected","ref.a24.identity.oldGenerationRemoveRejected","ref.a24.identity.oldHandleNoEffectOnNew","ref.a24.identity.sameIdScopedPerWorld","ref.a24.identity.denseMembersSet","ref.a24.identity.allLiveLookupsAfterChurn","fish.a24.identity.oldGenerationRejected","fish.a24.identity.oldGenerationRemoveRejected","fish.a24.identity.oldHandleNoEffectOnNew","fish.a24.identity.sameIdScopedPerWorld","fish.a24.identity.denseMembersSet","fish.a24.identity.allLiveLookupsAfterChurn"],"hit":true,"checks":1036,"failures":12}
+{"kind":"faultResult","fault":"old-generation-alias","expectedRed":["ref.a24.identity.oldGenerationRejected","fish.a24.identity.oldGenerationRejected"],"redIds":["ref.a24.identity.oldGenerationRejected","ref.a24.identity.oldGenerationRemoveRejected","ref.a24.identity.oldHandleNoEffectOnNew","ref.a24.identity.sameIdScopedPerWorld","ref.a24.identity.denseEnumerateConsistent.2","ref.a24.identity.denseMembersSet","ref.a24.identity.allLiveLookupsAfterChurn","fish.a24.identity.oldGenerationRejected","fish.a24.identity.oldGenerationRemoveRejected","fish.a24.identity.oldHandleNoEffectOnNew","fish.a24.identity.sameIdScopedPerWorld","fish.a24.identity.denseEnumerateConsistent.2","fish.a24.identity.denseMembersSet","fish.a24.identity.allLiveLookupsAfterChurn"],"hit":true,"checks":1170,"failures":14}

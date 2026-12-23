@@ -2,4 +2,4 @@
 {"kind":"assert","id":"ref.a24.notify.abortDropPersistsNextTick","ok":false}
 {"kind":"assert","id":"fish.a24.notify.abortedQueuedNotApplied","ok":false}
 {"kind":"assert","id":"fish.a24.notify.abortDropPersistsNextTick","ok":false}
-{"kind":"faultResult","fault":"reentrant-abort-drop","expectedRed":["ref.a24.notify.abortedQueuedNotApplied","fish.a24.notify.abortedQueuedNotApplied"],"redIds":["ref.a24.notify.abortedQueuedNotApplied","ref.a24.notify.abortDropPersistsNextTick","fish.a24.notify.abortedQueuedNotApplied","fish.a24.notify.abortDropPersistsNextTick"],"hit":true,"checks":1038,"failures":4}
+{"kind":"faultResult","fault":"reentrant-abort-drop","expectedRed":["ref.a24.notify.abortedQueuedNotApplied","fish.a24.notify.abortedQueuedNotApplied"],"redIds":["ref.a24.notify.abortedQueuedNotApplied","ref.a24.notify.abortDropPersistsNextTick","fish.a24.notify.abortedQueuedNotApplied","fish.a24.notify.abortDropPersistsNextTick"],"hit":true,"checks":1170,"failures":4}

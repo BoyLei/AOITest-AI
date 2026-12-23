@@ -31,7 +31,6 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         Remove,
         UpdateObserver,
         RemoveObserver,
-        UpdateLayerCoverage,
         ImportStatic,
         UnloadStatic
     }
@@ -47,7 +46,6 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         public ShapeConfig Shape { get; init; }
         public ObserverHandle Observer { get; init; }
         public ViewSpec View { get; init; }
-        public BakedCell[] Coverage { get; init; }
         public IStaticSceneData Package { get; init; }
         public long SceneId { get; init; }
     }
@@ -64,6 +62,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     private long callbackBatchCount;
     private long callbackChangeCount;
     private bool disposed;
+    private bool disposeRequested;
 
     /// <summary>
     /// 创建真实公共宿主：校验并装配 A23 真实调度后端（Reference 或 FishMMO）、A03/A08/A10/A12/A13/A14/A15/A18 流水线
@@ -156,6 +155,8 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     internal int DenseRowCount => host.DenseRowCount;
 
     internal long DenseTailSwapCount => host.DenseTailSwapCount;
+
+    internal long DenseRemapFailureCount => host.DenseRemapFailureCount;
 
     internal long SubscriptionCellReads => host.SubscriptionCellReads;
 
@@ -385,7 +386,11 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return host.PublicTryFindById(entityId, out handle);
     }
 
-    /// <summary>显式登记独立观察者；只建立本观察者 V/U，不创建任何实体。</summary>
+    /// <summary>
+    /// 显式登记独立观察者；只建立本观察者 V/U，不创建任何实体。
+    /// 回调期间或存在待应用排队写时静默拒绝并返回默认句柄且无副作用（合同允许的失败登记语义）；
+    /// 调用方须在回调外且下一前进 Tick 已排空或 AbortPending 后重试。
+    /// </summary>
     public ObserverHandle RegisterObserver(ViewSpec view)
     {
         ThrowIfDisposed();
@@ -492,20 +497,32 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     /// <summary>
     /// 丢弃未发布操作：回调外清空全部排队写、暂存批与 A23 未提交候选，保留已提交版本/时间/观察者；
-    /// 回调内只影响排队后续写，不回拨已提交版本。
+    /// 回调内只影响回调内已受理的排队写与暂存创建（不触碰回调前暂存批），不回拨已提交版本。
     /// </summary>
     public void AbortPending()
     {
         ThrowIfDisposed();
         queued.Clear();
         pendingCreates.Clear();
+        if (dispatchDepth > 0)
+        {
+            host.PublicAbortStagedCreates();
+            return;
+        }
         host.AbortPending();
     }
 
-    /// <summary>在事务边界以真实参考调度器重建当前有效预约，返回回退结果；不改变 AOI 已发布版本。</summary>
+    /// <summary>
+    /// 在事务边界以真实参考调度器重建当前有效预约，返回回退结果；不改变 AOI 已发布版本。
+    /// 回调期间或存在待应用排队写/待发布创建时拒绝：返回 Status=Failed 且 ProviderId/预约/当前版本不变，调用方须稍后重试。
+    /// </summary>
     public DueFallbackResult FallbackToReference()
     {
         ThrowIfDisposed();
+        if (ShouldQueue)
+        {
+            return new DueFallbackResult(FallbackStatus.Failed, host.ProviderId, 0, 0, 0, host.NowTick);
+        }
         DueFallbackResult result = host.FallbackToReference();
         DispatchNewBatches();
         return result;
@@ -557,7 +574,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus StageLayerCoverage(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
         ThrowIfDisposed();
-        if (dispatchDepth > 0 || pendingCreates.Count > 0)
+        if (ShouldQueue)
         {
             return WriteStatus.Conflict;
         }
@@ -568,7 +585,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus StageSetPosition(EntityHandle entity, Position position)
     {
         ThrowIfDisposed();
-        if (dispatchDepth > 0 || pendingCreates.Count > 0)
+        if (ShouldQueue)
         {
             return WriteStatus.Conflict;
         }
@@ -579,7 +596,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus StageSetMotion(EntityHandle entity, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (dispatchDepth > 0 || pendingCreates.Count > 0)
+        if (ShouldQueue)
         {
             return WriteStatus.Conflict;
         }
@@ -590,7 +607,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus StageRemove(EntityHandle entity)
     {
         ThrowIfDisposed();
-        if (dispatchDepth > 0 || pendingCreates.Count > 0)
+        if (ShouldQueue)
         {
             return WriteStatus.Conflict;
         }
@@ -601,18 +618,18 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus StageObserverUpdate(ObserverHandle observer, ViewSpec view)
     {
         ThrowIfDisposed();
-        if (dispatchDepth > 0 || pendingCreates.Count > 0)
+        if (ShouldQueue)
         {
             return WriteStatus.Conflict;
         }
         return host.StageObserverUpdate(observer, view);
     }
 
-    /// <summary>提交全部暂存操作为单个完整版本并交付净批次；回调内或存在待发布创建时拒绝，避免跨事务提前提交。</summary>
+    /// <summary>提交全部暂存操作为单个完整版本并交付净批次；回调内或存在排队写/待发布创建时拒绝，避免跨事务提前提交。</summary>
     public HostBatchCommitResult CommitPending()
     {
         ThrowIfDisposed();
-        if (dispatchDepth > 0 || pendingCreates.Count > 0)
+        if (ShouldQueue)
         {
             return new HostBatchCommitResult(HostBatchStatus.InvalidInput, 0, host.PublishedVersion);
         }
@@ -621,10 +638,21 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return result;
     }
 
-    /// <summary>显式应用实体完整实际细格覆盖到 A07，经装配层发布粗格差量；Large 覆盖移动仍触发双观察者净变化。</summary>
+    /// <summary>
+    /// 显式应用实体完整实际细格覆盖到 A07，经装配层发布粗格差量；Large 覆盖移动仍触发双观察者净变化。
+    /// 回调期间或存在待应用排队写/待发布创建时不立即生效：返回 Status=Conflict 的 LayerDecision（Version 为当前
+    /// A07 版本、Route 为当前路由或 None、其余计数为 0），不修改路由/观察者/发布版本、不触发嵌套通知；调用方须在
+    /// 回调外且下一前进 Tick 已排空或 AbortPending 后重试。
+    /// </summary>
     public LayerDecision UpdateLayerCoverage(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
         ThrowIfDisposed();
+        if (ShouldQueue)
+        {
+            DynamicRoute currentRoute;
+            DynamicRoute route = host.TryGetDynamicRoute(entity, out currentRoute) ? currentRoute : DynamicRoute.None;
+            return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.Conflict, route, false, 0, 0, 0, 0);
+        }
         LayerDecision decision = host.UpdateLayerCoverage(entity, coverage);
         DispatchNewBatches();
         return decision;
@@ -741,10 +769,6 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
                 break;
             case QueuedKind.RemoveObserver:
                 ExecuteRemoveObserver(operation.Observer);
-                break;
-            case QueuedKind.UpdateLayerCoverage:
-                host.UpdateLayerCoverage(operation.Entity, operation.Coverage);
-                DispatchNewBatches();
                 break;
             case QueuedKind.ImportStatic:
                 staticIndex.Import(operation.Package);
@@ -908,20 +932,42 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     private void ThrowIfDisposed()
     {
+        if (!disposed && disposeRequested && dispatchDepth == 0)
+        {
+            DisposeCore();
+        }
         if (disposed)
         {
             throw new ObjectDisposedException(nameof(PublicAoiWorld));
         }
     }
 
-    /// <summary>释放真实调度器并停止接收外部调用；重复释放安全。</summary>
+    /// <summary>
+    /// 释放真实调度器并停止接收外部调用；重复释放安全。回调内调用不立即释放（延后到当前回调批次结束后的
+    /// 下一次非回调公开入口执行），保证本批后续订阅者仍看到完整已提交世界；未提交排队写在延后释放时丢弃。
+    /// </summary>
     public void Dispose()
     {
         if (disposed)
         {
             return;
         }
+        if (dispatchDepth > 0)
+        {
+            disposeRequested = true;
+            return;
+        }
+        DisposeCore();
+    }
+
+    private void DisposeCore()
+    {
+        if (disposed)
+        {
+            return;
+        }
         disposed = true;
+        disposeRequested = false;
         queued.Clear();
         pendingCreates.Clear();
         host.Dispose();

@@ -1,25 +1,24 @@
 {
   "a23SourceLinks": 3,
-  "a24NewChecks": 355,
   "architecture": "arm64",
-  "baseRegressionChecks": 683,
-  "baselineCommit": "0f51294199e07686db74c48fb728562c5dcdd0ea",
-  "bindingSha256": "396b69d2a1e0074150f65c6c7adfdb2fb3e6ad916fa6c41b8861ebabd818cb1d",
+  "bindingSha256": "ff38c4e6eedab7a2554e0a86b58b84507f48975a45e98b7b667d14d28ebe33fd",
   "changeGateExit": 0,
-  "changeGateSha256": "c9cb744ff3756a6af2a591dc7f10a0aaed88b561561695ed07707ec91705b8b2",
-  "checks": 1038,
+  "changeGateSha256": "5179f87255a120e8ee18bba8a5a1347fa8b15fde57f653c36de0ab11b34e213c",
+  "checks": 1170,
   "cleanExit": "0",
   "cleanStderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "cleanStdoutSha256": "562840d7d8205d5a5afa28cdf9a3d1d5204fb5d88258b2bda81f5e39b6a1bffb",
+  "cleanStdoutSha256": "5eea6b8dd0915427047003a8ce976b20e65a660dfc6841f49365be59ba57ee87",
   "dependencyFiles": 127,
-  "evidenceFiles": 57,
+  "evidenceFiles": 63,
   "exitCode": 0,
   "failures": 0,
   "firstError": "",
-  "fishChecks": 520,
+  "fishChecks": 586,
+  "fix1NewChecks": 132,
+  "legacyChecks": 1038,
   "negativeControls": [
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "fish.provider.id"
@@ -32,7 +31,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.observer.targetPosition",
@@ -77,7 +76,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.observer.publishedCells",
@@ -92,7 +91,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.notify.callbackSameVersion",
@@ -111,7 +110,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.precision.endpointFallback",
@@ -126,7 +125,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.precision.largeFullCoverage",
@@ -141,7 +140,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.precision.incompleteFallback",
@@ -156,7 +155,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.p1_1.ratio2Zones",
@@ -189,7 +188,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.p1_2.positionZones",
@@ -222,7 +221,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.p1_2.dueVersion",
@@ -245,7 +244,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.identity.findAfterCreate",
@@ -274,7 +273,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.identity.respawnFindNewGeneration",
@@ -299,13 +298,13 @@
       ]
     },
     {
-      "checks": 1036,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.identity.oldGenerationRejected",
         "fish.a24.identity.oldGenerationRejected"
       ],
-      "failures": 12,
+      "failures": 14,
       "fault": "old-generation-alias",
       "hit": true,
       "redIds": [
@@ -313,18 +312,20 @@
         "ref.a24.identity.oldGenerationRemoveRejected",
         "ref.a24.identity.oldHandleNoEffectOnNew",
         "ref.a24.identity.sameIdScopedPerWorld",
+        "ref.a24.identity.denseEnumerateConsistent.2",
         "ref.a24.identity.denseMembersSet",
         "ref.a24.identity.allLiveLookupsAfterChurn",
         "fish.a24.identity.oldGenerationRejected",
         "fish.a24.identity.oldGenerationRemoveRejected",
         "fish.a24.identity.oldHandleNoEffectOnNew",
         "fish.a24.identity.sameIdScopedPerWorld",
+        "fish.a24.identity.denseEnumerateConsistent.2",
         "fish.a24.identity.denseMembersSet",
         "fish.a24.identity.allLiveLookupsAfterChurn"
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.static.noDynamicEntity",
@@ -341,7 +342,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.e05.visibleInsufficientAtomic",
@@ -356,7 +357,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.notify.singleCallbackPerObserver",
@@ -409,7 +410,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.notify.spanStableAcrossTicks",
@@ -428,7 +429,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.notify.callbackSeesCommittedState",
@@ -443,7 +444,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.notify.nestedTickReentrant",
@@ -458,7 +459,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.notify.abortedQueuedNotApplied",
@@ -475,7 +476,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "fish.provider.kind",
@@ -491,7 +492,7 @@
       ]
     },
     {
-      "checks": 1038,
+      "checks": 1170,
       "exitCode": 3,
       "expectedRed": [
         "ref.a24.a16.layerAlignedInsideNoBody",
@@ -504,27 +505,76 @@
         "ref.a24.a16.layerAlignedInsideNoBody",
         "fish.a24.a16.layerAlignedInsideNoBody"
       ]
+    },
+    {
+      "checks": 1170,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.fix1.callback.layerConflict",
+        "fish.a24.fix1.callback.layerConflict"
+      ],
+      "failures": 2,
+      "fault": "callback-layer-immediate",
+      "hit": true,
+      "redIds": [
+        "ref.a24.fix1.callback.layerConflict",
+        "fish.a24.fix1.callback.layerConflict"
+      ]
+    },
+    {
+      "checks": 1170,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.fix1.create.invisibleBeforeTick",
+        "fish.a24.fix1.create.invisibleBeforeTick"
+      ],
+      "failures": 2,
+      "fault": "staged-create-early-visible",
+      "hit": true,
+      "redIds": [
+        "ref.a24.fix1.create.invisibleBeforeTick",
+        "fish.a24.fix1.create.invisibleBeforeTick"
+      ]
+    },
+    {
+      "checks": 1170,
+      "exitCode": 3,
+      "expectedRed": [
+        "ref.a24.fix1.create.abortPermanentInvalid",
+        "fish.a24.fix1.create.abortPermanentInvalid"
+      ],
+      "failures": 4,
+      "fault": "staged-create-abort-alive",
+      "hit": true,
+      "redIds": [
+        "ref.a24.fix1.create.abortPermanentInvalid",
+        "ref.a24.fix1.create.abortNoLaterAppear",
+        "fish.a24.fix1.create.abortPermanentInvalid",
+        "fish.a24.fix1.create.abortNoLaterAppear"
+      ]
     }
   ],
-  "note": "A24 independent retest PASS; 1038 assertions (ref 518 / fish 520); 22 negative controls hit; static gate 17 files 0 violations; change gate exit 0 on 72 A24 test/evidence files; Tools existing 4 Assets violations disclosed.",
-  "passed": 1038,
+  "note": "A24 fix1 independent retest PASS; 1170 assertions (ref 584 / fish 586; legacy 1038 + fix1 132); 25 negative controls all exit3 hit=true checks=1170 including old-generation-alias; static gate 21 files 0 violations; change gate exit0 on 44 A24 test/evidence scoped files (6 changed C# checked 0 violations); Tools existing 4 Assets disclosed.",
+  "parentCommit": "0f51294199e07686db74c48fb728562c5dcdd0ea",
+  "passed": 1170,
   "productFiles": 4,
   "providerIds": [
     "reference-deadline-m1",
     "fishmmo-timerwheel-1155a0dee2f9"
   ],
   "providers": 2,
-  "refChecks": 518,
+  "publishedCommit": "0df57d0208971e7e07d295ed93b9f485c83fc0bf",
+  "refChecks": 584,
   "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A24/Independent.csproj -c Release",
   "runtime": "dotnet 10.0.404",
-  "sourceSha256": "1f993796944db50817f07e70e7e942776c4c55b28fb35348ffb3fb75a6d03348",
-  "stage": "independent test",
+  "sourceSha256": "5b73e67b4343a3cbed63c8d5a6403744ec7d975249038162d21329c00f433973",
+  "stage": "fix1 independent retest",
   "staticGateExit": 0,
-  "staticGateSha256": "b2c0eefcad93fba6d75de8a76382fe2ea39f9efff3d05b491bd86db734a5d026",
+  "staticGateSha256": "618f06d0b1280fa7c6e0bf79beb8143e8b9fd850232ba69e5b9dcb4ed2fcd910",
   "suite": "A24",
-  "suiteFiles": 12,
-  "task": "A24 independent retest",
-  "testedCommit": "1c4e1d34c57f147564a4b73c6a18d9b327f361ab",
+  "suiteFiles": 15,
+  "task": "A24 fix1 independent retest",
+  "testedCommit": "9d7cfb29ce5e44d1b3999eb3a42b65dfee141323",
   "toolsStyleGateExit": 1,
   "toolsStyleGateViolations": 4
 }

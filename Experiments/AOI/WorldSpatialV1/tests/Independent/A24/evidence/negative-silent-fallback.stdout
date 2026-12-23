@@ -1,4 +1,4 @@
 {"kind":"assert","id":"fish.provider.id","ok":false}
 {"kind":"assert","id":"fish.provider.kind","ok":false}
 {"kind":"assert","id":"fish.provider.explicitFish","ok":false}
-{"kind":"faultResult","fault":"silent-fallback","expectedRed":["fish.provider.kind","fish.provider.explicitFish"],"redIds":["fish.provider.id","fish.provider.kind","fish.provider.explicitFish"],"hit":true,"checks":1038,"failures":3}
+{"kind":"faultResult","fault":"silent-fallback","expectedRed":["fish.provider.kind","fish.provider.explicitFish"],"redIds":["fish.provider.id","fish.provider.kind","fish.provider.explicitFish"],"hit":true,"checks":1170,"failures":3}

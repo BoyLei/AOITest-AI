@@ -12,6 +12,7 @@
     <Compile Include="FaultWorld.cs" />
     <Compile Include="Scenarios.cs" />
     <Compile Include="Scenarios2.cs" />
+    <Compile Include="Fix1Scenarios.cs" />
     <ProjectReference Include="../WorldSpatial.A24.csproj" />
   </ItemGroup>
 </Project>

@@ -22,10 +22,13 @@ public sealed partial class DeadlineAoiHost
     private EntityHandle[] denseRows = new EntityHandle[16];
     private int denseCount;
     private long denseTailSwaps;
+    private long denseRemapFailures;
 
     internal int DenseRowCount => denseCount;
 
     internal long DenseTailSwapCount => denseTailSwaps;
+
+    internal long DenseRemapFailureCount => denseRemapFailures;
 
     internal long SubscriptionCellReads => subscriptions.CellMemberReads;
 
@@ -46,7 +49,8 @@ public sealed partial class DeadlineAoiHost
 
     /// <summary>
     /// A24 公共创建：复用 A23 Add 的同一分配/初建登记/发布路径，并把实体尾插到密集热行绑定；
-    /// 非法输入、重复活体业务 ID 或发布失败返回默认句柄，失败不留下活体记录。
+    /// 非法输入或重复活体业务 ID 返回默认句柄且不产生记录。发布失败返回默认句柄，但 A03/A08 已提交状态不回滚，
+    /// 实体仍留在活动集合（与 A23 Add 相同的残余风险；公开入口当前无法稳定触发发布失败，调用方不得据此假定撤销）。
     /// </summary>
     internal EntityHandle PublicCreate(long entityId, Position initialPosition, ShapeConfig shape)
     {
@@ -388,7 +392,11 @@ public sealed partial class DeadlineAoiHost
         return movement.Create(entityId, initialPosition, shape, provisionalRow);
     }
 
-    /// <summary>在下一个前进 Tick 一次性完成全部待发布创建：A08 登记、A03 提交、密集行追加、A07 同步与一次成员发布。</summary>
+    /// <summary>
+    /// 在下一个前进 Tick 一次性完成全部待发布创建：A08 登记、A03 提交、密集行追加、A07 同步与一次成员发布。
+    /// 任一登记准备失败时回滚已登记项并中止全部暂存创建（句柄保持永久失效）；成员发布失败时不回滚已提交的
+    /// A03/A08/密集行状态，仍返回完成数（A23 发布失败残余风险，当前公开入口无法稳定触发）。
+    /// </summary>
     internal int PublicFinalizePendingCreates(EntityHandle[] handles)
     {
         ThrowIfDisposed();
@@ -461,6 +469,13 @@ public sealed partial class DeadlineAoiHost
         return handle != default;
     }
 
+    /// <summary>回调内中止排队时只丢弃 A24 暂存的待发布创建；不触碰回调前已存在的暂存批或已提交版本。</summary>
+    internal void PublicAbortStagedCreates()
+    {
+        ThrowIfDisposed();
+        movement.AbortPending();
+    }
+
     private void RollbackPendingCreates(EntityHandle[] handles, int registered)
     {
         for (int i = 0; i < registered; i++)
@@ -470,6 +485,10 @@ public sealed partial class DeadlineAoiHost
         movement.AbortPending();
     }
 
+    /// <summary>
+    /// 把密集尾行补入被删行；尾部 Handle 必为已提交且未脏的活体（调用前已校验），StageRemap 失败在公开路径不可达，
+    /// 若发生则计数 DenseRemapFailureCount 并保持索引连续性（该尾实体热行诊断随之为 false，需由调用方按失败诊断）。
+    /// </summary>
     private void SwapDenseTailInto(int removedRow)
     {
         int last = denseCount - 1;
@@ -478,6 +497,7 @@ public sealed partial class DeadlineAoiHost
         {
             if (!movement.Handles.StageRemap(tail, removedRow))
             {
+                denseRemapFailures++;
                 denseRows[last] = default;
                 denseCount = last;
                 return;

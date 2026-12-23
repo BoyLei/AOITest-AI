@@ -159,7 +159,7 @@ internal static partial class Program
         EntityHandle duplicate = world.Create(101, new Position(4, 0, 4), Box(1));
         Ok(duplicate == default, "identity.duplicateIdRejected");
         Ok(world.TryFindById(101, out foundA) && foundA == a, "identity.duplicateDoesNotOverwrite");
-        Ok(world.Diagnostics.DenseRowCount == 2, "identity.duplicateNoDenseAppend");
+        Ok(world.Diagnostics.DenseRowCount == 2 && world.Diagnostics.DenseRemapFailureCount == 0, "identity.duplicateNoDenseAppend");
         HostEntitySnapshot dupSnap;
         Ok(world.TryGetPublishedEntity(a, out dupSnap) && Math.Abs(dupSnap.X - 12) < 1e-9, "identity.duplicateStateUnchanged");
 

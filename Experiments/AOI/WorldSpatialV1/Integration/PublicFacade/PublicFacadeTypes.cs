@@ -47,6 +47,9 @@ public sealed class PublicFacadeDiagnostics
     /// <summary>累计发生的密集行尾换次数。</summary>
     public long DenseTailSwapCount => world.DenseTailSwapCount;
 
+    /// <summary>尾行改绑失败累计次数（公开可达路径应为 0）；大于 0 表示热行诊断不再完整，应按失败处理。</summary>
+    public long DenseRemapFailureCount => world.DenseRemapFailureCount;
+
     /// <summary>读取指定活体稳定身份的当前密集热行下标；旧代、已注销或异世界返回 false。</summary>
     public bool TryGetDenseRow(EntityHandle handle, out HotRow row)
     {

@@ -186,6 +186,21 @@ internal static class Program
             ids.Add("ref.a24.a16.layerAlignedInsideNoBody");
             ids.Add("fish.a24.a16.layerAlignedInsideNoBody");
         }
+        else if (fault == "callback-layer-immediate")
+        {
+            ids.Add("ref.a24.fix1.callback.layerConflict");
+            ids.Add("fish.a24.fix1.callback.layerConflict");
+        }
+        else if (fault == "staged-create-early-visible")
+        {
+            ids.Add("ref.a24.fix1.create.invisibleBeforeTick");
+            ids.Add("fish.a24.fix1.create.invisibleBeforeTick");
+        }
+        else if (fault == "staged-create-abort-alive")
+        {
+            ids.Add("ref.a24.fix1.create.abortPermanentInvalid");
+            ids.Add("fish.a24.fix1.create.abortPermanentInvalid");
+        }
         return ids;
     }
 

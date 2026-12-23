@@ -1,3 +1,3 @@
 {"kind":"assert","id":"ref.a24.notify.nestedTickReentrant","ok":false}
 {"kind":"assert","id":"fish.a24.notify.nestedTickReentrant","ok":false}
-{"kind":"faultResult","fault":"reentrant-nested-tick","expectedRed":["ref.a24.notify.nestedTickReentrant","fish.a24.notify.nestedTickReentrant"],"redIds":["ref.a24.notify.nestedTickReentrant","fish.a24.notify.nestedTickReentrant"],"hit":true,"checks":1038,"failures":2}
+{"kind":"faultResult","fault":"reentrant-nested-tick","expectedRed":["ref.a24.notify.nestedTickReentrant","fish.a24.notify.nestedTickReentrant"],"redIds":["ref.a24.notify.nestedTickReentrant","fish.a24.notify.nestedTickReentrant"],"hit":true,"checks":1170,"failures":2}

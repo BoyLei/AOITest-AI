@@ -18,6 +18,8 @@ internal static partial class Program
 {
     private static int checks;
     private static int nextWorldId = 240;
+    private static readonly List<string> assertionLog = new();
+    private static bool printAssertions;
 
     private static FaultWorld NewWorld(DeadlineProviderKind provider, DeadlineHostOptions options, string fault)
     {
@@ -115,10 +117,30 @@ internal static partial class Program
     private static void Ok(bool condition, string label)
     {
         checks++;
+        assertionLog.Add(label);
         if (!condition)
         {
             throw new InvalidOperationException("A24 self-test failed: " + label);
         }
+    }
+
+    private static void ExpectThrows<T>(Action action, string label) where T : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (T)
+        {
+            checks++;
+            assertionLog.Add(label);
+            return;
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException("A24 self-test failed: " + label + " wrong exception " + exception.GetType().Name);
+        }
+        throw new InvalidOperationException("A24 self-test failed: " + label + " no exception thrown");
     }
 
     private static void Near(double actual, double expected, string label)
@@ -266,6 +288,9 @@ internal static partial class Program
         ObserverScenario(provider, "none");
         QueryScenario(provider, "none");
         NotifyScenario(provider, "none");
+        CallbackLayerGuardScenario(provider, "none");
+        CallbackFallbackAndDisposeScenario(provider, "none");
+        StagedCreateCallbacksScenario(provider, "none");
         TickProviderScenario(provider, "none");
         LargeLayerScenario(provider, "none");
         PrecisionScenario(provider, "none");
@@ -274,14 +299,32 @@ internal static partial class Program
 
     private static int Main(string[] args)
     {
-        string fault = args.Length > 0 ? args[0] : "none";
+        string fault = "none";
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--assertions")
+            {
+                printAssertions = true;
+            }
+            else
+            {
+                fault = args[i];
+            }
+        }
         if (fault == "none")
         {
             try
             {
                 RunProvider(DeadlineProviderKind.Reference);
                 RunProvider(DeadlineProviderKind.FishMMO);
-                Console.WriteLine("A24 developer self-test PASS: " + checks + " assertions; providers=2; scenarios=9");
+                if (printAssertions)
+                {
+                    for (int i = 0; i < assertionLog.Count; i++)
+                    {
+                        Console.WriteLine("ASSERT " + (i + 1) + " " + assertionLog[i]);
+                    }
+                }
+                Console.WriteLine("A24 developer self-test PASS: " + checks + " assertions; providers=2; scenarios=12");
                 return 0;
             }
             catch (Exception exception)
@@ -333,6 +376,9 @@ internal static partial class Program
             case "reentrant-abort-drop":
                 NotifyScenario(provider, fault);
                 return;
+            case "callback-layer-immediate":
+                CallbackLayerGuardScenario(provider, fault);
+                return;
             case "wrong-fish":
             case "silent-fallback":
                 TickProviderScenario(provider, fault);
@@ -375,6 +421,8 @@ internal static partial class Program
                 return "notify.abortedQueuedNotApplied";
             case "precision-layer-mismatch":
                 return "precision.layerAlignedInsideNoBody";
+            case "callback-layer-immediate":
+                return "notify.layerCallbackConflict";
             case "wrong-fish":
             case "silent-fallback":
                 return "tick.providerKindExplicit";

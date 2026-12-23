@@ -14,5 +14,10 @@ internal static partial class PublicFacadeSuite
         TestNotificationsAndReentrancy(provider, prefix, log);
         TestPrecisionLayerAlignment(provider, prefix, log);
         TestExplicitFallback(provider, prefix, log);
+        TestFix1CallbackLayerGuard(provider, prefix, log);
+        TestFix1CallbackQueuedWrites(provider, prefix, log);
+        TestFix1SameTickVersionOrder(provider, prefix, log);
+        TestFix1StagedCreate(provider, prefix, log);
+        TestFix1DisposeDeferred(provider, prefix, log);
     }
 }

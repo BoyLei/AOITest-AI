@@ -356,6 +356,10 @@ internal sealed class FaultWorld : IAoiWorld, IDisposable
 
     public LayerDecision UpdateLayerCoverage(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
+        if (fault == "callback-layer-immediate" && inCallback)
+        {
+            return new LayerDecision(inner.LayerRouterVersion + 1, LayerRouteStatus.Applied, DynamicRoute.Large, true, 1, 1, 1, 0);
+        }
         return inner.UpdateLayerCoverage(entity, coverage);
     }
 
