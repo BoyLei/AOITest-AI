@@ -1,0 +1,934 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Boundaries;
+
+namespace WorldSpatial.V1.Prediction.Safety;
+
+/// <summary>
+/// 单世界单写者的可信安全时段协调器：用 A03 权威快照、A08 当前登记预约与 A09 保守预测签发证书；
+/// 已证窗口内普通样本只写 A03 姿态并发布坐标、不触发 A/P/格判断；普通属性同步保持证书；
+/// 转向、变形、强制位移、失效、到期边界和旧代先撤销证书并以 A08 实际几何保守重核后才发布，不能证明即无窗口。
+/// </summary>
+public sealed class SafetyWindowBook
+{
+    private const double PositionTolerance = 1e-6;
+    private const double RotationNormTolerance = 1e-6;
+
+    private readonly WorldSession owner;
+    private readonly MovementInputStore movement;
+    private readonly FatRegionBackend backend;
+    private readonly RegionLimits regions;
+    private readonly FatRegionSettings settings;
+    private readonly Dictionary<EntityHandle, SafetyCertificate> certificates = new();
+    private readonly List<EntityHandle> scratchKeys = new();
+
+    /// <summary>绑定本世界会话、A03 权威输入存储、A08 动态登记后端与区域期限候选；所有依赖须属同世界。</summary>
+    public SafetyWindowBook(
+        WorldSession owner,
+        MovementInputStore movement,
+        FatRegionBackend backend,
+        RegionLimits regions)
+    {
+        if (owner.WorldId <= 0 || owner.SessionId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(owner));
+        }
+
+        if (movement is null)
+        {
+            throw new ArgumentNullException(nameof(movement));
+        }
+
+        if (backend is null)
+        {
+            throw new ArgumentNullException(nameof(backend));
+        }
+
+        if (backend.Owner != owner)
+        {
+            throw new ArgumentException("Dynamic backend belongs to another world session.", nameof(backend));
+        }
+
+        if (regions.VisibleTicks < 0 || regions.PreloadTicks < 0 || regions.ExternalTicks < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(regions));
+        }
+
+        this.owner = owner;
+        this.movement = movement;
+        this.backend = backend;
+        this.regions = regions;
+        settings = backend.Settings;
+    }
+
+    /// <summary>本协调器绑定的世界会话。</summary>
+    public WorldSession Owner => owner;
+
+    /// <summary>当前持有的有效或待重核证书数量。</summary>
+    public int CertificateCount => certificates.Count;
+
+    /// <summary>成功签发（含重签）证书的累计次数。</summary>
+    public long IssuedCertificateCount { get; private set; }
+
+    /// <summary>撤销（含替换、失效、到期）证书的累计次数。</summary>
+    public long RevokedCertificateCount { get; private set; }
+
+    /// <summary>窗口内仅写姿态的普通样本累计次数。</summary>
+    public long PoseOnlySampleCount { get; private set; }
+
+    /// <summary>触发 A08 保守重核的样本/位移累计次数。</summary>
+    public long RecheckSampleCount { get; private set; }
+
+    /// <summary>重核被后端拒绝且未发布姿态的累计次数。</summary>
+    public long RejectedSampleCount { get; private set; }
+
+    /// <summary>调用 A09 BoundaryPredictor 的累计次数；普通窗口内样本不增加该计数。</summary>
+    public long BoundaryPredictionCount { get; private set; }
+
+    /// <summary>
+    /// 仅在可验证输入齐备时签发证书：权威已发布快照与 A08 快照、预约版本一致且无待提交修改，
+    /// 经 A09 按实际登记覆盖、形状、可信直线计划与期限得到严格向前的保守截至时刻；失败不保留旧证书。
+    /// </summary>
+    public SafetyIssueResult IssueCertificate(EntityHandle entity, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.InvalidHandle, default);
+        }
+
+        if (nowTick < 0)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.InvalidInput, default);
+        }
+
+        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        {
+            RemoveCertificate(entity);
+            return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+        }
+
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        if (movement.TryGetPending(entity, out _))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
+        }
+
+        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+        }
+
+        if (!ProofGeometryMatches(snapshot, region))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
+        }
+
+        if (!snapshot.HasMotionPlan)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+        }
+
+        HashSet<BakedCell> cells = new HashSet<BakedCell>();
+        for (int i = 0; i < region.RegisteredCells.Count; i++)
+        {
+            CellKey cell = region.RegisteredCells[i];
+            if (cell.Layer == settings.Layer)
+            {
+                cells.Add(new BakedCell(cell.X, cell.Z));
+            }
+        }
+
+        if (cells.Count == 0)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+        }
+
+        BoundaryRequest request = new BoundaryRequest(
+            nowTick,
+            settings.TicksPerSecond,
+            snapshot.Position,
+            snapshot.Orientation,
+            snapshot.Shape,
+            snapshot.MotionPlan,
+            settings.CellWidth,
+            cells,
+            settings.PredictionLimitTicks,
+            regions,
+            region.Reservation.DueTick);
+        BoundaryPredictionCount++;
+        BoundaryResult prediction = BoundaryPredictor.Predict(request);
+        return AcceptPrediction(entity, snapshot, region, prediction, nowTick);
+    }
+
+    /// <summary>
+    /// 接入调用方已计算的 A09 预测结果：预测基准 NowTick 必须等于权威当前 nowTick，且可证明、严格向前，
+    /// 并满足本卡世界/区域/计划/既有预约上界；错时返回 ClockMismatch、不可证明返回 Unproven，均不授窗口，
+    /// 后续普通样本仍按缺证书路径立即保守重核；成功后普通样本不再逐帧预测。
+    /// </summary>
+    public SafetyIssueResult IssueCertificate(EntityHandle entity, BoundaryResult prediction, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.InvalidHandle, default);
+        }
+
+        if (nowTick < 0)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.InvalidInput, default);
+        }
+
+        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        {
+            RemoveCertificate(entity);
+            return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+        }
+
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        if (prediction.NowTick != nowTick)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.ClockMismatch, default);
+        }
+
+        if (movement.TryGetPending(entity, out _))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
+        }
+
+        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+        }
+
+        if (!ProofGeometryMatches(snapshot, region))
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
+        }
+
+        if (!snapshot.HasMotionPlan)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+        }
+
+        bool hasLayerCell = false;
+        for (int i = 0; i < region.RegisteredCells.Count; i++)
+        {
+            if (region.RegisteredCells[i].Layer == settings.Layer)
+            {
+                hasLayerCell = true;
+                break;
+            }
+        }
+
+        if (!hasLayerCell)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+        }
+
+        return AcceptPrediction(entity, snapshot, region, prediction, nowTick);
+    }
+
+    private SafetyIssueResult AcceptPrediction(
+        EntityHandle entity,
+        EntitySnapshot snapshot,
+        FatRegionSnapshot region,
+        BoundaryResult prediction,
+        long nowTick)
+    {
+        if (prediction.NowTick != nowTick)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.ClockMismatch, default);
+        }
+
+        if (prediction.Outcome != BoundaryOutcome.Proven || prediction.Failure != BoundaryFailure.None ||
+            !prediction.IsProven || !prediction.HasForwardSafety)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+        }
+
+        if (prediction.EffectiveHorizonTicks != prediction.NextCheckTick - nowTick)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+        }
+
+        long planRemaining = snapshot.MotionPlan.ValidUntilTick - nowTick;
+        long strictestDuration = Math.Min(settings.PredictionLimitTicks, regions.StrictestTicks);
+        if (planRemaining <= 0 || strictestDuration <= 0 ||
+            prediction.NextCheckTick > nowTick + planRemaining ||
+            prediction.NextCheckTick > nowTick + strictestDuration ||
+            prediction.NextCheckTick > region.Reservation.DueTick)
+        {
+            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+        }
+
+        SafetyCertificate certificate = new SafetyCertificate(
+            entity,
+            nowTick,
+            prediction.NextCheckTick,
+            prediction.EffectiveHorizonTicks,
+            snapshot.MotionPlan,
+            snapshot.PoseVersion,
+            snapshot.ShapeVersion,
+            region.Reservation.Revision,
+            snapshot.Position,
+            snapshot.Orientation,
+            snapshot.Shape,
+            prediction.Sweep);
+        certificates[entity] = certificate;
+        IssuedCertificateCount++;
+        return new SafetyIssueResult(SafetyIssueStatus.Issued, certificate);
+    }
+
+    /// <summary>查询当前仍绑定的证书快照；实体不再存活于 A03 已发布状态或未签发返回 false。</summary>
+    public bool TryGetCertificate(EntityHandle entity, out SafetyCertificate certificate)
+    {
+        certificate = default;
+        if (!IsOwned(entity) || !movement.TryGetPublished(entity, out _))
+        {
+            return false;
+        }
+
+        return certificates.TryGetValue(entity, out certificate);
+    }
+
+    /// <summary>主动撤销指定实体当前证书；无证书或无效句柄返回 false。</summary>
+    public bool RevokeCertificate(EntityHandle entity)
+    {
+        if (!IsOwned(entity))
+        {
+            return false;
+        }
+
+        return RemoveCertificate(entity);
+    }
+
+    /// <summary>
+    /// 处理普通移动样本：证书有效、时刻严格早于截至时刻、快照/预约版本一致且位置沿已证明直线路径时，
+    /// 只经 A03 写入姿态并提交发布，不调用 A08 或 A09、不增加任何空间检查计数；
+    /// 否则先撤销证书并用 A08 实际几何在发布前重核，成功才写入坐标，偏离路径同时清除旧运动证据。
+    /// </summary>
+    public SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return SampleResult(SafetySampleStatus.InvalidHandle);
+        }
+
+        if (nowTick < 0 || !IsFinite(position))
+        {
+            return SampleResult(SafetySampleStatus.InvalidInput);
+        }
+
+        if (certificates.TryGetValue(entity, out SafetyCertificate certificate))
+        {
+            if (nowTick < certificate.IssuedTick)
+            {
+                return SampleResult(SafetySampleStatus.InvalidInput);
+            }
+
+            bool geometryMatches = TryReadPublished(entity, certificate, out EntitySnapshot snapshot);
+            bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
+                reservation.Revision == certificate.ReservationRevision &&
+                backend.IsReservationCurrent(reservation);
+            bool onPath = IsOnPath(certificate, position, nowTick);
+            if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath)
+            {
+                if (movement.TryGetPending(entity, out _))
+                {
+                    RemoveCertificate(entity);
+                    return SampleResult(SafetySampleStatus.Conflict);
+                }
+
+                WriteStatus write = movement.SetPosition(entity, position);
+                if (write == WriteStatus.Queued)
+                {
+                    movement.Commit();
+                    PoseOnlySampleCount++;
+                    return new SafetySampleResult(
+                        SafetySampleStatus.PoseOnly,
+                        certificate,
+                        position,
+                        true);
+                }
+
+                RemoveCertificate(entity);
+                return SampleResult(write == WriteStatus.InvalidHandle
+                    ? SafetySampleStatus.InvalidHandle
+                    : SafetySampleStatus.RecheckRejected);
+            }
+
+            bool keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
+            return RecheckAndPublish(entity, position, nowTick, keepMotion);
+        }
+
+        return RecheckAndPublish(entity, position, nowTick, false);
+    }
+
+    /// <summary>
+    /// 强制位移：无论样本是否碰巧落在原直线路径上，都先撤销证书、清除旧运动证据并以 A08 实际几何重核，
+    /// 后端接受后才发布新坐标；成功也无向前安全窗口，需后续新运动计划重新签发。
+    /// </summary>
+    public SafetySampleResult ApplyForcedDisplacement(EntityHandle entity, Position position, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return SampleResult(SafetySampleStatus.InvalidHandle);
+        }
+
+        if (nowTick < 0 || !IsFinite(position))
+        {
+            return SampleResult(SafetySampleStatus.InvalidInput);
+        }
+
+        return RecheckAndPublish(entity, position, nowTick, false);
+    }
+
+    /// <summary>
+    /// 普通服务器属性同步通知：不改变表现轨迹、体型、朝向或运动计划时，窗口内保持原证书且不触发任何检查；
+    /// 到达或超过截至时刻则撤销证书并要求立即重核。
+    /// </summary>
+    public SafetySyncResult NotifyOrdinaryAttributeSync(EntityHandle entity, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return new SafetySyncResult(SafetySyncStatus.InvalidHandle, default);
+        }
+
+        if (nowTick < 0)
+        {
+            return new SafetySyncResult(SafetySyncStatus.InvalidInput, default);
+        }
+
+        if (!certificates.TryGetValue(entity, out SafetyCertificate certificate))
+        {
+            return new SafetySyncResult(SafetySyncStatus.NoCertificate, default);
+        }
+
+        if (nowTick < certificate.IssuedTick)
+        {
+            return new SafetySyncResult(SafetySyncStatus.InvalidInput, certificate);
+        }
+
+        if (nowTick >= certificate.ExpiresTick)
+        {
+            RemoveCertificate(entity);
+            return new SafetySyncResult(SafetySyncStatus.RecheckRequired, default);
+        }
+
+        return new SafetySyncResult(SafetySyncStatus.Retained, certificate);
+    }
+
+    /// <summary>
+    /// 新运动计划事件：撤销旧证书，经 A08 重建预测/预约并发布到 A03；新计划可证明时立即重签证书，
+    /// 否则保守落入无窗口状态等待实际检查或后续新计划。
+    /// </summary>
+    public SafetyOperationResult ApplyMotionChange(EntityHandle entity, MotionPlan plan, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
+        }
+
+        if (nowTick < 0 || !IsValidMotion(plan))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
+        }
+
+        if (movement.TryGetPending(entity, out _))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
+        }
+
+        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
+        }
+
+        if (!backend.TryGetSnapshot(entity, out _))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
+        }
+
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+        if (IsBackendFailure(invalidated.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        RealPose current = new RealPose(
+            entity,
+            snapshot.Position,
+            snapshot.Orientation,
+            snapshot.PoseVersion,
+            snapshot.ShapeVersion);
+        FatRegionResult currentChecked = backend.ApplyActual(entity, current, snapshot.Shape, nowTick);
+        if (IsBackendFailure(currentChecked.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        FatRegionResult applied = backend.ApplyMotion(entity, plan, nowTick);
+        if (IsBackendFailure(applied.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        WriteStatus write = movement.SetMotion(entity, plan);
+        if (write != WriteStatus.Queued)
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        movement.Commit();
+        SafetyIssueResult issued = IssueCertificate(entity, nowTick);
+        if (issued.Status == SafetyIssueStatus.Issued)
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Reissued, issued.Certificate);
+        }
+
+        return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
+    }
+
+    /// <summary>
+    /// 朝向/转向变化：撤销证书，先把新朝向交 A08 以实际几何判定/重建后再发布到 A03；
+    /// 旧运动证据按 A08 规则失效，当前无向前窗口，成功返回 AppliedNoWindow。
+    /// </summary>
+    public SafetyOperationResult ApplyOrientationChange(EntityHandle entity, Rotation orientation, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
+        }
+
+        if (nowTick < 0 || !IsValidRotation(orientation))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
+        }
+
+        if (!TryPrepareChange(entity, out EntitySnapshot snapshot, out FatRegionSnapshot region))
+        {
+            return ChangeFailure(entity, snapshot, region);
+        }
+
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+        if (IsBackendFailure(invalidated.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        RealPose proposed = new RealPose(
+            entity,
+            snapshot.Position,
+            orientation,
+            snapshot.PoseVersion + 1,
+            snapshot.ShapeVersion);
+        FatRegionResult result = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
+        if (IsBackendFailure(result.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        WriteStatus write = movement.SetOrientation(entity, orientation);
+        if (write != WriteStatus.Queued || movement.InvalidateMotion(entity) != WriteStatus.Queued)
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        movement.Commit();
+        return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
+    }
+
+    /// <summary>
+    /// 体型/变形变化：撤销证书，先把新体型交 A08 完整覆盖判断并必要时重建 G 后再发布到 A03；
+    /// 旧运动证据失效且无向前窗口，成功返回 AppliedNoWindow。
+    /// </summary>
+    public SafetyOperationResult ApplyShapeChange(EntityHandle entity, ShapeConfig shape, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
+        }
+
+        if (nowTick < 0 || !IsValidShape(shape))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
+        }
+
+        if (!TryPrepareChange(entity, out EntitySnapshot snapshot, out FatRegionSnapshot region))
+        {
+            return ChangeFailure(entity, snapshot, region);
+        }
+
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+        if (IsBackendFailure(invalidated.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        RealPose proposed = new RealPose(
+            entity,
+            snapshot.Position,
+            snapshot.Orientation,
+            snapshot.PoseVersion,
+            snapshot.ShapeVersion + 1);
+        FatRegionResult result = backend.ApplyActual(entity, proposed, shape, nowTick);
+        if (IsBackendFailure(result.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        WriteStatus write = movement.SetShape(entity, shape);
+        if (write != WriteStatus.Queued || movement.InvalidateMotion(entity) != WriteStatus.Queued)
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        movement.Commit();
+        return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
+    }
+
+    /// <summary>
+    /// 失效事件：立即撤销证书，经 A08 作废旧运动证据与预约并对当前实际值做一次保守几何重核；
+    /// 无向前窗口，返回 AppliedNoWindow；无效或未登记实体返回对应失败类别。
+    /// </summary>
+    public SafetyOperationResult NotifyInvalidation(EntityHandle entity, long nowTick)
+    {
+        if (!IsOwned(entity))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
+        }
+
+        if (nowTick < 0)
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
+        }
+
+        if (movement.TryGetPending(entity, out _))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
+        }
+
+        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot) ||
+            !backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        {
+            RemoveCertificate(entity);
+            return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
+        }
+
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+        if (IsBackendFailure(invalidated.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        RealPose current = new RealPose(
+            entity,
+            snapshot.Position,
+            snapshot.Orientation,
+            snapshot.PoseVersion,
+            snapshot.ShapeVersion);
+        FatRegionResult checkedActual = backend.ApplyActual(entity, current, snapshot.Shape, nowTick);
+        if (IsBackendFailure(checkedActual.Outcome))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        if (movement.InvalidateMotion(entity) != WriteStatus.Queued)
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
+
+        movement.Commit();
+        return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
+    }
+
+    private SafetySampleResult RecheckAndPublish(
+        EntityHandle entity,
+        Position position,
+        long nowTick,
+        bool keepMotion)
+    {
+        if (movement.TryGetPending(entity, out _))
+        {
+            RemoveCertificate(entity);
+            return SampleResult(SafetySampleStatus.Conflict);
+        }
+
+        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        {
+            RemoveCertificate(entity);
+            return SampleResult(SafetySampleStatus.InvalidHandle);
+        }
+
+        RemoveCertificate(entity);
+        if (!keepMotion)
+        {
+            FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+            if (IsBackendFailure(invalidated.Outcome))
+            {
+                RejectedSampleCount++;
+                return SampleResult(SafetySampleStatus.RecheckRejected);
+            }
+        }
+
+        RealPose proposed = new RealPose(
+            entity,
+            position,
+            snapshot.Orientation,
+            snapshot.PoseVersion + 1,
+            snapshot.ShapeVersion);
+        FatRegionResult checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
+        if (IsBackendFailure(checkedActual.Outcome))
+        {
+            RejectedSampleCount++;
+            return SampleResult(SafetySampleStatus.RecheckRejected);
+        }
+
+        WriteStatus write = movement.SetPosition(entity, position);
+        if (write != WriteStatus.Queued)
+        {
+            RejectedSampleCount++;
+            return SampleResult(SafetySampleStatus.RecheckRejected);
+        }
+
+        if (!keepMotion)
+        {
+            WriteStatus invalid = movement.InvalidateMotion(entity);
+            if (invalid != WriteStatus.Queued)
+            {
+                movement.AbortPending();
+                RejectedSampleCount++;
+                return SampleResult(SafetySampleStatus.RecheckRejected);
+            }
+        }
+
+        movement.Commit();
+        RecheckSampleCount++;
+        if (keepMotion)
+        {
+            SafetyIssueResult issued = IssueCertificate(entity, nowTick);
+            if (issued.Status == SafetyIssueStatus.Issued)
+            {
+                return new SafetySampleResult(
+                    SafetySampleStatus.RecheckedAndReissued,
+                    issued.Certificate,
+                    position,
+                    true);
+            }
+        }
+
+        return new SafetySampleResult(
+            SafetySampleStatus.RecheckedPoseWritten,
+            default,
+            position,
+            true);
+    }
+
+    private bool TryPrepareChange(EntityHandle entity, out EntitySnapshot snapshot, out FatRegionSnapshot region)
+    {
+        snapshot = default;
+        region = null!;
+        if (movement.TryGetPending(entity, out _))
+        {
+            return false;
+        }
+
+        return movement.TryGetPublished(entity, out snapshot) && backend.TryGetSnapshot(entity, out region);
+    }
+
+    private SafetyOperationResult ChangeFailure(
+        EntityHandle entity,
+        EntitySnapshot snapshot,
+        FatRegionSnapshot region)
+    {
+        if (movement.TryGetPending(entity, out _))
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
+        }
+
+        if (snapshot == default || region is null)
+        {
+            RemoveCertificate(entity);
+            return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
+        }
+
+        RemoveCertificate(entity);
+        return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
+    }
+
+    private bool TryReadPublished(EntityHandle entity, SafetyCertificate certificate, out EntitySnapshot snapshot)
+    {
+        if (!movement.TryGetPublished(entity, out snapshot))
+        {
+            return false;
+        }
+
+        return MatchesCertificateGeometry(snapshot, certificate);
+    }
+
+    private static bool MatchesCertificateGeometry(EntitySnapshot snapshot, SafetyCertificate certificate)
+    {
+        return snapshot.Orientation == certificate.Orientation &&
+            snapshot.Shape == certificate.Shape &&
+            snapshot.ShapeVersion == certificate.ShapeVersion &&
+            snapshot.HasMotionPlan &&
+            snapshot.MotionPlan == certificate.Plan &&
+            snapshot.PoseVersion >= certificate.PoseVersion;
+    }
+
+    private static bool ProofGeometryMatches(EntitySnapshot snapshot, FatRegionSnapshot region)
+    {
+        if (snapshot.Orientation != region.Pose.Orientation ||
+            snapshot.ShapeVersion != region.Pose.ShapeVersion ||
+            snapshot.Shape != region.Shape)
+        {
+            return false;
+        }
+
+        if (snapshot.HasMotionPlan != region.Plan.HasValue)
+        {
+            return false;
+        }
+
+        return !snapshot.HasMotionPlan || snapshot.MotionPlan == region.Plan!.Value;
+    }
+
+    private bool IsOnPath(SafetyCertificate certificate, Position position, long nowTick)
+    {
+        if (nowTick < certificate.IssuedTick)
+        {
+            return false;
+        }
+
+        double seconds = (nowTick - certificate.IssuedTick) / (double)settings.TicksPerSecond;
+        Position start = certificate.StartPosition;
+        Position velocity = certificate.VelocityPerSecond;
+        double expectedX = start.X + velocity.X * seconds;
+        double expectedY = start.Y + velocity.Y * seconds;
+        double expectedZ = start.Z + velocity.Z * seconds;
+        if (!double.IsFinite(expectedX) || !double.IsFinite(expectedY) || !double.IsFinite(expectedZ))
+        {
+            return false;
+        }
+
+        double scale = Math.Max(1.0, Math.Max(Math.Abs(expectedX), Math.Max(Math.Abs(expectedY), Math.Abs(expectedZ))));
+        double tolerance = PositionTolerance * scale;
+        return Math.Abs(position.X - expectedX) <= tolerance &&
+            Math.Abs(position.Y - expectedY) <= tolerance &&
+            Math.Abs(position.Z - expectedZ) <= tolerance;
+    }
+
+    private bool RemoveCertificate(EntityHandle entity)
+    {
+        if (certificates.Remove(entity))
+        {
+            RevokedCertificateCount++;
+            return true;
+        }
+
+        return false;
+    }
+
+    private void RemoveCertificatesForSlot(int slot, EntityHandle keep)
+    {
+        scratchKeys.Clear();
+        foreach (EntityHandle key in certificates.Keys)
+        {
+            if (key.Slot == slot && key != keep)
+            {
+                scratchKeys.Add(key);
+            }
+        }
+
+        for (int i = 0; i < scratchKeys.Count; i++)
+        {
+            RemoveCertificate(scratchKeys[i]);
+        }
+    }
+
+    private bool IsOwned(EntityHandle entity)
+    {
+        return entity.Owner == owner && entity.Slot >= 0 && entity.Generation > 0;
+    }
+
+    private static bool IsFinite(Position value)
+    {
+        return double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Z);
+    }
+
+    private static bool IsValidMotion(MotionPlan plan)
+    {
+        return IsFinite(plan.VelocityPerSecond) &&
+            plan.ValidUntilTick >= 0 &&
+            (plan.Trust == MotionTrust.InstantaneousOnly || plan.Trust == MotionTrust.GuaranteedLinear);
+    }
+
+    private static bool IsValidRotation(Rotation rotation)
+    {
+        if (!double.IsFinite(rotation.X) || !double.IsFinite(rotation.Y) ||
+            !double.IsFinite(rotation.Z) || !double.IsFinite(rotation.W))
+        {
+            return false;
+        }
+
+        double normSquared = rotation.X * rotation.X + rotation.Y * rotation.Y +
+            rotation.Z * rotation.Z + rotation.W * rotation.W;
+        return double.IsFinite(normSquared) && Math.Abs(normSquared - 1.0) <= RotationNormTolerance;
+    }
+
+    private static bool IsValidShape(ShapeConfig shape)
+    {
+        if (!IsFinite(shape.LocalCenter) || !IsFinite(shape.Size) ||
+            !double.IsFinite(shape.Radius) || !double.IsFinite(shape.Height))
+        {
+            return false;
+        }
+
+        switch (shape.Kind)
+        {
+            case ShapeKind.Box:
+            {
+                return shape.Size.X > 0 && shape.Size.Y > 0 && shape.Size.Z > 0;
+            }
+            case ShapeKind.Sphere:
+            {
+                return shape.Radius > 0;
+            }
+            case ShapeKind.Capsule:
+            {
+                return shape.Radius > 0 && shape.Height > 0;
+            }
+            default:
+            {
+                return false;
+            }
+        }
+    }
+
+    private static bool IsBackendFailure(FatRegionOutcome outcome)
+    {
+        return outcome == FatRegionOutcome.InvalidHandle ||
+            outcome == FatRegionOutcome.InvalidInput ||
+            outcome == FatRegionOutcome.NotRegistered ||
+            outcome == FatRegionOutcome.AlreadyRegistered ||
+            outcome == FatRegionOutcome.MembershipRejected;
+    }
+
+    private static SafetySampleResult SampleResult(SafetySampleStatus status)
+    {
+        return new SafetySampleResult(status, default, default, false);
+    }
+}
