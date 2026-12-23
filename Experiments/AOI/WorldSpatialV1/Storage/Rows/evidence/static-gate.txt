@@ -1,0 +1,3 @@
+COMMAND: dotnet $CSharpGateDll 14.0 Experiments/AOI/WorldSpatialV1/Storage/Rows/DynamicRowStore.cs Experiments/AOI/WorldSpatialV1/Storage/Rows/ColdShapeRow.cs Experiments/AOI/WorldSpatialV1/Storage/Rows/HotRow.cs Experiments/AOI/WorldSpatialV1/Storage/Rows/SelfTest/Program.cs Experiments/AOI/WorldSpatialV1/tests/Independent/A02/Program.cs
+EXIT=0
+Checked C# files: 5; violations: 0

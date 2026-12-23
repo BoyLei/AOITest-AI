@@ -7,12 +7,12 @@ using WorldSpatial.V1.Storage.Rows;
 /// <summary>A02 开发侧自测入口：验证密集热行尾交换、冷热分离、尺寸更新与旧代拒绝；不是独立验收。</summary>
 internal static class Program
 {
-    private static readonly WorldSession World = new(41, 9);
-    private static readonly ShapeConfig BoxSmall = new(ShapeKind.Box, default, new Position(1, 2, 1), 0, 0);
-    private static readonly ShapeConfig BoxLarge = new(ShapeKind.Box, new Position(0.5, 0, 0), new Position(4, 2, 4), 0, 0);
-    private static readonly ShapeConfig Sphere = new(ShapeKind.Sphere, default, default, 2, 0);
-    private static readonly ShapeConfig Capsule = new(ShapeKind.Capsule, default, default, 1, 2);
-    private static readonly ShapeConfig[] Shapes = { BoxSmall, BoxLarge, Sphere, Capsule };
+    private static readonly WorldSession world = new(41, 9);
+    private static readonly ShapeConfig boxSmall = new(ShapeKind.Box, default, new Position(1, 2, 1), 0, 0);
+    private static readonly ShapeConfig boxLarge = new(ShapeKind.Box, new Position(0.5, 0, 0), new Position(4, 2, 4), 0, 0);
+    private static readonly ShapeConfig sphere = new(ShapeKind.Sphere, default, default, 2, 0);
+    private static readonly ShapeConfig capsule = new(ShapeKind.Capsule, default, default, 1, 2);
+    private static readonly ShapeConfig[] allShapes = { boxSmall, boxLarge, sphere, capsule };
 
     private static long checks;
 
@@ -61,18 +61,18 @@ internal static class Program
     private static void LifecycleAndTailFill()
     {
         var book = new PoseBook();
-        var store = new DynamicRowStore(World, book, 0);
-        Check(store.Owner == World && store.Count == 0 && store.ColdShapeReads == 0, "initial state");
-        Check(store.Create(1, BoxSmall with { Size = new Position(double.NaN, 1, 1) }) == default, "invalid shape rejected");
-        Check(store.Create(2, BoxSmall with { Size = new Position(-1, 1, 1) }) == default, "negative box rejected");
-        Check(store.Create(3, Sphere with { Radius = -1 }) == default, "negative radius rejected");
-        Check(store.Create(4, Capsule with { Height = 1 }) == default, "capsule height rejected");
+        var store = new DynamicRowStore(world, book, 0);
+        Check(store.Owner == world && store.Count == 0 && store.ColdShapeReads == 0, "initial state");
+        Check(store.Create(1, boxSmall with { Size = new Position(double.NaN, 1, 1) }) == default, "invalid shape rejected");
+        Check(store.Create(2, boxSmall with { Size = new Position(-1, 1, 1) }) == default, "negative box rejected");
+        Check(store.Create(3, sphere with { Radius = -1 }) == default, "negative radius rejected");
+        Check(store.Create(4, capsule with { Height = 1 }) == default, "capsule height rejected");
         Check(store.Create(5, new ShapeConfig((ShapeKind)99, default, default, 0, 0)) == default, "unknown shape rejected");
         Check(store.Count == 0 && book.Reads == 0 && store.ColdShapeReads == 0, "invalid create leaves store empty");
 
-        EntityHandle a = store.Create(10, BoxSmall);
-        EntityHandle b = store.Create(20, Sphere);
-        EntityHandle c = store.Create(30, Capsule);
+        EntityHandle a = store.Create(10, boxSmall);
+        EntityHandle b = store.Create(20, sphere);
+        EntityHandle c = store.Create(30, capsule);
         Check(a != default && b != default && c != default && a != b && b != c && a != c, "distinct handles");
         Check(store.Count == 3 && book.Reads == 0 && store.ColdShapeReads == 0, "three dense rows without reads");
         Check(store.TryGetHot(a, out HotRow ha) && ha.Handle == a && ha.DenseIndex == 0, "a at 0");
@@ -82,7 +82,7 @@ internal static class Program
         Check(store.TryGetHotAt(1, out HotRow h1) && h1 == hb, "dense 1 matches");
         Check(store.TryGetHotAt(2, out HotRow h2) && h2 == hc, "dense 2 matches");
         Check(!store.TryGetHotAt(3, out _) && !store.TryGetHotAt(-1, out _), "dense bounds");
-        Check(store.Create(10, BoxSmall) == default && store.Count == 3 &&
+        Check(store.Create(10, boxSmall) == default && store.Count == 3 &&
             store.TryFindById(10, out EntityHandle foundA) && foundA == a, "duplicate live id rejected");
         Check(store.TryFindById(30, out EntityHandle foundC) && foundC == c && !store.TryFindById(999, out _), "business lookup");
         Check(store.ColdShapeReads == 0 && book.Reads == 0, "hot lookups do not touch pose or cold shape");
@@ -98,7 +98,7 @@ internal static class Program
         book.Move(b, moved, 2);
         Check(store.TryReadPose(b, out RealPose updated) && updated.Position == moved && updated.PoseVersion == 2,
             "no independent writable coordinate copy");
-        Check(store.TryGetCold(c, out ColdShapeRow coldC) && coldC.Handle == c && coldC.Shape == Capsule && coldC.ShapeVersion == 1,
+        Check(store.TryGetCold(c, out ColdShapeRow coldC) && coldC.Handle == c && coldC.Shape == capsule && coldC.ShapeVersion == 1,
             "cold row c");
         long coldReads = store.ColdShapeReads;
         Check(coldReads == 1, "cold read counted");
@@ -110,7 +110,7 @@ internal static class Program
         Check(store.Remove(b) == WriteStatus.Queued, "remove middle");
         Check(store.Count == 2, "count after middle remove");
         Check(!store.TryGetHot(b, out _) && !store.TryGetCold(b, out _) && !store.TryReadPose(b, out _), "removed handle rejected");
-        Check(store.Remove(b) == WriteStatus.InvalidHandle && store.SetShape(b, BoxLarge) == WriteStatus.InvalidHandle,
+        Check(store.Remove(b) == WriteStatus.InvalidHandle && store.SetShape(b, boxLarge) == WriteStatus.InvalidHandle,
             "removed handle updates rejected");
         Check(!store.TryFindById(20, out _) && store.TryFindById(10, out EntityHandle fa) && fa == a &&
             store.TryFindById(30, out EntityHandle fc) && fc == c, "business lookup after remove");
@@ -121,7 +121,7 @@ internal static class Program
         Check(!store.TryGetHotAt(2, out _), "old tail slot cleared");
         Check(store.TryReadPose(c, out RealPose pc) && pc.Position == new Position(7, 2, -5), "tail pose unchanged");
         Check(store.ColdShapeReads == marker, "tail fill does not read cold rows");
-        Check(store.TryGetCold(c, out ColdShapeRow movedCold) && movedCold.Handle == c && movedCold.Shape == Capsule &&
+        Check(store.TryGetCold(c, out ColdShapeRow movedCold) && movedCold.Handle == c && movedCold.Shape == capsule &&
             movedCold.ShapeVersion == 1, "tail cold association unchanged");
         Check(store.ColdShapeReads == marker + 1, "explicit tail cold read counted");
 
@@ -132,23 +132,23 @@ internal static class Program
         Check(store.ColdShapeReads == tailMarker, "tail removal does not read cold rows");
         Check(store.Remove(a) == WriteStatus.Queued && store.Count == 0, "remove last");
         Check(!store.TryGetHotAt(0, out _) && !store.TryGetCold(a, out _) && !store.TryFindById(10, out _), "empty after last remove");
-        EntityHandle d = store.Create(40, BoxLarge);
+        EntityHandle d = store.Create(40, boxLarge);
         Check(d != default && store.Count == 1 && store.TryGetHot(d, out HotRow hd) && hd.DenseIndex == 0,
             "create after empty starts at dense 0");
         book.Set(d, new Position(0, 0, 0), 1, 1);
-        Check(store.TryGetCold(d, out ColdShapeRow coldD) && coldD.Shape == BoxLarge && coldD.ShapeVersion == 1,
+        Check(store.TryGetCold(d, out ColdShapeRow coldD) && coldD.Shape == boxLarge && coldD.ShapeVersion == 1,
             "create after empty has fresh cold row");
     }
 
     private static void ContinuousCreateAndChurn()
     {
         var book = new PoseBook();
-        var store = new DynamicRowStore(World, book, 1);
+        var store = new DynamicRowStore(world, book, 1);
         var expected = new List<EntityHandle>();
         var shapes = new Dictionary<EntityHandle, ShapeConfig>();
         for (int i = 0; i < 300; i++)
         {
-            ShapeConfig shape = Shapes[i % Shapes.Length];
+            ShapeConfig shape = allShapes[i % allShapes.Length];
             EntityHandle handle = store.Create(1000 + i, shape);
             Check(handle != default && store.Count == expected.Count + 1, "continuous create " + i);
             Check(store.TryFindById(1000 + i, out EntityHandle looked) && looked == handle, "continuous lookup " + i);
@@ -173,10 +173,10 @@ internal static class Program
             VerifyDense(store, expected, shapes, book, "after remove mode " + modes[m]);
         }
 
-        EntityHandle appended = store.Create(2000, BoxLarge);
+        EntityHandle appended = store.Create(2000, boxLarge);
         Check(appended != default, "append after removals");
         expected.Add(appended);
-        shapes.Add(appended, BoxLarge);
+        shapes.Add(appended, boxLarge);
         book.Set(appended, new Position(2000, 0, 0), 1, 1);
         VerifyDense(store, expected, shapes, book, "append");
     }
@@ -205,20 +205,20 @@ internal static class Program
     private static void ResizeAndStaleHandle()
     {
         var book = new PoseBook();
-        var store = new DynamicRowStore(World, book, 4, 2);
-        EntityHandle first = store.Create(5, BoxSmall);
+        var store = new DynamicRowStore(world, book, 4, 2);
+        EntityHandle first = store.Create(5, boxSmall);
         Check(first != default, "create first");
         Position fixedPosition = new(3, 0, 4);
         book.Set(first, fixedPosition, 1, 1);
         long coldReads = store.ColdShapeReads;
-        Check(store.SetShape(first, BoxLarge) == WriteStatus.Queued, "resize accepted");
+        Check(store.SetShape(first, boxLarge) == WriteStatus.Queued, "resize accepted");
         Check(store.ColdShapeReads == coldReads, "resize does not count as cold read");
-        Check(store.TryGetCold(first, out ColdShapeRow resized) && resized.Shape == BoxLarge && resized.ShapeVersion == 2,
+        Check(store.TryGetCold(first, out ColdShapeRow resized) && resized.Shape == boxLarge && resized.ShapeVersion == 2,
             "shape version advanced");
-        Check(store.SetShape(first, BoxLarge) == WriteStatus.Queued &&
+        Check(store.SetShape(first, boxLarge) == WriteStatus.Queued &&
             store.TryGetCold(first, out ColdShapeRow same) && same.ShapeVersion == 2, "same shape keeps version");
-        Check(store.SetShape(first, Capsule with { Height = 1 }) == WriteStatus.InvalidInput &&
-            store.TryGetCold(first, out ColdShapeRow still) && still.Shape == BoxLarge && still.ShapeVersion == 2,
+        Check(store.SetShape(first, capsule with { Height = 1 }) == WriteStatus.InvalidInput &&
+            store.TryGetCold(first, out ColdShapeRow still) && still.Shape == boxLarge && still.ShapeVersion == 2,
             "invalid resize rejected");
         Check(store.TryGetHot(first, out HotRow hotBefore) && hotBefore.DenseIndex == 0 && hotBefore.Handle == first,
             "resize leaves dense slot stable");
@@ -226,34 +226,34 @@ internal static class Program
             beforePose.PoseVersion == 1, "resize leaves authoritative pose");
 
         Check(store.Remove(first) == WriteStatus.Queued, "remove first");
-        EntityHandle firstAgain = store.Create(5, Sphere);
+        EntityHandle firstAgain = store.Create(5, sphere);
         Check(firstAgain != default && firstAgain != first && firstAgain.Slot == first.Slot &&
             firstAgain.Generation > first.Generation, "rebirth on new generation");
         Check(store.Count == 1 && store.TryGetHot(firstAgain, out HotRow reborn) && reborn.DenseIndex == 0,
             "reborn at dense 0");
         book.Set(firstAgain, new Position(8, 0, 8), 1, 1);
-        Check(store.TryGetCold(firstAgain, out ColdShapeRow fresh) && fresh.Shape == Sphere && fresh.ShapeVersion == 1,
+        Check(store.TryGetCold(firstAgain, out ColdShapeRow fresh) && fresh.Shape == sphere && fresh.ShapeVersion == 1,
             "reborn fresh cold shape");
-        Check(store.SetShape(first, BoxLarge) == WriteStatus.InvalidHandle, "old handle cannot resize new entity");
+        Check(store.SetShape(first, boxLarge) == WriteStatus.InvalidHandle, "old handle cannot resize new entity");
         Check(store.Remove(first) == WriteStatus.InvalidHandle, "old handle cannot remove new entity");
         Check(!store.TryGetHot(first, out _) && !store.TryGetCold(first, out _) && !store.TryReadPose(first, out _),
             "old handle cannot read new entity");
-        Check(store.TryGetCold(firstAgain, out ColdShapeRow untouched) && untouched.Shape == Sphere &&
+        Check(store.TryGetCold(firstAgain, out ColdShapeRow untouched) && untouched.Shape == sphere &&
             untouched.ShapeVersion == 1, "old handle did not alter new cold shape");
         EntityHandle forged = firstAgain with { Generation = firstAgain.Generation + 1 };
         EntityHandle wrongWorld = firstAgain with { Owner = new WorldSession(999, 9) };
         EntityHandle wrongSession = firstAgain with { Owner = new WorldSession(41, 10) };
-        Check(store.SetShape(forged, BoxLarge) == WriteStatus.InvalidHandle &&
-            store.SetShape(wrongWorld, BoxLarge) == WriteStatus.InvalidHandle &&
-            store.SetShape(wrongSession, BoxLarge) == WriteStatus.InvalidHandle, "forged and foreign handles rejected");
+        Check(store.SetShape(forged, boxLarge) == WriteStatus.InvalidHandle &&
+            store.SetShape(wrongWorld, boxLarge) == WriteStatus.InvalidHandle &&
+            store.SetShape(wrongSession, boxLarge) == WriteStatus.InvalidHandle, "forged and foreign handles rejected");
         Check(!store.TryGetHot(wrongWorld, out _) && !store.TryGetHot(wrongSession, out _) &&
             store.Remove(wrongWorld) == WriteStatus.InvalidHandle, "foreign reads and removes rejected");
 
-        var limited = new DynamicRowStore(World, new PoseBook(), 1, 1);
-        EntityHandle old = limited.Create(77, BoxSmall);
+        var limited = new DynamicRowStore(world, new PoseBook(), 1, 1);
+        EntityHandle old = limited.Create(77, boxSmall);
         Check(old != default && old.Generation == 1, "limited create");
         Check(limited.Remove(old) == WriteStatus.Queued, "limited remove");
-        EntityHandle retired = limited.Create(77, BoxSmall);
+        EntityHandle retired = limited.Create(77, boxSmall);
         Check(retired != default && retired != old && retired.Slot != old.Slot, "retired slot never reused");
         Check(!limited.TryGetHot(old, out _) && limited.Remove(old) == WriteStatus.InvalidHandle,
             "retired handle rejected");
@@ -264,10 +264,10 @@ internal static class Program
     private static void ColdHotIsolation()
     {
         var book = new PoseBook();
-        var store = new DynamicRowStore(World, book, 2);
-        EntityHandle a = store.Create(1, BoxSmall);
-        EntityHandle b = store.Create(2, Sphere);
-        EntityHandle c = store.Create(3, Capsule);
+        var store = new DynamicRowStore(world, book, 2);
+        EntityHandle a = store.Create(1, boxSmall);
+        EntityHandle b = store.Create(2, sphere);
+        EntityHandle c = store.Create(3, capsule);
         Check(a != default && b != default && c != default && store.ColdShapeReads == 0 && book.Reads == 0,
             "create writes without shape or pose reads");
         book.Set(a, new Position(1, 1, 1), 1, 1);
@@ -284,29 +284,29 @@ internal static class Program
         Check(store.Remove(b) == WriteStatus.Queued && store.ColdShapeReads == 0,
             "middle remove only fixes association without cold read");
         Check(store.TryGetCold(c, out _) && store.ColdShapeReads == 1, "explicit cold read counted once");
-        Check(store.SetShape(a, BoxLarge) == WriteStatus.Queued && store.ColdShapeReads == 1,
+        Check(store.SetShape(a, boxLarge) == WriteStatus.Queued && store.ColdShapeReads == 1,
             "resize writes cold without cold read");
-        Check(store.SetShape(c, Capsule) == WriteStatus.Queued && store.ColdShapeReads == 1,
+        Check(store.SetShape(c, capsule) == WriteStatus.Queued && store.ColdShapeReads == 1,
             "same-shape write does not read");
         Check(!store.TryGetCold(default, out _) && store.ColdShapeReads == 1, "missed cold lookup not counted");
         Check(!store.TryReadPose(default, out _) && book.Reads == poseReads + 1, "invalid pose read skips authoritative view");
 
-        var missing = new DynamicRowStore(World, new PoseBook(), 1);
-        EntityHandle only = missing.Create(9, BoxSmall);
+        var missing = new DynamicRowStore(world, new PoseBook(), 1);
+        EntityHandle only = missing.Create(9, boxSmall);
         Check(only != default && !missing.TryReadPose(only, out RealPose none) && none == default,
             "missing authoritative pose returns default");
-        var foreignReader = new DynamicRowStore(World, new ForeignPoseReader(), 1);
-        EntityHandle foreignEntity = foreignReader.Create(9, BoxSmall);
+        var foreignReader = new DynamicRowStore(world, new ForeignPoseReader(), 1);
+        EntityHandle foreignEntity = foreignReader.Create(9, boxSmall);
         Check(foreignEntity != default && !foreignReader.TryReadPose(foreignEntity, out RealPose wrong),
             "mismatched pose owner rejected");
-        Check(Throws<ArgumentNullException>(() => new DynamicRowStore(World, null!)), "null pose reader rejected");
+        Check(Throws<ArgumentNullException>(() => new DynamicRowStore(world, null!)), "null pose reader rejected");
         Check(Throws<ArgumentOutOfRangeException>(() => new DynamicRowStore(new WorldSession(0, 1), book)),
             "zero world rejected");
         Check(Throws<ArgumentOutOfRangeException>(() => new DynamicRowStore(new WorldSession(1, 0), book)),
             "zero session rejected");
-        Check(Throws<ArgumentOutOfRangeException>(() => new DynamicRowStore(World, book, -1)),
+        Check(Throws<ArgumentOutOfRangeException>(() => new DynamicRowStore(world, book, -1)),
             "negative capacity rejected");
-        Check(Throws<ArgumentOutOfRangeException>(() => new DynamicRowStore(World, book, 1, 0)),
+        Check(Throws<ArgumentOutOfRangeException>(() => new DynamicRowStore(world, book, 1, 0)),
             "zero generation limit rejected");
     }
 
@@ -314,7 +314,7 @@ internal static class Program
     {
         var random = new Random(seed);
         var book = new PoseBook();
-        var store = new DynamicRowStore(World, book, 0);
+        var store = new DynamicRowStore(world, book, 0);
         var order = new List<EntityHandle>();
         var cold = new Dictionary<EntityHandle, ColdShapeRow>();
         var stale = new List<EntityHandle>();
@@ -325,7 +325,7 @@ internal static class Program
             if (order.Count == 0 || action < 6)
             {
                 long id = nextId++;
-                ShapeConfig shape = Shapes[random.Next(Shapes.Length)];
+                ShapeConfig shape = allShapes[random.Next(allShapes.Length)];
                 EntityHandle handle = store.Create(id, shape);
                 Check(handle != default, "random create");
                 book.Set(handle, new Position(id, 0, -id), 1, 1);
@@ -345,14 +345,14 @@ internal static class Program
                 stale.Add(victim);
                 Check(!store.TryGetHot(victim, out _) && !store.TryGetCold(victim, out _) &&
                     store.Remove(victim) == WriteStatus.InvalidHandle &&
-                    store.SetShape(victim, BoxSmall) == WriteStatus.InvalidHandle, "random stale rejected");
+                    store.SetShape(victim, boxSmall) == WriteStatus.InvalidHandle, "random stale rejected");
             }
             else
             {
                 int index = random.Next(order.Count);
                 EntityHandle target = order[index];
                 ColdShapeRow prior = cold[target];
-                ShapeConfig next = Shapes[random.Next(Shapes.Length)];
+                ShapeConfig next = allShapes[random.Next(allShapes.Length)];
                 Check(store.SetShape(target, next) == WriteStatus.Queued, "random resize");
                 long version = next == prior.Shape ? prior.ShapeVersion : prior.ShapeVersion + 1;
                 cold[target] = new ColdShapeRow(target, next, version);

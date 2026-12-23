@@ -7,10 +7,35 @@ using WorldSpatial.V1.Storage.Handles;
 namespace WorldSpatial.V1.Storage.Rows;
 
 /// <summary>动态实体的密集热行与独立冷体型存储；单写者，按稳定 Handle 校验归属并维护连续行关联。</summary>
+/// <remarks>
+/// Create/Remove/SetShape 在调用内直接提交存储状态并返回 WriteStatus.Queued，不等待外层 Tick 或发布；集成方必须在正式发布前保持这些写入对外不可见。
+/// SetShape 只递增冷行 ShapeVersion，不改只读权威姿态的 RealPose.ShapeVersion；A03/A23 等集成方须明确哪一侧版本驱动几何失效并由谁推进。
+/// </remarks>
 public sealed class DynamicRowStore
 {
     /// <summary>冷区单条体型配置及其独立形状版本，不随密集热行尾交换移动。</summary>
-    private readonly record struct ColdRecord(ShapeConfig Shape, long ShapeVersion);
+    private readonly record struct ColdRecord
+    {
+        /// <summary>冷区保存的体型配置。</summary>
+        public ShapeConfig Shape { get; init; }
+
+        /// <summary>该实体冷体型的版本；有效形状变化时递增。</summary>
+        public long ShapeVersion { get; init; }
+
+        /// <summary>按体型配置与形状版本创建冷记录。</summary>
+        public ColdRecord(ShapeConfig shape, long shapeVersion)
+        {
+            Shape = shape;
+            ShapeVersion = shapeVersion;
+        }
+
+        /// <summary>解构为体型配置与形状版本。</summary>
+        public void Deconstruct(out ShapeConfig shape, out long shapeVersion)
+        {
+            shape = Shape;
+            shapeVersion = ShapeVersion;
+        }
+    }
 
     private readonly WorldSession owner;
     private readonly ICommittedPoseReader poses;
@@ -63,7 +88,7 @@ public sealed class DynamicRowStore
         return handles.TryFindById(entityId, out handle);
     }
 
-    /// <summary>创建实体身份并尾插热行与冷配置；无效形状、仍存活的重复业务 ID 或满容量时返回 default。</summary>
+    /// <summary>创建实体身份并尾插热行与冷配置；无效形状、仍存活的重复业务 ID 或槽表冲突时返回 default，数组达到上限时抛 InvalidOperationException。</summary>
     public EntityHandle Create(long entityId, ShapeConfig shape)
     {
         if (!IsValidShape(shape))
