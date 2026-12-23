@@ -1,0 +1,62 @@
+{
+  "caseId": "hole.entered.later",
+  "failures": [
+    "{\u0022id\u0022:\u0022hole.entered.later.horizon\u0022,\u0022expected\u0022:79,\u0022actual\u0022:80}",
+    "{\u0022id\u0022:\u0022hole.entered.later.nextCheckTick\u0022,\u0022expected\u0022:79,\u0022actual\u0022:80}",
+    "{\u0022id\u0022:\u0022hole.entered.later.sweep.maxX\u0022,\u0022expected\u0022:true,\u0022actual\u0022:false}"
+  ],
+  "request": {
+    "NowTick": 0,
+    "TicksPerSecond": 1000,
+    "Position": {
+      "X": 7.2,
+      "Y": 0,
+      "Z": 0
+    },
+    "Orientation": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0,
+      "W": 1
+    },
+    "Shape": {
+      "Kind": 0,
+      "LocalCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Size": {
+        "X": 0.8,
+        "Y": 1,
+        "Z": 1
+      },
+      "Radius": 0,
+      "Height": 0
+    },
+    "Plan": {
+      "VelocityPerSecond": {
+        "X": 5,
+        "Y": 0,
+        "Z": 0
+      },
+      "ValidUntilTick": 100000,
+      "Revision": 1,
+      "Trust": 1
+    },
+    "CellWidth": 8,
+    "registeredCells": [
+      "0,-1",
+      "0,0",
+      "1,-1"
+    ],
+    "WorldLimitTicks": 200,
+    "Regions": {
+      "VisibleTicks": 9223372036854775807,
+      "PreloadTicks": 9223372036854775807,
+      "ExternalTicks": 9223372036854775807,
+      "StrictestTicks": 9223372036854775807
+    },
+    "ExistingNextCheckTick": null
+  }
+}
