@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <Compile Include="ReplayIdentity.cs" />
+    <Compile Include="ReplayEvents.cs" />
+    <Compile Include="ReplayDigest.cs" />
+    <Compile Include="ReplayValidation.cs" />
+    <Compile Include="ReplayGeometry.cs" />
+    <Compile Include="ReplayScript.cs" />
+    <Compile Include="ReplayScenario.cs" />
+    <Compile Include="ReplayTruth.cs" />
+    <Compile Include="FineClipOracle.cs" />
+    <Compile Include="ContinuityOracle.cs" />
+  </ItemGroup>
+</Project>

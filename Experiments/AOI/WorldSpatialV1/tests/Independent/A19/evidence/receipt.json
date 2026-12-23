@@ -1,0 +1,53 @@
+{
+  "taskId": "job-f96bk_q8",
+  "card": "A19",
+  "scope": "M01 连续回放和坏输入负控独立验收",
+  "productCommit": "463990330f2d54f459aa0375fa27b567f8177a68",
+  "productMatchCommit": true,
+  "productFiles": 18,
+  "productAggregateSha256": "770b3f6bdff1b244d1fb4a6312134744f1876923c2e5f7f78053cd451161229d",
+  "productSha256": {
+    "TestHarness/Replay/ReplayScenario.cs": "0b237f483546bd88da940d18473a747d1c2809c00f038f359332848952535471",
+    "TestHarness/Replay/ReplayScript.cs": "057a3928d175edb9f106f21f1339194a727faf54cf21e1fad4614babb3bf4d28",
+    "TestHarness/Replay/ReplayTruth.cs": "65ad6aa2052b4a6b150299c1cb69da2c23480f84d730ff0387a7bdb889b73689",
+    "TestHarness/Replay/ReplayIdentity.cs": "78c07846b7310d4d50e7f558f47c362f0903b059adff7bf34972628fa5c66fa2",
+    "TestHarness/Replay/ContinuityOracle.cs": "6baf94851fb53a5093f893e2c389d985d7602a7b92f12fa7d56bd367d25781c0",
+    "TestHarness/Replay/FineClipOracle.cs": "c3900b55b5c1e461971ceb9e2a20020bc6fab323aadf8b57bbdd0672df68c69f",
+    "TestHarness/Replay/WorldSpatial.A19.csproj": "93b192a7b830068d251f719628306f4a14166a3c95eb3a664f2d1dbfacb1c79d"
+  },
+  "testEntry": "Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Independent.csproj",
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Independent.csproj -c Release",
+  "exitCode": 0,
+  "caseCount": 21,
+  "passCount": 21,
+  "failureCount": 0,
+  "identityDomainCases": 3,
+  "seedMatrixCases": 7,
+  "trajectoryTruthCases": 5,
+  "negativeControls": 6,
+  "seedDomain": {
+    "rejected": ["-1", "long.MinValue"],
+    "acceptedAndReplayed": ["0", "1", "4294967296 (2^32)", "4294967297 (2^32+1)", "long.MaxValue"],
+    "note": "C2/design-26/A00 do not prescribe replay seed signedness; A19 declares a nonnegative 64-bit domain. Rejection of negative seeds is A19's declared contract, not a frozen C2 mandate."
+  },
+  "observedSeedDigestsNotTruth": {
+    "0": {"productDigest": "56fcd39e19df527f3bebb0ef53ddad952d4fa1ea5ee1628e42fd590c62dd8d0e", "independentFingerprint": "0cab02670c74a22046c21cb9b6269fa6dc045577de4c52912f21f421a200951e"},
+    "1": {"productDigest": "545749383a98e803e47b95a292550ea418203f021ae037ceab9908e16cd1d9f4", "independentFingerprint": "391a6b93d1a6ba573a7648126dfd6edde9a8461af41dbd27b6eabb009a06e0a9"},
+    "4294967296": {"productDigest": "52f9580981b8c29bf21fc2904d6432c73552751a30e81997a3665d55462f9f14", "independentFingerprint": "5eee8e32446e164672088a486588973b42256eb5898aef196db0f48fd4fe7536"},
+    "4294967297": {"productDigest": "4c7abd36f19ce64dc8a76ddf85d1ef60e66f3d64de65f6321054038038e24eed", "independentFingerprint": "a7cf405f7e0b2ea1cc6672b845849f8171949886efe1b7cf02aa32d15d184d42"},
+    "9223372036854775807": {"productDigest": "992bf13d36cefa32a6c1013a109788d4bec31b5f4fce00b9c84e7930c85a80b4", "independentFingerprint": "3801d3c794cb8027ad328017ea134f8f1c69f7901dc79d9a50b0c6a5af541ce3"}
+  },
+  "staticGate": {
+    "command": "python3 ~/agent-standards/tools/change_gate.py check --project . --baseline <hyf-A19.json> --dotnet <dotnet> --checker <CSharpGate.dll> --language 14.0 --allow <本卡产品与测试全部新增文件>",
+    "checkedCSharpFiles": 13,
+    "violations": 0,
+    "exitCode": 0
+  },
+  "evidence": ["evidence/independent.stdout", "evidence/receipt.json"],
+  "unverified": [
+    "未接入 IAoiWorld 或真实运动/调度后端；非 A21/A23/A24 集成验收",
+    "未运行 Unity 编辑器、未做性能跑分",
+    "原工程 Assets 格式既有错误仅披露，未修改、未声称全工程通过",
+    "preflight.py 返回 STALE entry 记录，依可信现行正文继续"
+  ]
+}
