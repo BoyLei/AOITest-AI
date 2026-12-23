@@ -1,0 +1,50 @@
+{
+  "taskId": "A05",
+  "card": "F02 dynamic geometry + O03 on-demand count",
+  "productCommit": "691c2d4d32504a9dbbcac8b65448d6039cd487ec",
+  "runtime": "dotnet 10.0.15",
+  "architecture": "Arm64",
+  "status": "PASS",
+  "assertions": 52,
+  "failures": 0,
+  "firstError": "none",
+  "cases": [
+    "G01 cross-axis-only-separated rotated box and registration scalar",
+    "G02 closed-boundary tangency for sphere / box / capsule / tilted box",
+    "G03 rotated off-center box and contract center example",
+    "G04 rotated capsule and degenerate height=2r",
+    "G05 concave planar/solid L, hole cells, original mesh and analytic static",
+    "G06 on-demand counts, two-observer version sharing and invalidation",
+    "G07 200 static frames without reconstruction"
+  ],
+  "negativeControls": [
+    "rotated box AABB-hit but SAT-separate on cross axis only",
+    "concave hole box inside AABB must not intersect",
+    "off-plane / separated tangency probes must not intersect",
+    "invalid shape / pose / margin / identity rejected without cache mutation"
+  ],
+  "unverified": [
+    "Unity runtime, full AOI world integration and A22 cloud performance (not in A05 scope)"
+  ],
+  "productSha256": {
+    "Geometry/BodyGeometry.cs": "6e01a3df24b5b89da9956e6b86060a5933ff0e55c310cf78e57f6cf88faa7d00",
+    "Geometry/GeometryMath.cs": "ca5f95e8f8edc65325fbb9773515ac6ce63f9c899ac648c8d5e89cd6595c3f4e",
+    "Geometry/OnDemandGeometry.cs": "08ab3c6984a07ccc71eb14d524e3a2ee5b390a32b4f2888f6615336159fa45a3",
+    "Geometry/ShapeGeometry.cs": "966d27f29fdbbd00df55bf13f4d4db695be4af03501a58e5cd7413b60c90f11b",
+    "Geometry/StaticGeometry.cs": "672761e0428956c32c8d28a491d711c35ed7b86a4f52a34b5f6e43f55e0444f7",
+    "Geometry/WorldBounds.cs": "9c92af37da8cdc32642d5315d47ac6617ae7cc90a43a22eca3b44a7017990b1a",
+    "Geometry/WorldSpatial.A05.csproj": "861e827b4140fe4d5dc329b3e28789107b0b115ad66f750c2a2e26770426b487",
+    "Geometry/SelfTest/NuGet.Config": "3eb413f39fb8791745d58c6769618f9ada15a480caca042d72838817c4b7c359",
+    "Geometry/SelfTest/Program.cs": "ec9440eafd463c9a178bdf3509d3cb47bbc9efba2fd66955fd5c13b7ddd1001b",
+    "Geometry/SelfTest/SelfTest.csproj": "79b0f75e515cae4626ab2f053e2babbf5fe541835b405a35a6b7d5d033a6dea8"
+  },
+  "suiteSha256": {
+    "Independent.csproj": "c3ce3e436e326eee2cff939e1c14dccec2093272c4042c7264ba9b4f5939ac25",
+    "Program.cs": "43fdf6377856e4e371e0ea2206d423a39a358fc4e0c69c2cdd3ddea7d6a518ab",
+    "Harness.cs": "98fc7960cc4143aa630d1ad99701c693e4f44119c18dd526cf5b28d5d00d2807",
+    "Oracle.cs": "1848fe328718e8bb337b36dbdc58fa969463daa6b668645ad0e54632eddae61e",
+    "DynamicCases.cs": "a1c44c022ff0b1b1c2843411dd8ef9b14c6fc94a0c9af3a49e77f3300a69eeea",
+    "StaticCases.cs": "5169590a8a893ea71beeb333263578fc9e9b4d27fb62edba1c402f9143d95e99"
+  },
+  "evidence": ["evidence/receipt.json", "evidence/trace.jsonl"]
+}

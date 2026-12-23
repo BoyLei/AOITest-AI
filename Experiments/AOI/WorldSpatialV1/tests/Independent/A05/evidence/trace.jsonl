@@ -1,0 +1,52 @@
+{"case":"G01","check":"scalar-margin-bounds","status":"PASS","detail":"expected=OracleBounds { minX = -5.288139720814413, minY = -1.0866025403784443, minZ = -3.793301270189222, maxX = 5.288139720814413, maxY = 1.0866025403784443, maxZ = 3.793301270189222 };actual=WorldBounds { MinX = -5.288139720814413, MinY = -1.0866025403784443, MinZ = -3.793301270189222, MaxX = 5.288139720814413, MaxY = 1.0866025403784443, MaxZ = 3.793301270189222, IsValid = True, SizeX = 10.576279441628825, SizeY = 2.1732050807568886, SizeZ = 7.586602540378444 }"}
+{"case":"G01","check":"scalar-does-not-materialize-b","status":"PASS","detail":"scalar=1;bodyBuild=0;cached=0"}
+{"case":"G01","check":"hand-derived-axes","status":"PASS","detail":"expected=(0.866025,0,-0.5)|(0.433013,0.5,0.75)|(0.25,-0.866025,0.433013);actual=Position { X = 0.8660254037844386, Y = 5.551115123125783E-17, Z = -0.5 }|Position { X = 0.43301270189221924, Y = 0.5000000000000001, Z = 0.75 }|Position { X = 0.2500000000000001, Y = -0.8660254037844386, Z = 0.4330127018922194 }"}
+{"case":"G01","check":"hand-derived-bounds","status":"PASS","detail":"center=origin;bounds=±(4.78814,0.58660,3.29330);actual=WorldBounds { MinX = -4.788139720814413, MinY = -0.5866025403784443, MinZ = -3.293301270189222, MaxX = 4.788139720814413, MaxY = 0.5866025403784443, MaxZ = 3.293301270189222, IsValid = True, SizeX = 9.576279441628825, SizeY = 1.1732050807568886, SizeZ = 6.586602540378444 }"}
+{"case":"G01","check":"first-body-build","status":"PASS","detail":"build=1;cached=1"}
+{"case":"G01","check":"cross-axis-only-separation","status":"PASS","detail":"hand-pinned SAT false: only worldY x axisX separates, gap=0.81603"}
+{"case":"G01","check":"cross-axis-neighbor-hit","status":"PASS","detail":"hand-pinned SAT true for AABB center (0,0,-1.5)"}
+{"case":"G01","check":"aabb-coarse-hit-but-sat-separate","status":"PASS","detail":"AABB [-3.5,-0.5,3.25]x[-0.5,0.5]x[3.25,4.25] inside OBB AABB;SAT false gap=0.14856;neighbor true"}
+{"case":"G01","check":"independent-sat-grid","status":"PASS","detail":"matches=25/25"}
+{"case":"G01","check":"hand-pinned-contained-points","status":"PASS","detail":"local halfX=5,halfZ=0.1;inside 4.9/0.05,outside 5.1/0.15"}
+{"case":"G02","check":"sphere-tangent","status":"PASS","detail":"contact at x=2 true;x=2.01 false"}
+{"case":"G02","check":"box-face-corner-tangent","status":"PASS","detail":"face x=2 true;corner (2,2,2) true;outside false"}
+{"case":"G02","check":"capsule-side-tangent","status":"PASS","detail":"radius=1,halfSegment=2;contact true;outside false"}
+{"case":"G02","check":"rotated-box-face-tangent","status":"PASS","detail":"face point=Position { X = 0, Y = 0, Z = -5 };touch true;0.5m outward false"}
+{"case":"G03","check":"contract-rotated-center","status":"PASS","detail":"expected=(10,0,-1);actual=Position { X = 10, Y = 0, Z = -1.0000000000000002 }"}
+{"case":"G03","check":"contract-rotated-bounds","status":"PASS","detail":"expected=[9,11]x[-1,1]x[-2,0];actual=WorldBounds { MinX = 9, MinY = -1, MinZ = -2.000000000000001, MaxX = 11, MaxY = 1, MaxZ = 2.220446049250313E-16, IsValid = True, SizeX = 2, SizeY = 2, SizeZ = 2.000000000000001 }"}
+{"case":"G03","check":"contract-rotated-axes","status":"PASS","detail":"AxisX=(0,0,-1);AxisY=(0,1,0);AxisZ=(1,0,0)"}
+{"case":"G03","check":"contract-rotated-membership","status":"PASS","detail":"center/passes true;world origin side false;box membership matches rotated shape"}
+{"case":"G03","check":"general-rotated-off-center","status":"PASS","detail":"center=Position { X = 0, Y = -3, Z = -4 };bounds=WorldBounds { MinX = -1, MinY = -4, MinZ = -6, MaxX = 1, MaxY = -2, MaxZ = -2, IsValid = True, SizeX = 2, SizeY = 2, SizeZ = 4 }"}
+{"case":"G03","check":"registration-matches-body-bounds-plus-margin","status":"PASS","detail":"expected=OracleBounds { minX = -1.25, minY = -4.25, minZ = -6.25, maxX = 1.25, maxY = -1.75, maxZ = -1.75 };actual=WorldBounds { MinX = -1.25, MinY = -4.25, MinZ = -6.25, MaxX = 1.25, MaxY = -1.75, MaxZ = -1.75, IsValid = True, SizeX = 2.5, SizeY = 2.5, SizeZ = 4.5 }"}
+{"case":"G03","check":"independent-point-grid","status":"PASS","detail":"matches=9/9"}
+{"case":"G04","check":"rotated-capsule-bounds","status":"PASS","detail":"oracle=OracleBounds { minX = 0, minY = -1, minZ = -0.5, maxX = 6, maxY = 1, maxZ = 1.5 };actual=WorldBounds { MinX = 0, MinY = -1, MinZ = -0.5, MaxX = 6, MaxY = 1, MaxZ = 1.5, IsValid = True, SizeX = 6, SizeY = 2, SizeZ = 2 }"}
+{"case":"G04","check":"rotated-capsule-cap-membership","status":"PASS","detail":"radius=1;halfSegment=2;caps and center true;3.5 along axis false"}
+{"case":"G04","check":"independent-capsule-bounds-grid","status":"PASS","detail":"matches=49/49"}
+{"case":"G04","check":"degenerate-height-equals-diameter","status":"PASS","detail":"halfSegment=0;bounded by radius=1.5;actual=WorldBounds { MinX = -6.5, MinY = 0.5, MinZ = -1.5, MaxX = -3.5, MaxY = 3.5, MaxZ = 1.5, IsValid = True, SizeX = 3, SizeY = 3, SizeZ = 3 }"}
+{"case":"G06","check":"normal-movement-no-b","status":"PASS","detail":"scalar=60;bodyBuild=0;cached=0"}
+{"case":"G06","check":"two-observers-share-version","status":"PASS","detail":"same instance;build=1;reuse=1;invalidation=0;cached=1"}
+{"case":"G06","check":"pose-revision-invalidates","status":"PASS","detail":"build=2;invalidation=1;cached=1"}
+{"case":"G06","check":"shape-revision-invalidates","status":"PASS","detail":"build=3;invalidation=2;cached=1"}
+{"case":"G06","check":"same-version-different-shape-rebuilds","status":"PASS","detail":"build=4;invalidation=3;cached=1"}
+{"case":"G06","check":"explicit-invalidate","status":"PASS","detail":"invalidate=true;invalidation=4;cached=0"}
+{"case":"G06","check":"double-invalidate-no-count","status":"PASS","detail":"invalidate=false;invalidation unchanged"}
+{"case":"G06","check":"invalid-identity-throws","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"G06","check":"negative-margin-rejected","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"G06","check":"nan-margin-rejected","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"G06","check":"nonfinite-position-rejected","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"G06","check":"invalid-capsule-shape-rejected","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"G06","check":"zero-quaternion-rejected","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"G06","check":"rejected-inputs-leave-cache-unchanged","status":"PASS","detail":"build=4;scalar=60;invalidation=4;cached=0"}
+{"case":"G05","check":"planar-original-and-cells","status":"PASS","detail":"mesh=true;cells=5;vertices=6;triangles=12"}
+{"case":"G05","check":"planar-mesh-bounds","status":"PASS","detail":"expected=[0,24]x[0,0]x[0,24];actual=WorldBounds { MinX = 0, MinY = 0, MinZ = 0, MaxX = 24, MaxY = 0, MaxZ = 24, IsValid = True, SizeX = 24, SizeY = 0, SizeZ = 24 }"}
+{"case":"G05","check":"baked-cells-preserve-hole","status":"PASS","detail":"five L cells occupied;hole (1,1) and outside cells absent"}
+{"case":"G05","check":"frozen-input-isolation","status":"PASS","detail":"post-construction mutation of caller arrays does not affect geometry"}
+{"case":"G05","check":"planar-hole-and-arm-points","status":"PASS","detail":"hole (12,0,12) false;three arms true;far corner false;off-plane false"}
+{"case":"G05","check":"planar-hole-box-vs-arm-box","status":"PASS","detail":"hole box inside AABB is false;arm box true;off-plane box false"}
+{"case":"G05","check":"planar-independent-grid","status":"PASS","detail":"pointMatches=36/36;boundsMatches=36/36"}
+{"case":"G05","check":"solid-mesh-bounds","status":"PASS","detail":"expected=[0,24]x[0,4]x[0,24];actual=WorldBounds { MinX = 0, MinY = 0, MinZ = 0, MaxX = 24, MaxY = 4, MaxZ = 24, IsValid = True, SizeX = 24, SizeY = 4, SizeZ = 24 }"}
+{"case":"G05","check":"solid-hole-and-arm-points","status":"PASS","detail":"hole (12,2,12) false;three arms true;above y=4 false"}
+{"case":"G05","check":"solid-hole-tangent-and-arm","status":"PASS","detail":"hole box false;arm and corner-touch boxes true;strictly inside hole false"}
+{"case":"G05","check":"solid-independent-grid","status":"PASS","detail":"pointMatches=144/144;boundsMatches=36/36"}
+{"case":"G05","check":"analytic-no-mesh-static","status":"PASS","detail":"sphere r=3 at (5,0,7);bounds and exact hit match oracle"}
+{"case":"G07","check":"two-hundred-frames-no-rebuild","status":"PASS","detail":"stableFrames=200/200;original mesh and baked cells never reconstructed"}
