@@ -11,6 +11,12 @@ namespace WorldSpatial.V1.Independent.A19.Fp05Probe;
 /// </summary>
 internal static class Program
 {
+    /// <summary>已执行检查断言总数；每次 Check 实际累加。</summary>
+    private static int checkCount;
+
+    /// <summary>分叉前 tick0..3 的输入与真值前缀检查实际计数（共8条）。</summary>
+    private static int prefixCheckCount;
+
     /// <summary>失败断言计数。</summary>
     private static int failures;
 
@@ -36,9 +42,9 @@ internal static class Program
         for (long tick = 0; tick <= 3; tick++)
         {
             Check(prefix.FrameDigest(tick) == future.FrameDigest(tick),
-                "input_prefix_" + tick, "分叉前帧输入摘要应相同");
+                "input_prefix_" + tick, "分叉前帧输入摘要应相同", true);
             Check(prefixTruth.FrameDigest(tick) == futureTruth.FrameDigest(tick),
-                "truth_prefix_" + tick, "分叉前真值帧摘要应相同");
+                "truth_prefix_" + tick, "分叉前真值帧摘要应相同", true);
         }
         Check(prefix.FrameDigest(4) != future.FrameDigest(4),
             "input_divergent_4", "分叉帧输入摘要应不同");
@@ -50,7 +56,8 @@ internal static class Program
         Console.WriteLine($"TRUTH_PROBE input4Prefix={prefix.FrameDigest(4)} input4Future={future.FrameDigest(4)}");
         Console.WriteLine($"TRUTH_PROBE truth4Prefix={prefixTruth.FrameDigest(4)} truth4Future={futureTruth.FrameDigest(4)}");
         Console.WriteLine($"TRUTH_PROBE scriptDigestPrefix={prefix.Digest} scriptDigestFuture={future.Digest}");
-        Console.WriteLine($"TRUTH_PROBE_CASES=8 FAILURES={failures}");
+        Console.WriteLine($"TRUTH_PROBE_PREFIX_CHECKS={prefixCheckCount}");
+        Console.WriteLine($"TRUTH_PROBE_CASES={checkCount} FAILURES={failures}");
         return failures == 0 ? 0 : 1;
     }
 
@@ -86,9 +93,14 @@ internal static class Program
         return false;
     }
 
-    /// <summary>记录失败断言并打印首个错误。</summary>
-    private static void Check(bool condition, string name, string detail)
+    /// <summary>累加每次实际检查、记录前缀分类与失败断言并打印首个错误。</summary>
+    private static void Check(bool condition, string name, string detail, bool prefix = false)
     {
+        checkCount++;
+        if (prefix)
+        {
+            prefixCheckCount++;
+        }
         if (!condition)
         {
             failures++;

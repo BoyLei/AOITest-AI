@@ -1,10 +1,13 @@
 {
-  "taskId": "A19-fp05-retest",
+  "taskId": "A19-R23",
   "card": "A19",
-  "scope": "原A19非作者独测席复验FP05：原样使用J/A19-FP05-red中26例失败套件源码，独立真值摘要补充探针单列不混计",
-  "baselineHead": "c5d37e8ae2320adf023b4b4049d3291b86f2ae3b",
-  "productCommit": "c5d37e8ae2320adf023b4b4049d3291b86f2ae3b",
+  "scope": "A19 R2/R3 证据修正：Fp05TruthProbe 每次 Check 实测累加并区分 8 条前缀；按最终树重算全部哈希并补存最终树门禁原始输出；原 26 例与探针分工程分计，保留 Independent.csproj 排除项。",
+  "baselineFile": "Jobs/Resume/A19-R23.json",
+  "baselineHead": "43341fef5b94f9c69be817d2ecc46069f0450029",
+  "productCommit": "43341fef5b94f9c69be817d2ecc46069f0450029",
   "productMatchCommit": true,
+  "a19CardSameAsCommit": "1730de48432db1dca4c1566f718cc01dc22fdca6",
+  "cardPathsSameAs1730de4": true,
   "productFiles": 25,
   "productAggregateMethod": "sha256 of sorted lines '<sha256>  <repo-relative-path>\\n' over git ls-tree HEAD Experiments/AOI/WorldSpatialV1/TestHarness/Replay",
   "productAggregateSha256": "a8973dc8efc6d755b3e1d1e0ec4a5dcfef5f417623d604a2936879ba11a71c97",
@@ -20,14 +23,14 @@
   "independentTestEntrySha256": {
     "Program.cs": "3cb2752fc8d82e15dc0e1c269699f69873d6b2654000e538ace0203e2bd24725",
     "IndependentTruth.cs": "5da4398d6c7229dc0261e4d3c724a703471cd932438b32d526c7a9d0e6f7f541",
-    "Independent.csproj": "0c2bb69984ac56204dcb6dab02dac4d6e8b5a22a75ed689ba0d04f89d2996d66"
+    "Independent.csproj": "aa48a12dd6927634dd3e94755eb60b3e38805f750df2995166a0fe42df7fe17c"
   },
   "supplementaryProbeSha256": {
-    "Fp05TruthProbe/Program.cs": "c7556dd384e66c5358d3f907ccdd574e3693f4419ec1c72b6a7f8e10915a5f2d",
+    "Fp05TruthProbe/Program.cs": "0f63a6135b1cb85842ada311a6114f476f68d4964093102dc15fa9ec4223b9d3",
     "Fp05TruthProbe/Fp05TruthProbe.csproj": "f3bac0d895cfcd24660c1dacf2a8058110976d488934c537492a4eda13180415"
   },
   "evidenceStdoutSha256": "fd4172ede73f81b18a9bdef0f33c4146f31214ab1a112a47f3ea935a9959d8bc",
-  "probeEvidenceStdoutSha256": "7bb4c23c29ecd8fce17d6b84bfe95839b30a286ac50a0d9f4acf8965aea6a9b5",
+  "probeEvidenceStdoutSha256": "869f1cd2f8870874e51abdf33853ca9dba6cf71786379bf92c7e6886e473f95a",
   "testEntry": "Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Independent.csproj",
   "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Independent.csproj -c Release",
   "exitCode": 0,
@@ -48,8 +51,10 @@
     "name": "FP05 truth digest prefix probe",
     "command": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Fp05TruthProbe/Fp05TruthProbe.csproj -c Release",
     "exitCode": 0,
-    "probeCheckCount": 8,
+    "probeCheckCount": 13,
+    "probePrefixCheckCount": 8,
     "probeFailureCount": 0,
+    "probeCountMethod": "从 Release 实跑输出 TRUTH_PROBE_CASES/TRUTH_PROBE_PREFIX_CHECKS 解析；Check 每次调用实际累加，非硬编码",
     "countedInMainCases": false,
     "covered": [
       "tick4 瞬移反例帧0..3输入摘要不变",
@@ -63,7 +68,13 @@
   "historyBinding": {
     "previousFailedSuite": "Jobs/Resume/A19-FP05-red (read-only; Program.cs 3cb2752f..., IndependentTruth.cs 5da4398d...)",
     "retainedFailureEvidence": "Jobs/Resume/A19-FP05-red unchanged",
-    "retestResult": "FP05 pass under product c5d37e8; original 26 cases unchanged"
+    "reviewedCommit": "1730de48432db1dca4c1566f718cc01dc22fdca6",
+    "reviewEvidence": "Jobs/Resume/dsf-A19-fp05-review.md",
+    "addressed": [
+      "R2: Fp05TruthProbe 计数实测累加，8前缀/13总检查分开输出",
+      "R3: Independent.csproj最终哈希 aa48a12d... 已纳入重算绑定",
+      "R1补充: 本树最终门禁原始输出落盘 J/A19-R23-*.stdout"
+    ]
   },
   "staticGate": {
     "fullCardCSharpGate": {
@@ -73,9 +84,9 @@
       "exitCode": 0
     },
     "changeGate": {
-      "command": "change_gate.py check --project . --baseline A19-fp05-retest.json --allow <本轮明确变更清单> --dotnet <dotnet> --checker <CSharpGate.dll> --language 14.0",
-      "scopedFiles": 7,
-      "checkedCSharpFiles": 3,
+      "command": "change_gate.py check --project . --baseline A19-R23.json --allow <本轮明确清单> --dotnet <dotnet> --checker <CSharpGate.dll> --language 14.0",
+      "scopedFiles": 3,
+      "checkedCSharpFiles": 1,
       "violations": 0,
       "exitCode": 0
     }
@@ -86,15 +97,16 @@
     "evidence/fp05-truth-probe.stdout"
   ],
   "externalEvidence": [
-    "Jobs/Resume/A19-fp05-retest-independent.stdout",
-    "Jobs/Resume/A19-fp05-truth-probe.stdout",
-    "Jobs/Resume/A19-fp05-retest-csharp-gate.stdout",
-    "Jobs/Resume/A19-fp05-retest-change-gate.stdout",
-    "Jobs/Resume/A19-fp05-retest-report.md"
+    "Jobs/Resume/A19-R23-independent.stdout",
+    "Jobs/Resume/A19-R23-truth-probe.stdout",
+    "Jobs/Resume/A19-R23-csharp-gate.stdout",
+    "Jobs/Resume/A19-R23-change-gate.stdout",
+    "Jobs/Resume/A19-R23-report.md",
+    "Jobs/Resume/A19-R23.json"
   ],
   "unverified": [
-    "未修改产品、旧树或配置；未写Git/未推送",
-    "未接 IAoiWorld/A21/A23/A24、真实运动/调度后端、Unity与性能",
-    "无其他卡回归验证；本轮仅A19卡自研cs与指定变更清单"
+    "未修改产品、原测试预期、旧树或配置；未写Git/未推送/未转派",
+    "R4（独立侧Preload/future-footprint覆盖边界）与R5（构造期未来ClassifyCell调用/纯度假设）不在本轮R2/R3范围，未改",
+    "未接IAoiWorld/A21/A23/A24、Unity、性能与其他卡回归"
   ]
 }
