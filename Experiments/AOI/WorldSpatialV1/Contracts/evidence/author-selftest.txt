@@ -1,0 +1,28 @@
+OK 01 staged read sees no identity
+OK 02 first tick 0; committed live Hidden
+OK 03 lookup uses committed scope
+OK 04 same ID and local pair, wrong world rejected
+OK 05 same world new session foreign pair rejected
+OK 06 full identity pair, not sum
+OK 07 invalid input rejects staged mutation
+OK 08 tick 8 delivers once
+OK 09 duplicate and rollback not redelivered
+OK 10 precommit state and duplicate tick unchanged
+OK 11 callback reads committed state/version
+OK 12 callback write deferred; tick reentrancy rejected
+OK 13 visible only after tick; callback fired
+OK 14 no partial buffer; capacity reported
+OK 15 valid prefix; untouched tail
+OK 16 callback reads committed state/version
+OK 17 next tick applies callback write; original copy persists
+OK 18 abort preserves published world
+OK 19 callback reads committed state/version
+OK 20 remove publishes NotFound
+OK 21 aborted/previous generations cannot affect respawn
+OK 22 negative floor and exact boundaries
+OK 23 negative subnormal is still left of zero
+OK 24 instant speed is not a guarantee
+OK 25 orientation participates in pose identity
+OK 26 closed body and point have different cell coverage
+OK 27 conservative due rounding
+PASS A00 AUTHOR CONTRACT_ONLY assertions=27 product=false
