@@ -1,0 +1,4 @@
+geometry/Reference exit=0
+geometry/FishMMO exit=0
+joint/Reference exit=0
+joint/FishMMO exit=0

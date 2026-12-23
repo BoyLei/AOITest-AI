@@ -1,0 +1,11 @@
+CampaignRunner/CampaignRunner.csproj: OK
+CampaignRunner/Program.cs: OK
+INTERFACE.md: OK
+WorldCampaignLibrary.cs: OK
+WorldCanon.cs: OK
+WorldFixtures.cs: OK
+WorldFrameDriver.cs: OK
+WorldJointCampaign.cs: OK
+WorldReadouts.cs: OK
+WorldScript.cs: OK
+WorldSpatial.A21.csproj: OK

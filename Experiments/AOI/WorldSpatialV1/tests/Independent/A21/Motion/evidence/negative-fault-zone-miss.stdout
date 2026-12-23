@@ -1,0 +1,2 @@
+CAMPAIGN_RECORD campaign=motion provider=Reference frames=33 campaignHash=e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250 fixtureHash=1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3 framesHash=dfdecfe580e6492fb3be283f446773c8418195ee1f59f86885439968bdee305b providerId=reference-deadline-m1
+RED_HIT assertion=MOTION.Reference.FIXED.EDGE.ZONE.EAST fault=fault-zone-miss

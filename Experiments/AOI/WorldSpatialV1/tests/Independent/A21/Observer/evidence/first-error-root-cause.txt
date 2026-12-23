@@ -1,0 +1,18 @@
+A21 Observer 首错定位与断言修正记录
+
+原始首错（原文件保留在 J/HYF-A21-Observer-work/run-normal.err 与 evidence/first-error-normal.stderr.txt）：
+A21 OBSERVER FAIL observer.Reference.callback.unique.obsA|8
+
+根因：原 ExpectUniqueCallbacks 使用全局 HashSet 键 observer|version，把跨不同发布事件的同版本回调误判为重复。
+现场（evidence/campaign-observer-Reference.ndjson 与 observer-FishMMO.ndjson 一致）：
+- frame 4 tick 400 observer-death-rebirth：versionBefore=6 versionAfter=8；ops Remove e2->7、Create reborn->8；callbacks obsA v8 reborn Hidden->Visible、obsB v8 reborn Hidden->Preload。
+- frame 5 tick 500 observer-far-jump：versionBefore=8 versionAfter=8；ops UpdateObserver obsA->8；callbacks obsA v8 [e3 Visible->Hidden, e4 Preload->Hidden, guest Preload->Hidden, reborn Visible->Hidden]。
+结论：观察者纯视域 UpdateObserver 不推进世界 PublishedVersion 但会发净批，是 A23/A24 已验设计（A21 INTERFACE 5.1/P2-1）；同一观察者跨不同发布事件同版本收到多条回调合法，不是产品重复。
+
+修正：替换为 ExpectCallbackIntegrity，保留并加强正确粒度断言：
+- 每帧回调版本非降序；
+- 每帧每 observer|version 至多一条净批；
+- 每批变更无重复实体（Compare 与 ExpectCallbackIntegrity 双重检查）；
+- 全 campaign 不允许完全相同的 observer|version|changes 批次签名重复；
+- 独立 Oracle 仍逐帧逐批比对期望回调集合，覆盖漏发、多发、版本和状态不一致。
+未修改产品；最终测试源码运行 PASS checks=6013 frames=100 fault=none；3 类负控均 HIT FAIL exit 1。

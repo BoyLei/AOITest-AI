@@ -1,0 +1,5 @@
+A21 Geometry provider reference-deadline-m1 geometry PASS checks=3872 frames=9
+A21 Geometry provider reference-deadline-m1 joint PASS checks=4377 frames=18
+A21 Geometry provider fishmmo-timerwheel-1155a0dee2f9 geometry PASS checks=3872 frames=9
+A21 Geometry provider fishmmo-timerwheel-1155a0dee2f9 joint PASS checks=4377 frames=18
+A21 Geometry independent PASS: checks=16524; providers=2; geometryFrames=9; jointFrames=18; firstError=none; fixtureHash=1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3

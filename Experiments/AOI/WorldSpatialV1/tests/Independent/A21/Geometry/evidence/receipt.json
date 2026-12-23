@@ -1,0 +1,131 @@
+{
+  "baseline": "J/hyf-A21-Geometry.json",
+  "campaignHashes": {
+    "geometry": "bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594",
+    "joint": "e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10"
+  },
+  "checksTotal": 16524,
+  "firstError": "",
+  "fixtureHash": "1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3",
+  "gates": {
+    "independentStaticGate": {
+      "exit": 0,
+      "files": 20,
+      "violations": 0
+    },
+    "productGitDiffLines": 0,
+    "productHashCheck": {
+      "exit": 0,
+      "lines": 11
+    },
+    "productStaticGate": {
+      "exit": 0,
+      "files": 18,
+      "violations": 0
+    }
+  },
+  "negativeControls": [
+    {
+      "exit": 1,
+      "fault": "drop-endpoint",
+      "hit": true,
+      "target": "geom.frame.0.entity.neg.cells"
+    },
+    {
+      "exit": 1,
+      "fault": "wrong-route",
+      "hit": true,
+      "target": "geom.frame.0.entity.neg.route"
+    },
+    {
+      "exit": 1,
+      "fault": "fill-hole",
+      "hit": true,
+      "target": "geom.frame.0.static.query.4,1"
+    },
+    {
+      "exit": 1,
+      "fault": "ignore-unload",
+      "hit": true,
+      "target": "geom.frame.500.static.scenes"
+    },
+    {
+      "exit": 1,
+      "fault": "drop-large-net",
+      "hit": true,
+      "target": "geom.frame.200.callbacks.count"
+    }
+  ],
+  "pack": "Geometry",
+  "productCommit": "320b3ada40b648ef4e0741a013a6e03e55a81059",
+  "productParent": "234df4de37350a4aa48368a05cea43676215ebeb",
+  "productSha": "1766c2644e80c8f56cfe006dada16e9bc73e5541ba2d6b23d41cdc4add6c4718",
+  "providers": 2,
+  "runs": [
+    {
+      "campaign": "geometry",
+      "checks": 3872,
+      "exit": 0,
+      "frames": 9,
+      "framesHash": "778410344c5167450b7bec98436680a8fcd0049d601e39d668b6efe065c554e1",
+      "provider": "Reference",
+      "result": "PASS"
+    },
+    {
+      "campaign": "geometry",
+      "checks": 3872,
+      "exit": 0,
+      "frames": 9,
+      "framesHash": "2360154dc7e29cdb1bffbcd91844c9bfdbf6cac4a9e10fcb206803370ed0fd29",
+      "provider": "FishMMO",
+      "result": "PASS"
+    },
+    {
+      "campaign": "joint",
+      "checks": 4377,
+      "exit": 0,
+      "frames": 18,
+      "framesHash": "f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0",
+      "provider": "Reference",
+      "result": "PASS"
+    },
+    {
+      "campaign": "joint",
+      "checks": 4377,
+      "exit": 0,
+      "frames": 18,
+      "framesHash": "b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56",
+      "provider": "FishMMO",
+      "result": "PASS"
+    },
+    {
+      "campaign": "supplemental-boundary",
+      "checks": 13,
+      "exit": 0,
+      "frames": 0,
+      "provider": "Reference",
+      "result": "PASS"
+    },
+    {
+      "campaign": "supplemental-boundary",
+      "checks": 13,
+      "exit": 0,
+      "frames": 0,
+      "provider": "FishMMO",
+      "result": "PASS"
+    }
+  ],
+  "sourceFileCount": 267,
+  "sourceSha": "3e308ab98bea338cc5fb62faa1d9b25ba8a2302488d73e687c824c535eff5707",
+  "status": "PASS",
+  "suiteFileCount": 21,
+  "suiteSha": "ff5836a2fe96ba8c9f71bd4c2189c2dc8a964c17da8a9002f005421b2e665e60",
+  "taskId": "A21-Geometry",
+  "twoWorlds": {
+    "campaign": "geometry",
+    "digestMatches": true,
+    "frames": 9,
+    "framesHashMatches": true,
+    "owner": "991:7"
+  }
+}

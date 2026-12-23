@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PublicFacade/WorldSpatial.A24.csproj" />
+    <ProjectReference Include="../../TestHarness/Replay/WorldSpatial.A19.csproj" />
+    <ProjectReference Include="../../Static/WorldSpatial.Static.csproj" />
+    <Compile Include="WorldCanon.cs" />
+    <Compile Include="WorldScript.cs" />
+    <Compile Include="WorldFixtures.cs" />
+    <Compile Include="WorldCampaignLibrary.cs" />
+    <Compile Include="WorldJointCampaign.cs" />
+    <Compile Include="WorldReadouts.cs" />
+    <Compile Include="WorldFrameDriver.cs" />
+  </ItemGroup>
+</Project>
