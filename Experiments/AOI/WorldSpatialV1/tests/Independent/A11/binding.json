@@ -1,0 +1,31 @@
+{
+  "suite": "A11",
+  "card": "A11 / M06-P 两种真 provider 黑盒",
+  "expectedProductCommit": "3b7c469f9c8b58eef13bf33094599277e0792dbd",
+  "expectedBase": "f853a43ba4026d123cecd439966b9687de21753a",
+  "productSha": "8d186ac09f64287226d0d6bceebee44395368b8623eade4e44fb0f2e0d27e2f7",
+  "productProject": "Experiments/AOI/WorldSpatialV1/Deadline/Providers/WorldSpatial.A11.csproj",
+  "sources": [
+    "Deadline/Providers/DeadlineProviderKind.cs",
+    "Deadline/Providers/DeadlineProviders.cs",
+    "Deadline/Providers/FishMMODeadlineScheduler.cs",
+    "Deadline/Providers/SelfTest/Program.cs",
+    "Deadline/Providers/SelfTest/SelfTest.csproj",
+    "Deadline/Providers/WorldSpatial.A11.csproj"
+  ],
+  "baselineSources": {
+    "Experiments/AOI/GenericDeadlines-M1/Runtime/DeadlineContract.cs": "f25f6fc57f675383301af3f20a8d1a93e964671c3134d407ecf76d0af9e60903",
+    "Experiments/AOI/GenericDeadlines-M1/Reference/ReferenceDeadlineScheduler.cs": "88dcbf8a57a78c8c9167d91337c0ff3efe13063b1e3b53aa0c402f3274fdbf94",
+    "Experiments/AOI/OpenSourceDeadlineWheels/upstream/FishMMO/TimerWheel.cs": "e77c5e9bffecb41d26e5b6022cbe744cb008104cf452c8b0bc60ce98dec7ad00"
+  },
+  "minChecks": 500,
+  "negative": {
+    "ignore-cancel": "nc.ignore-cancel.3.staleCancel",
+    "accept-stale": "nc.accept-stale.3.acceptStale.stale",
+    "drop-partial-drain": "nc.drop-partial-drain.6.dropPartial.drain",
+    "reorder-due": "nc.reorder-due.5.reorder.order",
+    "cross-provider-leak": "nc.cross-provider-leak.3.crossProvider.cancel",
+    "ignore-reset-epoch": "nc.ignore-reset-epoch.5.ignoreReset.oldTicket",
+    "duplicate-schedule": "nc.duplicate-schedule.2.schedule.A@9"
+  }
+}

@@ -1,0 +1,16 @@
+COMMAND: dotnet run --project Tools/CSharpStyleGate -- .
+EXIT=1
+STDOUT:
+Owned C# files: 60; violations: 4
+
+STDERR:
+./Assets/AOITest/Core/AoiPerformanceStats.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiCameraBucketRegression.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiFrustumBenchmarkEditor.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiMovingBenchmarkEditor.cs: formatting, braces or explicit accessibility violation
+
+NOTE: 原工程 Assets 既有格式错误仅披露，未修改，不声称全工程通过。
+
+COMMAND: dotnet <CSharpGate.dll> 14.0 <A11 产品 5 个 C# 文件 + 独测 Program.cs>
+EXIT=0
+Checked C# files: 5; violations: 0

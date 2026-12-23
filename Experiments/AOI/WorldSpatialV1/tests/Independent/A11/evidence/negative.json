@@ -1,0 +1,99 @@
+{
+  "runs": [
+    {
+      "actualRed": [],
+      "checks": 722,
+      "exit": 0,
+      "expectedRed": null,
+      "fault": "none",
+      "log": "none.jsonl.gz",
+      "ok": true,
+      "sha": "33b2c0baa964c6ed43dde6f207a53044ba63767a654e3c4bc752cd303d7a7a01"
+    },
+    {
+      "actualRed": [
+        "nc.ignore-cancel.3.staleCancel"
+      ],
+      "checks": 4,
+      "exit": 3,
+      "expectedRed": "nc.ignore-cancel.3.staleCancel",
+      "fault": "ignore-cancel",
+      "log": "ignore-cancel.jsonl.gz",
+      "ok": true,
+      "sha": "3b2f38d995a05401995ac71edd79304087238a5eea087f67da481ad81790d9bf"
+    },
+    {
+      "actualRed": [
+        "nc.accept-stale.3.acceptStale.stale"
+      ],
+      "checks": 4,
+      "exit": 3,
+      "expectedRed": "nc.accept-stale.3.acceptStale.stale",
+      "fault": "accept-stale",
+      "log": "accept-stale.jsonl.gz",
+      "ok": true,
+      "sha": "4571be5e03e0bed21bf65be1493afc3e80707b0c73cbe071a93836ecc4ef7ef6"
+    },
+    {
+      "actualRed": [
+        "nc.drop-partial-drain.6.dropPartial.drain"
+      ],
+      "checks": 7,
+      "exit": 3,
+      "expectedRed": "nc.drop-partial-drain.6.dropPartial.drain",
+      "fault": "drop-partial-drain",
+      "log": "drop-partial-drain.jsonl.gz",
+      "ok": true,
+      "sha": "cac5e2e1af56d785a1a37357d802515beb39a3b3be7e3e867702c9bc252392b2"
+    },
+    {
+      "actualRed": [
+        "nc.reorder-due.5.reorder.order"
+      ],
+      "checks": 6,
+      "exit": 3,
+      "expectedRed": "nc.reorder-due.5.reorder.order",
+      "fault": "reorder-due",
+      "log": "reorder-due.jsonl.gz",
+      "ok": true,
+      "sha": "03366f1e98512f693b3214302543251c53bb455b5f4c8631eb59c2078da53468"
+    },
+    {
+      "actualRed": [
+        "nc.cross-provider-leak.3.crossProvider.cancel"
+      ],
+      "checks": 4,
+      "exit": 3,
+      "expectedRed": "nc.cross-provider-leak.3.crossProvider.cancel",
+      "fault": "cross-provider-leak",
+      "log": "cross-provider-leak.jsonl.gz",
+      "ok": true,
+      "sha": "5b3ed38c35e0efb19527719fed14de0c509c23302d9c6c43b66d53f1fa2e70b7"
+    },
+    {
+      "actualRed": [
+        "nc.ignore-reset-epoch.5.ignoreReset.oldTicket"
+      ],
+      "checks": 6,
+      "exit": 3,
+      "expectedRed": "nc.ignore-reset-epoch.5.ignoreReset.oldTicket",
+      "fault": "ignore-reset-epoch",
+      "log": "ignore-reset-epoch.jsonl.gz",
+      "ok": true,
+      "sha": "8880b0f5b90b573858d50597f16d571066507250b2669d462d550f372af4b472"
+    },
+    {
+      "actualRed": [
+        "nc.duplicate-schedule.2.schedule.A@9"
+      ],
+      "checks": 3,
+      "exit": 3,
+      "expectedRed": "nc.duplicate-schedule.2.schedule.A@9",
+      "fault": "duplicate-schedule",
+      "log": "duplicate-schedule.jsonl.gz",
+      "ok": true,
+      "sha": "00613f1ec7ec570e7606dcc2c915ac97f1029ff16ab03e090a352fc4d8195161"
+    }
+  ],
+  "suite": "A11"
+}
