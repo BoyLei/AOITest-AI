@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+
+namespace WorldSpatial.V1.Observers.Reducer;
+
+/// <summary>每世界单写者的观察者粗区带归约器；按观察者×稳定身份独立维护多格命中并只发布批末净变化。</summary>
+public sealed class ObserverZoneReducer
+{
+    /// <summary>一个观察者×实体的局部有效关系及批初已发布区带。</summary>
+    private sealed class EntityRecord
+    {
+        /// <summary>按格保存唯一粗区带类别，同格 V/U 互斥且不同层各算一格。</summary>
+        public Dictionary<CellKey, ZoneHitKind> Hits { get; } = new();
+
+        /// <summary>可见格有效命中数，只由 Hits 增删同步。</summary>
+        public int VisibleHits { get; set; }
+
+        /// <summary>仅预加载格有效命中数，只由 Hits 增删同步。</summary>
+        public int PreloadHits { get; set; }
+
+        /// <summary>上次一致发布或本次批初基线确定的区带，用来计算本批净变化。</summary>
+        public Zone PublishedBand { get; set; }
+    }
+
+    /// <summary>归约主键：独立观察者与稳定实体的完整身份组合。</summary>
+    private readonly record struct ObserverEntityKey
+    {
+        /// <summary>以显式参数构造主键，保留属性与值相等语义。</summary>
+        public ObserverEntityKey(ObserverHandle observer, EntityHandle entity)
+        {
+            Observer = observer;
+            Entity = entity;
+        }
+
+        /// <summary>独立观察者身份。</summary>
+        public ObserverHandle Observer { get; init; }
+
+        /// <summary>稳定实体身份。</summary>
+        public EntityHandle Entity { get; init; }
+
+        /// <summary>按观察者、实体顺序解构，保持既有位置解构行为。</summary>
+        public void Deconstruct(out ObserverHandle observer, out EntityHandle entity)
+        {
+            observer = Observer;
+            entity = Entity;
+        }
+    }
+
+    private readonly Dictionary<ObserverHandle, Dictionary<EntityHandle, EntityRecord>> observers = new();
+    private readonly HashSet<ObserverEntityKey> touched = new();
+
+    /// <summary>创建绑定到指定世界/会话的归约器；不启动线程、Tick 或表现订阅。</summary>
+    public ObserverZoneReducer(WorldSession owner)
+    {
+        if (owner.WorldId <= 0 || owner.SessionId <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(owner));
+        }
+        Owner = owner;
+    }
+
+    /// <summary>本归约器唯一接受的世界与会话归属。</summary>
+    public WorldSession Owner { get; }
+
+    /// <summary>按已发布局部格结果装载某观察者×实体的批初基线；不产生通知，用于首次建立或版本断裂重建。</summary>
+    public ZoneHitApplyStatus Establish(ObserverHandle observer, EntityHandle entity, ReadOnlySpan<CellHit> hits)
+    {
+        if (!IsValidObserver(observer) || !IsValidEntity(entity))
+        {
+            return ZoneHitApplyStatus.InvalidHandle;
+        }
+        var unique = new Dictionary<CellKey, ZoneHitKind>(hits.Length);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            CellHit hit = hits[i];
+            if (!IsValidCell(hit.Cell) || !IsValidKind(hit.Kind))
+            {
+                return ZoneHitApplyStatus.InvalidInput;
+            }
+            if (unique.TryGetValue(hit.Cell, out ZoneHitKind prior))
+            {
+                if (prior != hit.Kind)
+                {
+                    return ZoneHitApplyStatus.InvalidInput;
+                }
+                continue;
+            }
+            unique.Add(hit.Cell, hit.Kind);
+        }
+        touched.Remove(new ObserverEntityKey(observer, entity));
+        if (unique.Count == 0)
+        {
+            if (observers.TryGetValue(observer, out Dictionary<EntityHandle, EntityRecord>? existing))
+            {
+                existing.Remove(entity);
+                if (existing.Count == 0)
+                {
+                    observers.Remove(observer);
+                }
+            }
+            return ZoneHitApplyStatus.Applied;
+        }
+        if (!observers.TryGetValue(observer, out Dictionary<EntityHandle, EntityRecord>? records))
+        {
+            records = new Dictionary<EntityHandle, EntityRecord>();
+            observers.Add(observer, records);
+        }
+        var entry = new EntityRecord();
+        foreach (KeyValuePair<CellKey, ZoneHitKind> pair in unique)
+        {
+            entry.Hits.Add(pair.Key, pair.Value);
+            Increment(entry, pair.Value);
+        }
+        entry.PublishedBand = CurrentBand(entry);
+        records[entity] = entry;
+        return ZoneHitApplyStatus.Applied;
+    }
+
+    /// <summary>向当前批加入一条观察者×实体关系增删；重复或缺失关系幂等且计数不减为负，批末统一比较区带。</summary>
+    public ZoneHitApplyStatus Apply(ZoneHitDelta delta)
+    {
+        if (!IsValidObserver(delta.Observer) || !IsValidEntity(delta.Entity))
+        {
+            return ZoneHitApplyStatus.InvalidHandle;
+        }
+        if (!IsValidCell(delta.Cell) || !IsValidKind(delta.Kind))
+        {
+            return ZoneHitApplyStatus.InvalidInput;
+        }
+        if (!observers.TryGetValue(delta.Observer, out Dictionary<EntityHandle, EntityRecord>? records))
+        {
+            if (!delta.Added)
+            {
+                return ZoneHitApplyStatus.Unchanged;
+            }
+            records = new Dictionary<EntityHandle, EntityRecord>();
+            observers.Add(delta.Observer, records);
+        }
+        if (!records.TryGetValue(delta.Entity, out EntityRecord? entry))
+        {
+            if (!delta.Added)
+            {
+                if (records.Count == 0)
+                {
+                    observers.Remove(delta.Observer);
+                }
+                return ZoneHitApplyStatus.Unchanged;
+            }
+            entry = new EntityRecord { PublishedBand = Zone.Hidden };
+            records.Add(delta.Entity, entry);
+        }
+        if (delta.Added)
+        {
+            if (entry.Hits.TryGetValue(delta.Cell, out ZoneHitKind prior))
+            {
+                if (prior == delta.Kind)
+                {
+                    return ZoneHitApplyStatus.Unchanged;
+                }
+                Decrement(entry, prior);
+                Increment(entry, delta.Kind);
+                entry.Hits[delta.Cell] = delta.Kind;
+            }
+            else
+            {
+                entry.Hits.Add(delta.Cell, delta.Kind);
+                Increment(entry, delta.Kind);
+            }
+        }
+        else
+        {
+            if (!entry.Hits.TryGetValue(delta.Cell, out ZoneHitKind prior) || prior != delta.Kind)
+            {
+                return ZoneHitApplyStatus.Unchanged;
+            }
+            entry.Hits.Remove(delta.Cell);
+            Decrement(entry, prior);
+        }
+        touched.Add(new ObserverEntityKey(delta.Observer, delta.Entity));
+        return ZoneHitApplyStatus.Applied;
+    }
+
+    /// <summary>丢弃指定观察者的全部局部记录与未发布变化；其他观察者及世界状态不受影响。</summary>
+    public bool ClearObserver(ObserverHandle observer)
+    {
+        if (!IsValidObserver(observer))
+        {
+            return false;
+        }
+        return observers.Remove(observer);
+    }
+
+    /// <summary>读取指定观察者×实体当前局部计数与区带；无记录返回 false，按合同等价于 Hidden。</summary>
+    public bool TryGetState(ObserverHandle observer, EntityHandle entity, out ObserverZoneState state)
+    {
+        if (!IsValidObserver(observer) || !IsValidEntity(entity))
+        {
+            state = default;
+            return false;
+        }
+        if (observers.TryGetValue(observer, out Dictionary<EntityHandle, EntityRecord>? records) &&
+            records.TryGetValue(entity, out EntityRecord? entry))
+        {
+            state = new ObserverZoneState(observer, entity, entry.VisibleHits, entry.PreloadHits);
+            return true;
+        }
+        state = default;
+        return false;
+    }
+
+    /// <summary>结算当前批：以批初已发布区带对比批末区带，每个被触及观察者×实体至多输出一条净变化并清理隐藏记录。</summary>
+    public ZoneBatchResult PublishBatch()
+    {
+        if (touched.Count == 0)
+        {
+            return ZoneBatchResult.Empty;
+        }
+        var states = new List<ObserverZoneState>(touched.Count);
+        var changes = new List<ObserverZoneChange>(touched.Count);
+        foreach (ObserverEntityKey key in touched)
+        {
+            if (!observers.TryGetValue(key.Observer, out Dictionary<EntityHandle, EntityRecord>? records) ||
+                !records.TryGetValue(key.Entity, out EntityRecord? entry))
+            {
+                continue;
+            }
+            Zone band = CurrentBand(entry);
+            Zone prior = entry.PublishedBand;
+            states.Add(new ObserverZoneState(key.Observer, key.Entity, entry.VisibleHits, entry.PreloadHits));
+            if (band != prior)
+            {
+                changes.Add(new ObserverZoneChange(key.Observer, new ZoneChange(key.Entity, prior, band)));
+                entry.PublishedBand = band;
+            }
+            if (band == Zone.Hidden)
+            {
+                records.Remove(key.Entity);
+                if (records.Count == 0)
+                {
+                    observers.Remove(key.Observer);
+                }
+            }
+        }
+        touched.Clear();
+        ObserverZoneState[] orderedStates = states.ToArray();
+        ObserverZoneChange[] orderedChanges = changes.ToArray();
+        Array.Sort(orderedStates, CompareState);
+        Array.Sort(orderedChanges, CompareChange);
+        return new ZoneBatchResult(orderedStates, orderedChanges);
+    }
+
+    private bool IsValidObserver(ObserverHandle observer)
+    {
+        return observer.Owner == Owner && observer.Slot >= 0 && observer.Generation > 0;
+    }
+
+    private bool IsValidEntity(EntityHandle entity)
+    {
+        return entity.Owner == Owner && entity.Slot >= 0 && entity.Generation > 0;
+    }
+
+    private static bool IsValidCell(CellKey cell)
+    {
+        return cell.Layer is IndexLayer.Static or IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large;
+    }
+
+    private static bool IsValidKind(ZoneHitKind kind)
+    {
+        return kind is ZoneHitKind.Visible or ZoneHitKind.Preload;
+    }
+
+    private static void Increment(EntityRecord entry, ZoneHitKind kind)
+    {
+        if (kind == ZoneHitKind.Visible)
+        {
+            entry.VisibleHits++;
+        }
+        else
+        {
+            entry.PreloadHits++;
+        }
+    }
+
+    private static void Decrement(EntityRecord entry, ZoneHitKind kind)
+    {
+        if (kind == ZoneHitKind.Visible)
+        {
+            entry.VisibleHits--;
+        }
+        else
+        {
+            entry.PreloadHits--;
+        }
+    }
+
+    private static Zone CurrentBand(EntityRecord entry)
+    {
+        if (entry.VisibleHits > 0)
+        {
+            return Zone.Visible;
+        }
+        return entry.PreloadHits > 0 ? Zone.Preload : Zone.Hidden;
+    }
+
+    private static int CompareState(ObserverZoneState left, ObserverZoneState right)
+    {
+        int order = CompareObserver(left.Observer, right.Observer);
+        return order != 0 ? order : CompareEntity(left.Entity, right.Entity);
+    }
+
+    private static int CompareChange(ObserverZoneChange left, ObserverZoneChange right)
+    {
+        int order = CompareObserver(left.Observer, right.Observer);
+        return order != 0 ? order : CompareEntity(left.Change.Entity, right.Change.Entity);
+    }
+
+    private static int CompareObserver(ObserverHandle left, ObserverHandle right)
+    {
+        int order = CompareSession(left.Owner, right.Owner);
+        if (order != 0)
+        {
+            return order;
+        }
+        order = left.Slot.CompareTo(right.Slot);
+        return order != 0 ? order : left.Generation.CompareTo(right.Generation);
+    }
+
+    private static int CompareEntity(EntityHandle left, EntityHandle right)
+    {
+        int order = CompareSession(left.Owner, right.Owner);
+        if (order != 0)
+        {
+            return order;
+        }
+        order = left.Slot.CompareTo(right.Slot);
+        return order != 0 ? order : left.Generation.CompareTo(right.Generation);
+    }
+
+    private static int CompareSession(WorldSession left, WorldSession right)
+    {
+        int order = left.WorldId.CompareTo(right.WorldId);
+        return order != 0 ? order : left.SessionId.CompareTo(right.SessionId);
+    }
+}
