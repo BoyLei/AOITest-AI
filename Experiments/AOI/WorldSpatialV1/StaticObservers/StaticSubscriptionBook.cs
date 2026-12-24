@@ -874,7 +874,7 @@ namespace WorldSpatial.V1.StaticObservers
             {
                 ReadOnlySpan<BakedCell> cells = CollectionsMarshal.AsSpan(changedCells);
                 ordinaryReads = index.QueryOrdinaryCells(cells, ordinary);
-                largeScans = index.QueryLargeCells(cells, large);
+                largeScans = index.QueryLargeCells(cells, changedSet, large);
                 foreach (StaticKey key in ordinary)
                 {
 #if C2_ATOMIC_TEST
