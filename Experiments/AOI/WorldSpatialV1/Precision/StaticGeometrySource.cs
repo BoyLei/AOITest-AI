@@ -64,6 +64,19 @@ namespace WorldSpatial.V1.Precision
         /// <summary>先向 A04 核实当前完整身份，再复用快照。键失效或原形边界不可表示时返回 false 和 null。</summary>
         public bool TryGet(StaticKey key, [NotNullWhen(true)] out StaticPrecisionGeometry? input)
         {
+            if (!TryPrepare(key, out input, out StaticObjectView? pending))
+            {
+                return false;
+            }
+            Retain(pending, input);
+            return true;
+        }
+
+        /// <summary>借用已有快照或在局部构建新快照。精判临时读或回调失败时不写入几何源。</summary>
+        internal bool TryPrepare(StaticKey key, [NotNullWhen(true)] out StaticPrecisionGeometry? input,
+            out StaticObjectView? pending)
+        {
+            pending = null;
             input = null;
             if (!index.TryGet(key, out StaticObjectView? item))
             {
@@ -87,8 +100,16 @@ namespace WorldSpatial.V1.Precision
             }
 
             input = new StaticPrecisionGeometry(key, geometry, cellWidth, proofVersion, CoversBounds(geometry));
-            snapshots.Add(item, input);
+            pending = item;
             return true;
+        }
+
+        internal void Retain(StaticObjectView? pending, StaticPrecisionGeometry input)
+        {
+            if (pending is not null)
+            {
+                snapshots.TryAdd(pending, input);
+            }
         }
 
         private bool CoversBounds(StaticGeometry geometry)

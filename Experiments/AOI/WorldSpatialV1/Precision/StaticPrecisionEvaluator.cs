@@ -4,6 +4,10 @@ using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.StaticIndex;
 
+#if AOI_STATIC_TEST
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.T04.Static.Author")]
+#endif
+
 namespace WorldSpatial.V1.Precision
 {
     /// <summary>
@@ -14,6 +18,7 @@ namespace WorldSpatial.V1.Precision
     public sealed class StaticPrecisionEvaluator
     {
         private readonly StaticPrecisionCache cache = new();
+        private bool readingPrecision;
 
         public StaticPrecisionEvaluator(WorldSession owner)
         {
@@ -27,6 +32,27 @@ namespace WorldSpatial.V1.Precision
 
         public WorldSession Owner { get; }
 
+        internal StaticPrecisionDiagnostics Diagnostics => cache.Diagnostics;
+        internal int PendingCacheUndoCount => cache.PendingUndoCount;
+
+        /// <summary>
+        /// 在 A04 本批成员实际写入后，传入 PreparedMembershipChanges 和本批退役的完整旧观察者句柄。
+        /// 仅观察者变化时传空成员差。与 A04 一起确认或回滚，安装期间禁止调用外部视域。
+        /// </summary>
+        internal void BeginCacheCommit(ReadOnlySpan<StaticMembershipDelta> changes,
+            ReadOnlySpan<ObserverHandle> retiredObservers)
+        {
+            if (readingPrecision)
+            {
+                throw new InvalidOperationException("Cannot install static cache changes during a precision read.");
+            }
+            cache.BeginCommit(changes, retiredObservers);
+        }
+
+        internal void CompleteCacheCommit() => cache.CompleteCommit();
+
+        internal void RollbackCacheCommit() => cache.RollbackCommit();
+
         /// <summary>
         /// 对当前静态候选先核对 A04 身份和原形，再按视域修订复用结论或执行格证明及精判。
         /// 无效身份、不可用原形或无效视域版本返回 false 和默认结果，调用者须保留原粗态。
@@ -34,35 +60,56 @@ namespace WorldSpatial.V1.Precision
         public bool TryEvaluateStatic(ObserverHandle observer, StaticKey key, IPrecisionView view,
             StaticGeometrySource source, out PrecisionResult result)
         {
+            return TryEvaluateStatic(observer, key, view, source, false, out result);
+        }
+
+        /// <summary>准备阶段的临时读取可复用原缓存，但不发布原形、结果或统计。递归和安装阶段直接拒绝。</summary>
+        internal bool TryEvaluateStatic(ObserverHandle observer, StaticKey key, IPrecisionView view,
+            StaticGeometrySource source, bool temporary, out PrecisionResult result)
+        {
             ArgumentNullException.ThrowIfNull(view);
             ArgumentNullException.ThrowIfNull(source);
             result = default;
-            if (observer.Owner != Owner || observer.Slot < 0 || observer.Generation <= 0 ||
-                key.Owner != Owner || !source.TryGet(key, out StaticPrecisionGeometry? input))
+            if (readingPrecision || cache.IsCommitting || observer.Owner != Owner || observer.Slot < 0 ||
+                observer.Generation <= 0 || key.Owner != Owner)
             {
                 return false;
             }
 
-            long viewVersion = view.Version;
-            if (viewVersion < 0)
+            readingPrecision = true;
+            try
             {
-                return false;
-            }
-            if (cache.TryGet(observer, input, viewVersion, out result))
-            {
+                if (!source.TryPrepare(key, out StaticPrecisionGeometry? input, out StaticObjectView? pending))
+                {
+                    return false;
+                }
+                long viewVersion = view.Version;
+                if (viewVersion < 0)
+                {
+                    return false;
+                }
+                if (!cache.TryGet(observer, input, viewVersion, out result))
+                {
+                    result = Classify(view, input) switch
+                    {
+                        RegionCellRelation.Inside => new PrecisionResult(PrecisionVerdict.Visible,
+                            PrecisionDecision.FullInsideProof, false, false),
+                        RegionCellRelation.Outside => new PrecisionResult(PrecisionVerdict.Outside,
+                            PrecisionDecision.FullOutsideProof, false, false),
+                        _ => EvaluateExact(view, input.Geometry)
+                    };
+                }
+                if (!temporary)
+                {
+                    source.Retain(pending, input);
+                    cache.Record(observer, input, viewVersion, result);
+                }
                 return true;
             }
-
-            result = Classify(view, input) switch
+            finally
             {
-                RegionCellRelation.Inside => new PrecisionResult(PrecisionVerdict.Visible,
-                    PrecisionDecision.FullInsideProof, false, false),
-                RegionCellRelation.Outside => new PrecisionResult(PrecisionVerdict.Outside,
-                    PrecisionDecision.FullOutsideProof, false, false),
-                _ => EvaluateExact(view, input.Geometry)
-            };
-            cache.Store(observer, input, viewVersion, result);
-            return true;
+                readingPrecision = false;
+            }
         }
 
         // 单格分类的 Inside/Outside 必须对整个 Y 轴成立。混合、边界和未知结果一律回退原形。
@@ -108,12 +155,24 @@ namespace WorldSpatial.V1.Precision
                 throw new ArgumentOutOfRangeException(nameof(key));
             }
 
-            if (view.Version < 0)
+            if (readingPrecision || cache.IsCommitting)
             {
-                throw new ArgumentOutOfRangeException(nameof(view));
+                throw new InvalidOperationException("A static precision read or commit is already active.");
             }
 
-            return EvaluateExact(view, geometry);
+            readingPrecision = true;
+            try
+            {
+                if (view.Version < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(view));
+                }
+                return EvaluateExact(view, geometry);
+            }
+            finally
+            {
+                readingPrecision = false;
+            }
         }
 
         private static PrecisionResult EvaluateExact(IPrecisionView view, StaticGeometry geometry)
