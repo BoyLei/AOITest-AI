@@ -7,7 +7,7 @@ using AOITest.Research.Deadlines;
 namespace WorldSpatial.V1.Deadline.SelfTest
 {
     /// <summary>
-    /// A11 参考后端与 FishMMO 适配后端同脚本黑盒自测：核对同刻、多轮与跨度、重排、取消、跨世界、停启旧票和积压，失败返回非零。
+    /// A11 FishMMO 适配后端黑盒自测：以独立手写期望核对同刻、多轮与跨度、重排、取消、跨世界、停启旧票和积压，失败返回非零。
     /// </summary>
     internal static class Program
     {
@@ -114,35 +114,32 @@ namespace WorldSpatial.V1.Deadline.SelfTest
 
         private static void CheckScript(string label, Func<DeadlineProviderKind, string[]> script, string[] expected)
         {
-            string[] reference = script(DeadlineProviderKind.Reference);
-            string[] fish = script(DeadlineProviderKind.FishMMO);
-            Ok(TranscriptsEqual(reference, fish), label + ": reference/fish transcript mismatch; fish=" + string.Join(" | ", fish));
-            Ok(TranscriptsEqual(expected, reference), label + ": reference != expected; actual=" + string.Join(" | ", reference));
-            Ok(TranscriptsEqual(expected, fish), label + ": fish != expected; actual=" + string.Join(" | ", fish));
+            string[] actual = script(DeadlineProviderKind.FishMMO);
+            Ok(TranscriptsEqual(expected, actual), label + ": fish != expected; actual=" + string.Join(" | ", actual));
         }
 
         private static void ProviderSelection()
         {
-            Ok(DeadlineProviders.GetProviderId(DeadlineProviderKind.Reference) == "reference-deadline-m1", "reference provider id");
             Ok(DeadlineProviders.GetProviderId(DeadlineProviderKind.FishMMO) == "fishmmo-timerwheel-1155a0dee2f9", "fish provider id");
-            Ok(DeadlineProviders.ReferenceProviderId == "reference-deadline-m1", "reference const");
             Ok(DeadlineProviders.FishMMOProviderId == "fishmmo-timerwheel-1155a0dee2f9", "fish const");
             Ok(DeadlineProviders.FishMMOUpstreamCommit == "1155a0dee2f99be82fb358628c88f1bb4c280577", "fish upstream commit");
             Ok(DeadlineProviders.FishMMOSourceBlob == "a263d0aab5125448b72984ec1b4de9f0d4251091", "fish source blob");
+            Ok(Catch(() => DeadlineProviders.GetProviderId((DeadlineProviderKind)0)) == "ArgumentOutOfRangeException", "retired provider id");
             Ok(Catch(() => DeadlineProviders.GetProviderId((DeadlineProviderKind)99)) == "ArgumentOutOfRangeException", "unknown provider id");
+            Ok(Catch(() => DeadlineProviders.Create((DeadlineProviderKind)0, 1)) == "ArgumentOutOfRangeException", "retired provider create");
             Ok(Catch(() => DeadlineProviders.Create((DeadlineProviderKind)99, 1)) == "ArgumentOutOfRangeException", "unknown provider create");
-            using (IAoiDeadlineScheduler reference = DeadlineProviders.Create(DeadlineProviderKind.Reference, 2))
             using (IAoiDeadlineScheduler fish = DeadlineProviders.Create(DeadlineProviderKind.FishMMO, 2))
+            using (IAoiDeadlineScheduler direct = DeadlineProviders.CreateFishMMO(2))
             {
-                Ok(reference.GetType().Name == "ReferenceDeadlineScheduler", "reference type");
                 Ok(fish.GetType().Name == "FishMMODeadlineScheduler", "fish type");
+                Ok(direct.GetType().Name == "FishMMODeadlineScheduler", "fish direct type");
             }
             Ok(Catch(() => DeadlineProviders.CreateFishMMO(2, 0, 0)) == "ArgumentOutOfRangeException", "fish spokes low");
             Ok(Catch(() => DeadlineProviders.CreateFishMMO(2, 0, 65537)) == "ArgumentOutOfRangeException", "fish spokes high");
-            Ok(Catch(() => DeadlineProviders.CreateReference(0)) == "ArgumentOutOfRangeException", "reference capacity");
             Ok(Catch(() => DeadlineProviders.CreateFishMMO(0)) == "ArgumentOutOfRangeException", "fish capacity");
-            Ok(Catch(() => DeadlineProviders.CreateReference(1, -1)) == "ArgumentOutOfRangeException", "reference start");
             Ok(Catch(() => DeadlineProviders.CreateFishMMO(1, -1)) == "ArgumentOutOfRangeException", "fish start");
+            Ok(Catch(() => DeadlineProviders.Create(DeadlineProviderKind.FishMMO, 0)) == "ArgumentOutOfRangeException", "selected fish capacity");
+            Ok(Catch(() => DeadlineProviders.Create(DeadlineProviderKind.FishMMO, 1, -1)) == "ArgumentOutOfRangeException", "selected fish start");
         }
 
         private static void SameTickAndMultiRound()
@@ -661,7 +658,7 @@ namespace WorldSpatial.V1.Deadline.SelfTest
                 "arm first=True issued=True",
                 "duplicateOwner=False default=True",
                 "arm second=True",
-                "capacityFull=False default=True",
+                "thirdTicket=True issued=True",
                 "rescheduleDueNow=False default=True",
                 "cancelDefault=False",
                 "drainNull=ArgumentNullException",
@@ -676,6 +673,8 @@ namespace WorldSpatial.V1.Deadline.SelfTest
                 "drain n=1 more=False items=1/1@10 latest=True",
                 "drain n=1 more=False items=2/1@11 latest=True",
                 "same tick ok",
+                "advance 12 ok",
+                "drain n=1 more=False items=3/1@12 latest=True",
                 "disposed schedule=False default=True",
                 "disposed rearm=False default=True",
                 "disposed cancel=False",
@@ -712,8 +711,9 @@ namespace WorldSpatial.V1.Deadline.SelfTest
                 DeadlineTicket t2;
                 bool ok2 = sched.TrySchedule(O(2), 11, out t2);
                 log.Add("arm second=" + ok2);
-                DeadlineTicket full;
-                log.Add("capacityFull=" + sched.TrySchedule(O(3), 12, out full) + " default=" + !full.IsIssued);
+                DeadlineTicket third;
+                bool ok3 = sched.TrySchedule(O(3), 12, out third);
+                log.Add("thirdTicket=" + ok3 + " issued=" + third.IsIssued);
                 DeadlineTicket badRearm;
                 log.Add("rescheduleDueNow=" + sched.TryReschedule(t1, 0, out badRearm) + " default=" + !badRearm.IsIssued);
                 log.Add("cancelDefault=" + sched.TryCancel(default(DeadlineTicket)));
@@ -738,7 +738,12 @@ namespace WorldSpatial.V1.Deadline.SelfTest
                 log.Add("drain n=" + n2 + " more=" + more + " items=" + DueItems(buffer, 0, n2) + " latest=" + (buffer[0].Ticket == t2));
                 sched.AdvanceTo(11);
                 log.Add("same tick ok");
-                Ok(ok1 && ok2 && n0 == 0 && n1 == 1 && n2 == 1 && !more, "boundary sequence");
+                Ok(ok1 && ok2 && ok3 && third != t1 && third != t2 && n0 == 0 && n1 == 1 && n2 == 1 && !more, "boundary sequence");
+                sched.AdvanceTo(12);
+                log.Add("advance 12 ok");
+                int n3 = sched.DrainDue(buffer, 0, 2, out more);
+                log.Add("drain n=" + n3 + " more=" + more + " items=" + DueItems(buffer, 0, n3) + " latest=" + (buffer[0].Ticket == third));
+                Ok(n3 == 1 && !more && buffer[0].Owner == O(3) && buffer[0].DueTick == 12, "third ticket expires after old tickets");
                 sched.Dispose();
                 DeadlineTicket after;
                 log.Add("disposed schedule=" + sched.TrySchedule(O(3), 12, out after) + " default=" + !after.IsIssued);
