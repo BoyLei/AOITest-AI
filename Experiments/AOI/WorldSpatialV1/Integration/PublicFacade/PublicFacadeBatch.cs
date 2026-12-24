@@ -1003,12 +1003,14 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.859", 1);
 #endif
             ObserverHandle observer = prepared.UpdateOrder[i];
-            SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, prepared.Cells[observer]);
-            if (update.Status != WriteStatus.Queued || !subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
+            // 本批最终视域已冻结。A13 按此集合更新自己的槽，A14 同步读取同一输入并独立建态。
+            SubscriptionCellSet cells = prepared.Cells[observer];
+            SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, cells);
+            if (update.Status != WriteStatus.Queued || !subscriptions.IsAlive(observer))
             {
                 return false;
             }
-            pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
+            pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, cells, update.Diff));
         }
         // A13 已校验全部实体。两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
         CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
@@ -1027,13 +1029,14 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.877", 1);
 #endif
             ObserverHandle observer = prepared.NewOrder[i];
-            if (subscriptions.CommitReservedObserver(observer, prepared.Cells[observer]) != WriteStatus.Queued)
+            SubscriptionCellSet cells = prepared.Cells[observer];
+            if (subscriptions.CommitReservedObserver(observer, cells) != WriteStatus.Queued)
             {
                 observerSyncFailures++;
                 PublishFailures++;
                 return false;
             }
-            if (!subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
+            if (!subscriptions.IsAlive(observer))
             {
                 observerSyncFailures++;
                 PublishFailures++;
@@ -1043,7 +1046,7 @@ public sealed partial class DeadlineAoiHost
             {
                 return false;
             }
-            MemberDispatchStatus registered = dispatcher.RegisterObserver(observer, version, snapshot.Cells);
+            MemberDispatchStatus registered = dispatcher.RegisterObserver(observer, version, cells);
             if (registered != MemberDispatchStatus.Applied)
             {
                 observerSyncFailures++;
