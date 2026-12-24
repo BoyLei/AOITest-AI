@@ -315,12 +315,12 @@ public sealed partial class DeadlineAoiHost
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
-        // 纯位置批不改变身份、体型或朝向。按实际命令判定，混批仍从第一项开始模拟。
+        // 纯位置批与纯换计划批均不改变身份、体型或朝向。混批仍从第一项开始模拟。
         bool publishedOnly = false;
         if (operations is List<PublicBatchOperation> batch && batch.Count > 0)
         {
             PublicBatchKind? kind = batch[0]?.Kind;
-            publishedOnly = kind == PublicBatchKind.SetPosition;
+            publishedOnly = kind == PublicBatchKind.SetPosition || kind == PublicBatchKind.SetMotion;
             for (int i = batch.Count - 1; publishedOnly && i > 0; i--)
             {
 #if C2_ATOMIC_TEST
@@ -339,8 +339,9 @@ public sealed partial class DeadlineAoiHost
             PublicBatchOperation op = operations[i];
             if (publishedOnly)
             {
+                // 换计划在此只核存在性，执行时仍按命令顺序复核工作态修订。
                 if (!movement.TryGetPublished(op.Entity, out EntitySnapshot state)
-                    || !PublicCanPlace(op.Position, state.Shape, state.Orientation))
+                    || (op.Kind == PublicBatchKind.SetPosition && !PublicCanPlace(op.Position, state.Shape, state.Orientation)))
                 {
                     return false;
                 }
