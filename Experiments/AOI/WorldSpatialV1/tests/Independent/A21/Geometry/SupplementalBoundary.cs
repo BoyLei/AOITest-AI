@@ -33,6 +33,8 @@ internal static class SupplementalBoundary
         using PublicAoiWorld world = new PublicAoiWorld(new WorldSession(941, 1), provider, options);
         EntityHandle positive = world.Create(991, new Position(7.5, 0, 4), new ShapeConfig(ShapeKind.Box, default, new Position(1, 1, 1), 0, 0));
         Check.Ok(positive != default, "supp.positive.created");
+        Check.Ok(!world.TryGetPublishedEntity(positive, out _), "supp.positive.notPublishedBeforeTick");
+        Check.Ok(world.Tick(0) == TickStatus.Published, "supp.positive.publishedAtFreshTick");
         HostEntitySnapshot positiveSnap;
         Check.Ok(world.TryGetPublishedEntity(positive, out positiveSnap), "supp.positive.snapshot");
         Check.Ok(HasCell(positiveSnap.RegisteredCells, 0, 0) && HasCell(positiveSnap.RegisteredCells, 1, 0), "supp.closedEndpoint.positiveIncludesBothEnds");
@@ -44,6 +46,8 @@ internal static class SupplementalBoundary
 
         EntityHandle negative = world.Create(992, new Position(-8.5, 0, 4), new ShapeConfig(ShapeKind.Box, default, new Position(1, 1, 1), 0, 0));
         Check.Ok(negative != default, "supp.negative.created");
+        Check.Ok(!world.TryGetPublishedEntity(negative, out _), "supp.negative.notPublishedBeforeTick");
+        Check.Ok(world.Tick(1) == TickStatus.Published, "supp.negative.publishedAtFreshTick");
         HostEntitySnapshot negativeSnap;
         Check.Ok(world.TryGetPublishedEntity(negative, out negativeSnap), "supp.negative.snapshot");
         Check.Ok(HasCell(negativeSnap.RegisteredCells, -2, 0) && HasCell(negativeSnap.RegisteredCells, -1, 0), "supp.negative.negativeEndpointIncludesBothEnds");

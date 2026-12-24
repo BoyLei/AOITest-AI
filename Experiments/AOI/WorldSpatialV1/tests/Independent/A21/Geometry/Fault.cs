@@ -9,6 +9,12 @@ internal static class FaultInjection
 {
     public static string Active { get; set; } = "none";
 
+    /// <summary>模拟错误的 setter 提前发布，不改产品或 oracle。</summary>
+    public static long ReadCommandVersion(WorldOpReadout operation)
+    {
+        return Active == "premature-version" && operation.Index == 0 ? operation.VersionAfter + 1 : operation.VersionAfter;
+    }
+
     public static GridCell[] Cells(WorldEntityReadout entity)
     {
         GridCell[] parsed = ReadoutParser.Cells(entity.RegisteredCells);

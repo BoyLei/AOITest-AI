@@ -4,139 +4,106 @@ using WorldSpatial.V1.Contracts;
 
 namespace A21GeometryIndependent;
 
-/// <summary>独立 oracle 的暂存批与事务模型：Abort 丢弃、Commit 合并一次版本与净批、回退不改几何。</summary>
+/// <summary>独立 oracle 的暂存批与事务模型：Abort 丢弃、Tick 合并一次版本与净批、回退不改几何。</summary>
 internal sealed partial class CampaignEngine
 {
     public void StageLayerCoverage(string key, GridCell[] rawCells)
     {
-        pending.Add(new ModelPending { Kind = "LayerCoverage", Key = key, Cells = rawCells });
+        pending.Add(() => ApplyCoverage(key, rawCells));
         AppendOp("StageLayerCoverage", key, "Queued", "", 0, version);
     }
 
     public void StageSetPosition(string key, Position position)
     {
-        pending.Add(new ModelPending { Kind = "SetPosition", Key = key, Position = position });
+        pending.Add(() => ApplyPosition(entities[key], position));
         AppendOp("StageSetPosition", key, "Queued", "", 0, version);
     }
 
     public void StageSetMotion(string key)
     {
-        pending.Add(new ModelPending { Kind = "SetMotion", Key = key });
+        pending.Add(() => inputChangesOtherState = true);
         AppendOp("StageSetMotion", key, "Queued", "", 0, version);
     }
 
     public void StageRemove(string key)
     {
-        pending.Add(new ModelPending { Kind = "Remove", Key = key });
+        reserved[key] = false;
+        pending.Add(() => RemoveFromModel(key));
         AppendOp("StageRemove", key, "Queued", "", 0, version);
     }
 
-    public void StageObserverUpdate(string observerKey, GridCell visible, GridCell preloadOnly)
+    public void StageObserverUpdate(string key, GridCell visible, GridCell preloadOnly)
     {
-        pending.Add(new ModelPending { Kind = "ObserverUpdate", Key = observerKey, Visible = visible, PreloadOnly = preloadOnly });
-        AppendOp("StageObserverUpdate", observerKey, "Queued", "", 0, version);
+        pending.Add(() =>
+        {
+            observers[key].Visible = visible;
+            observers[key].PreloadOnly = preloadOnly;
+        });
+        AppendOp("StageObserverUpdate", key, "Queued", "", 0, version);
     }
 
     public void AbortPending()
     {
         pending.Clear();
+        reserved.Clear();
         AppendOp("AbortPending", "", "Aborted", "", 0, version);
     }
 
-    public void CommitPending()
+    public void CommitPending() => AppendOp("CommitPending", "", "Unchanged", "", 0, version);
+    public void ExpectDue() => duePublishes = true;
+
+    private void PublishFrame()
     {
-        if (pending.Count == 0)
+        var beforeEntities = CloneEntities();
+        var beforeObservers = CloneObservers();
+        foreach (var write in pending)
         {
-            AppendOp("CommitPending", "", "Unchanged", "", 0, version);
-            return;
+            write();
         }
-        Dictionary<string, ModelEntity> beforeEntities = CloneEntities();
-        Dictionary<string, ModelObserver> beforeObservers = CloneObservers();
-        HashSet<string> affected = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < pending.Count; i++)
+        staticModel.PublishFrame();
+        bool changed = inputChangesOtherState || duePublishes || beforeObservers.Count != observers.Count;
+        var keys = new SortedSet<string>(entities.Keys, StringComparer.Ordinal);
+        foreach (var key in keys)
         {
-            ModelPending op = pending[i];
-            if (op.Kind == "ObserverUpdate")
+            var e = entities[key];
+            if (!beforeEntities.TryGetValue(key, out var b) || b.Present != e.Present ||
+                b.PoseVersion != e.PoseVersion || b.ShapeVersion != e.ShapeVersion ||
+                b.Route != e.Route || !SameCells(b.Published, e.Published))
             {
-                ModelObserver observer = observers[op.Key];
-                observer.Visible = op.Visible;
-                observer.PreloadOnly = op.PreloadOnly;
+                changed = true;
+            }
+        }
+        foreach (var ob in observerOrder)
+        {
+            if (!beforeObservers.TryGetValue(ob.Key, out var old))
+            {
+                // 新观察者只建立静默基线。
                 continue;
             }
-            affected.Add(op.Key);
-            ModelEntity entity = entities[op.Key];
-            if (op.Kind == "LayerCoverage")
+            changed |= !old.Visible.Equals(ob.Visible) || !old.PreloadOnly.Equals(ob.PreloadOnly);
+            var diff = new List<ExpectedChange>();
+            foreach (var key in keys)
             {
-                GridCell[] coverage = FigureRules.DistinctSorted(op.Cells);
-                string route = FigureRules.RouteForCoverage(coverage, FigureRules.FineLimit, FigureRules.CoarseLimit, FigureRules.CoarseRatio);
-                entity.Route = route;
-                entity.A07Keys = FigureRules.RouteKeys(coverage, route, FigureRules.CoarseRatio);
-                entity.Explicit = true;
-                entity.Published = coverage;
-            }
-            else if (op.Kind == "SetPosition")
-            {
-                ApplyPosition(entity, op.Position);
-            }
-            else if (op.Kind == "Remove")
-            {
-                entity.Present = false;
-                entity.Published = Array.Empty<GridCell>();
-                entity.G = Array.Empty<GridCell>();
-                entity.A07Keys = new SortedSet<string>(StringComparer.Ordinal);
-                entity.Route = "None";
-                entity.Explicit = false;
-            }
-        }
-        int membershipChanges = 0;
-        foreach (string key in affected)
-        {
-            GridCell[] oldCells = beforeEntities.TryGetValue(key, out ModelEntity before) && before.Present ? before.Published : Array.Empty<GridCell>();
-            GridCell[] newCells = entities[key].Present ? entities[key].Published : Array.Empty<GridCell>();
-            membershipChanges += SymmetricDifferenceCount(oldCells, newCells);
-        }
-        long afterVersion = version;
-        if (membershipChanges > 0)
-        {
-            afterVersion = ++version;
-            SortedSet<string> allKeys = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (string key in beforeEntities.Keys)
-            {
-                allKeys.Add(key);
-            }
-            foreach (string key in entities.Keys)
-            {
-                allKeys.Add(key);
-            }
-            foreach (ModelObserver observer in observerOrder)
-            {
-                ModelObserver beforeObserver = beforeObservers[observer.Key];
-                List<ExpectedChange> changes = new List<ExpectedChange>();
-                foreach (string key in allKeys)
+                var bZone = beforeEntities.TryGetValue(key, out var b) && b.Present ?
+                    FigureRules.ZoneFor(b.Published, old.Visible, old.PreloadOnly) : "Hidden";
+                var e = entities[key];
+                var newZone = e.Present ? FigureRules.ZoneFor(e.Published, ob.Visible, ob.PreloadOnly) : "Hidden";
+                if (bZone != newZone)
                 {
-                    string oldZone = "Hidden";
-                    if (beforeEntities.TryGetValue(key, out ModelEntity beforeEntity) && beforeEntity.Present)
-                    {
-                        oldZone = FigureRules.ZoneFor(beforeEntity.Published, beforeObserver.Visible, beforeObserver.PreloadOnly);
-                    }
-                    string newZone = "Hidden";
-                    if (entities.TryGetValue(key, out ModelEntity afterEntity) && afterEntity.Present)
-                    {
-                        newZone = FigureRules.ZoneFor(afterEntity.Published, observer.Visible, observer.PreloadOnly);
-                    }
-                    if (oldZone != newZone)
-                    {
-                        changes.Add(new ExpectedChange { Entity = key, Old = oldZone, New = newZone });
-                    }
-                }
-                if (changes.Count > 0)
-                {
-                    callbacks.Add(new ExpectedCallback { Observer = observer.Key, Version = afterVersion, Changes = changes });
+                    diff.Add(new ExpectedChange { Entity = key, Old = bZone, New = newZone });
                 }
             }
+            if (diff.Count > 0)
+            {
+                callbacks.Add(new ExpectedCallback { Observer = ob.Key, Version = version + 1, Changes = diff });
+            }
+        }
+        if (changed)
+        {
+            version++;
         }
         pending.Clear();
-        AppendOp("CommitPending", "", "Committed", "", membershipChanges, afterVersion);
+        reserved.Clear();
     }
 
     public void FallbackToReference()

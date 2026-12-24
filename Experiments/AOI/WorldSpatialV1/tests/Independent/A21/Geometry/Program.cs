@@ -11,7 +11,7 @@ internal static class Program
 {
     private const string FixtureHash = "1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3";
     private const string GeometryCampaignHash = "bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594";
-    private const string JointCampaignHash = "e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10";
+    private const string JointCampaignHash = "65943b0b4457a279d0fbcba15745b19ae4c75f182d1602b1bb5734799cd2fd1f";
 
     private static int Main(string[] args)
     {
@@ -58,11 +58,13 @@ internal static class Program
         CampaignEngine expected = GeometryExpectation.Build();
         using WorldFrameDriver driver = WorldFrameDriver.Create("geometry", provider);
         driver.Run();
+        CampaignCompare.Compare(driver, expected, "geom", true);
+        Console.WriteLine("VERIFIED_SEMANTICS geom " + provider + " campaign=" + driver.CampaignHash + " frames=" + ReadoutParser.RecomputeFramesHash(driver.Frames));
         Check.Equal(driver.CampaignHash, GeometryCampaignHash, "geom.campaignHash");
         Check.Equal(driver.FixtureHash, FixtureHash, "geom.fixtureHash");
         Check.Equal(driver.FramesHash, ExpectedGeometryFramesHash(provider), "geom.framesHash");
         Check.Equal(ReadoutParser.RecomputeFramesHash(driver.Frames), ExpectedGeometryFramesHash(provider), "geom.framesHash.recompute");
-        CampaignCompare.Compare(driver, expected, "geom", true);
+
         using WorldFrameDriver second = WorldFrameDriver.Create("geometry", provider, new WorldSession(991, 7));
         second.Run();
         Check.Equal(second.World.Owner.WorldId, 991, "geom.twoWorld.ownerWorld");
@@ -83,30 +85,36 @@ internal static class Program
         CampaignEngine expected = JointExpectation.Build();
         using WorldFrameDriver driver = WorldFrameDriver.Create("joint", provider);
         driver.Run();
+        CampaignCompare.Compare(driver, expected, "joint", false);
+        Console.WriteLine("VERIFIED_SEMANTICS joint " + provider + " campaign=" + driver.CampaignHash + " frames=" + ReadoutParser.RecomputeFramesHash(driver.Frames));
         Check.Equal(driver.CampaignHash, JointCampaignHash, "joint.campaignHash");
         Check.Equal(driver.FixtureHash, FixtureHash, "joint.fixtureHash");
         Check.Equal(driver.FramesHash, ExpectedJointFramesHash(provider), "joint.framesHash");
         Check.Equal(ReadoutParser.RecomputeFramesHash(driver.Frames), ExpectedJointFramesHash(provider), "joint.framesHash.recompute");
-        CampaignCompare.Compare(driver, expected, "joint", false);
+
         Console.WriteLine("A21 Geometry provider " + DeadlineProviders.GetProviderId(provider) + " joint PASS checks=" + (Check.Checks - before) + " frames=18");
     }
 
     private static string ExpectedGeometryFramesHash(DeadlineProviderKind provider)
     {
         return provider == DeadlineProviderKind.Reference
-            ? "778410344c5167450b7bec98436680a8fcd0049d601e39d668b6efe065c554e1"
-            : "2360154dc7e29cdb1bffbcd91844c9bfdbf6cac4a9e10fcb206803370ed0fd29";
+            ? "3bc1a69c7c8b6562db42a588ecf3e4913be9d515f77d9ad26c584e88d920dc31"
+            : "df8147cf3c39c0e4d8ae9dcacb84d838fab87bcdc083e4379c4c43f457c20dd6";
     }
 
     private static string ExpectedJointFramesHash(DeadlineProviderKind provider)
     {
         return provider == DeadlineProviderKind.Reference
-            ? "f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0"
-            : "b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56";
+            ? "47b515f302787f99ecc0bc23b2b6e471354a9cf5c2e6fc995cd68fb81d582e65"
+            : "6219e004ed55a6da2ef7de163144253374310cb4df2f28e91478a56e1b4e0b99";
     }
 
     private static string ExpectedLabel(string fault)
     {
+        if (fault == "premature-version")
+        {
+            return "geom.frame.0.ops.0.versionAfter";
+        }
         if (fault == "drop-endpoint")
         {
             return "geom.frame.0.entity.neg.cells";

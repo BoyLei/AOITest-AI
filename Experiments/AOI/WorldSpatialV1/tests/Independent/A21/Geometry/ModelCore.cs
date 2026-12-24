@@ -31,17 +31,6 @@ internal sealed class ModelObserver
     public GridCell PreloadOnly { get; set; }
 }
 
-/// <summary>下一提交批中的单条暂存操作意图。</summary>
-internal sealed class ModelPending
-{
-    public string Kind { get; set; } = "";
-    public string Key { get; set; } = "";
-    public Position Position { get; set; }
-    public GridCell[] Cells { get; set; } = Array.Empty<GridCell>();
-    public GridCell Visible { get; set; }
-    public GridCell PreloadOnly { get; set; }
-}
-
 /// <summary>静态场景包的一次导入纪元。</summary>
 internal sealed class ModelLoadedPackage
 {
@@ -63,6 +52,7 @@ internal sealed class ModelStatic
     private readonly List<(long Scene, long Local)> identityProbes;
     private long nextEpoch;
     private long version;
+    private bool staticChanges;
     private int entityCount;
 
     public ModelStatic(List<GridCell> queryProbes, List<(long Scene, long Local)> identityProbes)
@@ -76,7 +66,7 @@ internal sealed class ModelStatic
         FixturePackage package = FigureRules.ResolvePackage(packageId);
         long epoch = ++nextEpoch;
         loaded.Add(package.SceneId, new ModelLoadedPackage(package, epoch));
-        version++;
+        staticChanges = true;
         entityCount += package.Rows.Length;
     }
 
@@ -85,7 +75,16 @@ internal sealed class ModelStatic
         if (loaded.Remove(sceneId, out ModelLoadedPackage removed))
         {
             entityCount -= removed.Package.Rows.Length;
+            staticChanges = true;
+        }
+    }
+
+    public void PublishFrame()
+    {
+        if (staticChanges)
+        {
             version++;
+            staticChanges = false;
         }
     }
 

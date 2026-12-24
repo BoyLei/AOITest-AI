@@ -48,7 +48,7 @@ internal static partial class CampaignCompare
             Check.Equal(op.Status, exp.Status, label + ".status");
             Check.Equal(op.Route, exp.Route, label + ".route");
             Check.Equal(op.MembershipChanges, exp.MembershipChanges, label + ".membershipChanges");
-            Check.Equal(op.VersionAfter, exp.VersionAfter, label + ".versionAfter");
+            Check.Equal(FaultInjection.ReadCommandVersion(op), exp.VersionAfter, label + ".versionAfter");
         }
     }
 }

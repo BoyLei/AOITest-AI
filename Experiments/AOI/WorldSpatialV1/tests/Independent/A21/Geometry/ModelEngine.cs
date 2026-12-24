@@ -11,7 +11,11 @@ internal sealed partial class CampaignEngine
     private readonly Dictionary<string, ModelObserver> observers = new Dictionary<string, ModelObserver>();
     private readonly List<ModelObserver> observerOrder = new List<ModelObserver>();
     private readonly ModelStatic staticModel;
-    private readonly List<ModelPending> pending = new List<ModelPending>();
+    // 独立测试侧的命令日志，不借用产品世界或 Tick 计算期望。
+    private readonly List<Action> pending = new List<Action>();
+    private readonly Dictionary<string, bool> reserved = new(StringComparer.Ordinal);
+    private bool inputChangesOtherState;
+    private bool duePublishes;
     private readonly List<ExpectedFrame> frames = new List<ExpectedFrame>();
     private readonly HashSet<string> builtBodies = new HashSet<string>(StringComparer.Ordinal);
     private List<ProbeDef> probes = new List<ProbeDef>();
@@ -34,6 +38,9 @@ internal sealed partial class CampaignEngine
         ops = new List<ExpectedOp>();
         callbacks = new List<ExpectedCallback>();
         pending.Clear();
+        reserved.Clear();
+        inputChangesOtherState = false;
+        duePublishes = false;
         probes = new List<ProbeDef>();
         currentTick = tick;
         currentKind = kind;
@@ -47,11 +54,12 @@ internal sealed partial class CampaignEngine
 
     public void EndFrame()
     {
+        PublishFrame();
         ExpectedFrame frame = new ExpectedFrame
         {
             Tick = currentTick,
             Kind = currentKind,
-            TickStatus = "Unchanged",
+            TickStatus = version == versionBefore ? "Unchanged" : "Published",
             VersionBefore = versionBefore,
             VersionAfter = version,
             Ops = new List<ExpectedOp>(ops),

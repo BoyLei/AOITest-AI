@@ -68,6 +68,19 @@ internal static partial class SemanticChecks
         return false;
     }
 
+    private static HashSet<string> PublishedMembership(WorldFrameReadout frame)
+    {
+        var pairs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (WorldBucketReadout bucket in frame.Buckets)
+        {
+            foreach (string member in bucket.Members)
+            {
+                pairs.Add(bucket.Cell + "/" + member);
+            }
+        }
+        return pairs;
+    }
+
     private static bool HasCallback(WorldFrameReadout frame, string observer, long version, string entity, string oldZone, string newZone)
     {
         for (int i = 0; i < frame.Callbacks.Length; i++)
@@ -123,31 +136,35 @@ internal static partial class SemanticChecks
         Check.Equal(Entity(f100, "multi").Route, "Coarse", "geom.F04.multiCoarseMigration");
         Check.Ok(HasMember(f100, "Coarse:0,1".Replace(",", ":"), "multi") && HasMember(f100, "Coarse:1:0", "multi"), "geom.F04.multiExplicitFourCells");
         Check.Ok(HasMember(f100, "Coarse:-2:0", "big") && HasMember(f100, "Coarse:0:0", "big") && !HasMember(f100, "Coarse:1:0", "big"), "geom.F04.bigExplicitWestOnly");
-        Check.Ok(HasCallback(f100, "west", 10, "big", "Hidden", "Visible"), "geom.F04.westLargeNet");
-        Check.Ok(HasCallback(f100, "east", 11, "lbox", "Visible", "Hidden"), "geom.F04.eastLboxNet");
+        Check.Ok(HasCallback(f100, "west", 2, "big", "Hidden", "Visible"), "geom.F04.westLargeNet");
+        Check.Ok(HasCallback(f100, "east", 2, "lbox", "Visible", "Hidden"), "geom.F04.eastLboxNet");
         Check.Equal(FrameAt(driver, 150).Callbacks.Length, 0, "geom.F04.stableFrameNoCallback");
 
         WorldFrameReadout f200 = FrameAt(driver, 200);
-        Check.Ok(HasCallback(f200, "west", 12, "big", "Visible", "Hidden") && HasCallback(f200, "east", 12, "big", "Hidden", "Visible"), "geom.F04.largeMoveDualObserverNet");
+        Check.Ok(HasCallback(f200, "west", 3, "big", "Visible", "Hidden") && HasCallback(f200, "east", 3, "big", "Hidden", "Visible"), "geom.F04.largeMoveDualObserverNet");
         Check.Ok(HasMember(f200, "Coarse:1:0", "big") && HasMember(f200, "Coarse:3:0", "big") && !HasMember(f200, "Coarse:0:0", "big"), "geom.F04.largeMoveBuckets");
 
         WorldFrameReadout f300 = FrameAt(driver, 300);
-        Check.Equal(f300.VersionBefore, 12, "geom.F06.batchVersionBefore");
-        Check.Equal(f300.VersionAfter, 13, "geom.F06.batchVersionAfter");
-        Check.Equal(f300.Operations[2].MembershipChanges, 4, "geom.F06.batchMembershipChanges");
+        Check.Equal(f300.VersionBefore, 3, "geom.F06.batchVersionBefore");
+        Check.Equal(f300.VersionAfter, 4, "geom.F06.batchVersionAfter");
+        Check.Equal(f300.Operations[2].MembershipChanges, 0, "geom.F06.preTickMembershipChanges");
+        var memberDelta = PublishedMembership(f200);
+        memberDelta.SymmetricExceptWith(PublishedMembership(f300));
+        Check.SetEqual(memberDelta, new[] { "Coarse:1:0/big", "Coarse:3:0/big", "Coarse:-2:0/big", "Coarse:0:0/big" },
+            "geom.F06.fourNetMembershipChangesAtTick");
         Check.Equal(f300.Callbacks.Length, 1, "geom.F06.batchOnlyNetObserver");
-        Check.Ok(HasCallback(f300, "west", 13, "big", "Hidden", "Visible"), "geom.F06.batchWestHiddenToVisible");
+        Check.Ok(HasCallback(f300, "west", 4, "big", "Hidden", "Visible"), "geom.F06.batchWestHiddenToVisible");
         Check.Ok(HasMember(f300, "Coarse:-2:0", "big") && HasMember(f300, "Coarse:0:0", "big"), "geom.F06.batchFinalCoverage");
 
         WorldFrameReadout f340 = FrameAt(driver, 340);
-        Check.Equal(f340.VersionBefore, 13, "geom.F06.roundtripVersionBefore");
-        Check.Equal(f340.VersionAfter, 13, "geom.F06.roundtripZeroVersion");
+        Check.Equal(f340.VersionBefore, 4, "geom.F06.roundtripVersionBefore");
+        Check.Equal(f340.VersionAfter, 4, "geom.F06.roundtripZeroVersion");
         Check.Equal(f340.Operations[2].MembershipChanges, 0, "geom.F06.roundtripZeroChanges");
         Check.Equal(f340.Callbacks.Length, 0, "geom.F06.roundtripNoNotice");
         Check.Ok(!HasMember(f340, "Coarse:10:0", "multi") && HasMember(f340, "Coarse:0:0", "multi"), "geom.F06.roundtripFinalCoverage");
 
         WorldFrameReadout f400 = FrameAt(driver, 400);
-        Check.Equal(f400.VersionAfter, 13, "geom.F06.abortNoVersion");
+        Check.Equal(f400.VersionAfter, 4, "geom.F06.abortNoVersion");
         Check.Ok(Entity(f400, "kid").Present && HasMember(f400, "Coarse:4:2", "kid"), "geom.F06.abortNoLeak");
         Check.Equal(f400.Callbacks.Length, 0, "geom.F06.abortNoNotice");
 
@@ -161,13 +178,13 @@ internal static partial class SemanticChecks
         WorldFrameReadout f500 = FrameAt(driver, 500);
         Check.Equal(f500.StaticState.Scenes, 2, "geom.F03.unloadRemovesScene");
         Check.Equal(f500.StaticState.Entities, 5, "geom.F03.unloadLeavesFive");
-        Check.Equal(f500.StaticState.Version, 4, "geom.F03.unloadStaticVersion");
+        Check.Equal(f500.StaticState.Version, 2, "geom.F03.unloadStaticVersion");
         Check.Equal(Query(f500, "5,1"), "", "geom.F03.unloadedSceneQueryEmpty");
         Check.Equal(Query(f500, "7,5"), "", "geom.F03.unloadedSceneSecondCellEmpty");
         Check.Equal(Identity(f500, "2:1"), "absent", "geom.F03.unloadedIdentityAbsent");
         Check.Ok(Identity(f500, "1:1").StartsWith("s1:l1:e1|", StringComparison.Ordinal) && Identity(f500, "3:1").StartsWith("s3:l1:e3|", StringComparison.Ordinal), "geom.F03.unloadDoesNotDisturbOthers");
         Check.Equal(f500.Precision.Length, 0, "geom.F03.unloadNoDynamicVersionEffect");
-        Check.Equal(f500.VersionAfter, 16, "geom.F03.unloadDynamicVersionUnchanged");
+        Check.Equal(f500.VersionAfter, 6, "geom.F03.unloadPublishesOnce");
 
         Check.Equal(f0.Precision.Length, 5, "geom.A16.fiveFrame0Probes");
         Check.Equal(f0.Precision[0].Decision, "FullInsideProof", "geom.A16.fullInsideNoBody");

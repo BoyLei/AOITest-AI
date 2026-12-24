@@ -45,6 +45,20 @@ internal static class JointExpectation
         {
             string kind = KindFor(tick);
             engine.BeginFrame(tick, kind);
+            if (tick == 220)
+            {
+                engine.StageSetPosition("abort", new Position(20, 0, 4));
+                engine.AbortPending();
+            }
+            if (tick == 320)
+            {
+                engine.FallbackToReference();
+            }
+            if (tick == 200)
+            {
+                // actor：t=0 签发的第一段保证运动在 t=200 到期，中间未换计划。
+                engine.ExpectDue();
+            }
             if (tick <= 180)
             {
                 engine.SetPosition("actor", new Position(4.0 + tick / 1000.0, 0, 4));
@@ -78,11 +92,6 @@ internal static class JointExpectation
                     Probe("camB", "rotator", 6, 8, 0, 0, 16, 8, 8, true, true),
                     Probe("camB", "rotator", 7, 8, 0, 0, 16, 8, 8, true, false));
             }
-            if (tick == 220)
-            {
-                engine.StageSetPosition("abort", new Position(20, 0, 4));
-                engine.AbortPending();
-            }
             if (tick == 260)
             {
                 engine.StageSetPosition("abort", new Position(12, 0, 12));
@@ -101,10 +110,6 @@ internal static class JointExpectation
             if (tick == 300)
             {
                 engine.UnloadStatic(2);
-            }
-            if (tick == 320)
-            {
-                engine.FallbackToReference();
             }
             if (tick == 340)
             {
