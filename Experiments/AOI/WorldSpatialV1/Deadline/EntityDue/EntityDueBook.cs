@@ -408,6 +408,11 @@ public sealed class EntityDueBook : IDisposable
         {
             return;
         }
+        RemoveKnownPendingDue(slot);
+    }
+
+    private void RemoveKnownPendingDue(int slot)
+    {
         if (transactionActive)
         {
             pendingDueJournal.Record(slot, pendingDue);
@@ -423,7 +428,7 @@ public sealed class EntityDueBook : IDisposable
         {
             return false;
         }
-        InvalidatePendingDue(due.Entity.Slot);
+        RemoveKnownPendingDue(due.Entity.Slot);
         return true;
     }
 
