@@ -850,7 +850,11 @@ namespace WorldSpatial.V1.Deadline
         {
             DeadlineOwner owner = entries[slot].Owner;
             RememberEntry(slot);
-            RememberOwner(owner);
+            if (transactionActive)
+            {
+                // 出堆只移动堆索引，所有者在删除前仍指向刚弹出的物理槽。
+                ownerJournal.Record(owner, slot);
+            }
             RememberFree(freeCount);
             owners.Remove(owner);
             entries[slot].Owner = default(DeadlineOwner);
