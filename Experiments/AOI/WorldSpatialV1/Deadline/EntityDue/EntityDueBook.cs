@@ -45,6 +45,8 @@ public sealed class EntityDueBook : IDisposable
         private readonly Dictionary<int, Previous> before = new();
         private readonly List<int> touched = new();
 
+        public IReadOnlyList<int> TouchedSlots => touched;
+
         public void Record(int slot, Dictionary<int, T> source)
         {
             bool exists = source.TryGetValue(slot, out T value);
@@ -111,6 +113,9 @@ public sealed class EntityDueBook : IDisposable
     private readonly int capacity;
     private readonly Dictionary<int, long> generationWatermarks;
     private readonly Dictionary<int, SlotAppointment> appointments;
+    // Current logical appointments without an A11 ticket. Iterate the dense list, never the reverse map's historical holes.
+    private readonly List<int> immediateSlots;
+    private readonly Dictionary<int, int> immediateIndex;
     private readonly List<EntityDue> readyDue;
     // 仅实际已到期、尚未由受信宿主裁决的真实逻辑票，不记录每次移动或正式未来预约。
     private readonly Dictionary<int, EntityDue> pendingDue;
@@ -163,6 +168,8 @@ public sealed class EntityDueBook : IDisposable
         scheduler = DeadlineProviders.Create(provider, capacity, startTick, fishSpokes);
         generationWatermarks = new Dictionary<int, long>(capacity);
         appointments = new Dictionary<int, SlotAppointment>(capacity);
+        immediateSlots = new List<int>(capacity);
+        immediateIndex = new Dictionary<int, int>(capacity);
         readyDue = new List<EntityDue>(capacity);
         pendingDue = new Dictionary<int, EntityDue>(capacity);
         scratchSlots = new List<int>(capacity);
@@ -219,6 +226,7 @@ public sealed class EntityDueBook : IDisposable
         CheckTransaction();
         ((FishMMODeadlineScheduler)scheduler).RollbackTransaction();
         appointmentJournal.Restore(appointments);
+        RestoreImmediateSlots();
         watermarkJournal.Restore(generationWatermarks);
         pendingDueJournal.Restore(pendingDue);
         if (readyWasCleared)
@@ -263,6 +271,14 @@ public sealed class EntityDueBook : IDisposable
             appointmentJournal.Record(slot, appointments);
         }
         appointments[slot] = value;
+        if (value.HasProviderTicket)
+        {
+            RemoveImmediateSlot(slot);
+        }
+        else
+        {
+            AddImmediateSlot(slot);
+        }
         // 只在新正式预约真正受理后撤掉同槽原到期候选；否决/过期输入不触碰它。
         InvalidatePendingDue(slot);
     }
@@ -274,6 +290,95 @@ public sealed class EntityDueBook : IDisposable
             appointmentJournal.Record(slot, appointments);
         }
         appointments.Remove(slot);
+        RemoveImmediateSlot(slot);
+    }
+
+    /// <summary>Only reserve a newly required immediate member before the physical ticket is changed.</summary>
+    private void ReserveImmediateSlot(int slot, bool immediate)
+    {
+        if (immediate && !immediateIndex.ContainsKey(slot))
+        {
+            int required = checked(immediateSlots.Count + 1);
+            immediateSlots.EnsureCapacity(required);
+            immediateIndex.EnsureCapacity(required);
+        }
+    }
+
+    private void RequireImmediateRow(int slot, int row)
+    {
+        if ((uint)row >= (uint)immediateSlots.Count || immediateSlots[row] != slot)
+        {
+            throw new InvalidOperationException("The immediate deadline reverse index is inconsistent.");
+        }
+    }
+
+    private void AddImmediateSlot(int slot)
+    {
+        if (immediateIndex.TryGetValue(slot, out int row))
+        {
+            RequireImmediateRow(slot, row);
+            return;
+        }
+
+        immediateIndex.Add(slot, immediateSlots.Count);
+        immediateSlots.Add(slot);
+    }
+
+    private void RemoveImmediateSlot(int slot)
+    {
+        if (!immediateIndex.TryGetValue(slot, out int row))
+        {
+            return;
+        }
+
+        RequireImmediateRow(slot, row);
+        int last = immediateSlots.Count - 1;
+        if (row != last)
+        {
+            int tail = immediateSlots[last];
+            if (!immediateIndex.TryGetValue(tail, out int tailRow) || tailRow != last)
+            {
+                throw new InvalidOperationException("The immediate deadline tail index is inconsistent.");
+            }
+
+            immediateSlots[row] = tail;
+            immediateIndex[tail] = row;
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Copy.ImmediateSlotSwap", 1);
+#endif
+        }
+
+        immediateSlots.RemoveAt(last);
+        immediateIndex.Remove(slot);
+    }
+
+    /// <summary>Restore the derived dense index only for original appointment-journal touches, removing new members before restoring old ones.</summary>
+    private void RestoreImmediateSlots()
+    {
+        IReadOnlyList<int> touched = appointmentJournal.TouchedSlots;
+        for (int i = 0; i < touched.Count; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityDueBook.RestoreImmediateRemove", 1);
+#endif
+            int slot = touched[i];
+            if (!appointments.TryGetValue(slot, out SlotAppointment old) || old.HasProviderTicket)
+            {
+                RemoveImmediateSlot(slot);
+            }
+        }
+
+        for (int i = 0; i < touched.Count; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityDueBook.RestoreImmediateAdd", 1);
+#endif
+            int slot = touched[i];
+            if (appointments.TryGetValue(slot, out SlotAppointment old) && !old.HasProviderTicket)
+            {
+                AddImmediateSlot(slot);
+            }
+        }
     }
 
     private void SetWatermark(int slot, long generation)
@@ -314,17 +419,23 @@ public sealed class EntityDueBook : IDisposable
     internal bool TryConsumePendingDue(EntityDue due)
     {
         ThrowIfDisposed();
-        int slot = due.Entity.Slot;
-        if (!IsOwned(due.Entity) || !pendingDue.TryGetValue(slot, out EntityDue current) || current != due
-            || Watermark(slot) != due.Entity.Generation || appointments.ContainsKey(slot))
+        if (!IsCurrentPendingDue(due, NowTick))
         {
             return false;
         }
-        InvalidatePendingDue(slot);
+        InvalidatePendingDue(due.Entity.Slot);
         return true;
     }
 
-    /// <summary>仅第一次真正消费旧ready时记录其原前缀；追加与短Span保留均无需复制。</summary>
+    private bool IsCurrentPendingDue(EntityDue due, long nowTick)
+    {
+        int slot = due.Entity.Slot;
+        return IsOwned(due.Entity) && due.DueTick <= nowTick
+            && pendingDue.TryGetValue(slot, out EntityDue current) && current == due
+            && Watermark(slot) == due.Entity.Generation && !appointments.ContainsKey(slot);
+    }
+
+    /// <summary>只在首次修改旧ready前记录其原前缀，包括失效项压缩；单纯追加与有效短Span无需复制。</summary>
     private void RememberConsumedReady()
     {
         if (!transactionActive || readyWasCleared)
@@ -340,6 +451,46 @@ public sealed class EntityDueBook : IDisposable
             consumedOldReady.Add(readyDue[i]);
         }
         readyWasCleared = true;
+    }
+
+    /// <summary>Stable, in-place removal of logically invalidated ready tokens; transferred Decision tokens remain in pendingDue only.</summary>
+    private int CompactReadyDue(long nowTick)
+    {
+        int originalCount = readyDue.Count;
+        int write = 0;
+        for (int read = 0; read < originalCount; read++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityDueBook.ReadyCurrent", 1);
+#endif
+            EntityDue due = readyDue[read];
+            if (!IsCurrentPendingDue(due, nowTick))
+            {
+                if (write == read)
+                {
+                    RememberConsumedReady();
+                }
+
+                continue;
+            }
+
+            if (write != read)
+            {
+                readyDue[write] = due;
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Copy.DueReadyCompaction", 1);
+#endif
+            }
+
+            write++;
+        }
+
+        if (write != originalCount)
+        {
+            readyDue.RemoveRange(write, originalCount - write);
+        }
+
+        return write;
     }
 
     /// <summary>
@@ -371,6 +522,8 @@ public sealed class EntityDueBook : IDisposable
         }
 
         appointments.EnsureCapacity(recordUpperBound);
+        immediateSlots.EnsureCapacity(recordUpperBound);
+        immediateIndex.EnsureCapacity(recordUpperBound);
         scratchSlots.EnsureCapacity(recordUpperBound);
         readyDue.EnsureCapacity(requiredReady);
         pendingDue.EnsureCapacity(checked(pendingDue.Count + recordUpperBound));
@@ -641,19 +794,29 @@ public sealed class EntityDueBook : IDisposable
         int appointmentCount = appointments.Count;
         // 前次短缓冲留下的已领取到期项仍在本地；先预留本次可能新增的完整上界，再移除任何有效票。
         int requiredReady = checked(readyDue.Count + appointmentCount);
-        scratchSlots.EnsureCapacity(appointmentCount);
+        scratchSlots.EnsureCapacity(immediateSlots.Count);
         readyDue.EnsureCapacity(requiredReady);
         pendingDue.EnsureCapacity(checked(pendingDue.Count + appointmentCount));
         scratchSlots.Clear();
-        foreach (KeyValuePair<int, SlotAppointment> pair in appointments)
+        if (immediateIndex.Count != immediateSlots.Count)
+        {
+            throw new InvalidOperationException("The immediate deadline index has inconsistent counts.");
+        }
+
+        for (int i = 0; i < immediateSlots.Count; i++)
         {
 #if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.Appointment.A12", 1);
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Slot.EntityDueBook.Immediate", 1);
 #endif
-            if (!pair.Value.HasProviderTicket && pair.Value.DueTick <= nowTick)
+            int slot = immediateSlots[i];
+            if (!immediateIndex.TryGetValue(slot, out int row) || row != i ||
+                !appointments.TryGetValue(slot, out SlotAppointment current) ||
+                current.HasProviderTicket || current.DueTick > nowTick)
             {
-                scratchSlots.Add(pair.Key);
+                throw new InvalidOperationException("The immediate deadline slot has no current due appointment.");
             }
+
+            scratchSlots.Add(slot);
         }
 
         for (int i = 0; i < scratchSlots.Count; i++)
@@ -662,9 +825,9 @@ public sealed class EntityDueBook : IDisposable
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.EntityDueBook.641", 1);
 #endif
             int slot = scratchSlots[i];
-            if (!appointments.TryGetValue(slot, out SlotAppointment due))
+            if (!appointments.TryGetValue(slot, out SlotAppointment due) || due.HasProviderTicket || due.DueTick > nowTick)
             {
-                continue;
+                throw new InvalidOperationException("An immediate deadline appointment changed during collection.");
             }
 
             RemoveAppointment(slot);
@@ -691,7 +854,7 @@ public sealed class EntityDueBook : IDisposable
             }
         }
 
-        int required = readyDue.Count;
+        int required = CompactReadyDue(nowTick);
         if (destination.Length < required)
         {
             return new DueCollectResult(
@@ -741,6 +904,8 @@ public sealed class EntityDueBook : IDisposable
         disposed = true;
         ClearTransaction();
         appointments.Clear();
+        immediateSlots.Clear();
+        immediateIndex.Clear();
         readyDue.Clear();
         pendingDue.Clear();
         generationWatermarks.Clear();
@@ -760,6 +925,7 @@ public sealed class EntityDueBook : IDisposable
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
+        ReserveImmediateSlot(entity.Slot, dueTick <= NowTick);
         // 保留原有效票，直接使用同一后端的新预约路径；真实物理槽用尽时由后端预留增长。
         DeadlineTicket newTicket = default;
         if (dueTick > NowTick)
@@ -813,6 +979,7 @@ public sealed class EntityDueBook : IDisposable
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
+        ReserveImmediateSlot(existing.Entity.Slot, dueToUse <= NowTick);
         DeadlineTicket replacement = default;
         if (dueToUse <= NowTick)
         {
@@ -881,6 +1048,7 @@ public sealed class EntityDueBook : IDisposable
             generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
         }
 
+        ReserveImmediateSlot(entity.Slot, dueTick <= NowTick);
         DeadlineTicket ticket = default;
         if (dueTick > NowTick)
         {
