@@ -476,10 +476,7 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetMotion:
-                    // 受理已核同批修订；防止真实工作值与验收时状态不一致时半途改写旧票。
-                    if (!TryGetMaintenanceEntity(op.Entity, out EntitySnapshot currentMotion) ||
-                        IsOlderMotionRevision(currentMotion.HasMotionPlan ? currentMotion.MotionPlan.Revision : null, op.Plan) ||
-                        PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
+                    if (PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
                     {
                         return false;
                     }

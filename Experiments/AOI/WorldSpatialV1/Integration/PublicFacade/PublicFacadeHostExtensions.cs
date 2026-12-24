@@ -104,9 +104,14 @@ public sealed partial class DeadlineAoiHost
     internal WriteStatus PublicSetMotion(EntityHandle entity, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot currentMotion))
         {
             return WriteStatus.InvalidHandle;
+        }
+        // 在读取登记格和撤销旧票之前，用本批工作态复核已受理的修订。
+        if (IsOlderMotionRevision(currentMotion.HasMotionPlan ? currentMotion.MotionPlan.Revision : null, plan))
+        {
+            return WriteStatus.InvalidInput;
         }
         CellKey[] before = GetObserverCells(entity);
         SafetyOperationResult result = safety.ApplyMotionChange(entity, plan, dueBook.NowTick);
