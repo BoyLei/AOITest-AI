@@ -1282,7 +1282,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     private bool IsLiveEntity(EntityHandle entity)
     {
-        return TryGetMaintenanceEntity(entity, out _);
+        return movement.ContainsEntity(entity, latest: atomicHostActive);
     }
 
     private CellKey[] GetCells(EntityHandle entity)
