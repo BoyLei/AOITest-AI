@@ -279,9 +279,63 @@ internal static partial class Program
         return false;
     }
 
+    /// <summary>分别运行每个公共能力的真实双后端断言；单组失败不妨碍运行其他组。</summary>
+    private static void RunGroup(string group, DeadlineProviderKind provider)
+    {
+        switch (group)
+        {
+            case "failure-boundary":
+                FailureBoundaryScenario(provider, "none");
+                return;
+            case "due-order":
+                SameTickInputBeforeDueScenario(provider);
+                return;
+            case "static":
+                StaticScenario(provider, "none");
+                return;
+            case "identity":
+                IdentityScenario(provider, "none");
+                return;
+            case "pose":
+                PosePlanScenario(provider, "none");
+                return;
+            case "observer":
+                ObserverScenario(provider, "none");
+                return;
+            case "query":
+                QueryScenario(provider, "none");
+                return;
+            case "notify":
+                NotifyScenario(provider, "none");
+                return;
+            case "callback-layer":
+                CallbackLayerGuardScenario(provider, "none");
+                return;
+            case "callback-fallback":
+                CallbackFallbackAndDisposeScenario(provider, "none");
+                return;
+            case "callback-create":
+                StagedCreateCallbacksScenario(provider, "none");
+                return;
+            case "tick":
+                TickProviderScenario(provider, "none");
+                return;
+            case "layer":
+                LargeLayerScenario(provider, "none");
+                return;
+            case "precision":
+                PrecisionScenario(provider, "none");
+                return;
+            default:
+                throw new ArgumentException("unknown group: " + group);
+        }
+    }
+
     private static void RunProvider(DeadlineProviderKind provider)
     {
         int before = checks;
+        FailureBoundaryScenario(provider, "none");
+        SameTickInputBeforeDueScenario(provider);
         StaticScenario(provider, "none");
         IdentityScenario(provider, "none");
         PosePlanScenario(provider, "none");
@@ -300,11 +354,16 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         string fault = "none";
+        string group = null;
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] == "--assertions")
             {
                 printAssertions = true;
+            }
+            else if (args[i] == "--group" && i + 1 < args.Length)
+            {
+                group = args[++i];
             }
             else
             {
@@ -315,8 +374,16 @@ internal static partial class Program
         {
             try
             {
-                RunProvider(DeadlineProviderKind.Reference);
-                RunProvider(DeadlineProviderKind.FishMMO);
+                if (group == null)
+                {
+                    RunProvider(DeadlineProviderKind.Reference);
+                    RunProvider(DeadlineProviderKind.FishMMO);
+                }
+                else
+                {
+                    RunGroup(group, DeadlineProviderKind.Reference);
+                    RunGroup(group, DeadlineProviderKind.FishMMO);
+                }
                 if (printAssertions)
                 {
                     for (int i = 0; i < assertionLog.Count; i++)
@@ -324,7 +391,7 @@ internal static partial class Program
                         Console.WriteLine("ASSERT " + (i + 1) + " " + assertionLog[i]);
                     }
                 }
-                Console.WriteLine("A24 developer self-test PASS: " + checks + " assertions; providers=2; scenarios=12");
+                Console.WriteLine("A24 developer self-test PASS: " + checks + " assertions; providers=2; group=" + (group ?? "all"));
                 return 0;
             }
             catch (Exception exception)
@@ -422,7 +489,7 @@ internal static partial class Program
             case "precision-layer-mismatch":
                 return "precision.layerAlignedInsideNoBody";
             case "callback-layer-immediate":
-                return "notify.layerCallbackConflict";
+                return "notify.layerCallbackDeferredRoute";
             case "wrong-fish":
             case "silent-fallback":
                 return "tick.providerKindExplicit";
