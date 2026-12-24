@@ -151,6 +151,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             HashSet<StaticKey> keys = state == Zone.Visible ? row.Visible : row.Preload;
             destination.AddRange(keys);
+#if C2_STATIC_TEST && C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("L02.Copy.StaticReadKeys", keys.Count);
+#endif
             return keys.Count;
         }
 
