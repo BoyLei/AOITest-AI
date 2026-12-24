@@ -27,6 +27,7 @@ internal static partial class Program
         WorldFrameReadout f180 = Frame(driver, 180);
         WorldFrameReadout f200 = Frame(driver, 200);
         WorldFrameReadout f220 = Frame(driver, 220);
+        WorldFrameReadout f260 = Frame(driver, 260);
         WorldFrameReadout f270 = Frame(driver, 270);
         WorldFrameReadout f320 = Frame(driver, 320);
 
@@ -105,12 +106,14 @@ internal static partial class Program
         Expect(f220.VersionAfter == f220.VersionBefore + 1 && f220.Callbacks.Length == 0, tag + "edgePoseOnlyStillAdvanceVersion");
         Expect(f220.Diagnostics.PoseOnlySampleCount > f200.Diagnostics.PoseOnlySampleCount, tag + "edgePoseOnlyCounter");
 
-        Expect(Op(f270, "FallbackToReference").Status == "Rebuilt", tag + "fallbackRebuilt");
-        Expect(f270.Diagnostics.ProviderKind == "Reference" && driver.World.ProviderKind == DeadlineProviderKind.Reference, tag + "fallbackProviderReference");
-        Expect(Entity(f270, "edge").AppointmentDueTick == 320 && Entity(f270, "wake").AppointmentDueTick == 320, tag + "fallbackPreservesDue320");
-        Expect(Entity(f270, "slow").AppointmentDueTick == 400 && Entity(f270, "limit").AppointmentDueTick == 460, tag + "fallbackPreservesDue400_460");
-        Expect(Entity(f270, "edge").Certificate.ExpiresTick == 320 && Entity(f270, "limit").Certificate.ExpiresTick == 460, tag + "fallbackNoCertificateDelay");
-        Expect(f270.Diagnostics.RejectedDue == 0, tag + "fallbackNoWrongTicket");
+        ExpectFishContinuity(f260, f270, tag, "edge", "wake");
+        ExpectKeptAppointment(f260, f270, "edge", 320, tag);
+        ExpectKeptAppointment(f260, f270, "wake", 320, tag);
+        ExpectKeptAppointment(f260, f270, "slow", 400, tag);
+        ExpectKeptAppointment(f260, f270, "limit", 460, tag);
+        Expect(f270.Diagnostics.RejectedDue == 0, tag + "continuityNoWrongTicket");
+        Expect(driver.World.ProviderKind == DeadlineProviderKind.FishMMO &&
+            driver.World.ProviderId == DeadlineProviders.FishMMOProviderId, tag + "finalFish");
 
         Expect(f320.Diagnostics.ProcessedDueCount == 5, tag + "dueRecheckAt320");
         WorldEntityReadout edge320 = Entity(f320, "edge");

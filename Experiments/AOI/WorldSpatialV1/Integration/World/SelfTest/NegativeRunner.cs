@@ -118,13 +118,9 @@ internal static partial class Program
 
     private static void RunAll()
     {
-        RunGeometry(DeadlineProviderKind.Reference);
         RunGeometry(DeadlineProviderKind.FishMMO);
-        RunMotion(DeadlineProviderKind.Reference);
         RunMotion(DeadlineProviderKind.FishMMO);
-        RunObserver(DeadlineProviderKind.Reference);
         RunObserver(DeadlineProviderKind.FishMMO);
-        RunJoint(DeadlineProviderKind.Reference);
         RunJoint(DeadlineProviderKind.FishMMO);
         RunConservativeBoundaries();
         RunConservativeBoundary79();

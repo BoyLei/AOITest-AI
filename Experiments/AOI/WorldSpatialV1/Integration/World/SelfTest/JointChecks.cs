@@ -85,8 +85,13 @@ internal static partial class Program
         Expect(Contains(f300.StaticState.Queries, "5,1=>") && Contains(f300.StaticState.Queries, "1,1=>s1:l1:e1,s1:l2:e1"), tag + "unloadQueries");
         Expect(FindIdentity(f300, "2:1") == "2:1=>absent" && FindIdentity(f300, "1:3").StartsWith("1:3=>s1:l3:e1", StringComparison.Ordinal), tag + "unloadIdentities");
 
-        Expect(Op(f320, "FallbackToReference").Status == "Rebuilt" && f320.Diagnostics.ProviderKind == "Reference" && driver.World.ProviderKind == DeadlineProviderKind.Reference, tag + "fallbackReference");
-        Expect(f340.Diagnostics.ProviderKind == "Reference" && Entity(f340, "actor").HasCertificate && Entity(f340, "actor").AppointmentDueTick == 440, tag + "finalProviderAndDuePreserved");
+        ExpectFishContinuity(f300, f320, tag, "actor");
+        ExpectKeptAppointment(f300, f320, "actor", 440, tag);
+        ExpectKeptAppointment(f320, f340, "actor", 440, tag + "final.");
+        Expect(f340.Diagnostics.ProviderKind == nameof(DeadlineProviderKind.FishMMO) &&
+            f340.Diagnostics.ProviderId == DeadlineProviders.FishMMOProviderId &&
+            driver.World.ProviderKind == DeadlineProviderKind.FishMMO &&
+            driver.World.ProviderId == DeadlineProviders.FishMMOProviderId, tag + "finalFish");
         ExpectNear(Entity(f340, "actor").X, 4.38, tag + "actorTrajectoryContinuous");
         Expect(f340.Precision[0].Layer == "Coarse" && f340.Precision[0].Decision == "FullInsideProof", tag + "finalPrecision");
         Expect(f340.Diagnostics.PublishFailures == 0 && f340.Diagnostics.ObserverSyncFailures == 0 && f340.Diagnostics.PrecisionBodyDirtyWriteCount == 0 && f340.Diagnostics.RejectedDue == 0, tag + "jointNoFailures");

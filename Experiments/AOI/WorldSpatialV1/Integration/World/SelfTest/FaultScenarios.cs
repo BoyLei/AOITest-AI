@@ -9,7 +9,7 @@ internal static partial class Program
 {
     private static void CheckWrongZone(string fault)
     {
-        using WorldFrameDriver driver = WorldFrameDriver.Create("geometry", DeadlineProviderKind.Reference);
+        using WorldFrameDriver driver = WorldFrameDriver.Create("geometry", DeadlineProviderKind.FishMMO);
         driver.Run();
         WorldFrameReadout frame = Frame(driver, 100);
         Expect(ZoneFaulted(frame, "west", "big", fault) == "Visible", "neg.wrong-zone.westVisible");
@@ -17,7 +17,7 @@ internal static partial class Program
 
     private static void CheckFakeBucket(string fault)
     {
-        using WorldFrameDriver driver = WorldFrameDriver.Create("geometry", DeadlineProviderKind.Reference);
+        using WorldFrameDriver driver = WorldFrameDriver.Create("geometry", DeadlineProviderKind.FishMMO);
         driver.Run();
         WorldFrameReadout frame = Frame(driver, 200);
         Expect(ZonesEqual(BucketFaulted(frame, "Coarse:3:0", fault), "big"), "neg.fake-bucket.eastBucket");
@@ -26,7 +26,7 @@ internal static partial class Program
 
     private static void CheckLayerLabel(string fault)
     {
-        using WorldFrameDriver driver = WorldFrameDriver.Create("geometry", DeadlineProviderKind.Reference);
+        using WorldFrameDriver driver = WorldFrameDriver.Create("geometry", DeadlineProviderKind.FishMMO);
         driver.Run();
         WorldFrameReadout frame = Frame(driver, 0);
         Expect(PrecisionLayerFaulted(frame, 0, fault) == "Coarse", "neg.layer-label.coarse");
@@ -35,7 +35,7 @@ internal static partial class Program
 
     private static void CheckMissDue(string fault)
     {
-        using WorldFrameDriver driver = WorldFrameDriver.Create("motion", DeadlineProviderKind.Reference);
+        using WorldFrameDriver driver = WorldFrameDriver.Create("motion", DeadlineProviderKind.FishMMO);
         driver.Run();
         WorldFrameReadout frame = Frame(driver, 200);
         Expect(SlowDueReissuedFaulted(frame, fault), "neg.miss-due.slowReissued400");
@@ -43,7 +43,7 @@ internal static partial class Program
 
     private static void CheckBorrow(string fault)
     {
-        using WorldFrameDriver driver = WorldFrameDriver.Create("observer", DeadlineProviderKind.Reference);
+        using WorldFrameDriver driver = WorldFrameDriver.Create("observer", DeadlineProviderKind.FishMMO);
         driver.Run();
         WorldFrameReadout frame = Frame(driver, 100);
         var tuples = CallbackTuplesFaulted(frame, fault);
@@ -53,7 +53,7 @@ internal static partial class Program
 
     private static void CheckReentryPollute(string fault)
     {
-        using WorldFrameDriver driver = WorldFrameDriver.Create("observer", DeadlineProviderKind.Reference);
+        using WorldFrameDriver driver = WorldFrameDriver.Create("observer", DeadlineProviderKind.FishMMO);
         driver.Run();
         WorldFrameReadout frame = Frame(driver, 100);
         var tuples = CallbackTuplesFaulted(frame, fault);

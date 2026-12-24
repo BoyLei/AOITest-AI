@@ -7,7 +7,7 @@ using WorldSpatial.V1.Integration.World;
 
 namespace A21SelfTest;
 
-/// <summary>A21 作者整帧自测入口：固定四 campaign 双 provider 校验、跨域/回调/边界场景与测试侧可撤负控；不替代三席独立验收。</summary>
+/// <summary>A21 作者整帧自测入口：固定四 campaign FishMMO 校验、跨域/回调/边界场景与测试侧可撤负控；不替代三席独立验收。</summary>
 internal static partial class Program
 {
     private static int checks;
@@ -67,6 +67,35 @@ internal static partial class Program
         }
 
         throw new InvalidOperationException("missing frame tick " + tick.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>检查连续采样帧的 FishMMO 身份、位置写入顺序与单次发布。</summary>
+    private static void ExpectFishContinuity(WorldFrameReadout before, WorldFrameReadout after, string tag, params string[] targets)
+    {
+        Expect(after.Kind == "same-fish-continuity" && after.Operations.Length == targets.Length, tag + "sampleCount");
+        Expect(before.Diagnostics.ProviderKind == nameof(DeadlineProviderKind.FishMMO) &&
+            after.Diagnostics.ProviderKind == nameof(DeadlineProviderKind.FishMMO) &&
+            before.Diagnostics.ProviderId == DeadlineProviders.FishMMOProviderId &&
+            after.Diagnostics.ProviderId == DeadlineProviders.FishMMOProviderId, tag + "sameFish");
+        for (int i = 0; i < targets.Length; i++)
+        {
+            WorldOpReadout op = after.Operations[i];
+            Expect(op.Kind == "SetPosition" && op.Target == targets[i] && op.Status == "Queued", tag + "sample." + targets[i]);
+        }
+
+        Expect(after.VersionBefore == before.VersionAfter && after.VersionAfter == before.VersionAfter + 1, tag + "onePublish");
+    }
+
+    /// <summary>检查采样前后的有效证书、预约修订号与固定到期边界。</summary>
+    private static void ExpectKeptAppointment(WorldFrameReadout before, WorldFrameReadout after, string key, long due, string tag)
+    {
+        WorldEntityReadout previous = Entity(before, key);
+        WorldEntityReadout current = Entity(after, key);
+        Expect(previous.HasCertificate && current.HasCertificate && previous.Certificate == current.Certificate &&
+            current.Certificate.ExpiresTick == due, tag + "certificate." + key);
+        Expect(previous.HasAppointment && current.HasAppointment && previous.AppointmentRevision == current.AppointmentRevision &&
+            previous.AppointmentMotionRevision == current.AppointmentMotionRevision &&
+            previous.AppointmentDueTick == due && current.AppointmentDueTick == due, tag + "appointment." + key);
     }
 
     private static WorldEntityReadout Entity(WorldFrameReadout frame, string key)

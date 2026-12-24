@@ -36,7 +36,7 @@ internal static partial class Program
 
     private static void RunCallbackIsolationAndReentry()
     {
-        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(41, 1), DeadlineProviderKind.Reference, DefaultWorldOptions()))
+        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(41, 1), DeadlineProviderKind.FishMMO, DefaultWorldOptions()))
         {
             ObserverHandle observer = world.RegisterObserver(new ViewSpec(CellRect(0, 0, 8.0), CellRect(0, 1, 8.0)));
             EntityHandle e1 = world.Create(1, new Position(4, 0, 4), UnitBox());
@@ -86,7 +86,7 @@ internal static partial class Program
     }
     private static void RunAbortInsideCallbackAndCapacity()
     {
-        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(42, 1), DeadlineProviderKind.Reference, DefaultWorldOptions()))
+        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(42, 1), DeadlineProviderKind.FishMMO, DefaultWorldOptions()))
         {
             ObserverHandle observer = world.RegisterObserver(new ViewSpec(CellRect(0, 0, 8.0), CellRect(0, 1, 8.0)));
             EntityHandle e1 = world.Create(1, new Position(4, 0, 4), UnitBox());
@@ -137,7 +137,7 @@ internal static partial class Program
     }
     private static void RunCrossWorldAndDeterminism()
     {
-        using PublicAoiWorld worldA = new PublicAoiWorld(new WorldSession(43, 1), DeadlineProviderKind.Reference, DefaultWorldOptions());
+        using PublicAoiWorld worldA = new PublicAoiWorld(new WorldSession(43, 1), DeadlineProviderKind.FishMMO, DefaultWorldOptions());
         using PublicAoiWorld worldB = new PublicAoiWorld(new WorldSession(44, 1), DeadlineProviderKind.FishMMO, DefaultWorldOptions());
         ObserverHandle observerA = worldA.RegisterObserver(new ViewSpec(CellRect(0, 0, 8.0), CellRect(0, 1, 8.0)));
         ObserverHandle observerB = worldB.RegisterObserver(new ViewSpec(CellRect(0, 0, 8.0), CellRect(0, 1, 8.0)));
@@ -152,10 +152,14 @@ internal static partial class Program
         Expect(worldB.TryGetPublishedEntity(entityB, out HostEntitySnapshot snapB) && Math.Abs(snapB.X - 4) < 1e-9, "cross.otherWorldIntact");
         Expect(worldA.SetPosition(entityA, new Position(12, 0, 4)) == WriteStatus.Queued && worldA.Tick(worldA.NowTick + 1) == TickStatus.Published && worldA.GetState(observerA, entityA) == Zone.Hidden, "cross.ownWorldWritableAfterTick");
         Expect(worldB.GetState(observerB, entityB) == Zone.Visible && worldB.ObserverCount == 1 && worldA.ObserverCount == 1, "cross.otherWorldReadable");
-        Expect(worldA.ProviderKind == DeadlineProviderKind.Reference && worldB.ProviderKind == DeadlineProviderKind.FishMMO, "cross.providersIndependent");
+        Expect(worldA.ProviderKind == DeadlineProviderKind.FishMMO && worldB.ProviderKind == DeadlineProviderKind.FishMMO &&
+            worldA.ProviderId == DeadlineProviders.FishMMOProviderId && worldB.ProviderId == DeadlineProviders.FishMMOProviderId,
+            "cross.bothFish");
+        Expect(worldA.NowTick == 1 && worldB.NowTick == 0 && worldA.PublishedVersion == worldB.PublishedVersion + 1,
+            "cross.independentClocksAndVersions");
 
-        using WorldFrameDriver driverA = WorldFrameDriver.Create("motion", DeadlineProviderKind.Reference, new WorldSession(51, 1));
-        using WorldFrameDriver driverB = WorldFrameDriver.Create("motion", DeadlineProviderKind.Reference, new WorldSession(52, 2));
+        using WorldFrameDriver driverA = WorldFrameDriver.Create("motion", DeadlineProviderKind.FishMMO, new WorldSession(51, 1));
+        using WorldFrameDriver driverB = WorldFrameDriver.Create("motion", DeadlineProviderKind.FishMMO, new WorldSession(52, 2));
         driverA.Run();
         driverB.Run();
         Expect(driverA.Frames.Count == 33 && driverB.Frames.Count == 33, "determinism.frameCount");

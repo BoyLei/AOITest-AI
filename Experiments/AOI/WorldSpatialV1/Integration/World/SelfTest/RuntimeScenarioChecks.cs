@@ -43,7 +43,7 @@ internal static partial class Program
             PreloadTicks = 3000,
             ExternalTicks = 4000
         };
-        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(31, 1), DeadlineProviderKind.Reference, options499))
+        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(31, 1), DeadlineProviderKind.FishMMO, options499))
         {
             ObserverHandle left = world.RegisterObserver(new ViewSpec(CellRect(-1, 0, 1.0), CellRect(-1, -1, 1.0)));
             ObserverHandle east = world.RegisterObserver(new ViewSpec(CellRect(1, 0, 1.0), CellRect(1, -1, 1.0)));
@@ -119,7 +119,7 @@ internal static partial class Program
             PreloadTicks = 300,
             ExternalTicks = 500
         };
-        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(32, 1), DeadlineProviderKind.Reference, options79))
+        using (PublicAoiWorld world = new PublicAoiWorld(new WorldSession(32, 1), DeadlineProviderKind.FishMMO, options79))
         {
             ObserverHandle west = world.RegisterObserver(new ViewSpec(CellRect(0, -1, 8.0), CellRect(0, 0, 8.0)));
             ObserverHandle east = world.RegisterObserver(new ViewSpec(CellRect(1, 0, 8.0), CellRect(1, 1, 8.0)));
