@@ -350,6 +350,12 @@ namespace WorldSpatial.V1.Deadline
         {
             if (transactionActive && slot < transactionStart.Capacity)
             {
+                // 事务起点无就绪票时，当前 Ready 槽必已在 Wheel 或 Far 转入前留过前像。
+                // 若起点有旧票，仍由首写日志判重，不能跳过旧票首次移堆、撤销或改签。
+                if (transactionStart.ReadyCount == 0 && entries[slot].Location == EntryLocation.Ready)
+                {
+                    return;
+                }
                 entryJournal.Record(slot, entries[slot]);
             }
         }
