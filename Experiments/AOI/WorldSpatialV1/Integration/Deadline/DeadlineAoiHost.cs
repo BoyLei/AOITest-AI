@@ -1154,15 +1154,16 @@ public sealed partial class DeadlineAoiHost : IDisposable
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1045", 1);
 #endif
             CellKey cell = order[i];
-            EntityHandle[] addSpan = added.TryGetValue(cell, out List<EntityHandle> a) ? a.ToArray() : Array.Empty<EntityHandle>();
+            // 分组已完成，列表在构造期间不再改动。由 CellMemberDelta 同步复制一次。
+            ReadOnlySpan<EntityHandle> addSpan = added.TryGetValue(cell, out List<EntityHandle> a)
+                ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(a) : ReadOnlySpan<EntityHandle>.Empty;
+            ReadOnlySpan<EntityHandle> removeSpan = removed.TryGetValue(cell, out List<EntityHandle> r)
+                ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(r) : ReadOnlySpan<EntityHandle>.Empty;
+            deltas[i] = new CellMemberDelta(cell, addSpan, removeSpan);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberAdds", addSpan.Length);
-#endif
-            EntityHandle[] removeSpan = removed.TryGetValue(cell, out List<EntityHandle> r) ? r.ToArray() : Array.Empty<EntityHandle>();
-#if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberRemoves", removeSpan.Length);
 #endif
-            deltas[i] = new CellMemberDelta(cell, addSpan, removeSpan);
         }
         return deltas;
     }
