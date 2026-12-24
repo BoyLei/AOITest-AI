@@ -734,6 +734,14 @@ public sealed class EntityDueBook : IDisposable
         return new DueUpdateResult(DueUpdateStatus.Parked, default);
     }
 
+    /// <summary>核对当前世代的槽是否已无预约和待裁决票，供到期重核结束时判断撤票是否无操作。</summary>
+    internal bool IsCurrentSlotIdle(EntityHandle entity)
+    {
+        ThrowIfDisposed();
+        return IsOwned(entity) && Watermark(entity.Slot) == entity.Generation
+            && !appointments.ContainsKey(entity.Slot) && !pendingDue.ContainsKey(entity.Slot);
+    }
+
     /// <summary>只读查询实体当前有效预约快照；非当前有效句柄或已消费/撤销/停放返回 false 与默认值。</summary>
     public bool TryGetAppointment(EntityHandle entity, out EntityAppointment appointment)
     {

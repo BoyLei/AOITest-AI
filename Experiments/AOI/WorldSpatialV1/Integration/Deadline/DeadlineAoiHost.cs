@@ -960,7 +960,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return RearmFromCertificate(entity, issued.Certificate);
         }
         // 合法不可证明可以无证运行；当前实体的实际几何/状态冲突不能装作未签发。
-        return issued.Status == SafetyIssueStatus.Unproven && CancelCurrentAppointment(entity) && SyncRouterFromA08(entity);
+        return issued.Status == SafetyIssueStatus.Unproven
+            && (dueBook.IsCurrentSlotIdle(entity) || CancelCurrentAppointment(entity))
+            && SyncRouterFromA08(entity);
     }
 
     private bool IsUsableAppointment(EntityAppointment appointment, SafetyCertificate certificate)
