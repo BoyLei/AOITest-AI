@@ -497,6 +497,19 @@ public sealed class SafetyWindowBook
     /// <summary>普通坐标段仅实际维护末值一次，保留原逻辑姿态版本增量。</summary>
     internal SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
     {
+        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default);
+    }
+
+    /// <summary>仅复用封闭事务中宿主刚按同一完整句柄读取的工作态，实际写入仍由 A03 重新取前像。</summary>
+    internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
+        int acceptedWriteCount, in EntitySnapshot snapshot)
+    {
+        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, certificateTransactionActive, in snapshot);
+    }
+
+    private SafetySampleResult ApplyOrdinarySampleCore(EntityHandle entity, Position position, long nowTick,
+        int acceptedWriteCount, bool hasSnapshot, in EntitySnapshot snapshot)
+    {
         if (!IsOwned(entity))
         {
             return SampleResult(SafetySampleStatus.InvalidHandle);
@@ -515,7 +528,9 @@ public sealed class SafetyWindowBook
                 return SampleResult(SafetySampleStatus.InvalidInput);
             }
 
-            bool geometryMatches = TryReadForMaintenance(entity, certificate, out EntitySnapshot snapshot);
+            bool geometryMatches = hasSnapshot
+                ? MatchesCertificateGeometry(snapshot, certificate)
+                : TryReadForMaintenance(entity, certificate, out _);
             // 刚从当前记录取得预约，直接核对证书引用的修订即可。
             bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
                 reservation.Revision == certificate.ReservationRevision;
@@ -548,10 +563,10 @@ public sealed class SafetyWindowBook
             }
 
             bool keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
-            return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount);
+            return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot);
         }
 
-        return RecheckAndPublish(entity, position, nowTick, false, acceptedWriteCount);
+        return RecheckAndPublish(entity, position, nowTick, false, acceptedWriteCount, hasSnapshot, in snapshot);
     }
 
     /// <summary>
@@ -570,7 +585,7 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidInput);
         }
 
-        return RecheckAndPublish(entity, position, nowTick, false, 1);
+        return RecheckAndPublish(entity, position, nowTick, false, 1, false, default);
     }
 
     /// <summary>
@@ -846,7 +861,9 @@ public sealed class SafetyWindowBook
         Position position,
         long nowTick,
         bool keepMotion,
-        int acceptedWriteCount)
+        int acceptedWriteCount,
+        bool hasSnapshot,
+        in EntitySnapshot workingSnapshot)
     {
         if (movement.TryGetPending(entity, out _))
         {
@@ -854,7 +871,12 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.Conflict);
         }
 
-        if (!TryGetActualForMaintenance(entity, out EntitySnapshot snapshot))
+        EntitySnapshot snapshot;
+        if (hasSnapshot)
+        {
+            snapshot = workingSnapshot;
+        }
+        else if (!TryGetActualForMaintenance(entity, out snapshot))
         {
             RemoveCertificate(entity);
             return SampleResult(SafetySampleStatus.InvalidHandle);

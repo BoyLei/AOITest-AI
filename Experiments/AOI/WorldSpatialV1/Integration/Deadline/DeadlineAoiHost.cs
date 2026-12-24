@@ -100,6 +100,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return inner.ApplyOrdinarySample(entity, position, nowTick, acceptedWriteCount);
         }
 
+        internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
+            int acceptedWriteCount, in EntitySnapshot snapshot)
+        {
+            return inner.ApplyOrdinarySampleFromSnapshot(entity, position, nowTick, acceptedWriteCount, in snapshot);
+        }
+
         public SafetyOperationResult ApplyMotionChange(EntityHandle entity, MotionPlan plan, long nowTick)
         {
             if (predictionEnabled)
@@ -487,13 +493,15 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private WriteStatus SetPositionCore(EntityHandle entity, Position position, int acceptedWriteCount)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot snapshot))
         {
             return WriteStatus.InvalidHandle;
         }
         bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : backend.ReadRegisteredCells(entity);
-        SafetySampleResult result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
+        SafetySampleResult result = atomicHostActive
+            ? safety.ApplyOrdinarySampleFromSnapshot(entity, position, dueBook.NowTick, acceptedWriteCount, in snapshot)
+            : safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
         switch (result.Status)
         {
             case SafetySampleStatus.PoseOnly:
