@@ -51,6 +51,16 @@ dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/Recompute/bin/Release/net
 
 云端正式三臂（需 R0 开关发布且用户授权后）：`BenchmarkRunner --session --scenario <场景> --arms R0,R1,F1 --rounds 3 --warmup 1 --out <云机会话目录> --source-root Experiments/AOI/WorldSpatialV1`，随后对同一目录运行 `Recompute --session`。
 
+
+## 5.1 全量 P01 编排与可校验续跑（方案 A 准备）
+
+- 固定清单 `BenchmarkFullP01.Plan`：48 个 `BenchmarkFixtureCatalog` 场景固定顺序，三臂 R0/R1/F1，各 1 预热 + 3 正式轮，每场景 12 次、总 576 次；固定种子 20261224。`manifestHash` 对固定清单规范文本（`A22-P01-Manifest-v1`，含每场景 fixtureHash/顺序/配置）做 SHA-256；`plan-manifest.json` 绑定完整清单。
+- CLI：`BenchmarkRunner --orchestrate --plan --out <目录> [--source-root <路径>]` 只读预检，逐场景输出 `skip/run/rerun/blocked` 与原因，不创建/修改任何文件；`BenchmarkRunner --orchestrate --run --out <目录> ...` 串行执行并支持断点续跑。若任一请求臂 Blocked 且存在待运行场景，run 在创建任何世界/写入前以 exit3 拒绝。
+- 每个场景独立目录 `<out>/<scenarioId>/`：`session.json`、每运行 `receipt.json/trace.jsonl/run.log`、`recomputed.json/txt/sha256`、`environment-samples.jsonl` 与 `scenario-manifest.json`。场景 manifest 绑定 plan/manifestHash、源树哈希、fixture/script、预期/实际运行 ID 与 provider ID/顺序、全部证据文件哈希、环境采样哈希与计时分离。根目录 `progress.json` 原子写入（temp+move）记录固定场景状态、完成列表、当前/下一场景、开始/结束/耗时、实际运行清单（每场景+全局扁平）、环境采样引用与校验结果；`orchestration-audit.jsonl` 追加审计事件。
+- 续跑强校验：重新读取 evidence 并核对 plan/source/fixture/script/arms/rounds/seed/manifest 哈希、session 运行顺序、每 receipt 绑定与真实 provider、文件哈希、环境采样哈希、fresh independent `RecomputeEngine.Recompute` 与存储 `recomputed.json/txt/sha256` 完全一致、计时字段与进度记录一致；仅完整且全部通过才 `skip` 且不重写证据。缺文件/半场景/哈希或版本不符/损坏复算/场景 manifest 篡改→不跳过：隔离移动到 `<out>/quarantine/<scenario>-<时间戳>[-n]` 并审计后重跑；全局 progress 篡改/配置不符/源树不匹配→fail-closed `Invalid` exit4，不执行不覆盖。progress 缺失但场景证据完整时可校验后采纳，不重跑。
+- 环境与开销分离：`BenchmarkEnvironmentSampler` 在场景前/后与每次运行前/后记录 loadavg、活跃进程数/前三个进程工作集名、可观测 `pmset -g therm`（不杀进程、不抢占），运行中后台低开销轮询 loadavg；采样自身毫秒开销单列。场景 manifest `timings` 分离 `fixturePreparationSeconds`、`buildFirstFrameMs`（First 建场帧）、`measurementWarmupMs`/`measurementFormalMs`（非首帧测量）、`traceAlgorithmMs`（trace 帧时长合计，保持原测量口径）、`sessionWallSeconds`、`verificationSeconds`（复算/哈希/manifest/校验）、`environmentSamplingOverheadMs`、`totalScenarioWallSeconds` 与 `orchestrationOutsideTraceSeconds`；验证/日志/采样不进入帧计时，首帧仍留在 trace 且另列，不宣称稳定加速。
+- 负控增加 `orch-skip-no-validate`、`orch-tamper-still-skip`、`orch-repeat-completed`、`orch-verification-in-timing`，与既有 R0/负控合计 15 项；逐条 ASSERT 输出，负控均以指定 `FAIL neg.*` exit1 并撤除后全绿。
+
 ## 6. 未验证与不做
 
 - 未执行云 Linux 固定机、不上传、不部署、不开云付费实例；本地数字只是小夹具冒烟，不是 P01 结论。

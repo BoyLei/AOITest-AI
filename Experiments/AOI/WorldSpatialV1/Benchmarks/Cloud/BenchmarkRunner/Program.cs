@@ -52,12 +52,24 @@ internal static class BenchmarkRunnerProgram
         int entityCount = 0;
         int deathBirthCount = -1;
         bool manifest = false;
+        bool orchestrate = false;
+        bool orchestratePlan = false;
+        bool orchestrateRun = false;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--manifest":
                     manifest = true;
+                    break;
+                case "--orchestrate":
+                    orchestrate = true;
+                    break;
+                case "--plan":
+                    orchestratePlan = true;
+                    break;
+                case "--run":
+                    orchestrateRun = true;
                     break;
                 case "--session":
                     break;
@@ -135,6 +147,71 @@ internal static class BenchmarkRunnerProgram
                 default:
                     return Usage("unknown argument " + args[i]);
             }
+        }
+
+        if (orchestrate)
+        {
+            if (scenarioId.Length > 0 || manifest || localSmoke || entityCount > 0 || deathBirthCount >= 0)
+            {
+                return Usage("--orchestrate cannot be combined with scenario/manifest/local-smoke/entities options");
+            }
+
+            if (orchestratePlan == orchestrateRun || outputDirectory.Length == 0)
+            {
+                return Usage("--orchestrate requires exactly one of --plan or --run and --out");
+            }
+
+            if (sourceRoot.Length == 0)
+            {
+                sourceRoot = SourceTreeSnapshot.DiscoverRoot(Directory.GetCurrentDirectory());
+            }
+
+            SourceTreeSnapshot orchestrationSource = SourceTreeSnapshot.Compute(sourceRoot);
+            BenchmarkOrchestrationPlan fullPlan = BenchmarkFullP01.Plan;
+            OrchestrationOutcome outcome = orchestratePlan
+                ? BenchmarkOrchestrator.Plan(fullPlan, outputDirectory, orchestrationSource)
+                : BenchmarkOrchestrator.Run(fullPlan, outputDirectory, orchestrationSource);
+            StringBuilder orchestrationBuilder = new();
+            orchestrationBuilder.Append("A22-ORCH mode=").Append(orchestratePlan ? "plan" : "run")
+                .Append(" status=").Append(outcome.Status)
+                .Append(" errorCode=").Append(outcome.ErrorCode)
+                .Append(" message=").Append(outcome.Message)
+                .Append(" planName=").Append(fullPlan.PlanName)
+                .Append(" manifestHash=").Append(fullPlan.ManifestHash)
+                .Append(" scenarios=").Append(fullPlan.ScenarioCount)
+                .Append(" runsPerScenario=").Append(fullPlan.RunsPerScenario)
+                .Append(" totalRuns=").Append(fullPlan.TotalRuns)
+                .Append(" executed=").Append(outcome.ExecutedScenarios)
+                .Append(" skipped=").Append(outcome.SkippedScenarios)
+                .Append(" failed=").Append(outcome.FailedScenarios)
+                .Append(" blocked=").Append(outcome.BlockedScenarios).Append('\n');
+            for (int i = 0; i < outcome.Items.Count; i++)
+            {
+                OrchestrationPlanItem item = outcome.Items[i];
+                orchestrationBuilder.Append("A22-ORCH-ITEM index=").Append(item.Index)
+                    .Append(" scenario=").Append(item.ScenarioId)
+                    .Append(" action=").Append(item.Action)
+                    .Append(" reason=").Append(item.Reason)
+                    .Append(" quarantine=").Append(item.QuarantineDir).Append('\n');
+            }
+
+            Console.Out.Write(orchestrationBuilder.ToString());
+            if (outcome.Status == "Invalid")
+            {
+                return 4;
+            }
+
+            if (outcome.Status == "Blocked")
+            {
+                return 3;
+            }
+
+            if (outcome.Status == "Failed")
+            {
+                return 1;
+            }
+
+            return 0;
         }
 
         if (scenarioId.Length == 0)

@@ -15,6 +15,12 @@ internal static partial class Program
     private static void RunFaultChecks(SelfTestContext context, string fault)
     {
         string sessionDir = context.MiniSessionDir;
+        if (fault.StartsWith("orch-", StringComparison.Ordinal))
+        {
+            RunOrchestrationFault(context, fault);
+            return;
+        }
+
         if (fault == "on-default-changed")
         {
             string defaultError = BenchmarkPredictionOption.ValidateOnDefault(!BenchmarkPredictionOption.DefaultEnabled);
@@ -152,6 +158,71 @@ internal static partial class Program
         }
 
         throw new ArgumentException("unknown fault " + fault);
+    }
+
+    private static void RunOrchestrationFault(SelfTestContext context, string fault)
+    {
+        BenchmarkOrchestrationPlan plan = context.MiniOrchestrationPlan ?? throw new InvalidOperationException("missing mini orchestration plan");
+        string outDir = context.MiniOrchestrationDir;
+        SourceTreeSnapshot source = context.Source ?? throw new InvalidOperationException("missing source snapshot");
+        if (fault == "orch-skip-no-validate")
+        {
+            string tampered = Path.Combine(context.Workspace, "fault-orch-skip-tamper");
+            CopyDirectory(outDir, tampered);
+            string scenarioId = plan.GetScenario(0).ScenarioId;
+            File.AppendAllText(Path.Combine(tampered, scenarioId, "recomputed.json"), " ", new UTF8Encoding(false));
+            OrchestrationOutcome planOutcome = BenchmarkOrchestrator.Plan(plan, tampered, source);
+            string observed = "skip";
+            if (planOutcome.Items.Count == 0)
+            {
+                observed = "missing";
+            }
+
+            TestLog.Check(observed == "rerun", "neg.orch-skip-no-validate");
+            return;
+        }
+
+        if (fault == "orch-tamper-still-skip")
+        {
+            string tampered = Path.Combine(context.Workspace, "fault-orch-still-skip");
+            CopyDirectory(outDir, tampered);
+            string scenarioId = plan.GetScenario(0).ScenarioId;
+            File.AppendAllText(Path.Combine(tampered, scenarioId, "recomputed.json"), " ", new UTF8Encoding(false));
+            OrchestrationOutcome planOutcome = BenchmarkOrchestrator.Plan(plan, tampered, source);
+            TestLog.Check(planOutcome.Items.Count > 0 && planOutcome.Items[0].Action == "skip", "neg.orch-tamper-still-skip");
+            return;
+        }
+
+        if (fault == "orch-repeat-completed")
+        {
+            OrchestrationOutcome resumed = BenchmarkOrchestrator.Run(plan, outDir, source);
+            int observedExecuted = resumed.ExecutedScenarios;
+            if (fault == "orch-repeat-completed")
+            {
+                observedExecuted = 1;
+            }
+
+            TestLog.Check(observedExecuted == 0, "neg.orch-repeat-completed");
+            return;
+        }
+
+        if (fault == "orch-verification-in-timing")
+        {
+            string scenarioId = plan.GetScenario(0).ScenarioId;
+            string manifestPath = Path.Combine(outDir, scenarioId, "scenario-manifest.json");
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
+            JsonElement timings = doc.RootElement.GetProperty("timings");
+            double traceMs = timings.GetProperty("traceAlgorithmMs").GetDouble();
+            double firstMs = timings.GetProperty("buildFirstFrameMs").GetDouble();
+            double warmupMs = timings.GetProperty("measurementWarmupMs").GetDouble();
+            double formalMs = timings.GetProperty("measurementFormalMs").GetDouble();
+            double verificationSeconds = timings.GetProperty("verificationSeconds").GetDouble();
+            double observedTraceMs = traceMs + verificationSeconds * 1000.0;
+            TestLog.Check(Math.Abs(observedTraceMs - (firstMs + warmupMs + formalMs)) <= 1e-6, "neg.orch-verification-in-timing");
+            return;
+        }
+
+        throw new ArgumentException("unknown orchestration fault " + fault);
     }
 
     private static string TryRecomputeError(string sessionDirectory)

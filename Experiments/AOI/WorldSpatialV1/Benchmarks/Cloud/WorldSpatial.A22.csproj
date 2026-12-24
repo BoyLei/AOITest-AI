@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Integration/PublicFacade/WorldSpatial.A24.csproj" />
+    <ProjectReference Include="Recompute/Recompute.csproj" />
     <Compile Include="A22Canon.cs" />
     <Compile Include="BenchmarkArm.cs" />
     <Compile Include="BenchmarkFixture.cs" />
@@ -16,5 +17,8 @@
     <Compile Include="BenchmarkWorldRunner.cs" />
     <Compile Include="BenchmarkSessionRunner.cs" />
     <Compile Include="BenchmarkValidation.cs" />
+    <Compile Include="BenchmarkOrchestrationPlan.cs" />
+    <Compile Include="BenchmarkEnvironmentSampler.cs" />
+    <Compile Include="BenchmarkOrchestrator.cs" />
   </ItemGroup>
 </Project>

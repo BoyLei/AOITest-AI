@@ -58,6 +58,10 @@ internal sealed class SelfTestContext
     public BenchmarkFixture? MiniFixture { get; set; }
 
     public SourceTreeSnapshot? Source { get; set; }
+
+    public BenchmarkOrchestrationPlan? MiniOrchestrationPlan { get; set; }
+
+    public string MiniOrchestrationDir { get; set; } = "";
 }
 
 /// <summary>A22 本地基准工具作者自测入口：夹具/三臂/顺序/真实双 provider 冒烟/独立复算/脱敏与可撤负控。</summary>
@@ -89,6 +93,7 @@ internal static partial class Program
             RunArmAndOrderChecks();
             RunSessionChecks(context);
             RunRecomputeChecks(context);
+            RunOrchestrationChecks(context);
             if (fault.Length > 0)
             {
                 RunFaultChecks(context, fault);

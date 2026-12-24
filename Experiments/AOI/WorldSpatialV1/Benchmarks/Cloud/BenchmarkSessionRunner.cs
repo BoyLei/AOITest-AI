@@ -20,7 +20,8 @@ public static class BenchmarkSessionRunner
         string outputDirectory,
         SourceTreeSnapshot source,
         bool localSmoke,
-        bool p01Eligible)
+        bool p01Eligible,
+        Action<BenchmarkRunBoundary>? runBoundary = null)
     {
         if (rounds <= 0)
         {
@@ -82,6 +83,7 @@ public static class BenchmarkSessionRunner
             {
                 BenchmarkArmSpec spec = BenchmarkArmCatalog.Get(warmupOrder[i]);
                 string runId = "warmup-" + w + "-" + spec.Label;
+                runBoundary?.Invoke(new BenchmarkRunBoundary(runId, spec.Label, true, w, "before", null));
                 RunReceipt receipt = BenchmarkWorldRunner.Run(
                     fixture,
                     spec,
@@ -94,6 +96,7 @@ public static class BenchmarkSessionRunner
                     localSmoke,
                     document.P01Eligible,
                     ++worldId);
+                runBoundary?.Invoke(new BenchmarkRunBoundary(runId, spec.Label, true, w, "after", receipt));
                 if (receipt.ExitCode != 0)
                 {
                     failed = true;
@@ -119,6 +122,7 @@ public static class BenchmarkSessionRunner
             {
                 BenchmarkArmSpec spec = BenchmarkArmCatalog.Get(order[i]);
                 string runId = "round-" + r + "-" + spec.Label;
+                runBoundary?.Invoke(new BenchmarkRunBoundary(runId, spec.Label, false, r, "before", null));
                 RunReceipt receipt = BenchmarkWorldRunner.Run(
                     fixture,
                     spec,
@@ -131,6 +135,7 @@ public static class BenchmarkSessionRunner
                     localSmoke,
                     document.P01Eligible,
                     ++worldId);
+                runBoundary?.Invoke(new BenchmarkRunBoundary(runId, spec.Label, false, r, "after", receipt));
                 if (receipt.ExitCode != 0)
                 {
                     failed = true;
