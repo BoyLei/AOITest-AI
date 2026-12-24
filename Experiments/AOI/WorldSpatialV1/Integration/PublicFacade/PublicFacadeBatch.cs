@@ -272,12 +272,17 @@ public sealed partial class DeadlineAoiHost
         }
     }
 
+    private struct SimulatedTransform
+    {
+        public ShapeConfig Shape;
+        public Rotation Rotation;
+        public Position Position;
+    }
+
     private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, out int acceptedCreateCount)
     {
         acceptedCreateCount = 0;
-        Dictionary<EntityHandle, ShapeConfig> shapes = new Dictionary<EntityHandle, ShapeConfig>();
-        Dictionary<EntityHandle, Rotation> rotations = new Dictionary<EntityHandle, Rotation>();
-        Dictionary<EntityHandle, Position> positions = new Dictionary<EntityHandle, Position>();
+        Dictionary<EntityHandle, SimulatedTransform> transforms = new Dictionary<EntityHandle, SimulatedTransform>();
         HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
         {
@@ -295,7 +300,7 @@ public sealed partial class DeadlineAoiHost
                 case PublicBatchKind.Create:
                     // Create必须对应受理时锁定的本批预留行，不能把已发布或无关候选身份当成新建。
                     // RecordedRow同时保留同批已经净取消的预留；不能只查最终可写层。
-                    if (op.Entity == default || shapes.ContainsKey(op.Entity)
+                    if (op.Entity == default || transforms.ContainsKey(op.Entity)
                         || movement.Handles.TryResolveCommitted(op.Entity, out _)
                         || !movement.Handles.TryResolveRecordedRow(op.Entity, out int reservedRow)
                         || reservedRow != (long)DenseRowCount + i
@@ -304,73 +309,73 @@ public sealed partial class DeadlineAoiHost
                     {
                         return false;
                     }
-                    shapes[op.Entity] = op.Shape;
-                    rotations[op.Entity] = Rotation.Identity;
-                    positions[op.Entity] = op.Position;
+                    transforms[op.Entity] = new SimulatedTransform
+                    {
+                        Shape = op.Shape,
+                        Rotation = Rotation.Identity,
+                        Position = op.Position
+                    };
                     // 净取消、删后重生仍是已受理 Create，保守上界不使用净活体数。
                     acceptedCreateCount++;
                     break;
                 case PublicBatchKind.SetPosition:
                 {
-                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
-                        out ShapeConfig shape, out Rotation rotation, out Position position))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
                     {
                         return false;
                     }
-                    position = op.Position;
-                    if (!PublicCanPlace(position, shape, rotation))
+                    transform.Position = op.Position;
+                    if (!PublicCanPlace(transform.Position, transform.Shape, transform.Rotation))
                     {
                         return false;
                     }
-                    positions[op.Entity] = position;
+                    transforms[op.Entity] = transform;
                     break;
                 }
                 case PublicBatchKind.SetShape:
                 {
-                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
-                        out ShapeConfig shape, out Rotation rotation, out Position position))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
                     {
                         return false;
                     }
-                    shape = op.Shape;
-                    if (!PublicAoiWorld.IsValidShape(shape) || !PublicCanPlace(position, shape, rotation))
+                    transform.Shape = op.Shape;
+                    if (!PublicAoiWorld.IsValidShape(transform.Shape)
+                        || !PublicCanPlace(transform.Position, transform.Shape, transform.Rotation))
                     {
                         return false;
                     }
-                    shapes[op.Entity] = shape;
+                    transforms[op.Entity] = transform;
                     break;
                 }
                 case PublicBatchKind.SetOrientation:
                 {
-                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
-                        out ShapeConfig shape, out Rotation rotation, out Position position))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
                     {
                         return false;
                     }
-                    rotation = op.Orientation;
-                    if (!PublicAoiWorld.IsValidRotation(rotation) || !PublicCanPlace(position, shape, rotation))
+                    transform.Rotation = op.Orientation;
+                    if (!PublicAoiWorld.IsValidRotation(transform.Rotation)
+                        || !PublicCanPlace(transform.Position, transform.Shape, transform.Rotation))
                     {
                         return false;
                     }
-                    rotations[op.Entity] = rotation;
+                    transforms[op.Entity] = transform;
                     break;
                 }
                 case PublicBatchKind.Remove:
-                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions, out _, out _, out _))
+                    if (!ResolveSimulated(op.Entity, transforms, out _))
                     {
                         return false;
                     }
                     removed ??= new HashSet<EntityHandle>();
                     removed.Add(op.Entity);
-                    shapes.Remove(op.Entity);
-                    rotations.Remove(op.Entity);
-                    positions.Remove(op.Entity);
+                    transforms.Remove(op.Entity);
                     break;
                 case PublicBatchKind.SetMotion:
                 case PublicBatchKind.InvalidateMotion:
                 case PublicBatchKind.LayerCoverage:
                     // 只核实体目标在本批顺序下存在，不在此卡更改运动计划或覆盖语义。
-                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions, out _, out _, out _))
+                    if (!ResolveSimulated(op.Entity, transforms, out _))
                     {
                         return false;
                     }
@@ -382,28 +387,25 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
-    private bool ResolveSimulated(EntityHandle entity, ref Dictionary<EntityHandle, ShapeConfig> shapes,
-        ref Dictionary<EntityHandle, Rotation> rotations, ref Dictionary<EntityHandle, Position> positions,
-        out ShapeConfig shape, out Rotation rotation, out Position position)
+    private bool ResolveSimulated(EntityHandle entity, Dictionary<EntityHandle, SimulatedTransform> transforms,
+        out SimulatedTransform transform)
     {
-        if (shapes.TryGetValue(entity, out shape!) && rotations.TryGetValue(entity, out rotation) &&
-            positions.TryGetValue(entity, out position))
+        if (transforms.TryGetValue(entity, out transform))
         {
             return true;
         }
         if (movement.TryGetPublished(entity, out EntitySnapshot state))
         {
-            shape = state.Shape;
-            rotation = state.Orientation;
-            position = state.Position;
-            shapes[entity] = shape;
-            rotations[entity] = rotation;
-            positions[entity] = position;
+            transform = new SimulatedTransform
+            {
+                Shape = state.Shape,
+                Rotation = state.Orientation,
+                Position = state.Position
+            };
+            transforms[entity] = transform;
             return true;
         }
-        shape = default(ShapeConfig);
-        rotation = Rotation.Identity;
-        position = default(Position);
+        transform = new SimulatedTransform { Rotation = Rotation.Identity };
         return false;
     }
 
