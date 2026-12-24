@@ -5,6 +5,27 @@ using FishMMO.Core;
 
 namespace WorldSpatial.V1.Deadline
 {
+    /// <summary>Deadline 调度器实际拒绝一次物理操作的原因分类；仅描述本次操作结果，不携带或改变调度器状态。</summary>
+    internal enum DeadlineFailureReason
+    {
+        /// <summary>操作实际成功。</summary>
+        None,
+        /// <summary>合法预约在容量安全上界处没有可用槽位。</summary>
+        Capacity,
+        /// <summary>受理顺序或槽位世代已达可表示上界。</summary>
+        SequenceOrGenerationExhausted,
+        /// <summary>票据不匹配当前实例、代次、槽位或有效预约。</summary>
+        TokenMismatch,
+        /// <summary>同一所有者已持有有效预约。</summary>
+        OwnerMismatch,
+        /// <summary>所有者或到期时刻不满足输入条件。</summary>
+        InvalidInput,
+        /// <summary>由上层逻辑撤票冲突映射使用；物理调度器不产生此原因。</summary>
+        CancelConflict,
+        /// <summary>调度器已释放，不能继续物理操作。</summary>
+        InconsistentState
+    }
+
     /// <summary>
     /// 通过 FishMMO 时间轮实现 M1 通用 Deadline 合同：按绝对到期时刻与受理次序交付带票到期序列，单写者使用，不自启线程、时钟或回调。
     /// </summary>
@@ -446,19 +467,38 @@ namespace WorldSpatial.V1.Deadline
             return Issue(epoch, slot, entries[slot].SlotGeneration, entries[slot].Revision);
         }
 
-        /// <summary>预约严格未来时刻；失败返回默认票且不改变任何已有预约或时钟。</summary>
-        public override bool TrySchedule(DeadlineOwner owner, long dueTick, out DeadlineTicket ticket)
+        /// <summary>预约严格未来时刻并返回本次失败原因；失败返回默认票且不改变任何已有预约或时钟。</summary>
+        internal bool TrySchedule(DeadlineOwner owner, long dueTick, out DeadlineTicket ticket, out DeadlineFailureReason reason)
         {
             CheckResourceAvailable();
             ticket = default(DeadlineTicket);
-            if (!owner.IsValid || !CanIssue(dueTick) || owners.ContainsKey(owner))
+            reason = DeadlineFailureReason.None;
+            if (!owner.IsValid || dueTick <= now)
             {
+                reason = DeadlineFailureReason.InvalidInput;
+                return false;
+            }
+            bool canIssue = CanIssue(dueTick);
+            if (disposed)
+            {
+                reason = DeadlineFailureReason.InconsistentState;
+                return false;
+            }
+            if (owners.ContainsKey(owner))
+            {
+                reason = DeadlineFailureReason.OwnerMismatch;
+                return false;
+            }
+            if (!canIssue)
+            {
+                reason = DeadlineFailureReason.SequenceOrGenerationExhausted;
                 return false;
             }
             if (freeCount == 0)
             {
                 if (ReservedCapacity == DeadlineProviders.MaximumSafeCapacity)
                 {
+                    reason = DeadlineFailureReason.Capacity;
                     return false;
                 }
                 // 仅合法新预约在实际槽位用尽时增长；仍使用同一原轮与 C02 预留动作。
@@ -468,6 +508,7 @@ namespace WorldSpatial.V1.Deadline
             if (entries[slot].SlotGeneration == long.MaxValue)
             {
                 exhausted = true;
+                reason = DeadlineFailureReason.SequenceOrGenerationExhausted;
                 return false;
             }
             // pop也保留原值：若本批扩容，旧free活跃前缀以外的元素不会被Copy。
@@ -487,14 +528,39 @@ namespace WorldSpatial.V1.Deadline
             return true;
         }
 
-        /// <summary>改签旧票到新的严格未来时刻；成功后旧票失效并获得新受理次序，失败时旧票仍有效。</summary>
-        public override bool TryReschedule(DeadlineTicket old, long dueTick, out DeadlineTicket replacement)
+        /// <summary>预约严格未来时刻；失败返回默认票且不改变任何已有预约或时钟。</summary>
+        public override bool TrySchedule(DeadlineOwner owner, long dueTick, out DeadlineTicket ticket)
+        {
+            return TrySchedule(owner, dueTick, out ticket, out _);
+        }
+
+        /// <summary>改签旧票到新的严格未来时刻并返回本次失败原因；成功后旧票失效并获得新受理次序，失败时旧票仍有效。</summary>
+        internal bool TryReschedule(DeadlineTicket old, long dueTick, out DeadlineTicket replacement, out DeadlineFailureReason reason)
         {
             CheckResourceAvailable();
             replacement = default(DeadlineTicket);
-            int slot;
-            if (!Matches(old, out slot) || !CanIssue(dueTick))
+            reason = DeadlineFailureReason.None;
+            if (disposed)
             {
+                reason = DeadlineFailureReason.InconsistentState;
+                return false;
+            }
+            int slot;
+            if (!Matches(old, out slot))
+            {
+                reason = DeadlineFailureReason.TokenMismatch;
+                return false;
+            }
+            if (!CanIssue(dueTick))
+            {
+                if (dueTick <= now)
+                {
+                    reason = DeadlineFailureReason.InvalidInput;
+                }
+                else
+                {
+                    reason = DeadlineFailureReason.SequenceOrGenerationExhausted;
+                }
                 return false;
             }
             RemoveFromLocation(slot);
@@ -505,17 +571,36 @@ namespace WorldSpatial.V1.Deadline
             return true;
         }
 
-        /// <summary>撤销指定有效票；已消费、过期、跨后端或跨世代票不被接受。</summary>
-        public override bool TryCancel(DeadlineTicket ticket)
+        /// <summary>改签旧票到新的严格未来时刻；成功后旧票失效并获得新受理次序，失败时旧票仍有效。</summary>
+        public override bool TryReschedule(DeadlineTicket old, long dueTick, out DeadlineTicket replacement)
+        {
+            return TryReschedule(old, dueTick, out replacement, out _);
+        }
+
+        /// <summary>撤销指定有效票并返回本次失败原因；已消费、过期、跨后端或跨世代票不被接受。</summary>
+        internal bool TryCancel(DeadlineTicket ticket, out DeadlineFailureReason reason)
         {
             CheckResourceAvailable();
+            reason = DeadlineFailureReason.None;
+            if (disposed)
+            {
+                reason = DeadlineFailureReason.InconsistentState;
+                return false;
+            }
             int slot;
             if (!Matches(ticket, out slot))
             {
+                reason = DeadlineFailureReason.TokenMismatch;
                 return false;
             }
             RemoveEntry(slot);
             return true;
+        }
+
+        /// <summary>撤销指定有效票；已消费、过期、跨后端或跨世代票不被接受。</summary>
+        public override bool TryCancel(DeadlineTicket ticket)
+        {
+            return TryCancel(ticket, out _);
         }
 
         /// <summary>推进时钟而不投递；有未取完的当前到期项时拒绝推进，同刻重复推进无副作用。</summary>
