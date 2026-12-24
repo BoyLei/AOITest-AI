@@ -99,9 +99,9 @@ public static class DeadlineProviders
         return FishMMOProviderId;
     }
 
-    /// <summary>按后端种类创建 M1 调度器；capacity 为未完成预约上限，startTick 为初始绝对时刻。</summary>
+    /// <summary>按后端种类创建 M1 调度器；capacity 为初始容量预留提示，startTick 为初始绝对时刻。</summary>
     /// <param name="provider">当前仅支持真实 FishMMO 后端。</param>
-    /// <param name="capacity">同时未完成的独立 OwnerKey 上限，必须大于零。</param>
+    /// <param name="capacity">独立 OwnerKey 的初始预约槽预留量，必须大于零。</param>
     /// <param name="startTick">初始非负绝对时刻；构造后仍可预约该时刻之后的未来时刻。</param>
     /// <param name="fishSpokes">Fish 轮槽数，仅 FishMMO 使用并向上取整为 2 的幂。</param>
     public static IAoiDeadlineScheduler Create(DeadlineProviderKind provider, int capacity, long startTick = 0, int fishSpokes = 256)

@@ -16,10 +16,10 @@ public sealed class EntityDueBook : IDisposable
 {
     private readonly WorldSession owner;
     private readonly int capacity;
-    private readonly Dictionary<int, long> generationWatermarks = new();
-    private readonly Dictionary<int, SlotAppointment> appointments = new();
-    private readonly List<EntityDue> readyDue = new();
-    private readonly List<int> scratchSlots = new();
+    private readonly Dictionary<int, long> generationWatermarks;
+    private readonly Dictionary<int, SlotAppointment> appointments;
+    private readonly List<EntityDue> readyDue;
+    private readonly List<int> scratchSlots;
     private readonly DeadlineDue[] deliveryScratch = new DeadlineDue[32];
     private readonly IAoiDeadlineScheduler scheduler;
     private readonly DeadlineProviderKind providerKind;
@@ -57,6 +57,10 @@ public sealed class EntityDueBook : IDisposable
         this.capacity = capacity;
         providerKind = provider;
         scheduler = DeadlineProviders.Create(provider, capacity, startTick, fishSpokes);
+        generationWatermarks = new Dictionary<int, long>(capacity);
+        appointments = new Dictionary<int, SlotAppointment>(capacity);
+        readyDue = new List<EntityDue>(capacity);
+        scratchSlots = new List<int>(capacity);
     }
 
     /// <summary>本到期簿校验实体句柄所属的世界会话。</summary>
@@ -71,7 +75,7 @@ public sealed class EntityDueBook : IDisposable
     /// <summary>调度器当前绝对 tick。</summary>
     public long NowTick => scheduler.NowTick;
 
-    /// <summary>构造时配置的并发未完成预约上限。</summary>
+    /// <summary>构造时的初始预约预留提示，不限制实际有效预约数量。</summary>
     public int Capacity => capacity;
 
     /// <summary>当前持有有效预约（含立即到期未取）的实体数量。</summary>
@@ -106,7 +110,7 @@ public sealed class EntityDueBook : IDisposable
 
         if (!appointments.TryGetValue(entity.Slot, out SlotAppointment existing))
         {
-            return ScheduleNew(entity, motionRevision, dueTick);
+            return ScheduleNew(entity, motionRevision, dueTick, watermark == 0);
         }
 
         if (existing.Entity != entity)
@@ -167,6 +171,11 @@ public sealed class EntityDueBook : IDisposable
             if (!appointments.TryGetValue(entity.Slot, out SlotAppointment retired) ||
                 retired.Entity.Generation >= entity.Generation)
             {
+                if (watermark == 0)
+                {
+                    generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
+                }
+
                 generationWatermarks[entity.Slot] = entity.Generation;
                 return new DueUpdateResult(DueUpdateStatus.NotFound, default);
             }
@@ -213,6 +222,11 @@ public sealed class EntityDueBook : IDisposable
 
         if (!appointments.TryGetValue(entity.Slot, out SlotAppointment existing))
         {
+            if (watermark == 0)
+            {
+                generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
+            }
+
             generationWatermarks[entity.Slot] = entity.Generation;
             return new DueUpdateResult(DueUpdateStatus.Parked, default);
         }
@@ -266,6 +280,11 @@ public sealed class EntityDueBook : IDisposable
     {
         ThrowIfDisposed();
         long nowTick = scheduler.NowTick;
+        int appointmentCount = appointments.Count;
+        // 前次短缓冲留下的已领取到期项仍在本地；先预留本次可能新增的完整上界，再移除任何有效票。
+        int requiredReady = checked(readyDue.Count + appointmentCount);
+        scratchSlots.EnsureCapacity(appointmentCount);
+        readyDue.EnsureCapacity(requiredReady);
         scratchSlots.Clear();
         foreach (KeyValuePair<int, SlotAppointment> pair in appointments)
         {
@@ -434,11 +453,18 @@ public sealed class EntityDueBook : IDisposable
         return new DueUpdateResult(DueUpdateStatus.Rescheduled, Snapshot(updated));
     }
 
-    private DueUpdateResult ScheduleNew(EntityHandle entity, long motionRevision, long dueTick)
+    private DueUpdateResult ScheduleNew(EntityHandle entity, long motionRevision, long dueTick, bool isNewSlot)
     {
         if (!TryGetNextAppointmentRevision(out long revision))
         {
             return new DueUpdateResult(DueUpdateStatus.Conflict, default);
+        }
+
+        // 逻辑记录按真实新增数量预留，水位按累计曾见的不同槽位增长；不按最大槽ID分配。
+        appointments.EnsureCapacity(checked(appointments.Count + 1));
+        if (isNewSlot)
+        {
+            generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
         }
 
         DeadlineTicket ticket = default;
