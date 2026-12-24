@@ -10,6 +10,17 @@ internal sealed partial class FixedCampaignOracle
     {
         switch (op.Kind)
         {
+            case "ImportStatic":
+            case "UnloadStatic":
+            {
+                bool changed = op.Kind == "ImportStatic" ? staticPackages.Add(op.Key) : staticPackages.Remove(op.Key);
+                if (!changed)
+                {
+                    throw new MotionAssertionException("MOTION.TRUTH.STATIC", "invalid fixture lifecycle: " + op.Key);
+                }
+                break;
+            }
+
             case "RegisterObserver":
             {
                 observers[op.ObserverKey] = new ModelObserver(op.ObserverKey, op.View);
@@ -22,7 +33,6 @@ internal sealed partial class FixedCampaignOracle
                 entity.Route = TruthGeometry.RouteOf(entity.Coverage, fineLimit, coarseLimit, coarseRatio);
                 entities[op.Key] = entity;
                 entityList.Add(entity);
-                version++;
                 break;
             }
 
@@ -82,7 +92,6 @@ internal sealed partial class FixedCampaignOracle
                 entity.G = new HashSet<GridCell>();
                 entity.Coverage = new HashSet<GridCell>();
                 entity.Route = "None";
-                version++;
                 break;
             }
 
@@ -102,52 +111,18 @@ internal sealed partial class FixedCampaignOracle
 
                 entity.Coverage = coverage;
                 entity.Route = TruthGeometry.RouteOf(coverage, fineLimit, coarseLimit, coarseRatio);
-                version++;
                 break;
             }
 
             case "StageSetPosition":
             {
-                pending.Add(op);
+                SetPosition(entities[op.Key], op.Position, nowTick);
                 break;
             }
 
             case "StageObserverUpdate":
             {
-                pending.Add(op);
-                break;
-            }
-
-            case "CommitPending":
-            {
-                List<ModelOp> staged = new List<ModelOp>(pending);
-                pending.Clear();
-                for (int index = 0; index < staged.Count; index++)
-                {
-                    ModelOp stagedOp = staged[index];
-                    if (stagedOp.Kind == "StageSetPosition")
-                    {
-                        SetPosition(entities[stagedOp.Key], stagedOp.Position, nowTick);
-                    }
-                    else if (stagedOp.Kind == "StageObserverUpdate")
-                    {
-                        observers[stagedOp.ObserverKey] = new ModelObserver(stagedOp.ObserverKey, stagedOp.View);
-                    }
-                }
-
-                break;
-            }
-
-            case "AbortPending":
-            {
-                pending.Clear();
-                break;
-            }
-
-            case "FallbackToReference":
-            {
-                providerKind = "Reference";
-                fallbackThisFrame = true;
+                observers[op.ObserverKey] = new ModelObserver(op.ObserverKey, op.View);
                 break;
             }
 

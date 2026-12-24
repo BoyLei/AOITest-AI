@@ -33,7 +33,7 @@ internal static class JointFixedChecks
         Suite.Near(4.22, actor220.X, tag + "FIXED.ACTOR.POSTDUE.SAMPLE", "post-due sample written conservatively");
         Suite.True(!actor220.HasPlan && !actor220.HasCertificate && !actor220.HasAppointment,
             tag + "FIXED.ACTOR.POSTDUE.CLEAR", "off-path post-due sample revokes plan and window");
-        Suite.Equal(postDue.VersionBefore, postDue.VersionAfter, tag + "FIXED.ACTOR.POSTDUE.NOVERSION", "same cell conservative recheck keeps version");
+        Suite.Equal(postDue.VersionBefore + 1, postDue.VersionAfter, tag + "FIXED.ACTOR.POSTDUE.PUBLISHVERSION", "new pose publishes with unchanged cells");
         WorldEntityReadout actor240 = Entity(frames[240], "actor");
         Suite.Near(4.22, actor240.X, tag + "FIXED.ACTOR.REPLAN.START", "replan starts from current truth");
         Suite.Equal(2L, actor240.Plan.Revision, tag + "FIXED.ACTOR.REPLAN.REV", "replan revision 2");
@@ -60,7 +60,7 @@ internal static class JointFixedChecks
         Suite.Equal(2L, rotator120.PoseVersion, tag + "FIXED.TURN.POSEV", "orientation advances pose version");
         Suite.True(!rotator120.HasPlan && !rotator120.HasCertificate && !rotator120.HasAppointment,
             tag + "FIXED.TURN.REVOKE", "turn revokes plan and evidence");
-        Suite.Equal(turn.VersionBefore, turn.VersionAfter, tag + "FIXED.TURN.NOVERSION", "turn keeps same cell version");
+        Suite.Equal(turn.VersionBefore + 1, turn.VersionAfter, tag + "FIXED.TURN.PUBLISHVERSION", "turn publishes with unchanged cells");
         Suite.Equal(0, turn.Callbacks.Length, tag + "FIXED.TURN.NOCALLBACK", "turn emits no zone net");
         WorldFrameReadout shape = frames[160];
         WorldEntityReadout rotator160 = Entity(shape, "rotator");
@@ -68,7 +68,7 @@ internal static class JointFixedChecks
         Suite.Near(3.0, rotator160.Shape.Size.X, tag + "FIXED.SHAPE.SIZE", "shape size updated");
         Suite.True(!rotator160.HasPlan && !rotator160.HasCertificate && !rotator160.HasAppointment,
             tag + "FIXED.SHAPE.REVOKE", "shape change revokes plan and evidence");
-        Suite.Equal(shape.VersionBefore, shape.VersionAfter, tag + "FIXED.SHAPE.NOVERSION", "shape change keeps cell coverage");
+        Suite.Equal(shape.VersionBefore + 1, shape.VersionAfter, tag + "FIXED.SHAPE.PUBLISHVERSION", "shape change publishes even with same cells");
         Suite.Equal(0, shape.Callbacks.Length, tag + "FIXED.SHAPE.NOCALLBACK", "shape change emits no zone net");
     }
 
@@ -84,7 +84,7 @@ internal static class JointFixedChecks
         WorldOpReadout op = FindOperation(moved, "UpdateLayerCoverage", "large");
         Suite.Equal("Unchanged", op.Status, tag + "FIXED.LARGE.A07", "A07 returns Unchanged for same representative");
         Suite.Equal("Large", op.Route, tag + "FIXED.LARGE.A07ROUTE", "route stays Large");
-        Suite.Equal(7L, moved.VersionAfter, tag + "FIXED.LARGE.VERSION", "assembly still publishes coverage migration");
+        Suite.Equal(6L, moved.VersionAfter, tag + "FIXED.LARGE.VERSION", "assembly still publishes coverage migration");
         Suite.Equal(moved.VersionBefore + 1, moved.VersionAfter, tag + "FIXED.LARGE.DELTA", "one version for migration");
         Suite.True(!BucketHas(moved, "Coarse:-2:0", "large") && !BucketHas(moved, "Coarse:0:0", "large"),
             tag + "FIXED.LARGE.REMOVED", "old coverage buckets removed");
@@ -92,8 +92,8 @@ internal static class JointFixedChecks
             tag + "FIXED.LARGE.ADDED", "new coverage buckets added");
         Suite.Equal("Hidden", ZoneOf(moved, "camA", "large"), tag + "FIXED.LARGE.ZONE.A", "camA loses large");
         Suite.Equal("Visible", ZoneOf(moved, "camB", "large"), tag + "FIXED.LARGE.ZONE.B", "camB gains large");
-        Suite.True(CallbackExists(moved, "camA", 7, "large", "Visible", "Hidden") &&
-            CallbackExists(moved, "camB", 7, "large", "Hidden", "Visible"),
+        Suite.True(CallbackExists(moved, "camA", 6, "large", "Visible", "Hidden") &&
+            CallbackExists(moved, "camB", 6, "large", "Hidden", "Visible"),
             tag + "FIXED.LARGE.NET", "stationary cameras get one net change each");
         Suite.Equal(moved.Diagnostics.LargeObserverDiffCount, initial.Diagnostics.LargeObserverDiffCount + 1,
             tag + "FIXED.LARGE.DIFFCOUNT", "large observer diff counted");
@@ -114,14 +114,14 @@ internal static class JointFixedChecks
         Suite.True(TruthGeometry.SetEquals(new[] { "Coarse:0:0" }, reborn.RegisteredCells),
             tag + "FIXED.OLDGEN.REBORN.CELLS", "reborn registered in real cell");
         Suite.Equal("Fine", reborn.Route, tag + "FIXED.OLDGEN.REBORN.ROUTE", "reborn routed fine");
-        Suite.Equal(frame.VersionBefore + 2, frame.VersionAfter, tag + "FIXED.OLDGEN.VERSIONS", "remove and reborn each publish");
+        Suite.Equal(frame.VersionBefore + 1, frame.VersionAfter, tag + "FIXED.OLDGEN.VERSIONS", "same tick removal and new generation publish together");
         Suite.Equal("NotFound", ZoneOf(frame, "camA", "large"), tag + "FIXED.OLDGEN.OLDZONE", "old generation NotFound");
         Suite.Equal("Visible", ZoneOf(frame, "camA", "rebornLarge"), tag + "FIXED.OLDGEN.NEWZONE", "new generation visible");
-        Suite.True(CallbackExists(frame, "camB", 10, "large", "Visible", "Hidden"), tag + "FIXED.OLDGEN.OLDNET",
+        Suite.True(CallbackExists(frame, "camB", 15, "large", "Visible", "Hidden"), tag + "FIXED.OLDGEN.OLDNET",
             "old generation visible->hidden net for camB");
-        Suite.True(CallbackExists(frame, "camA", 11, "rebornLarge", "Hidden", "Visible"), tag + "FIXED.OLDGEN.NEWNET",
+        Suite.True(CallbackExists(frame, "camA", 15, "rebornLarge", "Hidden", "Visible"), tag + "FIXED.OLDGEN.NEWNET",
             "new generation hidden->visible net for camA");
-        Suite.True(!CallbackExists(frame, "camA", 10, "large", "Visible", "Hidden"), tag + "FIXED.OLDGEN.NOFALSENET",
+        Suite.True(!CallbackExists(frame, "camA", 15, "large", "Visible", "Hidden"), tag + "FIXED.OLDGEN.NOFALSENET",
             "camA was hidden for old large so no fake exit");
     }
 
@@ -130,14 +130,14 @@ internal static class JointFixedChecks
         WorldFrameReadout aborted = frames[220];
         Suite.Equal("Aborted", FindOperation(aborted, "AbortPending", "").Status, tag + "FIXED.BATCH.ABORTOP", "abort op status");
         Suite.Near(28.0, Entity(aborted, "abort").X, tag + "FIXED.BATCH.ABORT.NOLEAK", "aborted staged move leaks nothing");
-        Suite.Equal(aborted.VersionBefore, aborted.VersionAfter, tag + "FIXED.BATCH.ABORT.NOVERSION", "abort keeps version");
+        Suite.Equal(aborted.VersionBefore + 1, aborted.VersionAfter, tag + "FIXED.BATCH.ABORT.PUBLISHVERSION", "earlier aborted input discarded; later pose input publishes");
         Suite.Equal(0, aborted.Callbacks.Length, tag + "FIXED.BATCH.ABORT.NOCALLBACK", "abort emits no callback");
         WorldFrameReadout commit = frames[260];
         WorldOpReadout commitOp = FindOperation(commit, "CommitPending", "");
-        Suite.Equal("Committed", commitOp.Status, tag + "FIXED.BATCH.COMMITSTATUS", "commit pending status");
-        Suite.Equal(2, commitOp.MembershipChanges, tag + "FIXED.BATCH.MEMBERSHIP", "two cell membership changes in batch");
+        Suite.Equal("Unchanged", commitOp.Status, tag + "FIXED.BATCH.COMMITSTATUS", "commit pending status");
+        Suite.Equal(0, commitOp.MembershipChanges, tag + "FIXED.BATCH.MEMBERSHIP", "probe never applies membership changes");
         Suite.Equal(commit.VersionBefore + 1, commit.VersionAfter, tag + "FIXED.BATCH.ONEVERSION", "batch publishes one version");
-        Suite.Equal(9L, commit.VersionAfter, tag + "FIXED.BATCH.VERSION9", "batch final version 9");
+        Suite.Equal(14L, commit.VersionAfter, tag + "FIXED.BATCH.VERSION14", "batch final version 14");
         WorldEntityReadout moved = Entity(commit, "abort");
         Suite.Near(12.0, moved.X, tag + "FIXED.BATCH.MOVEX", "staged move applied x");
         Suite.Near(12.0, moved.Z, tag + "FIXED.BATCH.MOVEZ", "staged move applied z");
@@ -146,8 +146,8 @@ internal static class JointFixedChecks
         Suite.Equal("Hidden", ZoneOf(commit, "camA", "abort"), tag + "FIXED.BATCH.ZONE.A", "camA sees batch final net");
         Suite.Equal("Hidden", ZoneOf(commit, "camB", "abort"), tag + "FIXED.BATCH.ZONE.B", "camB no change in batch");
         Suite.Equal("Visible", ZoneOf(commit, "camC", "abort"), tag + "FIXED.BATCH.ZONE.C", "camC sees final net");
-        Suite.True(CallbackExists(commit, "camA", 9, "abort", "Preload", "Hidden") &&
-            CallbackExists(commit, "camC", 9, "abort", "Hidden", "Visible"),
+        Suite.True(CallbackExists(commit, "camA", 14, "abort", "Preload", "Hidden") &&
+            CallbackExists(commit, "camC", 14, "abort", "Hidden", "Visible"),
             tag + "FIXED.BATCH.NET", "batch delivers final net only");
         Suite.True(CountCallbacks(commit, "camB") == 0, tag + "FIXED.BATCH.NOB", "no callback for unchanged camB");
     }
@@ -158,7 +158,7 @@ internal static class JointFixedChecks
         WorldFrameReadout after = frames[320];
         Suite.Equal("Rebuilt", FindOperation(after, "FallbackToReference", "").Status, tag + "FIXED.FALLBACK.STATUS", "fallback rebuilt");
         Suite.Equal("Reference", after.Diagnostics.ProviderKind, tag + "FIXED.FALLBACK.REFERENCE", "fallback selects reference");
-        Suite.Equal(before.VersionAfter, after.VersionAfter, tag + "FIXED.FALLBACK.NOVERSION", "fallback keeps version");
+        Suite.Equal(before.VersionAfter + 1, after.VersionAfter, tag + "FIXED.FALLBACK.PUBLISHVERSION", "fallback precedes regular pose input; only the latter publishes");
         WorldEntityReadout actor = Entity(after, "actor");
         Suite.Equal(240L, actor.Certificate.IssuedTick, tag + "FIXED.FALLBACK.CERT.ISSUED", "certificate issued tick kept");
         Suite.Equal(440L, actor.Certificate.ExpiresTick, tag + "FIXED.FALLBACK.CERT.EXPIRES", "certificate expiry kept");

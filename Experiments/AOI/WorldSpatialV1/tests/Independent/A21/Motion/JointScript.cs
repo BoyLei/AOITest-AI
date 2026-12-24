@@ -11,6 +11,8 @@ internal static class JointScript
     {
         List<CampaignFrameScript> frames = new List<CampaignFrameScript>();
         CampaignFrameScript first = new CampaignFrameScript { Tick = 0, Kind = "joint-initial" };
+        first.Ops.Add(new ModelOp { Kind = "ImportStatic", Key = "scene-core" });
+        first.Ops.Add(new ModelOp { Kind = "ImportStatic", Key = "scene-dup" });
         first.Ops.Add(ScriptOps.Register("camA", CampaignScripts.View(0, 0, 2, 0)));
         first.Ops.Add(ScriptOps.Register("camB", CampaignScripts.View(1, 0, 3, 0)));
         first.Ops.Add(ScriptOps.Register("camC", CampaignScripts.View(1, 1, 2, 1)));
@@ -26,6 +28,22 @@ internal static class JointScript
         for (long tick = 20; tick <= 340; tick += 20)
         {
             CampaignFrameScript frame = new CampaignFrameScript { Tick = tick, Kind = KindOf(tick) };
+            if (tick == 220)
+            {
+                frame.Ops.Add(ScriptOps.StageSetPosition("abort", CampaignScripts.Pos(20, 0, 4)));
+                frame.Ops.Add(ScriptOps.AbortPending());
+            }
+
+            if (tick == 300)
+            {
+                frame.Ops.Add(new ModelOp { Kind = "UnloadStatic", Key = "scene-dup" });
+            }
+
+            if (tick == 320)
+            {
+                frame.Ops.Add(ScriptOps.FallbackToReference());
+            }
+
             if (tick <= 180)
             {
                 frame.Ops.Add(ScriptOps.SetPosition("actor", CampaignScripts.Pos(4.0 + tick / 1000.0, 0, 4)));
@@ -62,12 +80,6 @@ internal static class JointScript
                 frame.Ops.Add(ScriptOps.SetShape("rotator", CampaignScripts.Box(3, 3, 3)));
             }
 
-            if (tick == 220)
-            {
-                frame.Ops.Add(ScriptOps.StageSetPosition("abort", CampaignScripts.Pos(20, 0, 4)));
-                frame.Ops.Add(ScriptOps.AbortPending());
-            }
-
             if (tick == 260)
             {
                 frame.Ops.Add(ScriptOps.StageSetPosition("abort", CampaignScripts.Pos(12, 0, 12)));
@@ -80,11 +92,6 @@ internal static class JointScript
                 frame.Ops.Add(ScriptOps.Remove("large"));
                 frame.Ops.Add(ScriptOps.UpdateLayerCoverage("large", CampaignScripts.Cell(0, 0)));
                 frame.Ops.Add(ScriptOps.Create("rebornLarge", CampaignScripts.Pos(4, 0, 4), CampaignScripts.Box(1, 1, 1)));
-            }
-
-            if (tick == 320)
-            {
-                frame.Ops.Add(ScriptOps.FallbackToReference());
             }
 
             frames.Add(frame);

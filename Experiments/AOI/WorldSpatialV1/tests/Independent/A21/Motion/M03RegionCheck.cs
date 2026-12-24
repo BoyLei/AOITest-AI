@@ -23,12 +23,13 @@ internal static class M03RegionCheck
         EntityHandle visibleEntity = probe.Create(1, SupplementalSupport.Pos(4, 0, 4), SupplementalSupport.Box(1));
         EntityHandle preloadEntity = probe.Create(2, SupplementalSupport.Pos(12, 0, 4), SupplementalSupport.Box(1));
         EntityHandle externalEntity = probe.Create(3, SupplementalSupport.Pos(20, 0, 4), SupplementalSupport.Box(1));
-        Suite.Equal(Zone.Visible, probe.World.GetState(observer, visibleEntity), tag + ".ZONE.V", "visible zone");
-        Suite.Equal(Zone.Preload, probe.World.GetState(observer, preloadEntity), tag + ".ZONE.P", "preload zone");
-        Suite.Equal(Zone.Hidden, probe.World.GetState(observer, externalEntity), tag + ".ZONE.X", "external zone");
         probe.World.SetMotion(visibleEntity, SupplementalSupport.Plan(1, 0, 0, 4000, 1));
         probe.World.SetMotion(preloadEntity, SupplementalSupport.Plan(1, 0, 0, 4000, 1));
         probe.World.SetMotion(externalEntity, SupplementalSupport.Plan(1, 0, 0, 4000, 1));
+        probe.Step(0);
+        Suite.Equal(Zone.Visible, probe.World.GetState(observer, visibleEntity), tag + ".ZONE.V", "visible zone");
+        Suite.Equal(Zone.Preload, probe.World.GetState(observer, preloadEntity), tag + ".ZONE.P", "preload zone");
+        Suite.Equal(Zone.Hidden, probe.World.GetState(observer, externalEntity), tag + ".ZONE.X", "external zone");
         Suite.Equal(expected, probe.Snapshot(visibleEntity).Certificate.ExpiresTick, tag + ".V", "strictest region upper bound");
         Suite.Equal(expected, probe.Snapshot(preloadEntity).Certificate.ExpiresTick, tag + ".P", "strictest region also caps preload");
         Suite.Equal(expected, probe.Snapshot(externalEntity).Certificate.ExpiresTick, tag + ".X", "strictest region also caps external");
@@ -45,8 +46,9 @@ internal static class M03RegionCheck
             new WorldSession(911, 1), "Reference", SupplementalSupport.Options(1000, 100, 300, 500));
         ObserverHandle observer = probe.World.RegisterObserver(ObserverView());
         EntityHandle entity = probe.Create(4, SupplementalSupport.Pos(4, 0, 4), SupplementalSupport.Box(1));
-        Suite.Equal(Zone.Visible, probe.World.GetState(observer, entity), "M06.EARLY.ZONE", "visible zone");
         probe.World.SetMotion(entity, SupplementalSupport.Plan(1, 0, 0, 4000, 1));
+        probe.Step(0);
+        Suite.Equal(Zone.Visible, probe.World.GetState(observer, entity), "M06.EARLY.ZONE", "visible zone");
         HostEntitySnapshot snapshot = probe.Snapshot(entity);
         Suite.Equal(100L, snapshot.Certificate.ExpiresTick, "M06.EARLY.EXPIRES", "earlier region 100 caps plan 4000 and world 1000");
         Suite.Equal(100L, snapshot.Certificate.EffectiveHorizonTicks, "M06.EARLY.HORIZON", "earlier region horizon 100");

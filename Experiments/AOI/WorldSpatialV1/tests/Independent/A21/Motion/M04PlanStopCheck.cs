@@ -13,10 +13,11 @@ internal static class M04PlanStopCheck
             new WorldSession(911, 1), "Reference", SupplementalSupport.Options(200, 200, 300, 500));
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(7, 0, 4), SupplementalSupport.Box(1));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(5, 0, 0, 45, 1));
+        probe.Step(0);
         long version0 = probe.World.PublishedVersion;
-        probe.Step(44);
         Suite.Equal(WriteStatus.Queued, probe.World.SetPosition(entity, SupplementalSupport.Pos(7.22, 0, 4)),
             tag + "SAMPLE44", "44ms sample accepted");
+        probe.Step(44);
         HostEntitySnapshot at44 = probe.Snapshot(entity);
         SupplementalSupport.AssertCells(at44, tag + "CELLS44", SupplementalSupport.Cell(0, 0));
         Suite.Equal(45L, at44.Certificate.ExpiresTick, tag + "CERT44", "certificate still alive at 44");
@@ -29,6 +30,6 @@ internal static class M04PlanStopCheck
         SupplementalSupport.AssertCells(at45, tag + "CELLS45", SupplementalSupport.Cell(0, 0));
         Suite.Equal(0, probe.BucketMembers(1, 0).Count, tag + "NO_MIGRATION", "stopped entity not pre-registered into next cell");
         Suite.True(probe.BucketMembers(0, 0).Contains(entity), tag + "OLD_CELL", "entity remains only in actual covered cell");
-        Suite.Equal(version0, probe.World.PublishedVersion, tag + "NOVERSION", "predicted crossing never migrates bucket");
+        Suite.Equal(version0 + 2, probe.World.PublishedVersion, tag + "PUBLISHVERSION", "position and expiry each publish without bucket migration");
     }
 }

@@ -32,6 +32,10 @@ internal static class FrameComparator
         Suite.Equal(expected.TickStatus, actual.TickStatus, id, "tick status");
         Suite.Equal(expected.VersionBefore, actual.VersionBefore, id, "version before");
         Suite.Equal(expected.VersionAfter, actual.VersionAfter, id, "version after");
+        foreach (WorldOpReadout op in actual.Operations)
+        {
+            Suite.Equal(expected.VersionBefore, op.VersionAfter, id + ".OP.OLD", "operation did not publish: " + op.Kind);
+        }
     }
 
     private static void CompareDiagnostics(WorldFrameReadout actual, ModelFrame expected, string tag)
@@ -334,6 +338,13 @@ internal static class FrameComparator
     private static void CompareCallbacks(WorldFrameReadout actual, ModelFrame expected, ModelFrame? previous, string tag)
     {
         string id = tag + "CB";
+        if (previous == null)
+        {
+            // 首订直接建立当前区带，不追发建立订阅之前的历史事件。
+            Suite.Equal(0, actual.Callbacks.Length, id + ".INITIAL", "new observer baseline has no initial net");
+            return;
+        }
+        HashSet<string> notifiedObservers = new(StringComparer.Ordinal);
         Dictionary<string, Dictionary<string, string>> working = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         for (int o = 0; o < expected.ObserverKeys.Length; o++)
         {
@@ -366,6 +377,7 @@ internal static class FrameComparator
             Suite.True(record.Version > expected.VersionBefore && record.Version <= expected.VersionAfter, id + ".RANGE",
                 "callback version out of frame range " + record.Version);
             Suite.True(record.Version >= lastVersion, id + ".ORDER", "callback versions must be nondecreasing");
+            Suite.True(notifiedObservers.Add(record.ObserverKey), id + ".ONCE", "one batch per observer per commit");
             lastVersion = record.Version;
             Suite.True(record.Changes.Length > 0, id + ".EMPTY", "callback with empty changes");
             HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);

@@ -17,6 +17,7 @@ internal static class M06SimultaneousCheck
         probe.World.SetMotion(first, SupplementalSupport.Plan(5, 0, 0, 1000, 1));
         probe.World.SetMotion(second, SupplementalSupport.Plan(5, 0, 0, 1000, 1));
         probe.World.SetMotion(parked, SupplementalSupport.Plan(0, 0, 0, 1000, 1));
+        probe.Step(0);
         Suite.Equal(100L, probe.Appointment(first).DueTick, tag + "FIRST.DUE100", "first edge due 100");
         Suite.Equal(100L, probe.Appointment(second).DueTick, tag + "SECOND.DUE100", "second edge due 100");
         Suite.True(probe.Snapshot(parked).HasCertificate && !probe.HasAppointment(parked),
@@ -44,16 +45,16 @@ internal static class M06SimultaneousCheck
         Suite.Equal(500L, probe.Snapshot(first).Certificate.IssuedTick, tag + "SKIP.FIRST.ISSUED", "backlog recheck issued at 500 not stale 200");
         Suite.Equal(600L, probe.Snapshot(first).Certificate.ExpiresTick, tag + "SKIP.FIRST.EXP", "backlog recheck horizon from 500");
         Suite.Equal(600L, probe.Snapshot(second).Certificate.ExpiresTick, tag + "SKIP.SECOND.EXP", "second backlog recheck same");
-        probe.Step(520);
         Suite.Equal(WriteStatus.Queued, probe.World.SetMotion(parked, SupplementalSupport.Plan(0, 0, 2, 1000, 2)),
             tag + "WAKE.PLAN", "parked entity resumes motion");
+        probe.Step(520);
         HostEntitySnapshot woken = probe.Snapshot(parked);
         Suite.Equal(520L, woken.Certificate.IssuedTick, tag + "WAKE.ISSUED", "wake issued at 520");
         Suite.Equal(720L, woken.Certificate.ExpiresTick, tag + "WAKE.EXP", "wake region expiry 720");
         Suite.Equal(720L, probe.Appointment(parked).DueTick, tag + "WAKE.APPT", "wake gets reliable ticket 720");
-        probe.Step(600);
         Suite.Equal(WriteStatus.Queued, probe.World.SetPosition(parked, SupplementalSupport.Pos(4, 0, 20.16)),
             tag + "WAKE.SAMPLE", "post-wake on-path sample accepted");
+        probe.Step(600);
         Suite.Near(20.16, probe.Snapshot(parked).Z, tag + "WAKE.SAMPLE.Z", "wake sample writes real coordinate");
         Suite.Equal(1L, probe.World.PoseOnlySampleCount, tag + "WAKE.SAMPLE.COUNT", "post-wake sample pose-only");
         Suite.Equal(720L, probe.Snapshot(parked).Certificate.ExpiresTick, tag + "WAKE.SAMPLE.CERT", "woken certificate retained");

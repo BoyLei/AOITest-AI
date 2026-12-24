@@ -13,18 +13,19 @@ internal static class M05ReverseCheck
             new WorldSession(914, 1), "Reference", SupplementalSupport.Options(1000, 1000, 1000, 1000));
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(6, 0, 6), SupplementalSupport.Box(5));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(10, 0, 0, 4000, 1));
-        probe.Step(700);
+        probe.Step(0);
         probe.World.SetPosition(entity, SupplementalSupport.Pos(13, 0, 6));
+        probe.Step(700);
         probe.Step(750);
-        probe.Step(760);
         probe.World.SetPosition(entity, SupplementalSupport.Pos(13.6, 0, 6));
+        probe.Step(760);
         SupplementalSupport.AssertCells(probe.Snapshot(entity), tag + "CROSSED",
             SupplementalSupport.Cell(1, 0), SupplementalSupport.Cell(1, 1),
             SupplementalSupport.Cell(2, 0), SupplementalSupport.Cell(2, 1));
         Suite.True(!probe.Snapshot(entity).HasPlan, tag + "CROSSED.NOPLAN", "off-path crossing cleared plan");
-        probe.Step(800);
         Suite.Equal(WriteStatus.Queued, probe.World.SetMotion(entity, SupplementalSupport.Plan(-10, 0, 0, 4000, 2)),
             tag + "REVERSE.PLAN", "reverse plan accepted from crossed truth");
+        probe.Step(800);
         HostEntitySnapshot reverse = probe.Snapshot(entity);
         Suite.Equal(800L, reverse.Certificate.IssuedTick, tag + "REVERSE.ISSUED", "reverse issued 800");
         Suite.True(reverse.Certificate.ExpiresTick <= 1110L && reverse.Certificate.ExpiresTick >= 1100L,
@@ -32,9 +33,9 @@ internal static class M05ReverseCheck
         Suite.Equal(reverse.Certificate.ExpiresTick - 800L, reverse.Certificate.EffectiveHorizonTicks,
             tag + "REVERSE.HORIZON", "horizon matches reverse expiry");
         Suite.Equal(reverse.Certificate.ExpiresTick, probe.Appointment(entity).DueTick, tag + "REVERSE.APPT", "reverse ticket equals expiry");
-        probe.Step(1000);
         Suite.Equal(WriteStatus.Queued, probe.World.SetPosition(entity, SupplementalSupport.Pos(11.6, 0, 6)),
             tag + "RETURN.SAMPLE", "on-path return sample accepted");
+        probe.Step(1000);
         Suite.Near(11.6, probe.Snapshot(entity).X, tag + "RETURN.X", "return coordinate");
         Suite.Equal(2L, probe.World.PoseOnlySampleCount, tag + "RETURN.COUNT", "return sample pose-only");
         Suite.Equal(4, probe.Snapshot(entity).RegisteredCells.Length, tag + "RETURN.COVERAGE",
@@ -49,9 +50,9 @@ internal static class M05ReverseCheck
         Suite.Equal(due.Certificate.ExpiresTick, probe.Appointment(entity).DueTick, tag + "DUE2.APPT", "ticket equals expiry");
         Suite.Equal(2L, probe.World.ProcessedDueCount, tag + "DUE2.PROCESSED", "two due processed so far");
         long versionBefore = probe.World.PublishedVersion;
-        probe.Step(1120);
         Suite.Equal(WriteStatus.Queued, probe.World.SetPosition(entity, SupplementalSupport.Pos(8.4, 0, 6)),
             tag + "BACK", "return crossing accepted");
+        probe.Step(1120);
         HostEntitySnapshot back = probe.Snapshot(entity);
         SupplementalSupport.AssertCells(back, tag + "BACK.CELLS",
             SupplementalSupport.Cell(0, 0), SupplementalSupport.Cell(0, 1),

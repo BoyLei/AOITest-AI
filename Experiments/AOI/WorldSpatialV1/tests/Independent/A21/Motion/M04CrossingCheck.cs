@@ -13,9 +13,10 @@ internal static class M04CrossingCheck
             new WorldSession(910, 1), "Reference", SupplementalSupport.Options(200, 200, 300, 500));
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(7, 0, 4), SupplementalSupport.Box(1));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(5, 0, 0, 1000, 1));
-        probe.Step(60);
+        probe.Step(0);
         Suite.Equal(WriteStatus.Queued, probe.World.SetPosition(entity, SupplementalSupport.Pos(7.3, 0, 4)),
             tag + "POSE", "on-path sample at 60 accepted");
+        probe.Step(60);
         HostEntitySnapshot at60 = probe.Snapshot(entity);
         Suite.Near(7.3, at60.X, tag + "POSE.X", "real sample written");
         Suite.Equal(1L, probe.World.PoseOnlySampleCount, tag + "POSE.COUNT", "pose-only counted");
@@ -28,6 +29,7 @@ internal static class M04CrossingCheck
         long versionBefore = probe.World.PublishedVersion;
         Suite.Equal(WriteStatus.Queued, probe.World.SetPosition(entity, SupplementalSupport.Pos(7.5, 0, 4)),
             tag + "CROSS", "crossing sample accepted");
+        probe.Step(101);
         HostEntitySnapshot crossed = probe.Snapshot(entity);
         Suite.Near(7.5, crossed.X, tag + "CROSS.X", "crossing published real position");
         SupplementalSupport.AssertCells(crossed, tag + "CROSS.CELLS",

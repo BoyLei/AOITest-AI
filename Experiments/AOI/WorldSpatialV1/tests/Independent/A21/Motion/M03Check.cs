@@ -14,6 +14,7 @@ internal static class M03Check
         {
             EntityHandle edge = probe.Create(1, SupplementalSupport.Pos(7, 0, 4), SupplementalSupport.Box(1));
             probe.World.SetMotion(edge, SupplementalSupport.Plan(5, 0, 0, 1000, 1));
+            probe.Step(0);
             HostEntitySnapshot start = probe.Snapshot(edge);
             Suite.Equal(0L, start.Certificate.IssuedTick, tag + "DUE.100.ISSUED", "edge issued 0");
             Suite.Equal(100L, start.Certificate.ExpiresTick, tag + "DUE.100.EXPIRES", "front edge expires 100 not center 200");
@@ -36,6 +37,7 @@ internal static class M03Check
         {
             EntityHandle limit = probe.Create(2, SupplementalSupport.Pos(4, 0, 20), SupplementalSupport.Box(1));
             probe.World.SetMotion(limit, SupplementalSupport.Plan(1, 0, 0, 45, 1));
+            probe.Step(0);
             HostEntitySnapshot start = probe.Snapshot(limit);
             Suite.Equal(45L, start.Certificate.ExpiresTick, planTag + "EXPIRES.45", "plan remainder caps at 45");
             Suite.Equal(45L, start.Certificate.EffectiveHorizonTicks, planTag + "HORIZON.45", "horizon 45");
@@ -50,7 +52,7 @@ internal static class M03Check
             Suite.True(at45.HasPlan, planTag + "DUE.45.PLAN", "expired plan record retained");
             Suite.True(!at45.HasCertificate && !probe.HasAppointment(limit), planTag + "DUE.45.NOWINDOW",
                 "plan expiry yields no forward window and no ticket");
-            Suite.Equal(version0, probe.World.PublishedVersion, planTag + "DUE.45.NOVERSION", "plan expiry keeps version");
+            Suite.Equal(version0 + 1, probe.World.PublishedVersion, planTag + "DUE.45.PUBLISHVERSION", "expiry retires evidence once");
             SupplementalSupport.AssertCells(at45, planTag + "DUE.45.CELLS", SupplementalSupport.Cell(0, 2));
         }
     }

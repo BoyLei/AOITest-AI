@@ -67,9 +67,9 @@ internal static class MotionFixedChecks
         string[] observed = Faults.FilterCells(edge.RegisteredCells, tag == "MOTION.Reference." ? "fault-drop-boundary-cell" : "");
         Suite.True(TruthGeometry.SetEquals(new[] { "Coarse:0:0", "Coarse:1:0" }, observed), id,
             "edge real cells expected two, actual=" + string.Join(";", observed));
-        Suite.True(!edge.HasPlan && !edge.HasCertificate && !edge.HasAppointment, tag + "FIXED.EDGE.CROSS.CLEAR",
-            "crossing revokes plan and evidence");
-        Suite.Equal(7L, frame.VersionAfter, tag + "FIXED.EDGE.CROSS.PUBLISH", "crossing publishes one version");
+        Suite.True(edge.HasPlan && edge.Plan.Revision == 1 && edge.HasCertificate && edge.HasAppointment && edge.AppointmentDueTick == 300, tag + "FIXED.EDGE.CROSS.CLEAR",
+            "on-path sample at expiry renews against the real crossing");
+        Suite.Equal(11L, frame.VersionAfter, tag + "FIXED.EDGE.CROSS.PUBLISH", "crossing publishes one version");
         Suite.Equal(frame.VersionBefore + 1, frame.VersionAfter, tag + "FIXED.EDGE.CROSS.DELTA", "crossing version delta");
         WorldBucketReadout bucket = FindBucket(frame, "Coarse:1:0");
         Suite.True(TruthGeometry.SetEquals(new[] { "edge" }, bucket.Members), tag + "FIXED.EDGE.CROSS.BUCKET",
@@ -86,9 +86,9 @@ internal static class MotionFixedChecks
 
         Suite.Equal("Visible", observedZone, tag + "FIXED.EDGE.ZONE.EAST", "east sees crossing on positive cell");
         Suite.Equal("Visible", ZoneOf(frame, "west", "edge"), tag + "FIXED.EDGE.ZONE.WEST", "west stays visible");
-        Suite.True(CallbackExists(frame, "east", 7, "edge", "Hidden", "Visible"), tag + "FIXED.EDGE.CALLBACK.EAST",
-            "east receives one net transition at version 7");
-        Suite.True(!CallbackExists(frame, "west", 7, "edge", "Hidden", "Visible"), tag + "FIXED.EDGE.CALLBACK.WEST",
+        Suite.True(CallbackExists(frame, "east", 11, "edge", "Hidden", "Visible"), tag + "FIXED.EDGE.CALLBACK.EAST",
+            "east receives one net transition at version 11");
+        Suite.True(!CallbackExists(frame, "west", 11, "edge", "Hidden", "Visible"), tag + "FIXED.EDGE.CALLBACK.WEST",
             "west gets no false enter");
     }
 
@@ -96,11 +96,11 @@ internal static class MotionFixedChecks
     {
         WorldFrameReadout aborted = frames[140];
         Suite.Near(20.0, Entity(aborted, "batch").X, tag + "FIXED.ABORT.NOLEAK", "aborted staged move does not leak");
-        Suite.Equal(aborted.VersionBefore, aborted.VersionAfter, tag + "FIXED.ABORT.NOVERSION", "abort keeps version");
+        Suite.Equal(aborted.VersionBefore + 1, aborted.VersionAfter, tag + "FIXED.ABORT.PUBLISHVERSION", "aborted write disappears; retained ordinary samples publish together");
         Suite.Equal(0, aborted.Callbacks.Length, tag + "FIXED.ABORT.NOCALLBACK", "abort emits no callback");
         WorldFrameReadout replay = frames[150];
         Suite.Near(20.5, Entity(replay, "batch").X, tag + "FIXED.REPLAY.APPLIED", "aborted move replayed");
-        Suite.Equal(replay.VersionBefore, replay.VersionAfter, tag + "FIXED.REPLAY.SAMECELL", "same cell replay keeps version");
+        Suite.Equal(replay.VersionBefore + 1, replay.VersionAfter, tag + "FIXED.REPLAY.SAMECELL", "pose update publishes despite unchanged cells");
         Suite.True(!Entity(replay, "inv").HasPlan && !Entity(replay, "inv").HasCertificate &&
             !Entity(replay, "inv").HasAppointment, tag + "FIXED.INVALIDATE.REVOKE", "invalidation revokes evidence");
         Suite.Equal(4L, Entity(replay, "wake").PoseVersion, tag + "FIXED.INVALIDATE.DISTINCT", "wake pose advanced independently");
@@ -110,7 +110,7 @@ internal static class MotionFixedChecks
     {
         WorldFrameReadout before = frames[260];
         WorldFrameReadout after = frames[270];
-        WorldOpReadout fallbackOp = LastOperation(after);
+        WorldOpReadout fallbackOp = FindFallback(after);
         Suite.Equal("FallbackToReference", fallbackOp.Kind, tag + "FIXED.FALLBACK.OPKIND", "fallback op kind");
         Suite.Equal("Rebuilt", fallbackOp.Status, tag + "FIXED.FALLBACK.STATUS", "fallback rebuilt status");
         string observedKind = after.Diagnostics.ProviderKind;
@@ -120,7 +120,7 @@ internal static class MotionFixedChecks
         }
 
         Suite.Equal("Reference", observedKind, tag + "FIXED.FALLBACK.REFERENCE", "fallback selects Reference");
-        Suite.Equal(before.VersionAfter, after.VersionAfter, tag + "FIXED.FALLBACK.NOVERSION", "fallback keeps version");
+        Suite.Equal(before.VersionAfter + 1, after.VersionAfter, tag + "FIXED.FALLBACK.PUBLISHVERSION", "fallback does not publish; the ordinary samples publish once");
         Suite.Equal(320L, Entity(after, "edge").AppointmentDueTick, tag + "FIXED.FALLBACK.DUE.EDGE", "edge due preserved");
         Suite.Equal(320L, Entity(after, "wake").AppointmentDueTick, tag + "FIXED.FALLBACK.DUE.WAKE", "wake due preserved");
         Suite.Equal(400L, Entity(after, "slow").AppointmentDueTick, tag + "FIXED.FALLBACK.DUE.SLOW", "slow due preserved");
@@ -148,7 +148,7 @@ internal static class MotionFixedChecks
         Suite.Equal(520L, wake.AppointmentDueTick, tag + "FIXED.RECHECK.WAKE.DUE", "wake ticket 520");
         Suite.Equal(460L, Entity(frame, "limit").AppointmentDueTick, tag + "FIXED.RECHECK.LIMIT.UNCHANGED", "limit due stays 460");
         Suite.Equal(400L, Entity(frame, "slow").AppointmentDueTick, tag + "FIXED.RECHECK.SLOW.UNCHANGED", "slow due stays 400");
-        Suite.Equal(6L, frame.Diagnostics.ProcessedDueCount, tag + "FIXED.RECHECK.PROCESSED", "six due processed by 320");
+        Suite.Equal(5L, frame.Diagnostics.ProcessedDueCount, tag + "FIXED.RECHECK.PROCESSED", "five still-valid due tickets by 320; replaced edge ticket is obsolete");
         Suite.Equal(0L, frame.Diagnostics.RejectedDue, tag + "FIXED.RECHECK.NOREJECT", "no rejected ticket");
     }
 
@@ -193,10 +193,17 @@ internal static class MotionFixedChecks
         return bucket;
     }
 
-    private static WorldOpReadout LastOperation(WorldFrameReadout frame)
+    private static WorldOpReadout FindFallback(WorldFrameReadout frame)
     {
         Suite.True(frame.Operations.Length > 0, "MOTION.FIXED.OP", "frame has no operations");
-        return frame.Operations[frame.Operations.Length - 1];
+        foreach (WorldOpReadout operation in frame.Operations)
+        {
+            if (operation.Kind == "FallbackToReference")
+            {
+                return operation;
+            }
+        }
+        throw new MotionAssertionException("MOTION.FIXED.OP", "missing fallback operation");
     }
 
     private static bool CallbackExists(WorldFrameReadout frame, string observerKey, long version, string entityKey, string oldZone, string newZone)

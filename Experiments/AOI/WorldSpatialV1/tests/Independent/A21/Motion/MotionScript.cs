@@ -10,6 +10,8 @@ internal static class MotionScript
     {
         List<CampaignFrameScript> frames = new List<CampaignFrameScript>();
         CampaignFrameScript first = new CampaignFrameScript { Tick = 0, Kind = "motion-initial" };
+        first.Ops.Add(new ModelOp { Kind = "ImportStatic", Key = "scene-core" });
+        first.Ops.Add(new ModelOp { Kind = "ImportStatic", Key = "scene-dup" });
         first.Ops.Add(ScriptOps.Register("west", CampaignScripts.View(0, 0, 0, 1)));
         first.Ops.Add(ScriptOps.Register("east", CampaignScripts.View(1, 0, 1, 1)));
         first.Ops.Add(ScriptOps.Create("edge", CampaignScripts.Pos(7.0, 0, 4), CampaignScripts.Box(1, 1, 1)));
@@ -27,6 +29,17 @@ internal static class MotionScript
         for (long tick = 10; tick <= 320; tick += 10)
         {
             CampaignFrameScript frame = new CampaignFrameScript { Tick = tick, Kind = KindOf(tick) };
+            if (tick == 140)
+            {
+                frame.Ops.Add(ScriptOps.StageSetPosition("batch", CampaignScripts.Pos(20.5, 0, 4)));
+                frame.Ops.Add(ScriptOps.AbortPending());
+            }
+
+            if (tick == 270)
+            {
+                frame.Ops.Add(ScriptOps.FallbackToReference());
+            }
+
             if (tick <= 90)
             {
                 frame.Ops.Add(ScriptOps.SetPosition("edge", CampaignScripts.Pos(7.0 + 5.0 * tick / 1000.0, 0, 4)));
@@ -77,12 +90,6 @@ internal static class MotionScript
                 frame.Ops.Add(ScriptOps.SetPosition("wake", CampaignScripts.Pos(4, 0, 8.0 + 2.0 * (tick - 120) / 1000.0)));
             }
 
-            if (tick == 140)
-            {
-                frame.Ops.Add(ScriptOps.StageSetPosition("batch", CampaignScripts.Pos(20.5, 0, 4)));
-                frame.Ops.Add(ScriptOps.AbortPending());
-            }
-
             if (tick == 150)
             {
                 frame.Ops.Add(ScriptOps.InvalidateMotion("inv"));
@@ -92,11 +99,6 @@ internal static class MotionScript
             if (tick == 160 || tick == 170 || tick == 180)
             {
                 frame.Ops.Add(ScriptOps.SetPosition("inv", CampaignScripts.Pos(15.0 + (tick - 150) / 1000.0, 0, 12)));
-            }
-
-            if (tick == 270)
-            {
-                frame.Ops.Add(ScriptOps.FallbackToReference());
             }
 
             frames.Add(frame);

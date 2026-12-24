@@ -13,6 +13,7 @@ internal sealed partial class FixedCampaignOracle
     private readonly List<ModelEntity> entityList = new List<ModelEntity>();
     private readonly Dictionary<string, ModelEntity> entities = new Dictionary<string, ModelEntity>(StringComparer.Ordinal);
     private readonly Dictionary<string, ModelObserver> observers = new Dictionary<string, ModelObserver>(StringComparer.Ordinal);
+    private readonly HashSet<string> staticPackages = new HashSet<string>(StringComparer.Ordinal);
     private readonly List<ModelOp> pending = new List<ModelOp>();
     private List<GridCell> probeCells = new List<GridCell>();
     private int fineLimit;
@@ -43,14 +44,45 @@ internal sealed partial class FixedCampaignOracle
         {
             CampaignFrameScript frameScript = script[index];
             long versionBefore = oracle.version;
-            oracle.ProcessTick(frameScript.Tick);
-            string tickStatus = oracle.version != versionBefore ? "Published" : "Unchanged";
             oracle.fallbackThisFrame = false;
-            for (int opIndex = 0; opIndex < frameScript.Ops.Count; opIndex++)
+            // 先保留旧票身份，再受理当前帧；重新预约或撤销均使旧票无效。
+            oracle.nowTick = frameScript.Tick;
+            List<(ModelEntity Entity, long Revision)> due = new();
+            foreach (ModelEntity entity in oracle.entityList)
             {
-                oracle.Apply(frameScript.Ops[opIndex]);
+                if (entity.Present && entity.HasAppt && entity.ApptDue <= frameScript.Tick)
+                {
+                    due.Add((entity, entity.TicketSerial));
+                }
             }
-
+            oracle.pending.Clear();
+            foreach (ModelOp op in frameScript.Ops)
+            {
+                if (op.Kind == "AbortPending")
+                {
+                    oracle.pending.Clear();
+                }
+                else if (op.Kind == "FallbackToReference")
+                {
+                    oracle.providerKind = "Reference";
+                    oracle.fallbackThisFrame = true;
+                }
+                else if (op.Kind != "CommitPending")
+                {
+                    oracle.pending.Add(op);
+                }
+            }
+            // 此固定脚本所有帧中的样本都发生真实变化；只有末帧/纯到期帧可能无输入。
+            bool inputChanged = oracle.pending.Count != 0;
+            foreach (ModelOp op in oracle.pending)
+            {
+                oracle.Apply(op);
+            }
+            long beforeDue = oracle.processedDueCount;
+            oracle.ProcessDue(due);
+            bool publish = inputChanged || oracle.processedDueCount != beforeDue;
+            oracle.version = versionBefore + (publish ? 1 : 0);
+            string tickStatus = publish ? "Published" : "Unchanged";
             frames.Add(oracle.CaptureFrame(index, frameScript.Tick, frameScript.Kind, tickStatus, versionBefore));
         }
 
@@ -87,31 +119,15 @@ internal sealed partial class FixedCampaignOracle
         }
     }
 
-    private void ProcessTick(long tick)
+    private void ProcessDue(List<(ModelEntity Entity, long Revision)> due)
     {
-        if (tick > nowTick)
+        foreach ((ModelEntity entity, long revision) in due)
         {
-            nowTick = tick;
-        }
-
-        List<ModelEntity> due = new List<ModelEntity>();
-        for (int index = 0; index < entityList.Count; index++)
-        {
-            ModelEntity entity = entityList[index];
-            if (entity.Present && entity.HasAppt && entity.ApptDue <= nowTick)
-            {
-                due.Add(entity);
-            }
-        }
-
-        for (int index = 0; index < due.Count; index++)
-        {
-            ModelEntity entity = due[index];
-            if (!entity.Present || !entity.HasPlan || entity.Plan.Revision != entity.ApptMotionRev)
+            if (!entity.Present || !entity.HasAppt || entity.TicketSerial != revision ||
+                !entity.HasPlan || entity.Plan.Revision != entity.ApptMotionRev)
             {
                 continue;
             }
-
             processedDueCount++;
             ApplyActualAtCurrent(entity);
             IssueAttempt(entity);
@@ -134,7 +150,6 @@ internal sealed partial class FixedCampaignOracle
         entity.Coverage = new HashSet<GridCell>(entity.G);
         entity.Route = TruthGeometry.RouteOf(entity.Coverage, fineLimit, coarseLimit, coarseRatio);
         rebuildCount++;
-        version++;
     }
 
     private bool IssueAttempt(ModelEntity entity)
@@ -192,6 +207,7 @@ internal sealed partial class FixedCampaignOracle
         entity.CertIssued = now;
         if (plan.VelocityPerSecond.X != 0 || plan.VelocityPerSecond.Z != 0)
         {
+            entity.TicketSerial++;
             entity.HasAppt = true;
             entity.ApptDue = entity.Expires;
             entity.ApptMotionRev = plan.Revision;

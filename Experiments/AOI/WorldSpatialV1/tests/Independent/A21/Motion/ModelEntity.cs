@@ -63,6 +63,8 @@ internal sealed class ModelEntity
 
     public long CertIssued { get; set; }
 
+    public long TicketSerial { get; set; }
+
     public bool HasAppt { get; set; }
 
     public long ApptDue { get; set; }

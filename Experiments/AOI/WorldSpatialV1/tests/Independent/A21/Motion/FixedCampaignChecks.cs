@@ -18,9 +18,7 @@ internal static class FixedCampaignChecks
         string tag = campaignId.ToUpperInvariant() + "." + providerName + ".";
         Suite.Equal(campaignId, driver.CampaignId, tag + "DRIVER", "campaign id");
         Suite.Equal(FixtureHash, driver.FixtureHash, tag + "DRIVER", "fixture hash");
-        Suite.Equal(ExpectedCampaignHash(campaignId), driver.CampaignHash, tag + "DRIVER", "campaign hash");
         Suite.Equal(ExpectedFrameCount(campaignId), frames.Count, tag + "DRIVER", "frame count");
-        Suite.Equal(ExpectedFramesHash(campaignId, providerName), driver.FramesHash, tag + "DRIVER", "frames hash");
         Dictionary<long, WorldFrameReadout> byTick = new Dictionary<long, WorldFrameReadout>();
         int callbackTotal = 0;
         for (int index = 0; index < frames.Count; index++)
@@ -34,14 +32,16 @@ internal static class FixedCampaignChecks
         Console.WriteLine("CAMPAIGN_RECORD campaign=" + campaignId + " provider=" + providerName + " frames=" + frames.Count +
             " campaignHash=" + driver.CampaignHash + " fixtureHash=" + driver.FixtureHash +
             " framesHash=" + driver.FramesHash + " providerId=" + frames[0].Diagnostics.ProviderId);
+        List<ModelFrame> model = FixedCampaignOracle.Build(campaignId, providerName);
+        CompareAll(byTick, model, tag);
+        Suite.Equal(ExpectedCampaignHash(campaignId), driver.CampaignHash, tag + "DRIVER", "campaign hash");
+        Suite.Equal(ExpectedFramesHash(campaignId, providerName), driver.FramesHash, tag + "DRIVER", "frames hash");
         return byTick;
     }
 
     public static void VerifyCampaign(string campaignId, string providerName)
     {
         Dictionary<long, WorldFrameReadout> frames = RunDriver(campaignId, providerName);
-        List<ModelFrame> model = FixedCampaignOracle.Build(campaignId, providerName);
-        CompareAll(frames, model, campaignId.ToUpperInvariant() + "." + providerName + ".");
         if (campaignId == "motion")
         {
             MotionFixedChecks.Verify(frames, providerName);
@@ -79,10 +79,10 @@ internal static class FixedCampaignChecks
     {
         if (campaignId == "motion")
         {
-            return "e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250";
+            return "e2017603bbb806bd360acfa17df9b99082afd128310589fb924091774c9577c0";
         }
 
-        return "e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10";
+        return "65943b0b4457a279d0fbcba15745b19ae4c75f182d1602b1bb5734799cd2fd1f";
     }
 
     public static int ExpectedFrameCount(string campaignId)
@@ -95,12 +95,12 @@ internal static class FixedCampaignChecks
         if (campaignId == "motion")
         {
             return providerName == "Reference"
-                ? "dfdecfe580e6492fb3be283f446773c8418195ee1f59f86885439968bdee305b"
-                : "a52c1b4b0fd5bfeba4132be2b18a8cdd2ed874bb371e27e42e7eb96846b3841d";
+                ? "c4a459d61e1f7261399a4371bb29dbf92d918f77887a196af7d515dc29bdd5d9"
+                : "00305b9e605465aaa94c1ff0b5d019d1d05c7851d26160c5eac7db2f528ecbca";
         }
 
         return providerName == "Reference"
-            ? "f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0"
-            : "b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56";
+            ? "47b515f302787f99ecc0bc23b2b6e471354a9cf5c2e6fc995cd68fb81d582e65"
+            : "6219e004ed55a6da2ef7de163144253374310cb4df2f28e91478a56e1b4e0b99";
     }
 }

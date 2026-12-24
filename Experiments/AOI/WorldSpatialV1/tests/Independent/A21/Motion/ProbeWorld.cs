@@ -16,7 +16,6 @@ internal sealed class ProbeWorld : IDisposable
     {
         DeadlineProviderKind provider = providerName == "Reference" ? DeadlineProviderKind.Reference : DeadlineProviderKind.FishMMO;
         World = new PublicAoiWorld(owner, provider, options, 32);
-        World.Tick(0);
     }
 
     public PublicAoiWorld World { get; }
@@ -30,6 +29,7 @@ internal sealed class ProbeWorld : IDisposable
     {
         EntityHandle handle = World.Create(businessId, position, shape);
         Suite.True(handle != default(EntityHandle), "PROBE.CREATE", "create rejected for business " + businessId);
+        Suite.True(!World.TryGetPublishedEntity(handle, out _), "PROBE.CREATE.PENDING", "reserved handle is absent from committed snapshots");
         return handle;
     }
 

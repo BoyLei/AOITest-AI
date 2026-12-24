@@ -12,9 +12,14 @@ internal static class Program
             return RunFault(args[1]);
         }
 
+        if (args.Length == 1 && args[0] == "--same-tick")
+        {
+            Suite.RunCase("M06_SAME_TICK_REPLAN_AND_REBIRTH", M06OldTicketCheck.CheckSameTickReplacement);
+            return ReportResult();
+        }
         if (args.Length != 0)
         {
-            Console.Error.WriteLine("Usage: Independent [--fault <fault-name>]");
+            Console.Error.WriteLine("Usage: Independent [--same-tick | --fault <fault-name>]");
             return 2;
         }
 
@@ -35,8 +40,14 @@ internal static class Program
         Suite.RunCase("M06_SCHEDULE_FAIRNESS_TWO_PROVIDERS", M06ScheduleCheck.Run);
         Suite.RunCase("M06_SIMULTANEOUS_CLOCK_SKIP_WAKE", M06SimultaneousCheck.Run);
         Suite.RunCase("M06_OLD_TICKET_REARM", M06OldTicketCheck.Run);
+        Suite.RunCase("M06_SAME_TICK_REPLAN_AND_REBIRTH", M06OldTicketCheck.CheckSameTickReplacement);
         Suite.RunCase("M06_SAME_SLOT_REBIRTH", M06RebirthCheck.Run);
         Suite.RunCase("M06_TWO_WORLD_ISOLATION", M06TwoWorldCheck.Run);
+        return ReportResult();
+    }
+
+    private static int ReportResult()
+    {
         int passed = Suite.Cases - Suite.Failures;
         Console.WriteLine("INDEPENDENT_RESULT cases=" + Suite.Cases + " passed=" + passed + " failed=" + Suite.Failures +
             " assertions=" + Suite.Assertions + " frames=" + Suite.Frames);

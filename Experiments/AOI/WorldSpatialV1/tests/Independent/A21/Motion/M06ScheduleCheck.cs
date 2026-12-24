@@ -25,6 +25,7 @@ internal static class M06ScheduleCheck
             EntityHandle b = probe.Create(2, SupplementalSupport.Pos(4, 0, 12), SupplementalSupport.Box(1));
             probe.World.SetMotion(a, SupplementalSupport.Plan(1, 0, 0, 80, 1));
             probe.World.SetMotion(b, SupplementalSupport.Plan(1, 0, 0, 1000, 1));
+            probe.Step(0);
             Suite.Equal(80L, probe.Appointment(a).DueTick, tag + "A.DUE80", "A due 80");
             Suite.Equal(80L, probe.Snapshot(a).Certificate.EffectiveHorizonTicks, tag + "A.HORIZON80", "A plan remainder 80");
             Suite.Equal(200L, probe.Appointment(b).DueTick, tag + "B.DUE200", "B due 200");
@@ -37,8 +38,9 @@ internal static class M06ScheduleCheck
             Suite.Equal(0L, probe.Snapshot(b).Certificate.IssuedTick, tag + "T80.BUNTOUCHED", "B certificate untouched");
             Suite.Equal(bRevision, probe.Appointment(b).AppointmentRevision, tag + "T80.BREV", "B ticket untouched");
             probe.World.SetMotion(a, SupplementalSupport.Plan(1, 0, 0, 260, 2));
+            probe.Step(81);
             HostEntitySnapshot aRearm = probe.Snapshot(a);
-            Suite.Equal(80L, aRearm.Certificate.IssuedTick, tag + "T80.AISSUED", "A reissued at 80");
+            Suite.Equal(81L, aRearm.Certificate.IssuedTick, tag + "T80.AISSUED", "A replacement accepted on next tick (81)");
             Suite.Equal(260L, aRearm.Certificate.ExpiresTick, tag + "T80.AEXP260", "A re-sign expires 260");
             Suite.Equal(260L, probe.Appointment(a).DueTick, tag + "T80.ADUE260", "A ticket 260");
             probe.Step(200);
@@ -46,7 +48,7 @@ internal static class M06ScheduleCheck
             Suite.Equal(400L, probe.Snapshot(b).Certificate.ExpiresTick, tag + "T200.BEXP400", "B reissued to 400");
             Suite.Equal(400L, probe.Appointment(b).DueTick, tag + "T200.BDUE400", "B ticket 400");
             Suite.Equal(260L, probe.Appointment(a).DueTick, tag + "T200.AKEPT", "A ticket not pulled early");
-            Suite.Equal(80L, probe.Snapshot(a).Certificate.IssuedTick, tag + "T200.ACERT", "A certificate untouched at 200");
+            Suite.Equal(81L, probe.Snapshot(a).Certificate.IssuedTick, tag + "T200.ACERT", "A certificate untouched at 200");
             probe.Step(260);
             Suite.Equal(3L, probe.World.ProcessedDueCount, tag + "T260.AAGAIN", "third due at 260");
             Suite.True(!probe.Snapshot(a).HasCertificate && !probe.HasAppointment(a), tag + "T260.AWINDOW",
