@@ -10,7 +10,7 @@ internal static class M03Check
     {
         string tag = "M03.EDGE.";
         DeadlineHostOptions options = SupplementalSupport.Options(200, 200, 300, 500);
-        using (ProbeWorld probe = new ProbeWorld(new WorldSession(903, 1), "Reference", options))
+        using (ProbeWorld probe = new ProbeWorld(new WorldSession(903, 1), "FishMMO", options))
         {
             EntityHandle edge = probe.Create(1, SupplementalSupport.Pos(7, 0, 4), SupplementalSupport.Box(1));
             probe.World.SetMotion(edge, SupplementalSupport.Plan(5, 0, 0, 1000, 1));
@@ -33,7 +33,7 @@ internal static class M03Check
         }
 
         string planTag = "M03.PLAN.";
-        using (ProbeWorld probe = new ProbeWorld(new WorldSession(904, 1), "Reference", options))
+        using (ProbeWorld probe = new ProbeWorld(new WorldSession(904, 1), "FishMMO", options))
         {
             EntityHandle limit = probe.Create(2, SupplementalSupport.Pos(4, 0, 20), SupplementalSupport.Box(1));
             probe.World.SetMotion(limit, SupplementalSupport.Plan(1, 0, 0, 45, 1));

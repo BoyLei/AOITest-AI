@@ -10,7 +10,7 @@ internal static class M01Check
     {
         string tag = "M01.TRAJ.";
         DeadlineHostOptions options = SupplementalSupport.Options(1000, 1000, 1000, 1000);
-        using ProbeWorld probe = new ProbeWorld(new WorldSession(901, 1), "Reference", options);
+        using ProbeWorld probe = new ProbeWorld(new WorldSession(901, 1), "FishMMO", options);
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(1, 0, 0), SupplementalSupport.Box(1));
         Suite.Equal(WriteStatus.Queued, probe.World.SetMotion(entity, SupplementalSupport.Plan(5, 0, 0, 1000, 1)),
             tag + "PLAN1", "first motion queued");

@@ -10,7 +10,7 @@ internal static class M05Check
     {
         string tag = "M05.MULTICELL.";
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(913, 1), "Reference", SupplementalSupport.Options(1000, 1000, 1000, 1000));
+            new WorldSession(913, 1), "FishMMO", SupplementalSupport.Options(1000, 1000, 1000, 1000));
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(6, 0, 6), SupplementalSupport.Box(5));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(10, 0, 0, 4000, 1));
         probe.Step(0);
