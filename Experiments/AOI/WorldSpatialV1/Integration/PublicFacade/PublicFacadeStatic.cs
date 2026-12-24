@@ -201,6 +201,9 @@ public sealed partial class PublicAoiWorld
             try
             {
                 lease.Append(batch.Changes);
+#if C2_STATIC_TEST && C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("L02.Copy.StaticNotificationElements", batch.Changes.Length);
+#endif
                 lease.Seal();
                 ReadOnlySpan<StaticZoneChange> span = lease.Items;
                 staticCallbackBatchCount++;
