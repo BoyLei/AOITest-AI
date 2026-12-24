@@ -3,9 +3,6 @@ using WorldSpatial.V1.Contracts;
 
 namespace WorldSpatial.V1.StaticIndex;
 
-/// <summary>静态实体稳定身份；同一场景重新导入有新世代，不把数组下标当身份。</summary>
-public readonly record struct StaticKey(WorldSession Owner, long SceneId, long LocalId, long SceneEpoch);
-
 /// <summary>不可变静态形状快照；保留旧视图不代表实体仍存活，查询当前身份用索引的 TryGet。</summary>
 public sealed class StaticObjectView
 {
