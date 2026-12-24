@@ -254,9 +254,9 @@ public sealed partial class RecomputeReport
             Quoted(b, metric.Metric);
             b.Append(",\"available\":").Append(metric.Available ? "true" : "false");
             b.Append(",\"pairedRounds\":").Append(metric.PairedRounds);
-            b.Append(",\"meanDelta\":").Append(D(metric.MeanDelta));
-            b.Append(",\"minDelta\":").Append(D(metric.MinDelta));
-            b.Append(",\"maxDelta\":").Append(D(metric.MaxDelta));
+            b.Append(",\"meanDelta\":").Append(metric.Available ? D(metric.MeanDelta) : "null");
+            b.Append(",\"minDelta\":").Append(metric.Available ? D(metric.MinDelta) : "null");
+            b.Append(",\"maxDelta\":").Append(metric.Available ? D(metric.MaxDelta) : "null");
             b.Append(",\"unavailableReason\":");
             Quoted(b, metric.UnavailableReason);
             b.Append(",\"perRound\":[");

@@ -126,7 +126,8 @@ public static class TraceComparison
             return "arm-label";
         }
 
-        if (receipt.PredictionEnabled != arm.PredictionEnabled)
+        if (receipt.PredictionEnabled != arm.PredictionEnabled || !receipt.PredictionOptionAvailable ||
+            receipt.AppliedPredictionEnabled != arm.PredictionEnabled)
         {
             return "prediction-flag";
         }
@@ -146,12 +147,12 @@ public static class TraceComparison
             return "actual-provider-id";
         }
 
-        if (!receipt.ProviderExpected || receipt.ProviderSwitched)
+        if (!receipt.ProviderExpected || receipt.ProviderSwitched || receipt.ProviderSwitchFrame != -1)
         {
             return "provider-switch";
         }
 
-        if (receipt.ExitCode != 0 || receipt.FirstDifference.Length != 0)
+        if (receipt.Status != "Completed" || receipt.ExitCode != 0 || receipt.FirstDifference.Length != 0)
         {
             return "run-first-difference";
         }
@@ -200,7 +201,7 @@ public static class TraceComparison
             return pair;
         }
 
-        if (receiptA.ExitCode != 0 || receiptB.ExitCode != 0 || framesA.Count != framesB.Count)
+        if (receiptA.ExitCode != 0 || receiptB.ExitCode != 0 || framesA.Count == 0 || framesA.Count != framesB.Count)
         {
             pair.Mismatch = "run-or-frame-count";
             return pair;
@@ -210,7 +211,7 @@ public static class TraceComparison
         {
             TraceFrameEssence a = framesA[i];
             TraceFrameEssence b = framesB[i];
-            if (a.FrameIndex != b.FrameIndex)
+            if (a.FrameIndex != i || b.FrameIndex != i || a.Tick != b.Tick || a.Segment != b.Segment)
             {
                 pair.Mismatch = "frame-" + i + ".order";
                 return pair;

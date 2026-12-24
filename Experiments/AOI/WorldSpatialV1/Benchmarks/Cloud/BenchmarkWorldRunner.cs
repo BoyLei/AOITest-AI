@@ -40,6 +40,13 @@ public static class BenchmarkWorldRunner
             throw new ArgumentOutOfRangeException(nameof(worldId));
         }
 
+        BenchmarkArmSpec expectedArm = BenchmarkArmCatalog.Get(arm.Id);
+        if (arm.Label != expectedArm.Label || arm.PredictionEnabled != expectedArm.PredictionEnabled ||
+            arm.RequestedProvider != expectedArm.RequestedProvider || arm.ExpectedProviderId != expectedArm.ExpectedProviderId)
+        {
+            throw new ArgumentException("arm does not match the Fish F0/F1 catalog", nameof(arm));
+        }
+
         Directory.CreateDirectory(runDirectory);
         MachineInfo machine = MachineInfo.Capture();
         RunReceipt receipt = new()
@@ -110,9 +117,8 @@ public static class BenchmarkWorldRunner
         bool providerExpected = false;
 
         WorldSession owner = new(worldId, 1);
-        DeadlineHostOptions options = BenchmarkHostProfile.CreateOptions(fixture.Spec);
+        DeadlineHostOptions options = BenchmarkHostProfile.CreateOptions(fixture.Spec, arm.PredictionEnabled);
         bool predictionOptionAvailable = BenchmarkPredictionOption.IsAvailable;
-        BenchmarkPredictionOption.Apply(options, arm.PredictionEnabled);
         bool appliedPredictionEnabled = BenchmarkPredictionOption.Read(options);
         if (appliedPredictionEnabled != arm.PredictionEnabled)
         {
@@ -410,8 +416,22 @@ public static class BenchmarkWorldRunner
                         cellBuffer,
                         probeIndices,
                         probeCellX,
-                        probeCellZ,
-                        !arm.PredictionEnabled);
+                        probeCellZ);
+                    if (sample.FirstDifference.Length == 0 && (world.NowTick != plan.Tick ||
+                        rejected != 0 || actualWrites != plan.Operations.Length || sample.PublishFailuresDelta != 0 ||
+                        sample.ObserverSyncFailuresDelta != 0 || world.AppointmentFailures != 0))
+                    {
+                        sample.FirstDifference = "f" + f + ".input-or-commit-failed";
+                    }
+
+                    if (sample.FirstDifference.Length == 0 && arm.PredictionEnabled && inputSetMotion > 0 &&
+                        (inputSetMotionGuaranteedLinear != inputSetMotion || sample.BoundaryPredictionsDelta <= 0 ||
+                            sample.IssuedCertificatesDelta <= 0 || sample.CertificatePresentCount <= 0 ||
+                            sample.AppointmentPresentCount <= 0))
+                    {
+                        sample.FirstDifference = "f" + f + ".f1-missing-prediction";
+                    }
+
                     if (sample.FirstDifference.Length > 0 && firstDifference.Length == 0)
                     {
                         firstDifference = sample.FirstDifference;
@@ -464,6 +484,7 @@ public static class BenchmarkWorldRunner
 
         receipt.FirstDifference = firstDifference;
         receipt.ExitCode = firstDifference.Length == 0 && providerExpected && !providerSwitched ? 0 : 1;
+        receipt.Status = receipt.ExitCode == 0 ? "Completed" : "Failed";
 
         StringBuilder framesHashBuilder = new();
         for (int i = 0; i < samples.Length; i++)
@@ -533,8 +554,7 @@ public static class BenchmarkWorldRunner
         EntityHandle[] cellBuffer,
         int[] probeIndices,
         int[] probeCellX,
-        int[] probeCellZ,
-        bool probePredictionState)
+        int[] probeCellZ)
     {
         ulong entityDigest = A22Canon.FnvStart();
         ulong coverageDigest = A22Canon.FnvStart();
@@ -614,17 +634,14 @@ public static class BenchmarkWorldRunner
                 coverageDigest = A22Canon.FnvAdd(coverageDigest, i);
                 coverageDigest = A22Canon.FnvAdd(coverageDigest, snapshot.RegisteredCells.Length);
                 coverageDigest = A22Canon.FnvAdd(coverageDigest, cellSum);
-                if (probePredictionState)
+                if (world.TryGetCertificate(handles[i], out _))
                 {
-                    if (world.TryGetCertificate(handles[i], out _))
-                    {
-                        certificatePresent++;
-                    }
+                    certificatePresent++;
+                }
 
-                    if (world.TryGetAppointment(handles[i], out _))
-                    {
-                        appointmentPresent++;
-                    }
+                if (world.TryGetAppointment(handles[i], out _))
+                {
+                    appointmentPresent++;
                 }
             }
             else

@@ -160,8 +160,14 @@ public static class BenchmarkHostProfile
 
     public static DeadlineHostOptions CreateOptions(BenchmarkFixtureSpec spec)
     {
+        return CreateOptions(spec, true);
+    }
+
+    internal static DeadlineHostOptions CreateOptions(BenchmarkFixtureSpec spec, bool predictionEnabled)
+    {
         return new DeadlineHostOptions
         {
+            PredictionEnabled = predictionEnabled,
             Capacity = CapacityFor(spec),
             CellWidth = CellWidth,
             SafetyMargin = SafetyMargin,
@@ -543,7 +549,10 @@ public sealed class BenchmarkFixture
     {
         for (int i = start; i < deadStart; i++)
         {
-            if (IsMoving(spec, i))
+            // A24 先提交输入再收票。到期帧给本次重核留出票，避免同实体的普通采样先撤销预约。
+            // tick 100 是显式换计划，保留该帧的权威位置和续签，两臂始终共用同一组操作。
+            long until = tick < 100 ? InitialUntil(spec, i) : RenewalUntil(spec, i);
+            if (IsMoving(spec, i) && !(tick - 20 < until && until <= tick))
             {
                 destination.Add(BenchmarkScriptOp.SetPosition(i, SamplePosition(i, side, tick)));
             }
@@ -564,17 +573,6 @@ public sealed class BenchmarkFixture
         long[] due = new long[ticks.Length];
         for (int f = 0; f < ticks.Length; f++)
         {
-            long count = 0;
-            for (int i = 0; i < total; i++)
-            {
-                if (live[i] && active[i] && until[i] <= ticks[f])
-                {
-                    count++;
-                    active[i] = false;
-                }
-            }
-
-            due[f] = count;
             List<BenchmarkScriptOp> frameOps = ops[f];
             for (int i = 0; i < frameOps.Count; i++)
             {
@@ -597,6 +595,19 @@ public sealed class BenchmarkFixture
                     }
                 }
             }
+
+            // 同批移除或续签会先取消旧票，只有仍存活的当前预约可以交付。
+            long count = 0;
+            for (int i = 0; i < total; i++)
+            {
+                if (live[i] && active[i] && until[i] <= ticks[f])
+                {
+                    count++;
+                    active[i] = false;
+                }
+            }
+
+            due[f] = count;
         }
 
         return due;

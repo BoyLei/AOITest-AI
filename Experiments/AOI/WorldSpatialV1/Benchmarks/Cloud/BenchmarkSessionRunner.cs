@@ -34,6 +34,11 @@ public static class BenchmarkSessionRunner
         }
 
         BenchmarkArmId[] warmupOrder = SessionOrder.WarmupOrder(arms);
+        if (seed < 0 || seed != fixture.Spec.Seed || source.FileCount <= 0)
+        {
+            throw new ArgumentException("session requires the fixture seed and a non-empty source snapshot");
+        }
+
         for (int i = 0; i < arms.Length; i++)
         {
             if (BenchmarkArmCatalog.Get(arms[i]).IsBlocked)
@@ -53,12 +58,14 @@ public static class BenchmarkSessionRunner
             SourceFileCount = source.FileCount,
             EntityCount = fixture.EntityCount,
             LocalSmoke = localSmoke,
-            P01Eligible = p01Eligible && hasAll && !localSmoke && fixture.EntityCount == BenchmarkFixtureCatalog.P01EntityCount,
+            P01Eligible = p01Eligible && hasAll && !localSmoke && seed == BenchmarkFixtureCatalog.DefaultSeed &&
+                fixture.EntityCount == BenchmarkFixtureCatalog.P01EntityCount,
             Seed = seed,
             Rounds = rounds,
             WarmupRounds = warmupRounds,
             Status = "RunningLocal",
-            F0CoverageDisclosure = BenchmarkArmCatalog.F0CoverageDisclosure()
+            F0CoverageDisclosure = hasAll ? BenchmarkArmCatalog.F0CoverageDisclosure() :
+                "F1-F0 unavailable: missing " + (arms[0] == BenchmarkArmId.F0 ? "F1" : "F0") + " arm."
         };
         for (int i = 0; i < arms.Length; i++)
         {
@@ -152,7 +159,7 @@ public static class BenchmarkSessionRunner
                 });
             }
 
-            if (HasArm(arms, BenchmarkArmId.F0) && HasArm(arms, BenchmarkArmId.F1))
+            if (hasAll)
             {
                 string runF0 = "round-" + r + "-F0";
                 string runF1 = "round-" + r + "-F1";
@@ -185,7 +192,7 @@ public static class BenchmarkSessionRunner
         }
 
         bool comparable = false;
-        if (HasArm(arms, BenchmarkArmId.F0) && HasArm(arms, BenchmarkArmId.F1) && pairs.Count == rounds && pairs.Count > 0)
+        if (hasAll && pairs.Count == rounds)
         {
             comparable = true;
             for (int i = 0; i < pairs.Count; i++)
@@ -210,7 +217,7 @@ public static class BenchmarkSessionRunner
         }
 
         document.F0F1Comparable = comparable;
-        document.Status = failed || ((HasArm(arms, BenchmarkArmId.F0) && HasArm(arms, BenchmarkArmId.F1)) && !comparable)
+        document.Status = failed || (hasAll && !comparable)
             ? "FailedLocal"
             : "CompletedLocal";
         File.WriteAllText(Path.Combine(outputDirectory, "session.json"), document.ToJson() + "\n", new UTF8Encoding(false));
