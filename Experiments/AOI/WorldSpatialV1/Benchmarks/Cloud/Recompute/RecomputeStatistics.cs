@@ -42,7 +42,7 @@ public sealed class StatSummary
 /// <summary>独立复算统计：不依赖运行器统计代码，固定升序排序、最近秩分位与总体方差定义。</summary>
 public static class RecomputeStatistics
 {
-    public const string FormulaVersion = "A22-Recompute-v1";
+    public const string FormulaVersion = "A22-Recompute-v2";
     public const string MeanFormula = "sum(x)/n";
     public const string PercentileFormula = "nearest-rank ceil(p*n)-1 on ascending order";
     public const string VarianceFormula = "population sum((x-mean)^2)/n";

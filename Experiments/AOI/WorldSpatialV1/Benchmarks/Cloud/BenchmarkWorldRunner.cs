@@ -11,10 +11,10 @@ using WorldSpatial.V1.Ports;
 
 namespace WorldSpatial.V1.Benchmarks.Cloud;
 
-/// <summary>单个臂×轮次的真实 PublicAoiWorld 整帧运行器：固定脚本、真实 Reference/FishMMO、逐帧原始记录与独立预期核对。</summary>
+/// <summary>单个臂×轮次的真实 PublicAoiWorld 整帧运行器：固定脚本、真实 FishMMO provider、逐帧原始记录与独立预期核对。</summary>
 public static class BenchmarkWorldRunner
 {
-    public const string RunnerVersion = "A22-WorldRunner-v1";
+    public const string RunnerVersion = "A22-WorldRunner-v2";
 
     /// <summary>执行一次非空基准运行，写入 trace.jsonl、receipt.json、run.log 并返回回执。</summary>
     public static RunReceipt Run(
@@ -455,10 +455,10 @@ public static class BenchmarkWorldRunner
         receipt.CallbackChanges = totalCallbackChanges;
         if (!arm.PredictionEnabled && firstDifference.Length == 0)
         {
-            string r0Error = BenchmarkR0EvidenceValidator.ValidateRun(false, samples);
-            if (r0Error.Length > 0)
+            string f0Error = BenchmarkF0EvidenceValidator.ValidateRun(false, samples);
+            if (f0Error.Length > 0)
             {
-                firstDifference = "r0." + r0Error;
+                firstDifference = "f0." + f0Error;
             }
         }
 

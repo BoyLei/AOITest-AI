@@ -201,7 +201,7 @@ public sealed class MachineInfo
 /// <summary>单次运行回执模型：绑定案例/夹具/源树/机器/时钟/公开入口/退出码/首差异/范围与评审回退字段。</summary>
 public sealed class RunReceipt
 {
-    public string Schema { get; set; } = "A22-Receipt-v1";
+    public string Schema { get; set; } = "A22-Receipt-v2";
     public string TaskId { get; set; } = "A22";
     public string Feature { get; set; } = "P01/29";
     public string RunId { get; set; } = "";
@@ -331,7 +331,7 @@ public sealed class RunManifestEntry
     public int Round { get; set; }
 }
 
-/// <summary>单个轮次的配对比较结果：R1/F1 是否逐帧语义同义，及首个差异。</summary>
+/// <summary>单个轮次的 F0/F1 同源配对结果：结构配对是否成立及首个不可比原因；到期计数、覆盖与语义差异由独立复算单独披露。</summary>
 public sealed class PairComparison
 {
     public int Round { get; set; }
@@ -341,10 +341,10 @@ public sealed class PairComparison
     public string Mismatch { get; set; } = "";
 }
 
-/// <summary>基准会话文档：实际运行顺序清单、阻塞状态、R1/F1 可比性及 R0 覆盖缺口披露。</summary>
+/// <summary>基准会话文档：实际运行顺序清单、阻塞状态、F0/F1 同源配对可比性及 F0 覆盖缺口披露。</summary>
 public sealed class SessionDocument
 {
-    public string Schema { get; set; } = "A22-Session-v1";
+    public string Schema { get; set; } = "A22-Session-v2";
     public string TaskId { get; set; } = "A22";
     public string ScenarioId { get; set; } = "";
     public string FixtureHash { get; set; } = "";
@@ -364,10 +364,10 @@ public sealed class SessionDocument
     public string BlockedReason { get; set; } = "";
     public List<RunManifestEntry> Runs { get; set; } = new();
     public List<int> WarmupOrder { get; set; } = new();
-    public bool R1F1Comparable { get; set; }
+    public bool F0F1Comparable { get; set; }
     public string ComparabilitySummary { get; set; } = "";
     public List<PairComparison> Pairs { get; set; } = new();
-    public string R0CoverageDisclosure { get; set; } = "";
+    public string F0CoverageDisclosure { get; set; } = "";
     public string ReviewStatus { get; set; } = "pending-independent-review";
     public string RevertScope { get; set; } =
         "Delete Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud and J/dsf-A22-*; published baseline 7d6567e unchanged";
@@ -443,7 +443,7 @@ public sealed class SessionDocument
         }
 
         b.Append(']');
-        AppendBool(b, "r1f1Comparable", R1F1Comparable);
+        AppendBool(b, "f0f1Comparable", F0F1Comparable);
         AppendString(b, "comparabilitySummary", ComparabilitySummary);
         b.Append(",\"pairs\":[");
         for (int i = 0; i < Pairs.Count; i++)
@@ -464,7 +464,7 @@ public sealed class SessionDocument
         }
 
         b.Append(']');
-        AppendString(b, "r0CoverageDisclosure", R0CoverageDisclosure);
+        AppendString(b, "f0CoverageDisclosure", F0CoverageDisclosure);
         AppendString(b, "reviewStatus", ReviewStatus);
         AppendString(b, "revertScope", RevertScope);
         b.Append('}');

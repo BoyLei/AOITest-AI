@@ -54,17 +54,19 @@ internal static partial class Program
         TestLog.Check(report.ScenarioId == fixture.Spec.ScenarioId && report.FixtureHash == fixture.FixtureHash &&
             report.ScriptSha256 == fixture.ScriptSha256 && report.SourceTreeSha256 == source.Sha256, "recompute.bindingMatchesSource");
         TestLog.Check(report.LocalSmoke && !report.P01Eligible && report.P01Conclusion.Contains("not-run", StringComparison.Ordinal), "recompute.noCloudClaim");
-        TestLog.Check(report.Comparability.R1F1Comparable && report.Comparability.MatchesSession && report.Comparability.ComparedRounds == 2, "recompute.independentComparability");
-        TestLog.Check(!report.R0CoverageDisclosure.Contains("=0", StringComparison.Ordinal) || report.R0CoverageDisclosure.Contains(BenchmarkArmCatalog.R0GapCode, StringComparison.Ordinal), "recompute.r0Disclosure");
+        bool hasPair = document.ArmsExecuted.Contains("F0") && document.ArmsExecuted.Contains("F1");
+        TestLog.Check(report.Comparability.F0F1Comparable == hasPair && report.Comparability.MatchesSession &&
+            report.Comparability.ComparedRounds == (hasPair ? 2 : 0), "recompute.independentComparability");
+        TestLog.Check(report.F0CoverageDisclosure.Contains("F1-F0", StringComparison.Ordinal) &&
+            !report.F0CoverageDisclosure.Contains("=0", StringComparison.Ordinal), "recompute.f0Disclosure");
         TestLog.Check(report.ReceiptSha256ByRun.Count == document.Runs.Count && report.TraceSha256ByRun.Count == document.Runs.Count, "recompute.inputHashesCount");
         TestLog.Check(report.InputsMergedSha256.Length == 64 && report.SessionSha256.Length == 64, "recompute.hashesPresent");
         TestLog.Check(report.SessionSha256 == Sha256(File.ReadAllText(Path.Combine(sessionDir, "session.json"))), "recompute.sessionHashActual");
 
-        bool hasR0 = document.ArmsExecuted.Contains("R0");
         List<OracleFrame> oracleFrames = LoadOracleFrames(sessionDir, document);
         List<string> segments = OracleSegments(oracleFrames);
         TestLog.Check(segments.Count == 4 && segments.Contains("First") && segments.Contains("Due"), "recompute.segmentSet");
-        TestLog.Check(report.ArmSegments.Count == segments.Count * (hasR0 ? 3 : 2), "recompute.armSegmentCount");
+        TestLog.Check(report.ArmSegments.Count == segments.Count * document.ArmsExecuted.Count, "recompute.armSegmentCount");
 
         bool statsMatch = true;
         for (int i = 0; i < report.ArmSegments.Count; i++)
@@ -105,7 +107,7 @@ internal static partial class Program
 
         bool deltaStructure = true;
         bool deltasMatch = true;
-        bool r0Policy = true;
+        bool f0Policy = true;
         HashSet<string> pairNames = new();
         for (int i = 0; i < report.Deltas.Count; i++)
         {
@@ -116,7 +118,7 @@ internal static partial class Program
                 deltaStructure = false;
             }
 
-            bool expectedAvailable = pair.Pair == "F1-R1" || hasR0;
+            bool expectedAvailable = hasPair;
             for (int m = 0; m < pair.Metrics.Count; m++)
             {
                 DeltaMetric metric = pair.Metrics[m];
@@ -162,31 +164,31 @@ internal static partial class Program
                 else
                 {
                     if (metric.Available || metric.PairedRounds != 0 || metric.PerRound.Count != 0 ||
-                        !metric.UnavailableReason.Contains(BenchmarkArmCatalog.R0GapCode, StringComparison.Ordinal))
+                        !metric.UnavailableReason.Contains(BenchmarkArmCatalog.F0GapCode, StringComparison.Ordinal))
                     {
-                        r0Policy = false;
+                        f0Policy = false;
                     }
                 }
             }
         }
 
-        TestLog.Check(pairNames.Contains("R1-R0") && pairNames.Contains("F1-R1") && pairNames.Contains("F1-R0"), "recompute.threePairLabels");
+        TestLog.Check(pairNames.Count == 1 && pairNames.Contains("F1-F0"), "recompute.singlePairLabel");
         TestLog.Check(deltaStructure, "recompute.deltaStructure");
         TestLog.Check(deltasMatch, "recompute.allAvailableDeltasMatchOracle");
-        TestLog.Check(r0Policy, hasR0 ? "recompute.r0PairsAvailable" : "recompute.r0PairsUnavailableNotZero");
-        TestLog.Check(report.R0R1.Available == hasR0 && report.R0R1.ComparedRounds == (hasR0 ? 2 : 0), "recompute.r0r1Availability");
-        if (hasR0)
+        TestLog.Check(f0Policy, hasPair ? "recompute.f0PairAvailable" : "recompute.f0PairUnavailableNotZero");
+        TestLog.Check(report.F0F1.Available == hasPair && report.F0F1.ComparedRounds == (hasPair ? 2 : 0), "recompute.f0f1Availability");
+        if (hasPair)
         {
-            TestLog.Check(report.R0R1.Summary.Length > 0 && !report.R0R1.Summary.Contains("unavailable", StringComparison.Ordinal), "recompute.r0r1Summary");
+            TestLog.Check(report.F0F1.Summary.Length > 0 && !report.F0F1.Summary.Contains("unavailable", StringComparison.Ordinal), "recompute.f0f1Summary");
             bool expectedCoverage = true;
             bool expectedSemantic = true;
             int expectedCoverageDiffs = 0;
             int expectedSemanticDiffs = 0;
             for (int r = 0; r < 2; r++)
             {
-                List<OracleFrame> r0Frames = OracleRoundFrames(oracleFrames, "R0", r);
-                List<OracleFrame> r1Frames = OracleRoundFrames(oracleFrames, "R1", r);
-                if (r0Frames.Count != r1Frames.Count)
+                List<OracleFrame> f0Frames = OracleRoundFrames(oracleFrames, "F0", r);
+                List<OracleFrame> f1Frames = OracleRoundFrames(oracleFrames, "F1", r);
+                if (f0Frames.Count != f1Frames.Count)
                 {
                     expectedCoverage = false;
                     expectedSemantic = false;
@@ -195,10 +197,10 @@ internal static partial class Program
                     continue;
                 }
 
-                for (int i = 0; i < r0Frames.Count; i++)
+                for (int i = 0; i < f0Frames.Count; i++)
                 {
-                    OracleFrame fa = r0Frames[i];
-                    OracleFrame fb = r1Frames[i];
+                    OracleFrame fa = f0Frames[i];
+                    OracleFrame fb = f1Frames[i];
                     if (fa.CoverageDigest != fb.CoverageDigest)
                     {
                         expectedCoverage = false;
@@ -216,13 +218,13 @@ internal static partial class Program
                 }
             }
 
-            TestLog.Check(report.R0R1.CoverageMatches == expectedCoverage && report.R0R1.SemanticMatches == expectedSemantic &&
-                report.R0R1.CoverageDiffFrames.Count == expectedCoverageDiffs &&
-                report.R0R1.SemanticDiffFrames.Count == expectedSemanticDiffs, "recompute.r0r1MatchesRawOracle");
+            TestLog.Check(report.F0F1.CoverageMatches == expectedCoverage && report.F0F1.SemanticMatches == expectedSemantic &&
+                report.F0F1.CoverageDiffFrames.Count == expectedCoverageDiffs &&
+                report.F0F1.SemanticDiffFrames.Count == expectedSemanticDiffs, "recompute.f0f1MatchesRawOracle");
         }
         else
         {
-            TestLog.Check(report.R0R1.Summary.Contains("unavailable", StringComparison.Ordinal), "recompute.r0r1UnavailableSummary");
+            TestLog.Check(report.F0F1.Summary.Contains("unavailable", StringComparison.Ordinal), "recompute.f0f1UnavailableSummary");
         }
 
         RecomputeReport secondRun = RecomputeEngine.Recompute(sessionDir);
@@ -234,7 +236,7 @@ internal static partial class Program
         TestLog.Check(File.Exists(jsonPath) && File.Exists(textPath) && File.Exists(shaPath), "recompute.outputFilesWritten");
         using (JsonDocument parsed = JsonDocument.Parse(File.ReadAllText(jsonPath)))
         {
-            TestLog.Check(parsed.RootElement.GetProperty("schema").GetString() == "A22-Recompute-v1", "recompute.outputJsonSchema");
+            TestLog.Check(parsed.RootElement.GetProperty("schema").GetString() == "A22-Recompute-v2", "recompute.outputJsonSchema");
         }
 
         string sidecar = File.ReadAllText(shaPath);

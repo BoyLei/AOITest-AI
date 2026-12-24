@@ -47,20 +47,20 @@ public static class SessionOrder
             throw new ArgumentException("at least one arm is required", nameof(requested));
         }
 
-        bool[] seen = new bool[3];
+        HashSet<BenchmarkArmId> seen = new();
         for (int i = 0; i < requested.Length; i++)
         {
-            if (seen[(int)requested[i]])
+            // 目录外枚举值必须立即拒绝，不能靠旧长度 3 的布尔数组越界来隐式拦截。
+            BenchmarkArmCatalog.Get(requested[i]);
+            if (!seen.Add(requested[i]))
             {
                 throw new ArgumentException("duplicate arm", nameof(requested));
             }
-
-            seen[(int)requested[i]] = true;
         }
     }
 }
 
-/// <summary>从 trace.jsonl 独立读取的逐帧语义要点：用于 R1/F1 同义逐帧核对，不含计时。</summary>
+/// <summary>从 trace.jsonl 独立读取的逐帧结构与语义要点：用于 F0/F1 同源配对核对与差异披露，不含计时。</summary>
 public sealed class TraceFrameEssence
 {
     public int FrameIndex { get; set; }
@@ -75,7 +75,7 @@ public sealed class TraceFrameEssence
     public string FirstDifference { get; set; } = "";
 }
 
-/// <summary>产品运行器内的原始 trace 读取与 R1/F1 逐帧同义比较；复算器另有独立实现。</summary>
+/// <summary>产品运行器内的原始 trace 读取与 F0/F1 同源配对结构核对；到期计数、覆盖与语义差异由复算器独立披露。</summary>
 public static class TraceComparison
 {
     public static List<TraceFrameEssence> ReadTrace(string path)
@@ -159,6 +159,11 @@ public static class TraceComparison
         return "";
     }
 
+    /// <summary>
+    /// F0/F1 同源配对结构核对：A 为 F0（关预测）、B 为 F1（开预测）；只要求同源绑定、同真实 provider、
+    /// 预测旗标正确、两次运行均正常退出、帧数一致且逐帧序号对齐；到期计数、覆盖与语义摘要按预测策略可不同，
+    /// 不在此处判等，由独立复算单独披露。
+    /// </summary>
     public static PairComparison CompareFrames(
         string runA,
         RunReceipt receiptA,
@@ -176,7 +181,7 @@ public static class TraceComparison
             Comparable = false,
             Mismatch = ""
         };
-        if (receiptA.PredictionEnabled != true || receiptB.PredictionEnabled != true)
+        if (receiptA.PredictionEnabled || !receiptB.PredictionEnabled)
         {
             pair.Mismatch = "prediction-flag-mismatch";
             return pair;
@@ -189,9 +194,9 @@ public static class TraceComparison
             return pair;
         }
 
-        if (receiptA.ActualProviderKind == receiptB.ActualProviderKind && receiptA.ActualProviderId == receiptB.ActualProviderId)
+        if (receiptA.ActualProviderKind != receiptB.ActualProviderKind || receiptA.ActualProviderId != receiptB.ActualProviderId)
         {
-            pair.Mismatch = "same-provider";
+            pair.Mismatch = "provider-mismatch";
             return pair;
         }
 
@@ -205,12 +210,9 @@ public static class TraceComparison
         {
             TraceFrameEssence a = framesA[i];
             TraceFrameEssence b = framesB[i];
-            if (a.FrameIndex != b.FrameIndex || a.Tick != b.Tick || a.Segment != b.Segment ||
-                a.ExpectedDue != b.ExpectedDue || a.ProcessedDueDelta != b.ProcessedDueDelta ||
-                a.OperationStatusDigest != b.OperationStatusDigest || a.EntityDigest != b.EntityDigest ||
-                a.ObserverDigest != b.ObserverDigest || a.FrameDigest != b.FrameDigest)
+            if (a.FrameIndex != b.FrameIndex)
             {
-                pair.Mismatch = "frame-" + i + ".semantic";
+                pair.Mismatch = "frame-" + i + ".order";
                 return pair;
             }
         }
@@ -221,10 +223,10 @@ public static class TraceComparison
 }
 
 /// <summary>
-/// R0 关预测证据门：确认输入仍为 GuaranteedLinear，Boundary/Issued/Certificate/PredictionAppointment 均为零，
+/// F0 关预测证据门：确认输入仍为 GuaranteedLinear，Boundary/Issued/Certificate/PredictionAppointment 均为零，
 /// 且每个普通样本都触发实际重核（Recheck 计数）而不是 PoseOnly；返回固定失败码或空串。
 /// </summary>
-public static class BenchmarkR0EvidenceValidator
+public static class BenchmarkF0EvidenceValidator
 {
     public static string ValidateRun(bool predictionEnabled, IReadOnlyList<FrameSample> samples)
     {

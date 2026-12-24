@@ -98,7 +98,7 @@ public sealed class RoundDelta
     public double Delta { get; set; }
 }
 
-/// <summary>三臂固定差值组（R1−R0、F1−R1、F1−R0）在某分段的全部指标。</summary>
+/// <summary>唯一差值组（F1−F0，同 FishMMO 后端预测策略净差）在某分段的全部指标。</summary>
 public sealed class DeltaPairReport
 {
     public string Pair { get; set; } = "";
@@ -108,8 +108,8 @@ public sealed class DeltaPairReport
     public List<DeltaMetric> Metrics { get; set; } = new();
 }
 
-/// <summary>R0/R1 覆盖与用户可观察语义差异披露：只称预测策略工作范围净差，不称等义加速。</summary>
-public sealed class RecomputeR0R1
+/// <summary>F0/F1 覆盖与用户可观察语义差异披露：只称预测策略工作范围净差，不称等义加速。</summary>
+public sealed class RecomputeF0F1
 {
     public bool Available { get; set; }
     public int ComparedRounds { get; set; }
@@ -120,10 +120,10 @@ public sealed class RecomputeR0R1
     public string Summary { get; set; } = "";
 }
 
-/// <summary>独立复算的 R1/F1 逐帧同义核对结果。</summary>
+/// <summary>独立复算的 F0/F1 同源配对结构核对结果。</summary>
 public sealed class RecomputeComparability
 {
-    public bool R1F1Comparable { get; set; }
+    public bool F0F1Comparable { get; set; }
     public bool SessionDeclaredComparable { get; set; }
     public bool MatchesSession { get; set; }
     public int ComparedRounds { get; set; }
@@ -134,7 +134,7 @@ public sealed class RecomputeComparability
 /// <summary>独立复算报告：仅从原始 receipt/trace 重算，不引用候选自身计时统计或产品代码。</summary>
 public sealed partial class RecomputeReport
 {
-    public string Schema { get; set; } = "A22-Recompute-v1";
+    public string Schema { get; set; } = "A22-Recompute-v2";
     public string TaskId { get; set; } = "A22";
     public string ScenarioId { get; set; } = "";
     public string FixtureHash { get; set; } = "";
@@ -155,17 +155,17 @@ public sealed partial class RecomputeReport
     public Dictionary<string, string> ReceiptSha256ByRun { get; set; } = new();
     public Dictionary<string, string> TraceSha256ByRun { get; set; } = new();
     public RecomputeComparability Comparability { get; set; } = new();
-    public RecomputeR0R1 R0R1 { get; set; } = new();
+    public RecomputeF0F1 F0F1 { get; set; } = new();
     public List<RecomputeArmSegment> ArmSegments { get; set; } = new();
     public List<DeltaPairReport> Deltas { get; set; } = new();
-    public string R0CoverageDisclosure { get; set; } = "";
+    public string F0CoverageDisclosure { get; set; } = "";
 }
 
-/// <summary>独立复算引擎：校验原始文件哈希/顺序/语义，按固定公式重算分段统计与三臂差值并输出绑定哈希报告。</summary>
+/// <summary>独立复算引擎：校验原始文件哈希/顺序/语义，按固定公式重算分段统计与唯一 F1−F0 差值并输出绑定哈希报告。</summary>
 public static class RecomputeEngine
 {
     private static readonly string[] segmentOrder = { "First", "Command", "Normal", "Due", "Peak" };
-    private static readonly string[] armOrder = { "R0", "R1", "F1" };
+    private static readonly string[] armOrder = { "F0", "F1" };
     private static readonly string[] counterNames =
     {
         "inputOperations", "inputCreate", "inputSetMotion", "inputSetMotionGuaranteedLinear", "inputSetPosition", "inputRemove",
@@ -193,7 +193,7 @@ public static class RecomputeEngine
         string sessionSha = Sha256(sessionText);
         using JsonDocument sessionDoc = JsonDocument.Parse(sessionText);
         JsonElement session = sessionDoc.RootElement;
-        RequireString(session, "schema", "A22-Session-v1", "session.schema");
+        RequireString(session, "schema", "A22-Session-v2", "session.schema");
         RequireString(session, "taskId", "A22", "session.taskId");
         string status = GetString(session, "status");
         if (status == "Blocked")
@@ -236,7 +236,9 @@ public static class RecomputeEngine
             LocalSmoke = localSmoke,
             P01Eligible = p01Eligible,
             SessionSha256 = sessionSha,
-            R0CoverageDisclosure = BenchmarkStrings.R0CoverageDisclosure
+            F0CoverageDisclosure = armsRequested.Contains("F0")
+                ? BenchmarkStrings.F0CoverageDisclosureMeasured
+                : BenchmarkStrings.F0CoverageDisclosureUnavailable
         };
 
         List<ParsedRecomputeRun> runs = new();
@@ -268,8 +270,8 @@ public static class RecomputeEngine
         }
 
         report.InputsMergedSha256 = ComputeMergedHash(sessionSha, report.ReceiptSha256ByRun, report.TraceSha256ByRun);
-        report.Comparability = CompareR1F1(runs, session);
-        report.R0R1 = CompareR0R1(runs);
+        report.Comparability = CompareF0F1Pairing(runs, session);
+        report.F0F1 = CompareF0F1Disclosure(runs);
         BuildStatistics(report, runs, armsRequested, frequency);
         return report;
     }
@@ -313,7 +315,7 @@ public static class RecomputeEngine
         string traceSha = Sha256(traceText);
         using JsonDocument receiptDoc = JsonDocument.Parse(receiptText);
         JsonElement receipt = receiptDoc.RootElement;
-        RequireString(receipt, "schema", "A22-Receipt-v1", "receipt.schema");
+        RequireString(receipt, "schema", "A22-Receipt-v2", "receipt.schema");
         RequireString(receipt, "taskId", "A22", "receipt.taskId");
         string arm = GetString(receipt, "arm");
         if (arm != entry.Arm)
@@ -341,9 +343,9 @@ public static class RecomputeEngine
             throw new InvalidDataException("applied-prediction-mismatch " + entry.RunId);
         }
 
-        if (arm == "R0" && !optionAvailable)
+        if (arm == "F0" && !optionAvailable)
         {
-            throw new InvalidDataException("r0-option-unavailable " + entry.RunId);
+            throw new InvalidDataException("f0-option-unavailable " + entry.RunId);
         }
 
         if (GetString(receipt, "requestedProvider") != providerKind ||
@@ -453,9 +455,9 @@ public static class RecomputeEngine
             RequireZeroCounter(parsed, "expectedPositionMismatches", entry.RunId);
             RequireZeroCounter(parsed, "expectedExistenceMismatches", entry.RunId);
             RequireZeroCounter(parsed, "expectedShapeMismatches", entry.RunId);
-            if (arm == "R0")
+            if (arm == "F0")
             {
-                ValidateR0Frame(parsed, entry.RunId);
+                ValidateF0Frame(parsed, entry.RunId);
             }
 
             frames.Add(parsed);
@@ -517,8 +519,17 @@ public static class RecomputeEngine
         HashSet<string> seen = new();
         for (int i = 0; i < requested.Count; i++)
         {
-            if (requested[i] != executed[i] || (requested[i] != "R0" && requested[i] != "R1" && requested[i] != "F1") ||
-                !seen.Add(requested[i]))
+            if (requested[i] != executed[i] || !seen.Add(requested[i]))
+            {
+                throw new InvalidDataException("arms-invalid");
+            }
+
+            if (IsRetiredArmLabel(requested[i]))
+            {
+                throw new InvalidDataException("legacy-arm " + requested[i]);
+            }
+
+            if (requested[i] != "F0" && requested[i] != "F1")
             {
                 throw new InvalidDataException("arms-invalid");
             }
@@ -599,11 +610,11 @@ public static class RecomputeEngine
         }
     }
 
-    private static RecomputeComparability CompareR1F1(List<ParsedRecomputeRun> runs, JsonElement session)
+    private static RecomputeComparability CompareF0F1Pairing(List<ParsedRecomputeRun> runs, JsonElement session)
     {
-        bool declared = GetBool(session, "r1f1Comparable");
+        bool declared = GetBool(session, "f0f1Comparable");
         RecomputeComparability result = new() { SessionDeclaredComparable = declared };
-        Dictionary<int, ParsedRecomputeRun> r1 = new();
+        Dictionary<int, ParsedRecomputeRun> f0 = new();
         Dictionary<int, ParsedRecomputeRun> f1 = new();
         for (int i = 0; i < runs.Count; i++)
         {
@@ -613,9 +624,9 @@ public static class RecomputeEngine
                 continue;
             }
 
-            if (run.Arm == "R1")
+            if (run.Arm == "F0")
             {
-                r1[run.Round] = run;
+                f0[run.Round] = run;
             }
             else if (run.Arm == "F1")
             {
@@ -624,7 +635,7 @@ public static class RecomputeEngine
         }
 
         List<int> rounds = new();
-        foreach (int round in r1.Keys)
+        foreach (int round in f0.Keys)
         {
             if (f1.ContainsKey(round))
             {
@@ -635,62 +646,78 @@ public static class RecomputeEngine
         rounds.Sort();
         if (rounds.Count == 0)
         {
-            result.R1F1Comparable = false;
-            result.Summary = "R1/F1 pair unavailable";
+            result.F0F1Comparable = false;
+            result.Summary = "F0/F1 pair unavailable";
             return result;
         }
 
         for (int i = 0; i < rounds.Count; i++)
         {
             int round = rounds[i];
-            ParsedRecomputeRun a = r1[round];
+            ParsedRecomputeRun a = f0[round];
             ParsedRecomputeRun b = f1[round];
             result.ComparedRounds++;
-            string mismatch = ComparePair(a, b);
+            string mismatch = ComparePairF0F1(a, b);
             if (mismatch.Length > 0)
             {
                 result.Mismatches.Add("round=" + round + ":" + mismatch);
             }
         }
 
-        result.R1F1Comparable = result.Mismatches.Count == 0;
-        result.MatchesSession = declared == result.R1F1Comparable;
-        result.Summary = result.R1F1Comparable
-            ? "R1/F1 comparable across " + rounds.Count + " normal round(s)"
+        result.F0F1Comparable = result.Mismatches.Count == 0;
+        result.MatchesSession = declared == result.F0F1Comparable;
+        result.Summary = result.F0F1Comparable
+            ? "F0/F1 same-source pair across " + rounds.Count + " normal round(s)"
             : result.Mismatches[0];
         return result;
     }
 
-    private static string ComparePair(ParsedRecomputeRun a, ParsedRecomputeRun b)
+    /// <summary>
+    /// F0/F1 同源配对结构核对：a 为 F0（关预测）、b 为 F1（开预测）；只要求同源绑定、同真实 provider、
+    /// 预测旗标正确、两次运行正常退出、帧数一致且逐帧序号对齐；到期计数、覆盖与语义摘要按预测策略可不同，
+    /// 由 CompareF0F1Disclosure 单独披露，不在此处判等。
+    /// </summary>
+    private static string ComparePairF0F1(ParsedRecomputeRun a, ParsedRecomputeRun b)
     {
-        if (!a.PredictionEnabled || !b.PredictionEnabled ||
-            a.ActualProviderKind != "Reference" || b.ActualProviderKind != "FishMMO" ||
-            a.Frames.Count != b.Frames.Count)
+        if (a.PredictionEnabled || !b.PredictionEnabled)
         {
-            return "arm-or-frame-count";
+            return "prediction-flag-mismatch";
+        }
+
+        if (a.FixtureHash != b.FixtureHash || a.ScriptSha256 != b.ScriptSha256 || a.SourceTreeSha256 != b.SourceTreeSha256)
+        {
+            return "binding-mismatch";
+        }
+
+        if (a.ActualProviderKind != b.ActualProviderKind || a.ActualProviderId != b.ActualProviderId)
+        {
+            return "provider-mismatch";
+        }
+
+        if (a.ExitCode != 0 || b.ExitCode != 0 || a.Frames.Count != b.Frames.Count)
+        {
+            return "run-or-frame-count";
         }
 
         for (int i = 0; i < a.Frames.Count; i++)
         {
-            RawRecomputeFrame fa = a.Frames[i];
-            RawRecomputeFrame fb = b.Frames[i];
-            if (fa.FrameIndex != fb.FrameIndex || fa.Tick != fb.Tick || fa.Segment != fb.Segment ||
-                fa.ExpectedDue != fb.ExpectedDue || fa.ProcessedDueDelta != fb.ProcessedDueDelta ||
-                fa.OperationStatusDigest != fb.OperationStatusDigest || fa.EntityDigest != fb.EntityDigest ||
-                fa.ObserverDigest != fb.ObserverDigest || fa.FrameDigest != fb.FrameDigest ||
-                fa.CoverageDigest != fb.CoverageDigest)
+            if (a.Frames[i].FrameIndex != b.Frames[i].FrameIndex)
             {
-                return "frame-" + i + ".semantic";
+                return "frame-" + i + ".order";
             }
         }
 
         return "";
     }
 
-    private static RecomputeR0R1 CompareR0R1(List<ParsedRecomputeRun> runs)
+    /// <summary>
+    /// F0/F1 覆盖与用户可观察语义差异的独立披露：注册覆盖（coverageDigest）与用户可观察语义
+    /// （tick/segment/操作结果/实体/观察者/callback）分别判定，不据此声称等义提速。
+    /// </summary>
+    private static RecomputeF0F1 CompareF0F1Disclosure(List<ParsedRecomputeRun> runs)
     {
-        Dictionary<int, ParsedRecomputeRun> r0 = new();
-        Dictionary<int, ParsedRecomputeRun> r1 = new();
+        Dictionary<int, ParsedRecomputeRun> f0 = new();
+        Dictionary<int, ParsedRecomputeRun> f1 = new();
         for (int i = 0; i < runs.Count; i++)
         {
             ParsedRecomputeRun run = runs[i];
@@ -699,31 +726,31 @@ public static class RecomputeEngine
                 continue;
             }
 
-            if (run.Arm == "R0")
+            if (run.Arm == "F0")
             {
-                r0[run.Round] = run;
+                f0[run.Round] = run;
             }
-            else if (run.Arm == "R1")
+            else if (run.Arm == "F1")
             {
-                r1[run.Round] = run;
+                f1[run.Round] = run;
             }
         }
 
         List<int> rounds = new();
-        foreach (int round in r0.Keys)
+        foreach (int round in f0.Keys)
         {
-            if (r1.ContainsKey(round))
+            if (f1.ContainsKey(round))
             {
                 rounds.Add(round);
             }
         }
 
         rounds.Sort();
-        RecomputeR0R1 result = new() { CoverageMatches = true, SemanticMatches = true };
+        RecomputeF0F1 result = new() { CoverageMatches = true, SemanticMatches = true };
         if (rounds.Count == 0)
         {
             result.Available = false;
-            result.Summary = "R0/R1 pair unavailable: R0 prediction-off arm not measured";
+            result.Summary = "F0/F1 pair unavailable: F0 prediction-off arm not measured";
             return result;
         }
 
@@ -732,8 +759,8 @@ public static class RecomputeEngine
         for (int r = 0; r < rounds.Count; r++)
         {
             int round = rounds[r];
-            ParsedRecomputeRun a = r0[round];
-            ParsedRecomputeRun b = r1[round];
+            ParsedRecomputeRun a = f0[round];
+            ParsedRecomputeRun b = f1[round];
             if (a.Frames.Count != b.Frames.Count)
             {
                 result.CoverageMatches = false;
@@ -766,23 +793,23 @@ public static class RecomputeEngine
 
         if (result.SemanticMatches && result.CoverageMatches)
         {
-            result.Summary = "R0/R1 observable semantics and registered coverage match; still only prediction-policy work net difference";
+            result.Summary = "F0/F1 observable semantics and registered coverage match; still only prediction-policy work net difference";
         }
         else if (result.SemanticMatches)
         {
-            result.Summary = "R0/R1 observable semantics match but registered coverage differs at " +
+            result.Summary = "F0/F1 observable semantics match but registered coverage differs at " +
                 result.CoverageDiffFrames.Count + " frame(s); only policy-work net difference claimed";
         }
         else
         {
-            result.Summary = "R0/R1 differ: coverageDiffFrames=" + result.CoverageDiffFrames.Count +
+            result.Summary = "F0/F1 differ: coverageDiffFrames=" + result.CoverageDiffFrames.Count +
                 " semanticDiffFrames=" + result.SemanticDiffFrames.Count + "; not comparable as equivalent speedup";
         }
 
         return result;
     }
 
-    private static void ValidateR0Frame(RawRecomputeFrame frame, string runId)
+    private static void ValidateF0Frame(RawRecomputeFrame frame, string runId)
     {
         long inputSetMotion = RequireCounter(frame, "inputSetMotion", runId);
         long linear = RequireCounter(frame, "inputSetMotionGuaranteedLinear", runId);
@@ -797,47 +824,47 @@ public static class RecomputeEngine
         long processedDue = frame.ProcessedDueDelta;
         if (linear != inputSetMotion)
         {
-            throw new InvalidDataException("r0-not-guaranteed-linear " + runId);
+            throw new InvalidDataException("f0-not-guaranteed-linear " + runId);
         }
 
         if (poseOnly != 0)
         {
-            throw new InvalidDataException("r0-off-pose-only " + runId);
+            throw new InvalidDataException("f0-off-pose-only " + runId);
         }
 
         if (boundary != 0)
         {
-            throw new InvalidDataException("r0-off-boundary-prediction " + runId);
+            throw new InvalidDataException("f0-off-boundary-prediction " + runId);
         }
 
         if (issued != 0)
         {
-            throw new InvalidDataException("r0-off-issued-certificate " + runId);
+            throw new InvalidDataException("f0-off-issued-certificate " + runId);
         }
 
         if (certificatePresent != 0)
         {
-            throw new InvalidDataException("r0-off-certificate-present " + runId);
+            throw new InvalidDataException("f0-off-certificate-present " + runId);
         }
 
         if (appointmentPresent != 0)
         {
-            throw new InvalidDataException("r0-off-prediction-appointment " + runId);
+            throw new InvalidDataException("f0-off-prediction-appointment " + runId);
         }
 
         if (recheckSamples != inputPositions)
         {
-            throw new InvalidDataException("r0-off-sample-recheck-mismatch " + runId);
+            throw new InvalidDataException("f0-off-sample-recheck-mismatch " + runId);
         }
 
         if (recheckCount < inputPositions)
         {
-            throw new InvalidDataException("r0-off-no-actual-recheck " + runId);
+            throw new InvalidDataException("f0-off-no-actual-recheck " + runId);
         }
 
         if (processedDue != 0)
         {
-            throw new InvalidDataException("r0-off-due-processed " + runId);
+            throw new InvalidDataException("f0-off-due-processed " + runId);
         }
     }
 
@@ -845,7 +872,7 @@ public static class RecomputeEngine
     {
         if (!frame.Counters.TryGetValue(name, out long value))
         {
-            throw new InvalidDataException("r0-missing-counter-" + name + " " + runId);
+            throw new InvalidDataException("f0-missing-counter-" + name + " " + runId);
         }
 
         return value;
@@ -927,9 +954,7 @@ public static class RecomputeEngine
 
         string[][] pairs =
         {
-            new[] { "R1-R0", "R1", "R0" },
-            new[] { "F1-R1", "F1", "R1" },
-            new[] { "F1-R0", "F1", "R0" }
+            new[] { "F1-F0", "F1", "F0" }
         };
         for (int p = 0; p < pairs.Length; p++)
         {
@@ -1023,9 +1048,9 @@ public static class RecomputeEngine
         if (!armsRequested.Contains(armA) || !armsRequested.Contains(armB))
         {
             reason = "missing arm measured: " + (!armsRequested.Contains(armA) ? armA : armB);
-            if (!armsRequested.Contains("R0"))
+            if (!armsRequested.Contains("F0"))
             {
-                reason += " (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)";
+                reason += " (F0 blocked: P01-GAP-F0-PREDICTION-SWITCH)";
             }
 
             rounds.Clear();
@@ -1173,21 +1198,19 @@ public static class RecomputeEngine
         return dir;
     }
 
+    /// <summary>已退役的旧臂标签与旧数值标签：读入时必须明确拒绝，不能被新流程误读。</summary>
+    private static bool IsRetiredArmLabel(string arm)
+    {
+        return arm == "R0" || arm == "R1" || arm == "0" || arm == "1";
+    }
+
     private static void ExpectedArm(string arm, out bool predictionEnabled, out string providerKind, out string providerId)
     {
-        if (arm == "R0")
+        if (arm == "F0")
         {
             predictionEnabled = false;
-            providerKind = "Reference";
-            providerId = "reference-deadline-m1";
-            return;
-        }
-
-        if (arm == "R1")
-        {
-            predictionEnabled = true;
-            providerKind = "Reference";
-            providerId = "reference-deadline-m1";
+            providerKind = "FishMMO";
+            providerId = "fishmmo-timerwheel-1155a0dee2f9";
             return;
         }
 
@@ -1197,6 +1220,11 @@ public static class RecomputeEngine
             providerKind = "FishMMO";
             providerId = "fishmmo-timerwheel-1155a0dee2f9";
             return;
+        }
+
+        if (IsRetiredArmLabel(arm))
+        {
+            throw new InvalidDataException("legacy-arm " + arm);
         }
 
         throw new InvalidDataException("unknown-arm " + arm);
@@ -1358,9 +1386,12 @@ public static class RecomputeEngine
     }
 }
 
-/// <summary>复算侧常量：固定 R0 阻塞披露文本，不引用产品运行器。</summary>
+/// <summary>复算侧常量：固定 F0/F1 覆盖披露文本，不引用产品运行器。</summary>
 internal static class BenchmarkStrings
 {
-    public const string R0CoverageDisclosure =
-        "R0 is BLOCKED by P01-GAP-R0-PREDICTION-SWITCH: no coverage/candidate difference measured; R1-R0 and F1-R0 are unavailable and are not reported as zeros.";
+    public const string F0CoverageDisclosureMeasured =
+        "F1-F0 uses the same FishMMO backend with prediction enabled versus disabled and discloses only the net effect of the prediction policy; it does not establish provider causality or measured performance.";
+
+    public const string F0CoverageDisclosureUnavailable =
+        "F0 was not measured in this session: F1-F0 is unavailable and is not reported as zero.";
 }

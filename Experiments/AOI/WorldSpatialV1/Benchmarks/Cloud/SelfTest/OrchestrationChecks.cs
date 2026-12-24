@@ -13,16 +13,16 @@ internal static partial class Program
     private static void RunOrchestrationChecks(SelfTestContext context)
     {
         BenchmarkOrchestrationPlan full = BenchmarkFullP01.Plan;
-        TestLog.Check(full.IsFullP01 && full.ScenarioCount == 48 && full.RunsPerScenario == 12 && full.TotalRuns == 576 &&
+        TestLog.Check(full.IsFullP01 && full.ScenarioCount == 48 && full.RunsPerScenario == 8 && full.TotalRuns == 384 &&
             full.Rounds == 3 && full.WarmupRounds == 1 && full.Seed == BenchmarkFixtureCatalog.DefaultSeed, "orch.fullPlanCounts");
-        TestLog.Check(full.Arms.Count == 3 && full.Arms[0] == BenchmarkArmId.R0 && full.Arms[1] == BenchmarkArmId.R1 &&
-            full.Arms[2] == BenchmarkArmId.F1, "orch.fullPlanArms");
+        TestLog.Check(full.Arms.Count == 2 && full.Arms[0] == BenchmarkArmId.F0 && full.Arms[1] == BenchmarkArmId.F1,
+            "orch.fullPlanArms");
         TestLog.Check(full.ManifestHash.Length == 64 && full.PlanManifestFileSha256.Length == 64 &&
             A22EvidenceHygiene.FindForbiddenPath(full.PlanManifestFileText).Length == 0, "orch.fullPlanManifestHash");
         BenchmarkOrchestrationPlan fullAgain = new(
             BenchmarkFullP01.PlanName,
             BenchmarkFixtureCatalog.All,
-            new[] { BenchmarkArmId.R0, BenchmarkArmId.R1, BenchmarkArmId.F1 },
+            new[] { BenchmarkArmId.F0, BenchmarkArmId.F1 },
             BenchmarkFullP01.Rounds,
             BenchmarkFullP01.WarmupRounds,
             BenchmarkFixtureCatalog.DefaultSeed,
@@ -31,27 +31,28 @@ internal static partial class Program
         TestLog.Check(fullAgain.ManifestHash == full.ManifestHash && fullAgain.PlanManifestFileText == full.PlanManifestFileText,
             "orch.fullPlanManifestDeterministic");
         string[] fullRuns = full.ExpectedRunIdsForScenario(0);
-        TestLog.Check(fullRuns.Length == 12 &&
-            fullRuns[0] == "warmup-0-R0" && fullRuns[1] == "warmup-0-R1" && fullRuns[2] == "warmup-0-F1" &&
-            fullRuns[3] == "round-0-R0" && fullRuns[4] == "round-0-R1" && fullRuns[5] == "round-0-F1" &&
-            fullRuns[6] == "round-1-F1" && fullRuns[7] == "round-1-R1" && fullRuns[8] == "round-1-R0" &&
-            fullRuns[9] == "round-2-R1" && fullRuns[10] == "round-2-F1" && fullRuns[11] == "round-2-R0",
+        TestLog.Check(fullRuns.Length == 8 &&
+            fullRuns[0] == "warmup-0-F0" && fullRuns[1] == "warmup-0-F1" &&
+            fullRuns[2] == "round-0-F0" && fullRuns[3] == "round-0-F1" &&
+            fullRuns[4] == "round-1-F1" && fullRuns[5] == "round-1-F0" &&
+            fullRuns[6] == "round-2-F1" && fullRuns[7] == "round-2-F0",
             "orch.fullPlanRunOrderRotation");
 
-        CheckPlanThrows(new BenchmarkFixtureSpec[0], new[] { BenchmarkArmId.R1 }, 1, 1, "orch.emptyPlanRejected");
+        CheckPlanThrows(new BenchmarkFixtureSpec[0], new[] { BenchmarkArmId.F1 }, 1, 1, "orch.emptyPlanRejected");
         BenchmarkFixtureSpec dup = new("dup", 24, FixtureMovement.Hundred, FixtureObservers.One, ViewDensity.Sparse, DuePattern.Dispersed, 1, 2);
-        CheckPlanThrows(new[] { dup, dup }, new[] { BenchmarkArmId.R1 }, 1, 1, "orch.duplicateScenarioRejected");
+        CheckPlanThrows(new[] { dup, dup }, new[] { BenchmarkArmId.F1 }, 1, 1, "orch.duplicateScenarioRejected");
         CheckPlanThrows(new[] { dup }, new BenchmarkArmId[0], 1, 1, "orch.emptyArmsRejected");
-        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.R1, BenchmarkArmId.R1 }, 1, 1, "orch.duplicateArmsRejected");
-        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.R1 }, 0, 1, "orch.zeroRoundsRejected");
-        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.R1 }, 1, -1, "orch.negativeWarmupRejected");
-        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.R1 }, 1, 1, "orch.badIntervalRejected", 0);
+        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.F1, BenchmarkArmId.F1 }, 1, 1, "orch.duplicateArmsRejected");
+        CheckPlanThrows(new[] { dup }, new[] { (BenchmarkArmId)0, (BenchmarkArmId)1 }, 1, 1, "orch.retiredArmsRejected");
+        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.F1 }, 0, 1, "orch.zeroRoundsRejected");
+        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.F1 }, 1, -1, "orch.negativeWarmupRejected");
+        CheckPlanThrows(new[] { dup }, new[] { BenchmarkArmId.F1 }, 1, 1, "orch.badIntervalRejected", 0);
 
         BenchmarkFixtureSpec specA = new("orch-mini-a", 24, FixtureMovement.Hundred, FixtureObservers.Two, ViewDensity.Dense, DuePattern.Dispersed, 20261224, 2);
         BenchmarkFixtureSpec specB = new("orch-mini-b", 24, FixtureMovement.Ten, FixtureObservers.One, ViewDensity.Sparse, DuePattern.Simultaneous, 20261224, 2);
         BenchmarkArmId[] miniArms = BenchmarkPredictionOption.IsAvailable
-            ? new[] { BenchmarkArmId.R0, BenchmarkArmId.R1, BenchmarkArmId.F1 }
-            : new[] { BenchmarkArmId.R1, BenchmarkArmId.F1 };
+            ? new[] { BenchmarkArmId.F0, BenchmarkArmId.F1 }
+            : new[] { BenchmarkArmId.F1 };
         BenchmarkOrchestrationPlan plan = new(
             "A22-Selftest-Orch",
             new[] { specA, specB },

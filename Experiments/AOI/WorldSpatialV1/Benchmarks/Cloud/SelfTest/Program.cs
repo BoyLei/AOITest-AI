@@ -64,7 +64,7 @@ internal sealed class SelfTestContext
     public string MiniOrchestrationDir { get; set; } = "";
 }
 
-/// <summary>A22 本地基准工具作者自测入口：夹具/三臂/顺序/真实双 provider 冒烟/独立复算/脱敏与可撤负控。</summary>
+/// <summary>A22 本地基准工具作者自测入口：夹具/两臂/顺序/真实 FishMMO 两臂冒烟/独立复算/脱敏与可撤负控。</summary>
 internal static partial class Program
 {
     private static int Main(string[] args)
