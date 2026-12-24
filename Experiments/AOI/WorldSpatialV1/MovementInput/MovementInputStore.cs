@@ -439,6 +439,45 @@ namespace WorldSpatial.V1.MovementInput
             return WriteStatus.Queued;
         }
 
+        /// <summary>实际重核后写入末坐标并清除旧计划。仅在封闭快照事务中合并两次暂存写。</summary>
+        internal WriteStatus SetPositionAndInvalidateMotion(EntityHandle handle, Position position, int acceptedWriteCount)
+        {
+            if (!transactionMode || snapshotPhase != SnapshotPhase.Preparing)
+            {
+                WriteStatus written = SetPosition(handle, position, acceptedWriteCount);
+                if (written != WriteStatus.Queued)
+                {
+                    return written;
+                }
+                WriteStatus invalidated = InvalidateMotion(handle);
+                if (invalidated != WriteStatus.Queued)
+                {
+                    AbortPending();
+                }
+                return invalidated;
+            }
+
+            if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (acceptedWriteCount <= 0 || !IsFinite(position))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            Touch(handle);
+            EntitySnapshot state = previous with
+            {
+                Position = position,
+                PoseVersion = previous.PoseVersion + acceptedWriteCount,
+                HasMotionPlan = false,
+                MotionPlan = default
+            };
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
+            return WriteStatus.Queued;
+        }
+
         /// <summary>发布本批工作值并提交身份槽表；清空已被本批消费的待维护项，下一批写入从新边界重新登记。</summary>
         public void Commit()
         {

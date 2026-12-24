@@ -871,22 +871,13 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.RecheckRejected);
         }
 
-        WriteStatus write = movement.SetPosition(entity, position, acceptedWriteCount);
+        WriteStatus write = keepMotion
+            ? movement.SetPosition(entity, position, acceptedWriteCount)
+            : movement.SetPositionAndInvalidateMotion(entity, position, acceptedWriteCount);
         if (write != WriteStatus.Queued)
         {
             RejectedSampleCount++;
             return SampleResult(SafetySampleStatus.RecheckRejected);
-        }
-
-        if (!keepMotion)
-        {
-            WriteStatus invalid = movement.InvalidateMotion(entity);
-            if (invalid != WriteStatus.Queued)
-            {
-                movement.AbortPending();
-                RejectedSampleCount++;
-                return SampleResult(SafetySampleStatus.RecheckRejected);
-            }
         }
 
         movement.Commit();
