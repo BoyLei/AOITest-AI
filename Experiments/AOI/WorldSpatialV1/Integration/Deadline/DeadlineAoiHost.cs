@@ -1232,35 +1232,30 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     private void ReduceCurrentBatch(long version)
     {
-        ZoneBatchResult batch = reducer.PublishBatch();
-        if (batch.Changes.Length == 0)
+        // A15 已按完整观察者身份、实体身份排序，每个连续段独占一个通知数组。
+        ReadOnlySpan<ObserverZoneChange> changes = reducer.PublishChanges();
+        int start = 0;
+        while (start < changes.Length)
         {
-            return;
-        }
-        Dictionary<ObserverHandle, List<ZoneChange>> grouped = new();
-        List<ObserverHandle> order = new();
-        for (int i = 0; i < batch.Changes.Length; i++)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1113", 1);
-#endif
-            ObserverZoneChange item = batch.Changes[i];
-            if (!grouped.TryGetValue(item.Observer, out List<ZoneChange> list))
+            ObserverHandle observer = changes[start].Observer;
+            int end = start + 1;
+            while (end < changes.Length && CompareObservers(observer, changes[end].Observer) == 0)
             {
-                list = new List<ZoneChange>();
-                grouped.Add(item.Observer, list);
-                order.Add(item.Observer);
+                end++;
             }
-            list.Add(item.Change);
-        }
-        order.Sort(CompareObservers);
-        for (int i = 0; i < order.Count; i++)
-        {
+            ZoneChange[] batch = new ZoneChange[end - start];
+            for (int i = start; i < end; i++)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1113", 1);
+#endif
+                batch[i - start] = changes[i].Change;
+            }
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1125", 1);
 #endif
-            ObserverHandle observer = order[i];
-            AddPreparedBatch(new PublishedObserverBatch(observer, version, grouped[observer].ToArray()));
+            AddPreparedBatch(new PublishedObserverBatch(observer, version, batch));
+            start = end;
         }
     }
 

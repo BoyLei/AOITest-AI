@@ -465,11 +465,22 @@ public sealed class ObserverZoneReducer
     /// <summary>结算当前批：以批初已发布区带对比批末区带，每个被触及观察者×实体至多输出一条净变化并清理隐藏记录。</summary>
     public ZoneBatchResult PublishBatch()
     {
+        return PublishBatchCore(true);
+    }
+
+    /// <summary>宿主只消费按观察者和实体排序的净变化，仍执行同一套命中校验、结算与清理。</summary>
+    internal ReadOnlySpan<ObserverZoneChange> PublishChanges()
+    {
+        return PublishBatchCore(false).Changes;
+    }
+
+    private ZoneBatchResult PublishBatchCore(bool includeStates)
+    {
         if (touched.Count == 0)
         {
             return ZoneBatchResult.Empty;
         }
-        var states = new List<ObserverZoneState>(touched.Count);
+        var states = includeStates ? new List<ObserverZoneState>(touched.Count) : null;
         var changes = new List<ObserverZoneChange>(touched.Count);
         foreach (ObserverEntityKey key in touched)
         {
@@ -488,7 +499,9 @@ public sealed class ObserverZoneReducer
             }
             Zone band = CurrentBand(entry);
             Zone prior = entry.PublishedBand;
-            states.Add(new ObserverZoneState(key.Observer, key.Entity, entry.VisibleHits, entry.PreloadHits));
+            // 即使宿主不保留状态快照，仍由值类型构造器校验两种命中数。
+            var state = new ObserverZoneState(key.Observer, key.Entity, entry.VisibleHits, entry.PreloadHits);
+            states?.Add(state);
             if (band != prior)
             {
                 changes.Add(new ObserverZoneChange(key.Observer, new ZoneChange(key.Entity, prior, band)));
@@ -504,7 +517,7 @@ public sealed class ObserverZoneReducer
             }
         }
         touched.Clear();
-        ObserverZoneState[] orderedStates = states.ToArray();
+        ObserverZoneState[] orderedStates = states?.ToArray() ?? Array.Empty<ObserverZoneState>();
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Copy.ReducerStates", orderedStates.Length);
 #endif
@@ -512,7 +525,10 @@ public sealed class ObserverZoneReducer
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Copy.ReducerChanges", orderedChanges.Length);
 #endif
-        Array.Sort(orderedStates, CompareState);
+        if (includeStates)
+        {
+            Array.Sort(orderedStates, CompareState);
+        }
         Array.Sort(orderedChanges, CompareChange);
         return new ZoneBatchResult(orderedStates, orderedChanges);
     }
