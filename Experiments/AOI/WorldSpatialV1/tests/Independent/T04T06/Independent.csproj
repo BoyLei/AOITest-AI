@@ -13,11 +13,14 @@
     <Compile Include="Program.cs" />
     <Compile Include="I01Case.cs" />
     <Compile Include="I02Case.cs" />
+    <Compile Include="I03Case.cs" />
+    <Compile Include="Program.I03.cs" />
     <Compile Include="Program.I02.cs" />
     <Compile Include="Program.P01.cs" />
     <Compile Include="Program.P03.cs" />
     <ProjectReference Include="../../../Deadline/Providers/WorldSpatial.A11.csproj" />
     <ProjectReference Include="../../../Storage/Handles/WorldSpatial.Handles.csproj" />
+    <ProjectReference Include="../../../Storage/Rows/WorldSpatial.A02.csproj" />
     <ProjectReference Include="../T04P01/Independent.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../T04P03/Independent.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

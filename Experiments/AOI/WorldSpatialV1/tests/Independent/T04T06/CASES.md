@@ -1,6 +1,6 @@
-# T04/T06 统一门禁：P00 + I01 + P01 + I02 + P03
+# T04/T06 统一门禁：P00 + I01 + P01 + I02 + P03 + I03
 
-V3 原子 47 卡 SHA efec2c41ddf460cf7039ecc19c8452fee5dcae55fa4578352bbf4bd7d01fa726；Growth V2 SHA b379d96889b0ba6bebde65b7db3645841f50a84b07d3f7cc72839cac1ab910c8。原 S00/S01 活动参考提供器任务退役（仅历史），P05 的旧 Fallback 分项未来改为入口不存在，其他 P/I/G/O/X 状态域不变。当前仅连接P00、I01、P01、I02、P03，其他40张活动卡和2张已退役卡拒绝，P00通过仅工具冻结，旧T04保留实际FAIL，不可提前宣布原子修复。
+V3 原子 47 卡 SHA efec2c41ddf460cf7039ecc19c8452fee5dcae55fa4578352bbf4bd7d01fa726；Growth V2 SHA b379d96889b0ba6bebde65b7db3645841f50a84b07d3f7cc72839cac1ab910c8。原 S00/S01 活动参考提供器任务退役（仅历史），P05 的旧 Fallback 分项未来改为入口不存在，其他 P/I/G/O/X 状态域不变。当前仅连接P00、I01、P01、I02、P03、I03，其他39张活动卡和2张已退役卡拒绝，P00通过仅工具冻结，旧T04保留实际FAIL，不可提前宣布原子修复。
 
 历史 v1 28断言10红、v2 30断言10红，读取已被冻结在 A11Growth/history 的原始文件，5 Fish 与5 Reference 红均保存，Reference仅作为原始史料、不运行。实际活动唯一 Fish 工厂实例一个，仅证真实类型、provider、初始时钟、上游链接与DLL身份，不执行预约/到期/性能，也不创建世界。排除 Vendor 历史源与测试；PRODUCT.sha256绑定当前实际运行源码（最终产品变化必须重新冻结）。SUITE.sha256绑定当前连接的独立测试文件，不包含自哈希，外部已审预期SHA由调用者提供。不是恶意本地替换者的安全边界。
 
@@ -20,3 +20,5 @@ P01 使用同样命令只将 --card 改为 P01；唯一实际入口为已提交�
 I02 使用同一命令将 --card 改为 I02：直接执行原样已独测/单审通过的I02Case.Run，真A01实体句柄存储。实际provider=N/A，未启动世界/调度器；统一输入仍必须FishMMO。使用 -p:DefineConstants=C2_ATOMIC_TEST 的真实条件化internal AfterCommitWrite hook，原测试证明MAP_REMOVE、MAP_ADD、SLOT_INSTALL及真实TryAdd冲突四个实际故障命中、恢复和不倒退代次。82唯一断言且四个实际命中标记均通过才有PASS；实际断言红exit1，门禁拒exit2，不把CLI探针当产品故障。I02同时不验证I03密集行、P01全事务或T04晚期回滚；I02首次接线时产品SHA与上一P01冻结相同，只扩suite；现行以PRODUCT重新冻结为准。普通Release hook缺失已由原I02独测保留编译反证，统一CLI没有测试符号仍拒；四种真实源码变异原独测精确红保留。
 
 P03 使用同一命令将 --card 改为 P03：真正启动原样 T04P03 独测子程序 all，读取112唯一真实断言及实际退出码，绑定子程序和实际A24/A13/A11 DLL的SHA，原六独测源（含外部Access两叶）进入SUITE校验。两组真实分类器异常各准确命中一次，且四张物理Fish轮票回执、仅一次到期前分类、内部重载与原公开契约通过；旧T04仍UNRESOLVED_FAIL，不声称全事务修复。真断言红exit1，错绑定/未连接/非法路由/证据缺失REJECT exit2。P03产品源变更后已有连接卡各真实确认一次，未改产品的后续增量不重复运行同一闭包。
+
+I03 使用同一命令改 --card I03，运行原样 I03Case.Run 的134唯一断言，并绑定实际A01/A02 DLL，真实两次swap、行映射及冷数据恢复、真实身份写后和append写后故障与重试，不创建世界，实际provider=N/A。统一门禁输入仅FishMMO，C2_ATOMIC_TEST真实内部hook必需；实际断言失败exit1，非法请求门禁exit2。此增量PRODUCT与P03逐字相同，其他已核连接卡不重跑。三真源变异原独测留档；统一入口定向实证其中一条真变异准确exit1，未启用X01或声称完整T04。
