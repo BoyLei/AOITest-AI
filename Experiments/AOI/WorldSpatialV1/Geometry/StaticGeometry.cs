@@ -61,7 +61,7 @@ public sealed class StaticGeometry
         {
             throw new ArgumentOutOfRangeException(nameof(entity));
         }
-        geometryScale = ComputeScale(Bounds);
+        geometryScale = ComputeLocalScale(Bounds);
     }
 
     public StaticEntity Entity { get; }
@@ -145,6 +145,12 @@ public sealed class StaticGeometry
                 return true;
             }
         }
+        // A planar mesh is the union of its triangles, not a solid volume.
+        // If every triangle is separated from the box, there is no interior corner fallback.
+        if (isPlanar)
+        {
+            return false;
+        }
         return bounds.MinX <= bounds.MaxX
             && (MeshContainsCorner(bounds.MinX, bounds.MinY, bounds.MinZ)
                 || MeshContainsCorner(bounds.MinX, bounds.MinY, bounds.MaxZ)
@@ -159,7 +165,7 @@ public sealed class StaticGeometry
     private bool MeshContainsCorner(double x, double y, double z)
     {
         Position point = new Position(x, y, z);
-        return isPlanar ? PlanarContainsPoint(point) : SolidMeshContainsPoint(point);
+        return SolidMeshContainsPoint(point);
     }
 
     private bool PlanarContainsPoint(Position point)
@@ -171,13 +177,12 @@ public sealed class StaticGeometry
             return false;
         }
         (double px, double py) = Project(point);
-        double crossTolerance = tolerance * Math.Max(1.0, geometryScale);
         for (int i = 0; i < triangles.Length; i += 3)
         {
             (double ax, double ay) = Project(vertices[triangles[i]]);
             (double bx, double by) = Project(vertices[triangles[i + 1]]);
             (double cx, double cy) = Project(vertices[triangles[i + 2]]);
-            if (PointInTriangle2D(ax, ay, bx, by, cx, cy, px, py, crossTolerance))
+            if (PointInTriangle2D(ax, ay, bx, by, cx, cy, px, py))
             {
                 return true;
             }
@@ -308,7 +313,7 @@ public sealed class StaticGeometry
             return false;
         }
         WorldBounds bounds = MeshBounds(meshVertices);
-        double tolerance = Tolerance * ComputeScale(bounds);
+        double tolerance = Tolerance * ComputeLocalScale(bounds);
         for (int i = 0; i < meshVertices.Length; i++)
         {
             Position delta = GeometryMath.Subtract(meshVertices[i], meshVertices[0]);
@@ -346,14 +351,12 @@ public sealed class StaticGeometry
         return new WorldBounds(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    private static double ComputeScale(WorldBounds bounds)
+    // Use the mesh's local dimensions. Translating a mesh must not increase its boundary tolerance.
+    private static double ComputeLocalScale(WorldBounds bounds)
     {
-        double scale = Math.Max(1.0, Math.Abs(bounds.MinX));
-        scale = Math.Max(scale, Math.Abs(bounds.MinY));
-        scale = Math.Max(scale, Math.Abs(bounds.MinZ));
-        scale = Math.Max(scale, Math.Abs(bounds.MaxX));
-        scale = Math.Max(scale, Math.Abs(bounds.MaxY));
-        scale = Math.Max(scale, Math.Abs(bounds.MaxZ));
+        double scale = Math.Max(1.0, bounds.MaxX - bounds.MinX);
+        scale = Math.Max(scale, bounds.MaxY - bounds.MinY);
+        scale = Math.Max(scale, bounds.MaxZ - bounds.MinZ);
         return scale;
     }
 
@@ -365,20 +368,34 @@ public sealed class StaticGeometry
         double cx,
         double cy,
         double px,
-        double py,
-        double tolerance)
+        double py)
     {
         double area = Cross2D(ax, ay, bx, by, cx, cy);
         if (Math.Abs(area) <= Tolerance * Math.Max(1.0, Math.Max(Math.Abs(bx - ax) + Math.Abs(by - ay), Math.Abs(cx - ax) + Math.Abs(cy - ay))))
         {
             return false;
         }
-        double first = Cross2D(ax, ay, bx, by, px, py);
-        double second = Cross2D(bx, by, cx, cy, px, py);
-        double third = Cross2D(cx, cy, ax, ay, px, py);
-        bool hasNegative = first < -tolerance || second < -tolerance || third < -tolerance;
-        bool hasPositive = first > tolerance || second > tolerance || third > tolerance;
+        int first = LocalOrientation(ax, ay, bx, by, px, py);
+        int second = LocalOrientation(bx, by, cx, cy, px, py);
+        int third = LocalOrientation(cx, cy, ax, ay, px, py);
+        bool hasNegative = first < 0 || second < 0 || third < 0;
+        bool hasPositive = first > 0 || second > 0 || third > 0;
         return !(hasNegative && hasPositive);
+    }
+
+    // The two products use only vectors relative to the same edge vertex.
+    // Their local rounding tolerance is independent of the origin and of other, distant triangles.
+    private static int LocalOrientation(double ax, double ay, double bx, double by, double px, double py)
+    {
+        double first = (bx - ax) * (py - ay);
+        double second = (by - ay) * (px - ax);
+        double cross = first - second;
+        double tolerance = Tolerance * Math.Abs(first) + Tolerance * Math.Abs(second);
+        if (cross < -tolerance)
+        {
+            return -1;
+        }
+        return cross > tolerance ? 1 : 0;
     }
 
     private static double Cross2D(double ax, double ay, double bx, double by, double cx, double cy)
