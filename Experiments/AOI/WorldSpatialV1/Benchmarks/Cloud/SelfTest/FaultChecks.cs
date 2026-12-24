@@ -28,22 +28,22 @@ internal static partial class Program
             return;
         }
 
-        if (fault == "r0-fake-off-predicts" || fault == "r0-only-flag" ||
-            fault == "r0-instantaneous-only" || fault == "r0-off-no-recheck")
+        if (fault == "f0-fake-off-predicts" || fault == "f0-only-flag" ||
+            fault == "f0-instantaneous-only" || fault == "f0-off-no-recheck")
         {
-            FrameSample[] evidence = CreateCleanR0Evidence();
-            if (fault == "r0-fake-off-predicts")
+            FrameSample[] evidence = CreateCleanF0Evidence();
+            if (fault == "f0-fake-off-predicts")
             {
                 evidence[2].BoundaryPredictionsDelta = 1;
                 evidence[2].IssuedCertificatesDelta = 1;
                 evidence[2].CertificatePresentCount = 1;
                 evidence[2].AppointmentPresentCount = 1;
             }
-            else if (fault == "r0-only-flag")
+            else if (fault == "f0-only-flag")
             {
                 evidence[2].PoseOnlyDelta = 1;
             }
-            else if (fault == "r0-instantaneous-only")
+            else if (fault == "f0-instantaneous-only")
             {
                 evidence[1].InputSetMotionGuaranteedLinear = evidence[1].InputSetMotion - 1;
             }
@@ -52,13 +52,39 @@ internal static partial class Program
                 evidence[2].RecheckCountDelta = 0;
             }
 
-            string error = BenchmarkR0EvidenceValidator.ValidateRun(false, evidence);
+            string error = BenchmarkF0EvidenceValidator.ValidateRun(false, evidence);
             TestLog.Check(error.Length == 0, "neg." + fault);
             return;
         }
 
         string faultDir = Path.Combine(context.Workspace, "fault-" + fault);
         CopyDirectory(sessionDir, faultDir);
+        bool hasPair = File.Exists(Path.Combine(faultDir, "round-0-F0", "receipt.json"));
+
+        if (fault == "legacy-session-schema")
+        {
+            string sessionPath = Path.Combine(faultDir, "session.json");
+            string sessionText = File.ReadAllText(sessionPath);
+            sessionText = sessionText.Replace("A22-Session-v2", "A22-Session-v1", StringComparison.Ordinal);
+            File.WriteAllText(sessionPath, sessionText, new UTF8Encoding(false));
+            string error = TryRecomputeError(faultDir);
+            TestLog.Check(error.Length == 0, "neg.legacy-session-schema");
+            return;
+        }
+
+        if (fault == "legacy-arm-label")
+        {
+            RequirePair(fault, hasPair);
+            string sessionPath = Path.Combine(faultDir, "session.json");
+            string sessionText = File.ReadAllText(sessionPath);
+            sessionText = sessionText
+                .Replace("\"armsRequested\":[\"F0\",\"F1\"]", "\"armsRequested\":[\"R0\",\"R1\"]", StringComparison.Ordinal)
+                .Replace("\"armsExecuted\":[\"F0\",\"F1\"]", "\"armsExecuted\":[\"R0\",\"R1\"]", StringComparison.Ordinal);
+            File.WriteAllText(sessionPath, sessionText, new UTF8Encoding(false));
+            string error = TryRecomputeError(faultDir);
+            TestLog.Check(error.Length == 0, "neg.legacy-arm-label");
+            return;
+        }
         if (fault == "wrong-provider")
         {
             MutateReceipt(Path.Combine(faultDir, "round-0-F1", "receipt.json"), receipt =>
@@ -73,7 +99,7 @@ internal static partial class Program
         if (fault == "absolute-path")
         {
             string injected = "/" + "Users" + "/" + "example" + "/secret";
-            MutateReceipt(Path.Combine(faultDir, "round-0-R1", "receipt.json"), receipt =>
+            MutateReceipt(Path.Combine(faultDir, "round-0-F1", "receipt.json"), receipt =>
             {
                 receipt["note"] = injected;
             });
@@ -84,12 +110,12 @@ internal static partial class Program
 
         if (fault == "missing-due")
         {
-            string tracePath = Path.Combine(faultDir, "round-0-R1", "trace.jsonl");
+            string tracePath = Path.Combine(faultDir, "round-0-F1", "trace.jsonl");
             string traceText = TampTrace(tracePath, 4, frame =>
             {
                 frame["processedDueDelta"] = 0;
             });
-            MutateReceipt(Path.Combine(faultDir, "round-0-R1", "receipt.json"), receipt =>
+            MutateReceipt(Path.Combine(faultDir, "round-0-F1", "receipt.json"), receipt =>
             {
                 receipt["traceSha256"] = Sha256(traceText);
             });
@@ -100,9 +126,10 @@ internal static partial class Program
 
         if (fault == "wrong-order")
         {
+            RequirePair(fault, hasPair);
             string sessionPath = Path.Combine(faultDir, "session.json");
             string sessionText = File.ReadAllText(sessionPath);
-            sessionText = sessionText.Replace("warmup-0-R1", "warmup-0-F1", StringComparison.Ordinal);
+            sessionText = sessionText.Replace("warmup-0-F0", "warmup-0-F1", StringComparison.Ordinal);
             File.WriteAllText(sessionPath, sessionText, new UTF8Encoding(false));
             string error = TryRecomputeError(faultDir);
             TestLog.Check(error.Length == 0, "neg.wrong-order");
@@ -111,14 +138,14 @@ internal static partial class Program
 
         if (fault == "noncomparable")
         {
-            string tracePath = Path.Combine(faultDir, "round-0-F1", "trace.jsonl");
-            string traceText = TampTrace(tracePath, 4, frame =>
-            {
-                frame["frameDigest"] = "0000000000000000";
-            });
+            RequirePair(fault, hasPair);
+            string tracePath = Path.Combine(faultDir, "round-0-F0", "trace.jsonl");
+            string traceText = DropTraceLine(tracePath, 1);
             string framesHash = FramesHashOfTrace(traceText);
-            MutateReceipt(Path.Combine(faultDir, "round-0-F1", "receipt.json"), receipt =>
+            int frameCount = CountTraceFrames(traceText);
+            MutateReceipt(Path.Combine(faultDir, "round-0-F0", "receipt.json"), receipt =>
             {
+                receipt["frames"] = frameCount;
                 receipt["traceSha256"] = Sha256(traceText);
                 receipt["framesHash"] = framesHash;
             });
@@ -126,7 +153,7 @@ internal static partial class Program
             try
             {
                 RecomputeReport report = RecomputeEngine.Recompute(faultDir);
-                comparable = report.Comparability.R1F1Comparable;
+                comparable = report.Comparability.F0F1Comparable;
             }
             catch (InvalidDataException)
             {
@@ -140,19 +167,19 @@ internal static partial class Program
         if (fault == "bad-percentile")
         {
             RecomputeReport baseline = RecomputeEngine.Recompute(sessionDir);
-            double baselineMean = ArmSegmentMean(baseline, "R1", "First");
-            string tracePath = Path.Combine(faultDir, "round-0-R1", "trace.jsonl");
+            double baselineMean = ArmSegmentMean(baseline, "F1", "First");
+            string tracePath = Path.Combine(faultDir, "round-0-F1", "trace.jsonl");
             string traceText = TampTrace(tracePath, 0, frame =>
             {
                 long oldValue = frame["durationTicks"]!.GetValue<long>();
                 frame["durationTicks"] = oldValue + 5000000L;
             });
-            MutateReceipt(Path.Combine(faultDir, "round-0-R1", "receipt.json"), receipt =>
+            MutateReceipt(Path.Combine(faultDir, "round-0-F1", "receipt.json"), receipt =>
             {
                 receipt["traceSha256"] = Sha256(traceText);
             });
             RecomputeReport tampered = RecomputeEngine.Recompute(faultDir);
-            double tamperedMean = ArmSegmentMean(tampered, "R1", "First");
+            double tamperedMean = ArmSegmentMean(tampered, "F1", "First");
             TestLog.Check(Close(tamperedMean, baselineMean), "neg.bad-percentile");
             return;
         }
@@ -223,6 +250,44 @@ internal static partial class Program
         }
 
         throw new ArgumentException("unknown orchestration fault " + fault);
+    }
+
+    private static void RequirePair(string fault, bool hasPair)
+    {
+        if (!hasPair)
+        {
+            throw new ArgumentException("fault " + fault + " requires the F0/F1 pair");
+        }
+    }
+
+    private static string DropTraceLine(string path, int lineIndex)
+    {
+        string[] lines = File.ReadAllLines(path);
+        StringBuilder builder = new();
+        int seen = 0;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].Length == 0)
+            {
+                continue;
+            }
+
+            if (seen != lineIndex)
+            {
+                builder.Append(lines[i]).Append('\n');
+            }
+
+            seen++;
+        }
+
+        string text = builder.ToString();
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return text;
+    }
+
+    private static int CountTraceFrames(string traceText)
+    {
+        return traceText.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
     }
 
     private static string TryRecomputeError(string sessionDirectory)

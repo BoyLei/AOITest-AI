@@ -39,9 +39,9 @@ public sealed class OrchestrationOutcome
 /// </summary>
 public static class BenchmarkOrchestrator
 {
-    public const string SchemaVersion = "A22-P01-Orchestrator-v1";
-    public const string ScenarioManifestSchema = "A22-Scenario-Manifest-v1";
-    public const string ProgressSchema = "A22-P01-Progress-v1";
+    public const string SchemaVersion = "A22-P01-Orchestrator-v2";
+    public const string ScenarioManifestSchema = "A22-Scenario-Manifest-v2";
+    public const string ProgressSchema = "A22-P01-Progress-v2";
     public const string PlanManifestFile = "plan-manifest.json";
     public const string ProgressFile = "progress.json";
     public const string AuditFile = "orchestration-audit.jsonl";
@@ -106,7 +106,7 @@ public static class BenchmarkOrchestrator
         {
             preOutcome.Status = "Blocked";
             preOutcome.ErrorCode = blockedCode;
-            preOutcome.Message = "requested arm is blocked before A23 PredictionEnabled push";
+            preOutcome.Message = "requested arm is blocked before any world run";
             for (int i = 0; i < preOutcome.Items.Count; i++)
             {
                 if (preOutcome.Items[i].Action != "skip")
@@ -524,15 +524,15 @@ public static class BenchmarkOrchestrator
                 fresh.ScenarioId != entry.ScenarioId || fresh.FixtureHash != entry.FixtureHash ||
                 fresh.ScriptSha256 != fixtureScriptSha || fresh.SourceTreeSha256 != source.Sha256 ||
                 fresh.SessionSha256 != sessionSha ||
-                (plan.HasArm(BenchmarkArmId.R1) && plan.HasArm(BenchmarkArmId.F1) && !fresh.Comparability.R1F1Comparable) ||
+                (ExpectsF0F1Pair(plan) && !fresh.Comparability.F0F1Comparable) ||
                 fresh.Comparability.MatchesSession != true)
             {
                 return InvalidValidation(ref result, "recompute-binding-mismatch");
             }
 
-            if (fresh.R0R1.Available != plan.HasArm(BenchmarkArmId.R0))
+            if (fresh.F0F1.Available != ExpectsF0F1Pair(plan))
             {
-                return InvalidValidation(ref result, "recompute-r0-availability");
+                return InvalidValidation(ref result, "recompute-f0f1-availability");
             }
 
             string expectedJson = fresh.ToJson() + "\n";
@@ -609,7 +609,7 @@ public static class BenchmarkOrchestrator
     {
         using JsonDocument doc = JsonDocument.Parse(sessionText);
         JsonElement session = doc.RootElement;
-        RequireString(session, "schema", "A22-Session-v1", "session.schema");
+        RequireString(session, "schema", "A22-Session-v2", "session.schema");
         RequireString(session, "taskId", "A22", "session.taskId");
         RequireString(session, "scenarioId", entry.ScenarioId, "session.scenarioId");
         RequireString(session, "fixtureHash", entry.FixtureHash, "session.fixtureHash");
@@ -622,7 +622,7 @@ public static class BenchmarkOrchestrator
             GetLong(session, "seed") != plan.Seed ||
             GetInt(session, "rounds") != plan.Rounds ||
             GetInt(session, "warmupRounds") != plan.WarmupRounds ||
-            (plan.HasArm(BenchmarkArmId.R1) && plan.HasArm(BenchmarkArmId.F1) && !GetBool(session, "r1f1Comparable")))
+            (ExpectsF0F1Pair(plan) && !GetBool(session, "f0f1Comparable")))
         {
             throw new InvalidDataException("session-config-mismatch");
         }
@@ -669,16 +669,15 @@ public static class BenchmarkOrchestrator
         {
             for (int a = 0; a < plan.Arms.Count; a++)
             {
-                BenchmarkArmId id = plan.Arms[a];
-                string label = BenchmarkArmCatalog.Get(id).Label;
+                BenchmarkArmSpec spec = BenchmarkArmCatalog.Get(plan.Arms[a]);
                 list.Add(new RunManifestRecord
                 {
-                    RunId = "warmup-" + w + "-" + label,
-                    Arm = label,
+                    RunId = "warmup-" + w + "-" + spec.Label,
+                    Arm = spec.Label,
                     Warmup = true,
                     Round = w,
-                    ProviderKind = ExpectedProviderKind(label),
-                    ProviderId = ExpectedProviderId(label)
+                    ProviderKind = spec.RequestedProvider.ToString(),
+                    ProviderId = spec.ExpectedProviderId
                 });
             }
         }
@@ -688,15 +687,15 @@ public static class BenchmarkOrchestrator
             BenchmarkArmId[] order = SessionOrder.RoundOrder(plan.ArmsArray(), r);
             for (int a = 0; a < order.Length; a++)
             {
-                string label = BenchmarkArmCatalog.Get(order[a]).Label;
+                BenchmarkArmSpec spec = BenchmarkArmCatalog.Get(order[a]);
                 list.Add(new RunManifestRecord
                 {
-                    RunId = "round-" + r + "-" + label,
-                    Arm = label,
+                    RunId = "round-" + r + "-" + spec.Label,
+                    Arm = spec.Label,
                     Warmup = false,
                     Round = r,
-                    ProviderKind = ExpectedProviderKind(label),
-                    ProviderId = ExpectedProviderId(label)
+                    ProviderKind = spec.RequestedProvider.ToString(),
+                    ProviderId = spec.ExpectedProviderId
                 });
             }
         }
@@ -720,7 +719,7 @@ public static class BenchmarkOrchestrator
             string receiptText = File.ReadAllText(Path.Combine(scenarioDir, runId, "receipt.json"));
             using JsonDocument doc = JsonDocument.Parse(receiptText);
             JsonElement receipt = doc.RootElement;
-            RequireString(receipt, "schema", "A22-Receipt-v1", "receipt.schema");
+            RequireString(receipt, "schema", "A22-Receipt-v2", "receipt.schema");
             RequireString(receipt, "taskId", "A22", "receipt.taskId");
             RequireString(receipt, "runId", runId, "receipt.runId");
             RequireString(receipt, "scenarioId", entry.ScenarioId, "receipt.scenarioId");
@@ -741,14 +740,15 @@ public static class BenchmarkOrchestrator
                 throw new InvalidDataException("receipt-run-meta:" + runId);
             }
 
-            bool expectedPrediction = arm != "R0";
+            BenchmarkArmSpec armSpec = RequireArmSpec(arm, runId);
+            bool expectedPrediction = armSpec.PredictionEnabled;
             if (GetBool(receipt, "predictionEnabled") != expectedPrediction ||
                 GetBool(receipt, "appliedPredictionEnabled") != expectedPrediction ||
-                (arm == "R0" && !GetBool(receipt, "predictionOptionAvailable")) ||
+                (!expectedPrediction && !GetBool(receipt, "predictionOptionAvailable")) ||
                 !GetBool(receipt, "providerExpected") || GetBool(receipt, "providerSwitched") ||
-                GetString(receipt, "requestedProvider") != ExpectedProviderKind(arm) ||
-                GetString(receipt, "actualProviderKind") != ExpectedProviderKind(arm) ||
-                GetString(receipt, "actualProviderId") != ExpectedProviderId(arm) ||
+                GetString(receipt, "requestedProvider") != armSpec.RequestedProvider.ToString() ||
+                GetString(receipt, "actualProviderKind") != armSpec.RequestedProvider.ToString() ||
+                GetString(receipt, "actualProviderId") != armSpec.ExpectedProviderId ||
                 GetString(receipt, "traceFile") != "trace.jsonl" || GetString(receipt, "runLogFile") != "run.log")
             {
                 throw new InvalidDataException("receipt-arm-mismatch:" + runId);
@@ -833,7 +833,7 @@ public static class BenchmarkOrchestrator
                         }
                     });
                 if (document.Status != "CompletedLocal" ||
-                    (plan.HasArm(BenchmarkArmId.R1) && plan.HasArm(BenchmarkArmId.F1) && !document.R1F1Comparable))
+                    (ExpectsF0F1Pair(plan) && !document.F0F1Comparable))
                 {
                     throw new InvalidDataException("session-status:" + document.Status);
                 }
@@ -1812,14 +1812,20 @@ public static class BenchmarkOrchestrator
         return labels;
     }
 
-    private static string ExpectedProviderKind(string arm)
+    private static bool ExpectsF0F1Pair(BenchmarkOrchestrationPlan plan)
     {
-        return arm == "F1" ? "FishMMO" : "Reference";
+        return plan.HasArm(BenchmarkArmId.F0) && plan.HasArm(BenchmarkArmId.F1);
     }
 
-    private static string ExpectedProviderId(string arm)
+    /// <summary>按真实两臂目录解析回执臂标签；旧 R0/R1、0/1 等已退役标签与未知标签一律立即拒绝。</summary>
+    private static BenchmarkArmSpec RequireArmSpec(string arm, string context)
     {
-        return arm == "F1" ? "fishmmo-timerwheel-1155a0dee2f9" : "reference-deadline-m1";
+        if (!BenchmarkArmCatalog.TryParse(arm, out BenchmarkArmId id))
+        {
+            throw new InvalidDataException("unknown-arm:" + context + ":" + arm);
+        }
+
+        return BenchmarkArmCatalog.Get(id);
     }
 
     private static List<RunManifestRecord> CloneRuns(List<RunManifestRecord> source)

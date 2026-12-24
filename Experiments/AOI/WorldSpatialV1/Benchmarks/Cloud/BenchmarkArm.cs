@@ -6,12 +6,11 @@ using WorldSpatial.V1.Integration.Deadline;
 
 namespace WorldSpatial.V1.Benchmarks.Cloud;
 
-/// <summary>P01 三个必测臂的稳定编号：R0 关预测+Reference、R1 开预测+Reference、F1 开预测+FishMMO。</summary>
+/// <summary>P01 两个必测臂的稳定编号：F1 开预测+FishMMO、F0 关预测+FishMMO。</summary>
 public enum BenchmarkArmId
 {
-    R0,
-    R1,
-    F1
+    F1 = 2,
+    F0 = 3
 }
 
 /// <summary>臂在已发布公共接口上的可执行状态；Blocked 表示缺少真实开关，禁止用替代运行冒充。</summary>
@@ -63,10 +62,10 @@ public sealed class BenchmarkArmSpec
     public bool IsBlocked => Availability == ArmAvailability.Blocked;
 }
 
-/// <summary>A22 基准三臂目录：固定 R0/R1/F1 语义并显式记录已发布宿主缺少关预测开关的缺口。</summary>
+/// <summary>A22 两臂目录：固定 F0/F1 语义并显式记录已发布宿主缺少关预测开关时 F0 的缺口。</summary>
 public static class BenchmarkArmCatalog
 {
-    public const string R0GapCode = "P01-GAP-R0-PREDICTION-SWITCH";
+    public const string F0GapCode = "P01-GAP-F0-PREDICTION-SWITCH";
 
     private static readonly BenchmarkArmSpec[] arms = BuildArms();
 
@@ -76,25 +75,16 @@ public static class BenchmarkArmCatalog
         return new BenchmarkArmSpec[]
         {
             new BenchmarkArmSpec(
-                BenchmarkArmId.R0,
-                "R0",
+                BenchmarkArmId.F0,
+                "F0",
                 false,
-                DeadlineProviderKind.Reference,
-                DeadlineProviders.ReferenceProviderId,
+                DeadlineProviderKind.FishMMO,
+                DeadlineProviders.FishMMOProviderId,
                 predictionSwitch ? ArmAvailability.Available : ArmAvailability.Blocked,
-                predictionSwitch ? "" : R0GapCode,
+                predictionSwitch ? "" : F0GapCode,
                 predictionSwitch
                     ? ""
-                    : "Published DeadlineHostOptions/PublicAoiWorld has no prediction-off switch; running with prediction on or downgrading MotionTrust is not R0."),
-            new BenchmarkArmSpec(
-                BenchmarkArmId.R1,
-                "R1",
-                true,
-                DeadlineProviderKind.Reference,
-                DeadlineProviders.ReferenceProviderId,
-                ArmAvailability.Available,
-                "",
-                ""),
+                    : "Published DeadlineHostOptions/PublicAoiWorld has no prediction-off switch; running with prediction on or downgrading MotionTrust is not F0."),
             new BenchmarkArmSpec(
                 BenchmarkArmId.F1,
                 "F1",
@@ -124,25 +114,19 @@ public static class BenchmarkArmCatalog
 
     public static bool TryParse(string text, out BenchmarkArmId id)
     {
-        id = default;
-        if (text == "R0")
+        if (string.Equals(text, "F0", StringComparison.Ordinal))
         {
-            id = BenchmarkArmId.R0;
+            id = BenchmarkArmId.F0;
             return true;
         }
 
-        if (text == "R1")
-        {
-            id = BenchmarkArmId.R1;
-            return true;
-        }
-
-        if (text == "F1")
+        if (string.Equals(text, "F1", StringComparison.Ordinal))
         {
             id = BenchmarkArmId.F1;
             return true;
         }
 
+        id = default;
         return false;
     }
 
@@ -155,7 +139,7 @@ public static class BenchmarkArmCatalog
 
         string[] parts = commaSeparated.Split(',');
         BenchmarkArmId[] result = new BenchmarkArmId[parts.Length];
-        bool[] seen = new bool[3];
+        HashSet<BenchmarkArmId> seen = new HashSet<BenchmarkArmId>();
         for (int i = 0; i < parts.Length; i++)
         {
             string token = parts[i].Trim();
@@ -164,32 +148,31 @@ public static class BenchmarkArmCatalog
                 throw new ArgumentException("unknown arm " + token, nameof(commaSeparated));
             }
 
-            if (seen[(int)id])
+            if (!seen.Add(id))
             {
                 throw new ArgumentException("duplicate arm " + token, nameof(commaSeparated));
             }
 
-            seen[(int)id] = true;
             result[i] = id;
         }
 
         return result;
     }
 
-    public static string R0CoverageDisclosure()
+    public static string F0CoverageDisclosure()
     {
         if (BenchmarkPredictionOption.IsAvailable)
         {
-            return "R0 uses published PredictionEnabled=false with real Reference; coverage/candidate differences versus R1 are disclosed separately and only policy-work net difference is claimed, not equivalent speedup.";
+            return "F1-F0 uses the same FishMMO backend with prediction enabled versus disabled and discloses only the net effect of the prediction policy; it does not establish provider causality or measured performance.";
         }
 
-        return "R0 is BLOCKED by " + R0GapCode + ": no coverage/candidate difference measured; R1-R0 and F1-R0 are unavailable and are not reported as zeros.";
+        return "F0 is BLOCKED by " + F0GapCode + ": no F1-F0 difference measured; F1-F0 is unavailable and is not reported as zero.";
     }
 }
 
 /// <summary>
-/// 发布宿主 PredictionEnabled 开关的反射适配与证据门：属性存在时真实写入并回读；不存在时 R1/F1 保持旧默认 On，
-/// R0 抛出缺口，禁止用 InstantaneousOnly 或改输入冒充关闭预测。
+/// 发布宿主 PredictionEnabled 开关的反射适配与证据门：属性存在时真实写入并回读；不存在时 F1 保持旧默认 On，
+/// F0 抛出缺口，禁止用 InstantaneousOnly 或改输入冒充关闭预测。
 /// </summary>
 public static class BenchmarkPredictionOption
 {
@@ -233,7 +216,7 @@ public static class BenchmarkPredictionOption
         {
             if (!enabled)
             {
-                throw new InvalidOperationException(BenchmarkArmCatalog.R0GapCode);
+                throw new InvalidOperationException(BenchmarkArmCatalog.F0GapCode);
             }
 
             return;

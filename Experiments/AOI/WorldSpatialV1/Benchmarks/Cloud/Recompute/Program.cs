@@ -54,7 +54,7 @@ public static class RecomputeProgram
         Console.Out.WriteLine("A22-RECOMPUTE status=ok scenario=" + report.ScenarioId +
             " localSmoke=" + (report.LocalSmoke ? "true" : "false") +
             " inputsMergedSha256=" + report.InputsMergedSha256 +
-            " r1f1Comparable=" + (report.Comparability.R1F1Comparable ? "true" : "false") +
+            " f0f1Comparable=" + (report.Comparability.F0F1Comparable ? "true" : "false") +
             " files=recomputed.json,recomputed.txt,recomputed.sha256");
         return 0;
     }

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using WorldSpatial.V1.Benchmarks.Cloud;
 
-/// <summary>A22 本地基准命令行：列出固定场景/三臂状态，生成固定夹具清单，或执行本地/完整输入会话（不联网、不上传）。</summary>
+/// <summary>A22 本地基准命令行：列出固定场景/两臂目录状态，生成固定夹具清单，或执行本地/完整输入会话（不联网、不上传）。</summary>
 internal static class BenchmarkRunnerProgram
 {
     private static int Main(string[] args)
@@ -42,12 +42,14 @@ internal static class BenchmarkRunnerProgram
         }
 
         string scenarioId = "";
-        string armsText = "R0,R1,F1";
+        string armsText = "F0,F1";
+        BenchmarkArmId[] armIds = Array.Empty<BenchmarkArmId>();
         string outputDirectory = "";
         string sourceRoot = "";
         int rounds = 2;
         int warmupRounds = 1;
         long seed = BenchmarkFixtureCatalog.DefaultSeed;
+        bool armsSpecified = false;
         bool localSmoke = false;
         int entityCount = 0;
         int deathBirthCount = -1;
@@ -85,7 +87,23 @@ internal static class BenchmarkRunnerProgram
                     {
                         return Usage("missing arms list");
                     }
+
+                    if (armsSpecified)
+                    {
+                        return Usage("--arms may be specified only once");
+                    }
+
+                    armsSpecified = true;
                     armsText = args[++i];
+                    try
+                    {
+                        armIds = BenchmarkArmCatalog.ParseList(armsText);
+                    }
+                    catch (ArgumentException exception)
+                    {
+                        return Usage("bad --arms: " + exception.Message);
+                    }
+
                     break;
                 case "--out":
                     if (i + 1 >= args.Length)
@@ -147,6 +165,16 @@ internal static class BenchmarkRunnerProgram
                 default:
                     return Usage("unknown argument " + args[i]);
             }
+        }
+
+        if (armsSpecified && (manifest || orchestrate))
+        {
+            return Usage("--arms is not supported with --manifest or --orchestrate");
+        }
+
+        if (!armsSpecified)
+        {
+            armIds = BenchmarkArmCatalog.ParseList(armsText);
         }
 
         if (orchestrate)
@@ -279,7 +307,6 @@ internal static class BenchmarkRunnerProgram
             sourceRoot = SourceTreeSnapshot.DiscoverRoot(Directory.GetCurrentDirectory());
         }
 
-        BenchmarkArmId[] armIds = BenchmarkArmCatalog.ParseList(armsText);
         BenchmarkFixture sessionFixture = BenchmarkFixture.Build(spec);
         SourceTreeSnapshot source = SourceTreeSnapshot.Compute(sourceRoot);
         SessionDocument document = BenchmarkSessionRunner.Run(
@@ -300,7 +327,7 @@ internal static class BenchmarkRunnerProgram
             .Append(" sourceTreeSha256=").Append(document.SourceTreeSha256)
             .Append(" localSmoke=").Append(document.LocalSmoke ? "true" : "false")
             .Append(" p01Eligible=").Append(document.P01Eligible ? "true" : "false")
-            .Append(" r1f1Comparable=").Append(document.R1F1Comparable ? "true" : "false")
+            .Append(" f0f1Comparable=").Append(document.F0F1Comparable ? "true" : "false")
             .Append(" runs=").Append(document.Runs.Count)
             .Append(" session=session.json").Append('\n');
         if (document.BlockedCode.Length > 0)
@@ -356,7 +383,8 @@ internal static class BenchmarkRunnerProgram
     private static void PrintUsage()
     {
         Console.Error.WriteLine("Usage: BenchmarkRunner --list | --arms | --manifest --scenario <id> [--local-smoke --entities N [--death-birth M]]");
-        Console.Error.WriteLine("       BenchmarkRunner --session --scenario <id> --out <dir> [--arms R0,R1,F1] [--rounds N] [--warmup N] [--seed N] [--source-root <path>] [--local-smoke --entities N]");
+        Console.Error.WriteLine("       BenchmarkRunner --session --scenario <id> --out <dir> [--arms F0,F1] [--rounds N] [--warmup N] [--seed N] [--source-root <path>] [--local-smoke --entities N]");
+        Console.Error.WriteLine("       --arms applies to --session only; --manifest and --orchestrate reject explicit --arms.");
         Console.Error.WriteLine("No network, cloud host, upload, deployment or old-data substitution is implemented by this runner.");
     }
 }

@@ -5,10 +5,10 @@ using System.Text;
 
 namespace WorldSpatial.V1.Benchmarks.Cloud;
 
-/// <summary>基准会话运行器：固定输入与源哈希，先预热再按固定种子轮换正反序串行交错运行，记录实际清单与 R1/F1 同义比较。</summary>
+/// <summary>基准会话运行器：固定输入与源哈希，先预热再按固定种子轮换正反序串行交错运行，记录实际清单与 F0/F1 同源配对核对。</summary>
 public static class BenchmarkSessionRunner
 {
-    public const string SessionSchema = "A22-Session-v1";
+    public const string SessionSchema = "A22-Session-v2";
 
     /// <summary>执行会话并写 session.json 与每个非空运行的 receipt/trace/run.log；阻塞臂不启动世界。</summary>
     public static SessionDocument Run(
@@ -43,7 +43,7 @@ public static class BenchmarkSessionRunner
         }
 
         Directory.CreateDirectory(outputDirectory);
-        bool hasAll = HasAllThree(arms);
+        bool hasAll = HasBothArms(arms);
         SessionDocument document = new()
         {
             ScenarioId = fixture.Spec.ScenarioId,
@@ -58,7 +58,7 @@ public static class BenchmarkSessionRunner
             Rounds = rounds,
             WarmupRounds = warmupRounds,
             Status = "RunningLocal",
-            R0CoverageDisclosure = BenchmarkArmCatalog.R0CoverageDisclosure()
+            F0CoverageDisclosure = BenchmarkArmCatalog.F0CoverageDisclosure()
         };
         for (int i = 0; i < arms.Length; i++)
         {
@@ -152,31 +152,31 @@ public static class BenchmarkSessionRunner
                 });
             }
 
-            if (HasArm(arms, BenchmarkArmId.R1) && HasArm(arms, BenchmarkArmId.F1))
+            if (HasArm(arms, BenchmarkArmId.F0) && HasArm(arms, BenchmarkArmId.F1))
             {
-                string runR1 = "round-" + r + "-R1";
+                string runF0 = "round-" + r + "-F0";
                 string runF1 = "round-" + r + "-F1";
-                RunReceipt receiptR1 = receipts[runR1];
+                RunReceipt receiptF0 = receipts[runF0];
                 RunReceipt receiptF1 = receipts[runF1];
-                string validationR1 = TraceComparison.ValidateProviderAndStatus(receiptR1, BenchmarkArmCatalog.Get(BenchmarkArmId.R1));
+                string validationF0 = TraceComparison.ValidateProviderAndStatus(receiptF0, BenchmarkArmCatalog.Get(BenchmarkArmId.F0));
                 string validationF1 = TraceComparison.ValidateProviderAndStatus(receiptF1, BenchmarkArmCatalog.Get(BenchmarkArmId.F1));
                 PairComparison pair;
-                if (validationR1.Length > 0 || validationF1.Length > 0)
+                if (validationF0.Length > 0 || validationF1.Length > 0)
                 {
                     pair = new PairComparison
                     {
                         Round = r,
-                        RunA = runR1,
+                        RunA = runF0,
                         RunB = runF1,
                         Comparable = false,
-                        Mismatch = validationR1.Length > 0 ? "R1:" + validationR1 : "F1:" + validationF1
+                        Mismatch = validationF0.Length > 0 ? "F0:" + validationF0 : "F1:" + validationF1
                     };
                 }
                 else
                 {
-                    List<TraceFrameEssence> framesR1 = TraceComparison.ReadTrace(Path.Combine(outputDirectory, runR1, "trace.jsonl"));
+                    List<TraceFrameEssence> framesF0 = TraceComparison.ReadTrace(Path.Combine(outputDirectory, runF0, "trace.jsonl"));
                     List<TraceFrameEssence> framesF1 = TraceComparison.ReadTrace(Path.Combine(outputDirectory, runF1, "trace.jsonl"));
-                    pair = TraceComparison.CompareFrames(runR1, receiptR1, framesR1, runF1, receiptF1, framesF1, r);
+                    pair = TraceComparison.CompareFrames(runF0, receiptF0, framesF0, runF1, receiptF1, framesF1, r);
                 }
 
                 pairs.Add(pair);
@@ -185,7 +185,7 @@ public static class BenchmarkSessionRunner
         }
 
         bool comparable = false;
-        if (HasArm(arms, BenchmarkArmId.R1) && HasArm(arms, BenchmarkArmId.F1) && pairs.Count == rounds && pairs.Count > 0)
+        if (HasArm(arms, BenchmarkArmId.F0) && HasArm(arms, BenchmarkArmId.F1) && pairs.Count == rounds && pairs.Count > 0)
         {
             comparable = true;
             for (int i = 0; i < pairs.Count; i++)
@@ -193,23 +193,24 @@ public static class BenchmarkSessionRunner
                 if (!pairs[i].Comparable)
                 {
                     comparable = false;
-                    document.ComparabilitySummary = "R1/F1 not comparable: round " + pairs[i].Round + " " + pairs[i].Mismatch;
+                    document.ComparabilitySummary = "F0/F1 not comparable: round " + pairs[i].Round + " " + pairs[i].Mismatch;
                     break;
                 }
             }
 
             if (comparable)
             {
-                document.ComparabilitySummary = "R1/F1 comparable across " + pairs.Count + " round(s): same fixture, script, source, prediction on, different real providers and equal per-frame semantic digests";
+                document.ComparabilitySummary = "F0/F1 same-source pair across " + pairs.Count +
+                    " round(s): same fixture, script, source and real FishMMO provider, prediction off versus on, aligned frame order; due counts, coverage and semantic digests are disclosed separately and are not asserted equal";
             }
         }
         else
         {
-            document.ComparabilitySummary = "R1/F1 pair unavailable: requested arms=" + string.Join(",", armLabels);
+            document.ComparabilitySummary = "F0/F1 pair unavailable: requested arms=" + string.Join(",", armLabels);
         }
 
-        document.R1F1Comparable = comparable;
-        document.Status = failed || ((HasArm(arms, BenchmarkArmId.R1) && HasArm(arms, BenchmarkArmId.F1)) && !comparable)
+        document.F0F1Comparable = comparable;
+        document.Status = failed || ((HasArm(arms, BenchmarkArmId.F0) && HasArm(arms, BenchmarkArmId.F1)) && !comparable)
             ? "FailedLocal"
             : "CompletedLocal";
         File.WriteAllText(Path.Combine(outputDirectory, "session.json"), document.ToJson() + "\n", new UTF8Encoding(false));
@@ -241,9 +242,9 @@ public static class BenchmarkSessionRunner
             Rounds = rounds,
             WarmupRounds = warmupRounds,
             Status = "Blocked",
-            R1F1Comparable = false,
+            F0F1Comparable = false,
             ComparabilitySummary = "not-run: blocked requested arm",
-            R0CoverageDisclosure = BenchmarkArmCatalog.R0CoverageDisclosure()
+            F0CoverageDisclosure = BenchmarkArmCatalog.F0CoverageDisclosure()
         };
         for (int i = 0; i < arms.Length; i++)
         {
@@ -273,9 +274,8 @@ public static class BenchmarkSessionRunner
         return false;
     }
 
-    private static bool HasAllThree(BenchmarkArmId[] arms)
+    private static bool HasBothArms(BenchmarkArmId[] arms)
     {
-        return arms.Length == 3 && HasArm(arms, BenchmarkArmId.R0) &&
-            HasArm(arms, BenchmarkArmId.R1) && HasArm(arms, BenchmarkArmId.F1);
+        return arms.Length == 2 && HasArm(arms, BenchmarkArmId.F0) && HasArm(arms, BenchmarkArmId.F1);
     }
 }

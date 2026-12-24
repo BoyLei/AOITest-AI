@@ -45,10 +45,10 @@ public sealed partial class RecomputeReport
         Quoted(b, SessionSha256);
         b.Append(",\"inputsMergedSha256\":");
         Quoted(b, InputsMergedSha256);
-        b.Append(",\"r0CoverageDisclosure\":");
-        Quoted(b, R0CoverageDisclosure);
+        b.Append(",\"f0CoverageDisclosure\":");
+        Quoted(b, F0CoverageDisclosure);
         b.Append(",\"comparability\":{");
-        b.Append("\"r1f1Comparable\":").Append(Comparability.R1F1Comparable ? "true" : "false");
+        b.Append("\"f0f1Comparable\":").Append(Comparability.F0F1Comparable ? "true" : "false");
         b.Append(",\"sessionDeclaredComparable\":").Append(Comparability.SessionDeclaredComparable ? "true" : "false");
         b.Append(",\"matchesSession\":").Append(Comparability.MatchesSession ? "true" : "false");
         b.Append(",\"comparedRounds\":").Append(Comparability.ComparedRounds);
@@ -65,33 +65,33 @@ public sealed partial class RecomputeReport
         }
 
         b.Append("]}");
-        b.Append(",\"r0r1\":{");
-        b.Append("\"available\":").Append(R0R1.Available ? "true" : "false");
-        b.Append(",\"comparedRounds\":").Append(R0R1.ComparedRounds);
-        b.Append(",\"coverageMatches\":").Append(R0R1.CoverageMatches ? "true" : "false");
-        b.Append(",\"semanticMatches\":").Append(R0R1.SemanticMatches ? "true" : "false");
+        b.Append(",\"f0f1\":{");
+        b.Append("\"available\":").Append(F0F1.Available ? "true" : "false");
+        b.Append(",\"comparedRounds\":").Append(F0F1.ComparedRounds);
+        b.Append(",\"coverageMatches\":").Append(F0F1.CoverageMatches ? "true" : "false");
+        b.Append(",\"semanticMatches\":").Append(F0F1.SemanticMatches ? "true" : "false");
         b.Append(",\"summary\":");
-        Quoted(b, R0R1.Summary);
+        Quoted(b, F0F1.Summary);
         b.Append(",\"coverageDiffFrames\":[");
-        for (int i = 0; i < R0R1.CoverageDiffFrames.Count; i++)
+        for (int i = 0; i < F0F1.CoverageDiffFrames.Count; i++)
         {
             if (i > 0)
             {
                 b.Append(',');
             }
 
-            Quoted(b, R0R1.CoverageDiffFrames[i]);
+            Quoted(b, F0F1.CoverageDiffFrames[i]);
         }
 
         b.Append("],\"semanticDiffFrames\":[");
-        for (int i = 0; i < R0R1.SemanticDiffFrames.Count; i++)
+        for (int i = 0; i < F0F1.SemanticDiffFrames.Count; i++)
         {
             if (i > 0)
             {
                 b.Append(',');
             }
 
-            Quoted(b, R0R1.SemanticDiffFrames[i]);
+            Quoted(b, F0F1.SemanticDiffFrames[i]);
         }
 
         b.Append("]}");
@@ -137,18 +137,18 @@ public sealed partial class RecomputeReport
             .Append(" percentile=").Append(PercentileFormula).Append(" variance=").Append(VarianceFormula).Append('\n');
         b.Append("sessionSha256=").Append(SessionSha256).Append('\n');
         b.Append("inputsMergedSha256=").Append(InputsMergedSha256).Append('\n');
-        b.Append("comparability r1f1=").Append(Comparability.R1F1Comparable ? "true" : "false")
+        b.Append("comparability f0f1=").Append(Comparability.F0F1Comparable ? "true" : "false")
             .Append(" sessionDeclared=").Append(Comparability.SessionDeclaredComparable ? "true" : "false")
             .Append(" matchesSession=").Append(Comparability.MatchesSession ? "true" : "false")
             .Append(" rounds=").Append(Comparability.ComparedRounds).Append(" summary=").Append(Comparability.Summary).Append('\n');
-        b.Append("r0CoverageDisclosure=").Append(R0CoverageDisclosure).Append('\n');
-        b.Append("r0r1 available=").Append(R0R1.Available ? "true" : "false")
-            .Append(" rounds=").Append(R0R1.ComparedRounds)
-            .Append(" coverageMatches=").Append(R0R1.CoverageMatches ? "true" : "false")
-            .Append(" semanticMatches=").Append(R0R1.SemanticMatches ? "true" : "false")
-            .Append(" coverageDiffFrames=").Append(R0R1.CoverageDiffFrames.Count)
-            .Append(" semanticDiffFrames=").Append(R0R1.SemanticDiffFrames.Count)
-            .Append(" summary=").Append(R0R1.Summary).Append('\n');
+        b.Append("f0CoverageDisclosure=").Append(F0CoverageDisclosure).Append('\n');
+        b.Append("f0f1 available=").Append(F0F1.Available ? "true" : "false")
+            .Append(" rounds=").Append(F0F1.ComparedRounds)
+            .Append(" coverageMatches=").Append(F0F1.CoverageMatches ? "true" : "false")
+            .Append(" semanticMatches=").Append(F0F1.SemanticMatches ? "true" : "false")
+            .Append(" coverageDiffFrames=").Append(F0F1.CoverageDiffFrames.Count)
+            .Append(" semanticDiffFrames=").Append(F0F1.SemanticDiffFrames.Count)
+            .Append(" summary=").Append(F0F1.Summary).Append('\n');
         for (int i = 0; i < ArmSegments.Count; i++)
         {
             RecomputeArmSegment s = ArmSegments[i];

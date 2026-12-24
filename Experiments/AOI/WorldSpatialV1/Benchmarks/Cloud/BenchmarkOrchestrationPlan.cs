@@ -51,12 +51,12 @@ public sealed class OrchestrationScenario
 }
 
 /// <summary>
-/// 全量 P01 编排计划：固定场景顺序、清单哈希、三臂、预热/正式轮与每场景实际期望运行 ID 顺序；
-/// 完整 48 场景计划是 48×R0/R1/F1×(1 预热+3 轮)=576 次运行。
+/// 全量 P01 编排计划：固定场景顺序、清单哈希、两臂、预热/正式轮与每场景实际期望运行 ID 顺序；
+/// 完整 48 场景计划是 48×F0/F1×(1 预热+3 轮)=384 次运行。
 /// </summary>
 public sealed class BenchmarkOrchestrationPlan
 {
-    public const string SchemaVersion = "A22-P01-Manifest-v1";
+    public const string SchemaVersion = "A22-P01-Manifest-v2";
     public const int DefaultEnvironmentSampleIntervalMs = 5000;
 
     private readonly OrchestrationScenario[] scenarios;
@@ -116,16 +116,17 @@ public sealed class BenchmarkOrchestrationPlan
         }
 
         arms = new BenchmarkArmId[requestedArms.Count];
-        bool[] seenArms = new bool[3];
+        HashSet<BenchmarkArmId> seenArms = new();
         for (int i = 0; i < requestedArms.Count; i++)
         {
             BenchmarkArmId arm = requestedArms[i];
-            if (seenArms[(int)arm])
+            // 目录外枚举值必须立即拒绝，不能靠旧长度 3 的布尔数组越界来隐式拦截。
+            BenchmarkArmCatalog.Get(arm);
+            if (!seenArms.Add(arm))
             {
                 throw new ArgumentException("duplicate arm " + arm, nameof(requestedArms));
             }
 
-            seenArms[(int)arm] = true;
             arms[i] = arm;
         }
 
@@ -267,7 +268,7 @@ public sealed class BenchmarkOrchestrationPlan
     private bool ComputeIsFullP01()
     {
         if (PlanName != BenchmarkFullP01.PlanName || scenarios.Length != 48 ||
-            arms.Length != 3 || arms[0] != BenchmarkArmId.R0 || arms[1] != BenchmarkArmId.R1 || arms[2] != BenchmarkArmId.F1 ||
+            arms.Length != 2 || arms[0] != BenchmarkArmId.F0 || arms[1] != BenchmarkArmId.F1 ||
             Rounds != 3 || WarmupRounds != 1 || Seed != BenchmarkFixtureCatalog.DefaultSeed ||
             EnvironmentSampleIntervalMs != DefaultEnvironmentSampleIntervalMs)
         {
@@ -378,14 +379,14 @@ public sealed class BenchmarkOrchestrationPlan
     }
 }
 
-/// <summary>固定全量 P01 计划：48 场景固定顺序、17,689 实体、R0/R1/F1、1 预热+3 正式轮、576 次运行与固定种子。</summary>
+/// <summary>固定全量 P01 计划：48 场景固定顺序、17,689 实体、F0/F1、1 预热+3 正式轮、384 次运行与固定种子。</summary>
 public static class BenchmarkFullP01
 {
-    public const string PlanName = "A22-P01-full-v1";
+    public const string PlanName = "A22-P01-full-v2";
     public const string EnvironmentClass = "local-mac-not-cloud";
     public const int ScenarioCount = 48;
-    public const int RunsPerScenario = 12;
-    public const int TotalRuns = 576;
+    public const int RunsPerScenario = 8;
+    public const int TotalRuns = 384;
     public const int Rounds = 3;
     public const int WarmupRounds = 1;
 
@@ -398,7 +399,7 @@ public static class BenchmarkFullP01
         return new BenchmarkOrchestrationPlan(
             PlanName,
             BenchmarkFixtureCatalog.All,
-            new[] { BenchmarkArmId.R0, BenchmarkArmId.R1, BenchmarkArmId.F1 },
+            new[] { BenchmarkArmId.F0, BenchmarkArmId.F1 },
             Rounds,
             WarmupRounds,
             BenchmarkFixtureCatalog.DefaultSeed,
