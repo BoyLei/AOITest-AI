@@ -1,13 +1,25 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Storage.Handles;
+
+[assembly: InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.MovementInput
 {
     /// <summary>单写者、单世界的实际值写入暂存与批内合并；维护唯一待维护身份、优先原因和最新真实值，不计算格登记或预测。</summary>
     public sealed class MovementInputStore
     {
+        private enum SnapshotPhase
+        {
+            None,
+            Preparing,
+            Installing,
+            Installed
+        }
+
         private readonly struct BackupEntry
         {
             public BackupEntry(bool hadValue, EntitySnapshot value)
@@ -28,6 +40,12 @@ namespace WorldSpatial.V1.MovementInput
         private readonly Dictionary<EntityHandle, int> pendingIndex;
         private readonly List<PendingMaintenance> pending;
         private bool transactionMode;
+        private SnapshotPhase snapshotPhase;
+
+#if C2_ATOMIC_TEST
+        /// <summary>仅测试构建：在真实发布快照写入或移除后注入故障。</summary>
+        internal Action<EntityHandle>? AfterSnapshotInstallWrite { get; set; }
+#endif
 
         /// <summary>共享既有稳定身份槽表；调用方仍须通过本类提交或撤销本批写入，行映射由 A02 负责。</summary>
         public MovementInputStore(EntityHandleStore handles)
@@ -60,6 +78,85 @@ namespace WorldSpatial.V1.MovementInput
         public void EndTransaction()
         {
             transactionMode = false;
+        }
+
+        /// <summary>开启封闭外层快照事务；沿用原暂存区及首写日志，普通局部提交行为不变。</summary>
+        internal void BeginSnapshotTransaction()
+        {
+            if (!transactionMode || snapshotPhase != SnapshotPhase.None || backup.Count != 0 || pending.Count != 0)
+            {
+                throw new InvalidOperationException("Snapshot transaction requires an empty local batch and an active outer identity transaction.");
+            }
+
+            snapshotPhase = SnapshotPhase.Preparing;
+        }
+
+        /// <summary>仅安装已经局部提交的写集。直到 Complete，原公开快照仍由首写日志提供。</summary>
+        internal void InstallSnapshotTransaction()
+        {
+            if (snapshotPhase != SnapshotPhase.Preparing || pending.Count != 0)
+            {
+                throw new InvalidOperationException("Snapshot transaction is not ready to install.");
+            }
+
+            int additions = 0;
+            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            {
+                if (!item.Value.HadValue && stagedStates.ContainsKey(item.Key))
+                {
+                    additions++;
+                }
+            }
+
+            // 仅预留本次实际新增的键，整个写集安装期间无需扩大已发布容器。
+            if (additions != 0)
+            {
+                publishedStates.EnsureCapacity(checked(publishedStates.Count + additions));
+            }
+
+            snapshotPhase = SnapshotPhase.Installing;
+            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            {
+                if (stagedStates.TryGetValue(item.Key, out EntitySnapshot current))
+                {
+                    publishedStates[item.Key] = current;
+                }
+                else if (!publishedStates.Remove(item.Key))
+                {
+                    continue;
+                }
+
+#if C2_ATOMIC_TEST
+                AfterSnapshotInstallWrite?.Invoke(item.Key);
+#endif
+            }
+
+            snapshotPhase = SnapshotPhase.Installed;
+        }
+
+        /// <summary>仅在外层已经成功时公开安装结果并丢弃首写日志。</summary>
+        internal void CompleteSnapshotTransaction()
+        {
+            if (snapshotPhase != SnapshotPhase.Installed || pending.Count != 0)
+            {
+                throw new InvalidOperationException("Snapshot transaction was not installed.");
+            }
+
+            ClearBatch();
+            snapshotPhase = SnapshotPhase.None;
+        }
+
+        /// <summary>恢复外层动过的快照；身份槽表的事务仍由其调用方独立处理。</summary>
+        internal void RollbackSnapshotTransaction()
+        {
+            if (snapshotPhase == SnapshotPhase.None)
+            {
+                throw new InvalidOperationException("No snapshot transaction is active.");
+            }
+
+            RestoreBackup(snapshotPhase != SnapshotPhase.Preparing);
+            ClearBatch();
+            snapshotPhase = SnapshotPhase.None;
         }
 
         /// <summary>
@@ -139,6 +236,12 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
         public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
         {
+            if (snapshotPhase >= SnapshotPhase.Installing && backup.TryGetValue(handle, out BackupEntry previous))
+            {
+                state = previous.Value;
+                return previous.HadValue;
+            }
+
             return publishedStates.TryGetValue(handle, out state);
         }
 
@@ -161,6 +264,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return default;
             }
+            EnsureSnapshotWritable();
             EntityHandle handle = handles.StageCreate(entityId, row);
             if (handle == default)
             {
@@ -187,6 +291,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
+            EnsureSnapshotWritable();
             if (!transactionMode && !handles.StageRemove(handle))
             {
                 return WriteStatus.InvalidHandle;
@@ -312,6 +417,14 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>发布本批工作值并提交身份槽表；清空已被本批消费的待维护项，下一批写入从新边界重新登记。</summary>
         public void Commit()
         {
+            if (snapshotPhase != SnapshotPhase.None)
+            {
+                EnsureSnapshotWritable();
+                // 保留外层首次旧值，只清已经处理的局部待维护项。
+                ClearPending();
+                return;
+            }
+
             if (!transactionMode)
             {
                 handles.Commit();
@@ -333,23 +446,52 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>丢弃本批全部写入、创建、注销和待维护项并恢复上次已发布快照；已发出的代次不回收。</summary>
         public void AbortPending()
         {
+            if (snapshotPhase != SnapshotPhase.None)
+            {
+                RollbackSnapshotTransaction();
+                handles.AbortPending();
+                return;
+            }
+
+            RestoreBackup(false);
+            handles.AbortPending();
+            ClearBatch();
+        }
+
+        private void RestoreBackup(bool restorePublished)
+        {
             foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
             {
                 if (item.Value.HadValue)
                 {
                     stagedStates[item.Key] = item.Value.Value;
+                    if (restorePublished)
+                    {
+                        publishedStates[item.Key] = item.Value.Value;
+                    }
                 }
                 else
                 {
                     stagedStates.Remove(item.Key);
+                    if (restorePublished)
+                    {
+                        publishedStates.Remove(item.Key);
+                    }
                 }
             }
-            handles.AbortPending();
-            ClearBatch();
+        }
+
+        private void EnsureSnapshotWritable()
+        {
+            if (snapshotPhase >= SnapshotPhase.Installing)
+            {
+                throw new InvalidOperationException("Snapshot installation has sealed the working batch.");
+            }
         }
 
         private void Touch(EntityHandle handle)
         {
+            EnsureSnapshotWritable();
             if (backup.ContainsKey(handle))
             {
                 return;
@@ -374,6 +516,11 @@ namespace WorldSpatial.V1.MovementInput
         private void ClearBatch()
         {
             backup.Clear();
+            ClearPending();
+        }
+
+        private void ClearPending()
+        {
             pending.Clear();
             pendingIndex.Clear();
         }
