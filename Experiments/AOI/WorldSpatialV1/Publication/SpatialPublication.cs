@@ -287,6 +287,10 @@ public sealed class SpatialPublication
         {
             return ReadOldCell(cell, destination, version);
         }
+        if (committed is MembershipBuckets buckets)
+        {
+            return buckets.ReadCompleteCell(cell, destination, version);
+        }
         int count = committed.Count(cell);
         if (destination.Length < count)
         {

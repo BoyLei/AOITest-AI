@@ -32,9 +32,9 @@ public sealed partial class DeadlineAoiHost
         return subscriptions.IsAlive(observer);
     }
 
-    internal bool PublicIsValidView(ViewSpec view)
+    internal bool PublicTryResolveView(ViewSpec view, out SubscriptionCellSet cells)
     {
-        return SubscriptionCellResolver.TryResolveView(view, options.CellWidth, options.Layer, out _);
+        return SubscriptionCellResolver.TryResolveView(view, options.CellWidth, options.Layer, out cells);
     }
 
     internal bool PublicIsLiveEntity(EntityHandle entity)
@@ -328,7 +328,7 @@ public sealed partial class DeadlineAoiHost
             EntityHandle handle = handles[i];
             AddLiveEntity(handle);
             denseRows.Append(handle);
-            if (!SyncRouterFromA08(handle))
+            if (!SyncRouterFromA08(handle, allowReuse: false))
             {
                 return 0;
             }

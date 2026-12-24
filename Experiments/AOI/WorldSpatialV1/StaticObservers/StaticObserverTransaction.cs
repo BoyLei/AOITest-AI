@@ -200,8 +200,8 @@ internal sealed class StaticObserverTransaction
         }
 
         if (!Directory.HasObserver(row.Observer) ||
-            !lookup.TryCollect(index, Directory, row.Observer, CollectionsMarshal.AsSpan(row.ViewChanges),
-                CollectionsMarshal.AsSpan(row.MemberChanges), row.Affected, out _) ||
+            !lookup.TryCollectCore(index, Directory, row.Observer, CollectionsMarshal.AsSpan(row.ViewChanges),
+                CollectionsMarshal.AsSpan(row.MemberChanges), row.Affected, allowEmptyIndexSkip: true, out _) ||
             !StaticContributionReducer.TryReduceAffected(index, Directory, row.Observer, row.Affected, row.Reduced))
         {
             return false;

@@ -844,6 +844,15 @@ namespace WorldSpatial.V1.StaticObservers
             ReadOnlySpan<StaticMembershipDelta> memberChanges, HashSet<StaticKey> destination,
             out StaticCandidateReadStats stats)
         {
+            return TryCollectCore(index, directory, observer, viewChanges, memberChanges, destination, false, out stats);
+        }
+
+        /// <summary>只有不请求探桶统计的宿主可省去空索引查询，视域和事务成员差仍按原契约验证。</summary>
+        internal bool TryCollectCore(StaticSpatialIndex index, StaticObserverCellDirectory directory,
+            ObserverHandle observer, ReadOnlySpan<StaticViewCellChange> viewChanges,
+            ReadOnlySpan<StaticMembershipDelta> memberChanges, HashSet<StaticKey> destination,
+            bool allowEmptyIndexSkip, out StaticCandidateReadStats stats)
+        {
             ArgumentNullException.ThrowIfNull(index);
             ArgumentNullException.ThrowIfNull(directory);
             ArgumentNullException.ThrowIfNull(destination);
@@ -900,7 +909,10 @@ namespace WorldSpatial.V1.StaticObservers
 
             int ordinaryReads = 0;
             int largeScans = 0;
-            if (changedCells.Count != 0)
+            // 卸载末包后索引也可能为空，须同时排除全批及当前观察者的成员差。
+            bool skipEmptyIndex = allowEmptyIndexSkip && memberChanges.IsEmpty && index.EntityCount == 0
+                && index.BucketCount == 0 && index.LargeCount == 0 && index.PreparedMembershipChanges.IsEmpty;
+            if (changedCells.Count != 0 && !skipEmptyIndex)
             {
                 ReadOnlySpan<BakedCell> cells = CollectionsMarshal.AsSpan(changedCells);
                 ordinaryReads = index.QueryOrdinaryCells(cells, ordinary);

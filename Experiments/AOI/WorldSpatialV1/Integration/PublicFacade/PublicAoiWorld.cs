@@ -5,6 +5,7 @@ using WorldSpatial.V1.Deadline;
 using WorldSpatial.V1.Deadline.EntityDue;
 using WorldSpatial.V1.Integration.Deadline;
 using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.ObserverSubscriptions;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Safety;
 using WorldSpatial.V1.Precision;
@@ -35,6 +36,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly List<ObserverHandle> reservedObservers = new();
     private readonly HashSet<ObserverHandle> pendingObservers = new();
     private readonly HashSet<ObserverHandle> pendingRemovedObservers = new();
+    // 每个完整观察者身份只保留本批最后一次成功受理的普通矩形，清批即释放。
+    private Dictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> pendingRectangles;
     private readonly List<CallbackFailure> callbackFailures = new();
     private readonly long ticksPerSecond;
     private int dispatchDepth;
@@ -493,7 +496,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return default;
         }
-        if (!ValidateExternalView(view))
+        if (!TryResolveExternalView(view, out SubscriptionCellSet cells))
         {
             return default(ObserverHandle);
         }
@@ -511,6 +514,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             Observer = observer,
             View = view
         });
+        RememberRectangle(observer, view, cells);
         return observer;
     }
 
@@ -526,7 +530,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidHandle;
         }
-        if (!ValidateExternalView(view))
+        if (!TryResolveExternalView(view, out SubscriptionCellSet cells))
         {
             return WriteStatus.InvalidInput;
         }
@@ -537,6 +541,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             Observer = observer,
             View = view
         });
+        RememberRectangle(observer, view, cells);
         return WriteStatus.Queued;
     }
 
@@ -558,6 +563,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             pendingRemovedObservers.Add(observer);
         }
         pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.RemoveObserver, Observer = observer });
+        pendingRectangles?.Remove(observer);
         return WriteStatus.Queued;
     }
 
@@ -611,7 +617,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             try
             {
                 staticObservers.Begin();
-                result = host.PublicCommitTick(nowTick, pending, BeginStaticDomain, staticObservers);
+                result = host.PublicCommitTick(nowTick, pending, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
                 if (result.Succeeded)
                 {
                     CompleteStaticDomain();
@@ -646,6 +652,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         hasTicked = true;
         pending.Clear();
+        pendingRectangles = null;
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
         usedPositionOperations = 0;
@@ -966,17 +973,28 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     }
 
     /// <summary>真实外部视域分类仅受理读取；异常或拒绝都退出普通写守卫。</summary>
-    private bool ValidateExternalView(ViewSpec view)
+    private bool TryResolveExternalView(ViewSpec view, out SubscriptionCellSet cells)
     {
         externalReadDepth++;
         try
         {
-            return host.PublicIsValidView(view);
+            return host.PublicTryResolveView(view, out cells);
         }
         finally
         {
             externalReadDepth--;
         }
+    }
+
+    private void RememberRectangle(ObserverHandle observer, ViewSpec view, SubscriptionCellSet cells)
+    {
+        if (view.VisibleFootprint is not null || view.PreloadFootprint is not null)
+        {
+            pendingRectangles?.Remove(observer);
+            return;
+        }
+        pendingRectangles ??= new();
+        pendingRectangles[observer] = (view, cells);
     }
 
     /// <summary>外部分类不得清空封闭批、释放世界或改变通知订阅。</summary>
@@ -996,6 +1014,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private void ClearPendingState()
     {
         pending.Clear();
+        pendingRectangles = null;
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
         usedPositionOperations = 0;
@@ -1211,6 +1230,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         disposed = true;
         disposeRequested = false;
         pending.Clear();
+        pendingRectangles = null;
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
         usedPositionOperations = 0;

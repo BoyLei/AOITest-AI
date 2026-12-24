@@ -251,6 +251,20 @@ namespace WorldSpatial.V1.MovementInput
             return handles.TryFindById(entityId, out handle);
         }
 
+        /// <summary>按完整句柄判活。工作态查暂存表，发布态在安装期间仍以首次写入前的存在性为准。</summary>
+        internal bool ContainsEntity(EntityHandle handle, bool latest)
+        {
+            if (latest)
+            {
+                return stagedStates.ContainsKey(handle);
+            }
+            if (snapshotPhase >= SnapshotPhase.Installing && backup.TryGetValue(handle, out BackupEntry previous))
+            {
+                return previous.HadValue;
+            }
+            return publishedStates.ContainsKey(handle);
+        }
+
         /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
         public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
         {

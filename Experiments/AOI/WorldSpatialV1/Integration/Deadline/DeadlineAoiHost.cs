@@ -100,6 +100,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return inner.ApplyOrdinarySample(entity, position, nowTick, acceptedWriteCount);
         }
 
+        internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
+            int acceptedWriteCount, in EntitySnapshot snapshot)
+        {
+            return inner.ApplyOrdinarySampleFromSnapshot(entity, position, nowTick, acceptedWriteCount, in snapshot);
+        }
+
         public SafetyOperationResult ApplyMotionChange(EntityHandle entity, MotionPlan plan, long nowTick)
         {
             if (predictionEnabled)
@@ -417,7 +423,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         movement.Commit();
         denseRows.Append(handle);
         AddLiveEntity(handle);
-        if (!SyncRouterFromA08(handle))
+        if (!SyncRouterFromA08(handle, allowReuse: false))
         {
             return default;
         }
@@ -487,13 +493,15 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private WriteStatus SetPositionCore(EntityHandle entity, Position position, int acceptedWriteCount)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot snapshot))
         {
             return WriteStatus.InvalidHandle;
         }
         bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : backend.ReadRegisteredCells(entity);
-        SafetySampleResult result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
+        SafetySampleResult result = atomicHostActive
+            ? safety.ApplyOrdinarySampleFromSnapshot(entity, position, dueBook.NowTick, acceptedWriteCount, in snapshot)
+            : safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
         switch (result.Status)
         {
             case SafetySampleStatus.PoseOnly:
@@ -511,7 +519,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
                 InvalidateExplicitCoverage(entity);
-                if (!CancelCurrentAppointment(entity))
+                // 无预测的原子批仅在同代且无预约、无待裁决票时省去空撤销。
+                bool idleWithoutPrediction = transactionStaging && atomicHostActive && !options.PredictionEnabled
+                    && dueBook.IsCurrentSlotIdle(entity);
+                if (!idleWithoutPrediction && !CancelCurrentAppointment(entity))
                 {
                     return WriteStatus.Conflict;
                 }
@@ -1282,7 +1293,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     private bool IsLiveEntity(EntityHandle entity)
     {
-        return TryGetMaintenanceEntity(entity, out _);
+        return movement.ContainsEntity(entity, latest: atomicHostActive);
     }
 
     private CellKey[] GetCells(EntityHandle entity)

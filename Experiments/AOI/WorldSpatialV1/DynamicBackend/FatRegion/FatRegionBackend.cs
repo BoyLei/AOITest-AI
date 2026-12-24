@@ -763,7 +763,7 @@ public sealed class FatRegionBackend
         return horizonSeconds > 0 && double.IsFinite(horizonSeconds);
     }
 
-    /// <summary>紧盒未被实际登记格覆盖时交给重建路径；同层扩边前后闭格范围相同才复用逐格证明。</summary>
+    /// <summary>单格内沿用已覆盖外盒的包含证明；其余紧盒逐格核实，未覆盖时交给重建路径。</summary>
     private bool TrySelectFatBoundsWithinCoverage(EntityRegion region, RealPose pose, WorldBounds tightBounds,
         out WorldBounds selected)
     {
@@ -772,11 +772,26 @@ public sealed class FatRegionBackend
         {
             return false;
         }
-        FatCoverageRules.GetCellRange(tightBounds, settings.Layer, settings.CellWidth,
-            out int minX, out int maxX, out int minZ, out int maxZ);
-        if (!FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ))
+        int minX;
+        int maxX;
+        int minZ;
+        int maxZ;
+        if (region.Cells.Count == 1 && region.OrderedCells[0].Layer == settings.Layer
+            && region.FatBounds.Contains(tightBounds))
         {
-            return false;
+            // 已登记的唯一闭格覆盖原外盒，包含在其中的有效紧盒也只能落在该格。
+            CellKey cell = region.OrderedCells[0];
+            minX = maxX = cell.X;
+            minZ = maxZ = cell.Z;
+        }
+        else
+        {
+            FatCoverageRules.GetCellRange(tightBounds, settings.Layer, settings.CellWidth,
+                out minX, out maxX, out minZ, out maxZ);
+            if (!FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ))
+            {
+                return false;
+            }
         }
 
         WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin).Bounds;
@@ -1006,7 +1021,11 @@ public sealed class FatRegionBackend
         FatCoverageRules.GetCellRange(sweep, settings.Layer, settings.CellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
         double best = double.PositiveInfinity;
         double tolerance = 1e-12 * Math.Max(1.0, horizonSeconds);
-        for (long x = minX; x <= maxX; x++)
+        // 先扫起始盒所在列，再向运动方向推进。反向长盒也能在首个缺格前省去整列的求交。
+        bool reverseX = velocity.X < 0;
+        long stepX = reverseX ? -1L : 1L;
+        long stopX = reverseX ? (long)minX - 1 : (long)maxX + 1;
+        for (long x = reverseX ? maxX : minX; x != stopX; x += stepX)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.951", 1);

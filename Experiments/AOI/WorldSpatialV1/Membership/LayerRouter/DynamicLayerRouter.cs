@@ -169,6 +169,15 @@ public sealed class DynamicLayerRouter
     /// <summary>当前走 Large 路径的实体数量。</summary>
     public int LargeEntityCount => CountRoute(DynamicRoute.Large);
 
+    /// <summary>同步单个实际格时，路线、四至和当前代正式成员必须同时吻合。</summary>
+    internal bool HasCurrentSingleFine(EntityHandle entity, int x, int z)
+    {
+        return policy.FineCellLimit > 0 && IsOwned(entity) && routes.TryGetValue(entity, out RouteEntry entry)
+            && entry.Route == DynamicRoute.Fine && entry.MinX == x && entry.MaxX == x
+            && entry.MinZ == z && entry.MaxZ == z
+            && membership.HasCurrentSingleMember(entity, new CellKey(IndexLayer.Fine, x, z));
+    }
+
     /// <summary>
     /// 按完整实际细格覆盖与当前阈值选择唯一正式路径并原子更新成员：
     /// 先用完整覆盖计数，Fine 超限时用同一覆盖映射完整粗格尝试 Coarse，仍超限则走 Large 并保存保守外包证明；
