@@ -1,68 +1,87 @@
 # A22 Benchmarks/Cloud 本地基准工具链接口与边界
 
-本目录是 A22 的本地可做部分：不联网、不开云、不上传、不部署、不调用旧 L1/004.2 数据；本地运行只作工具链冒烟，不宣布 P01 通过，也不构成性能结论。正式云 Linux 固定机 P01 仍需用户另行授权后执行。
+**现行基准为 Fish-only 双臂，主线尚待统一验收。** 本文按 Mac A22 提交 `9c945e6fe9387c9ad8d8800c8f6f478d3017aa91` 说明工具行为。固定 FishMMO 时间轮后，只比较开启和关闭预测的端到端工作量与耗时净差 `F1-F0`。该差值包含预测、预约、到期处理和空间重核等工作的变化，不能据此推断更换后端的收益或时间轮自身的耗时。
 
-## 1. 真实边界与已发现缺口
+[已审 C2 计划](../../../../../Docs/WorldSpatialV1/plan/C2.md)及其评审、历史报告和 [原始证据](evidence/) 保留当时的实验设计与结果。旧臂、旧会话和 L1/004.2 数据均不纳入现行配对、复算或续跑。
 
-- 真实世界入口固定为 A24 `PublicAoiWorld`（`WorldSpatial.V1.Integration.PublicFacade`）；运行器不复制宿主、provider、桶、观察者或影子真值，只经公开 API 驱动，并读取公开只读诊断计数。Reference/FishMMO 均经真实 `DeadlineProviderKind` 与 public `ProviderId` 核对，记录实际开关与 provider 并拒绝静默回退。
-- **R0 开关门（发布依赖）**：`BenchmarkPredictionOption` 通过反射绑定 `DeadlineHostOptions.PredictionEnabled`，并在构造世界后回读核对。若当前已发布宿主不具备该属性，R0 保持 `Blocked`（`P01-GAP-R0-PREDICTION-SWITCH`）：请求包含 R0 的会话在世界创建前被拒绝，不伪造计时/差值；R1/F1 沿用旧默认 On。A23 推送 `PredictionEnabled`（默认 true，false 为关预测）后，重编译本工具链即可自动真实设置 `PredictionEnabled=false` 运行 R0；此时 `BenchmarkR0EvidenceValidator` 与独立复算同时强制 Boundary/Issued/Certificate/预测预约/到期投递为 0、输入仍为 GuaranteedLinear、普通样本全部走实际 Recheck 而非 PoseOnly。未以 `InstantaneousOnly` 或改输入假关。
-- 等待依赖（本轮未改已发布源码）：A23 `aoi-c2/a23-r0` 的 `PredictionEnabled` 推送与调度通知前，本树基线只能编译运行 R1/F1 与 R0 证据校验合成用例；待推送后再在最新 dev 上编译验证 R0 实接并跑正式全量三臂。
+## 1. 双臂与真实时间轮
+
+| [臂目录](BenchmarkArm.cs#L72-L98) | 预测策略 | `PredictionEnabled` | 实际后端 | 本夹具中的预测到期 |
+| --- | --- | --- | --- | --- |
+| F0 | 关闭预测 | `false` | FishMMO | 每帧为 0，普通位置样本逐个重核 |
+| F1 | 开启预测 | `true` | FishMMO | 按存活实体的有效预约逐帧核对 |
+
+[运行器](BenchmarkWorldRunner.cs#L120-L133) 通过 `BenchmarkHostProfile.CreateOptions` 设置 [A23 预测开关](../../Integration/Deadline/DeadlineHostTypes.cs#L29)（默认开启），用 `BenchmarkPredictionOption.Read` 回读后再构造 A24 `PublicAoiWorld`。每次运行都经 `DeadlineAoiHost → EntityDueBook → DeadlineProviders.Create` 装配独立的 [FishMMO 时间轮](../../Deadline/Providers/DeadlineProviders.cs#L92-L120)。世界会话内后端固定，无运行时回退。
+
+两臂的 [回执](BenchmarkRecords.cs#L272-L282) 都须记录 `predictionOptionAvailable=true`，`appliedPredictionEnabled` 与该臂的 `predictionEnabled` 一致。`requestedProvider` 和 `actualProviderKind` 均为 `FishMMO`，`actualProviderId` 为 `fishmmo-timerwheel-1155a0dee2f9`。后端不符或中途切换即失败。
+
+当前源码已提供开关。若臂目录检测不到可写开关，则将 F0 标为 `Blocked`（`P01-GAP-F0-PREDICTION-SWITCH`）。含阻塞臂的会话只写阻塞记录，不启动世界或生成差值。不能用降低运动可信度、删减输入或只改标签模拟关预测。
 
 ## 2. 固定夹具（fixture）
 
-- `BenchmarkFixtureCatalog` 固定 48 个场景：移动 0/10/100% × 观察者 0/1/2/3（2 与 3 覆盖 2+）× 视域密度 Sparse/Dense × 到期 Simultaneous/Dispersed；`entityCount=17689`（133×133 格心，格宽 8m，位置 4.5+8k，安全余量 0.25m）、`deathBirth=64`（tick60 移除尾部 64 并创建 64 个新 ID）、固定种子 `20261224`、固定 11 帧 tick 0/20/40/60/80/100/120/140/160/180/200。
+- `BenchmarkFixtureCatalog` 固定 48 个场景：移动 0/10/100% × 观察者 0/1/2/3（2 与 3 覆盖 2+）× 视域密度 Sparse/Dense × 到期 Simultaneous/Dispersed；`entityCount=17689`（133×133 排列，格宽 8m，位置 4.5+8k，安全余量 0.25m）、`deathBirth=64`（tick60 移除尾部 64 并创建 64 个新 ID）、固定种子 `20261224`、固定 11 帧 tick 0/20/40/60/80/100/120/140/160/180/200。
 - 帧段：`First`（tick0 登观察者+创建全部初始实体）、`Command`（tick20 初始 SetMotion；tick60 采样+死亡/出生；tick100 采样+更新观察者+续签 SetMotion）、`Normal`（无到期普通采样/期末保守采样）、`Due`（分散到期非峰值）、`Peak`（同时到期 tick80/tick180）。
-- 形状包含单位盒、半径 0.75m 球、每 4096 个索引一个 40m×40m 多格巨物；速度约 0.04–0.05m/s，200ms 内不触边，预期到期 tick 由夹具独立模拟（不调用产品函数）得到，并在运行时与 `ProcessedDueCount` 增量逐帧核对。A09/A10 更长期限/更严外部期限等高风险边界仍由 A21/A10 既有独立验收与后续云端固定输入覆盖。
-- 哈希绑定：`fixtureHash = SHA256("A22-Fixture-v1\n" + spec.CanonicalText() + "\n" + hostProfile.CanonicalText())`；`scriptSha256` 对实际生成脚本（帧/操作/位置/形状/计划）规范文本做 SHA-256；`sourceTreeSha256` 对 `Experiments/AOI/WorldSpatialV1` 下相对排序的 `.cs/.csproj/NuGet.Config`（排除 bin/obj/evidence/tests）逐文件哈希合并。固定 `BenchmarkHostProfile`：格宽8、余量0.25、Coarse、1000 ticks/s、预测上限200、容量=entityCount+deathBirth+16、区域200/300/500、Fish 256槽、A07阈值64/16/2。
+- 形状包含单位盒、半径 0.75 米的球，以及每 4096 个索引一个的 40×40 米多格物体。更长预测期限和更严外部期限等边界仍按 A09/A10、A21 的独立验收范围核对。
+- [夹具](BenchmarkFixture.cs#L542-L646) 在实体到期所在的采样区间跳过该实体的普通位置写入，避免先撤销到期票。tick 100 保留位置与续签输入。两臂使用相同操作，所有 `SetMotion` 均为 `GuaranteedLinear`。独立模拟先处理同批移除与换计划，再统计仍有效的到期预约。
+- **分段相同，到期数按臂核对。** 两臂沿用相同的[夹具分段](BenchmarkWorldRunner.cs#L76-L82)。例如，夹具在 tick 80 有同时到期的实体时，F0、F1 都标为 `Peak`，但 F0 的 `expectedDue` 恒为零，F1 使用夹具模拟值。每臂每帧均要求 `processedDueDelta == expectedDue`，零移动场景两臂均无预测到期。
+- 夹具哈希为 `fixtureHash = SHA256("A22-Fixture-v1\n" + spec.CanonicalText() + "\n" + BenchmarkHostProfile.CanonicalText(spec))`。`scriptSha256` 对实际生成脚本（帧/操作/位置/形状/计划）规范文本做 SHA-256。`sourceTreeSha256` 对 `Experiments/AOI/WorldSpatialV1` 下相对排序的 `.cs/.csproj/NuGet.Config`（排除 bin/obj/evidence/tests）逐文件哈希合并。`BenchmarkHostProfile` 固定格宽8、余量0.25、Coarse、1000 ticks/s、预测上限200、容量=entityCount+deathBirth+16、区域200/300/500、Fish 256槽、A07阈值64/16/2。
 - 本地冒烟可用 `--local-smoke --entities N` 使用同生成器缩减实体数；fixtureHash 改变且 `localSmoke=true, p01Eligible=false`，不得与正式 17,689 夹具结果混用。
 
-## 3. 三臂、串行交错与原始记录
+## 3. 串行交错与原始记录
 
-- 臂目录：R0（预测关+Reference，Blocked）；R1（预测开+Reference，Available，期望 providerId=`reference-deadline-m1`）；F1（预测开+FishMMO，Available，期望 providerId=`fishmmo-timerwheel-1155a0dee2f9`）。
-- 顺序：预热轮按请求顺序运行全部臂且不计入统计；测量轮按固定种子/轮次轮换正反序：`start=(round/2)%n` 前向旋转，奇数轮反转；实际运行清单写入 `session.json` 的 `runs`（预热 + 每轮每臂一条）。
-- 每个非空运行目录写入 `receipt.json`、`trace.jsonl`、`run.log`。A00 延迟发布迁移：每帧先按脚本受理输入（预留身份/观察者句柄同批可写），随后一次 `world.Tick(plan.Tick)` 统一提交输入与到期，再执行公开只读探针；独立预期按批末最终状态重算，不把 Tick 前半成品当真值。`trace.jsonl` 每帧记录：
-  - 计时 `durationTicks` 与当前线程分配 `allocatedBytes`（`Stopwatch.GetTimestamp`、`GC.GetAllocatedBytesForCurrentThread`）；计时区覆盖公开写/观察受理、一次 `world.Tick` 与公开只读访问，排除快照/摘要/日志/复算/oracle/文件写入。本阶段仅源码调整/编译与静态检查，不运行基准。仅测量当前线程分配；GC 收集采样与跨线程分配未验证。
-  - 输入与实际写：各操作种类计数、`actualWrites`、`operationRejectCount`、操作返回状态摘要；公开访问：GetVisible/GetPreload/GetState/ReadPublishedCell 调用与写入数；回调批/变化数与无序校验和；`expectedDue/processedDueDelta/rejectedDueDelta`；公开诊断增量：PoseOnly、IssuedCertificates、BoundaryPrediction、A08 Recheck/Rebuild/Expansion/Truncation、RegistrationScalar、BodyBuild、Precision*、LayerCoverage、LargeObserverDiff、SubscriptionCellReads、DenseTailSwap、PublishFailures/ObserverSyncFailures。
-  - 独立输入真值与语义摘要：逐实体公开快照与脚本最近写入位置/形状/存在性核对计数；观察者区带/Visible/Preload 批读排序摘要；`frameDigest` 仅含用户可观察语义与到期/操作状态，不含 provider、耗时或绝对路径。
-- R1 与 F1 逐帧同义核对：要求同夹具/脚本/源哈希、同为预测开、不同真实 provider、各帧 tick/segment/expectedDue/processedDueDelta/operationStatusDigest/entityDigest/observerDigest/frameDigest/coverageDigest 相等；否则标记不可比及首个差异，不做单因归因。R0 路径额外记录 `inputSetMotionGuaranteedLinear`、`certificatePresentCount`、`appointmentPresentCount`、`coverageDigest`、`expectedDue=0`（Off 无预测到期），R0/R1 的注册覆盖与可观察语义差异由复算器 `r0r1` 段单独披露；只称策略工作范围净差，不称等义加速。
+[会话运行器](BenchmarkSessionRunner.cs#L87-L189) 按请求顺序预热，预热只校验、不计入统计。[测量顺序](BenchmarkValidation.cs#L19-L41) 从第 0 轮起按 `(round / 2) % n` 旋转（整数除法，`n` 为臂数），奇数轮再反转。固定全量计划的预热顺序为 F0 → F1，三轮测量依次为 F0 → F1、F1 → F0、F1 → F0。`session.json`（`A22-Session-v2`）的 `runs` 保存实际清单，`pairs` 按轮记录 F0 与 F1。
+
+每个运行目录保存 `receipt.json`（`A22-Receipt-v2`）、`trace.jsonl` 和 `run.log`。每帧先受理脚本输入，再调用一次 [`world.Tick(plan.Tick)`](../../Integration/PublicFacade/PublicAoiWorld.cs#L548-L570)，最后读取公开结果。宿主在[同一批次](../../Integration/PublicFacade/PublicFacadeBatch.cs#L173-L231)内推进时间、应用输入、处理有效到期项并发布。时间轮只负责交付到期项，[宿主按当前实际姿态重核](../../Integration/PublicFacade/PublicFacadeBatch.cs#L636-L694)，再决定续签或取消。
+
+- **计时与分配**　[计时区](BenchmarkWorldRunner.cs#L177-L339) 覆盖输入受理、一次 Tick 和公开读取。`durationTicks` 来自 `Stopwatch.GetTimestamp`，`allocatedBytes` 来自 `GC.GetAllocatedBytesForCurrentThread`。批末快照与脚本真值核对、实体和观察者摘要、日志、文件写入与复算都在计时外。
+- **工作量**　[逐帧记录](BenchmarkWorldRunner.cs#L341-L389) 包括输入、实际写入和拒绝数，GetVisible、GetPreload、GetState、ReadPublishedCell 等公开访问，回调批次、变化数与校验和，`expectedDue`、`processedDueDelta`、`rejectedDueDelta` 及空间重核、重建、精判、发布和观察者同步等诊断增量。
+- **[F0 证据](BenchmarkValidation.cs#L230-L295)**　边界预测、签发、现存证书、预测预约、PoseOnly 和已处理到期均为零。`recheckSamplesDelta == inputSetPosition`，且实际 `recheckCountDelta >= inputSetPosition`。
+- **[F1 证据](BenchmarkWorldRunner.cs#L420-L444)**　有 `SetMotion` 输入的帧要求边界预测增量、签发增量、现存证书数和预约数均大于零。两臂均须满足 `inputSetMotionGuaranteedLinear == inputSetMotion`、`actualWrites == inputOperations`，并核对提交结果和到期计数。
 
 ## 4. 独立复算器（Recompute）
 
 - 独立工程 `Recompute/Recompute.csproj` 不引用产品程序集，仅读原始 `session.json` 与各运行 `receipt.json/trace.jsonl/run.log`。
-- 校验：JSON 结构、任务/场景/夹具/脚本/源树绑定、真实 provider/开关/退出码/首差异、trace 与 receipt 哈希、framesHash、逐帧到期一致、语义 mismatch 计数为 0、绝对路径脱敏、实际运行清单与轮换顺序一致。
-- 固定公式（`A22-Recompute-v1`）：样本为每帧 `durationTicks*1000/frequency` 毫秒；均值为 `sum(x)/n`；P95/P99 为升序最近秩 `ceil(p*n)-1`；方差为总体方差 `sum((x-mean)^2)/n`；标准差为其平方根；同时报告升序原始分布、分配均/总/最大与原始计数合计。按臂/分段池化统计，并按配对轮次计算三组差值：
-  - `R1-R0`、`F1-R1`、`F1-R0`；每组每指标先在各轮算 `metric(armA,round)-metric(armB,round)`，再报告配对轮数、均值/最小/最大差与逐轮明细；指标含 meanMs/P95Ms/P99Ms/maxMs/meanAllocatedBytes。
-  - 任一侧缺测（例如 R0 Blocked）标 `available=false` 并保留原因 `missing arm ... (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)`，不伪零。
-- 输出 `recomputed.json`、`recomputed.txt`、`recomputed.sha256`；哈希绑定 session/receipt/trace 与输入合并哈希。复算支持 R0/R1/F1 三臂差值（R1−R0、F1−R1、F1−R0），对 R0 强制证据规则（Off 不预测、全部普通样本实际重核、GuaranteedLinear 未降级），并输出 `r0r1` 覆盖/语义差异帧与不可比披露。自测用合成已知样本与真实小会话原始 trace 独立对照公式/排序/分位/差值/排序清单/可比性/脱敏/R0 门。
+- [Recompute](Recompute/RecomputeEngine.cs#L184-L281) 只接受状态为 `CompletedLocal` 的会话，核对版本、运行顺序、开关、后端、退出码、首个差异、帧哈希、逐帧输入、到期与回执合计、真值偏差和路径脱敏。旧版会话、退役臂、阻塞或失败会话均拒绝复算。输出 `recomputed.json`、`recomputed.txt`、`recomputed.sha256`，保留会话、回执、轨迹及合并输入哈希。
+
+1. **确认能否配对。** `f0f1Comparable=true` 表示同源、同夹具、同脚本、同一真实后端且开关方向正确。逐帧对齐帧号、tick 和分段，[复算](Recompute/RecomputeEngine.cs#L744-L780)还核对输入总数及 `SetMotion`、`SetPosition` 数量。配对失败时不能给出有效双臂差值。
+2. **分别看覆盖与可观察结果。** [`f0f1` 段](Recompute/RecomputeEngine.cs#L818-L878) 用 `coverageDigest` 比较注册覆盖，用操作状态、实体、观察者摘要及回调变化数和校验和比较语义。`coverageMatches` 与 `semanticMatches` 分别给出比对结果，`coverageDiffFrames` 与 `semanticDiffFrames` 列出差异帧。`frameDigest` 还包含到期和覆盖信息，跨臂不要求相等。配对成功不保证语义相同，有差异时须披露，不能声称等义加速。
+3. **按分段计算 `F1-F0`。** [`A22-Recompute-v2`](Recompute/RecomputeStatistics.cs#L42-L49) 以 `durationTicks*1000/stopwatchFrequency` 换算毫秒。每臂分段报告升序样本、均值、最近秩 P95/P99（升序下标 `ceil(p*n)-1`）、最大值、总体方差和标准差，另列分配均值、总量、最大值及工作量计数合计。
+
+每段按轮用开启预测的指标减去关闭预测的指标，负值表示开启预测时该指标较低。复算器只输出[这一组差值](Recompute/RecomputeEngine.cs#L1023-L1034)，对 `meanMs`、`p95Ms`、`p99Ms`、`maxMs` 和 `meanAllocatedBytes` 分别列出配对轮数、逐轮差值及均值、最小值和最大值。单臂诊断会话缺少配对，差值指标为 `available=false`，均值和极值为 `null`，不能补零。
 
 ## 5. 本地命令
 
-在仓库根执行：
+以下仅说明 [CLI](BenchmarkRunner/Program.cs#L397-L409) 用法，假定在仓库根目录且已有对应 Release 产物。示例中的冒烟输出与全量目录应分开，均不得指向历史证据。
 
 ```sh
-dotnet build Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/SelfTest/SelfTest.csproj -c Release
-dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/SelfTest/bin/Release/net10.0/SelfTest.dll
-dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/SelfTest/bin/Release/net10.0/SelfTest.dll --fault <wrong-provider|absolute-path|missing-due|wrong-order|noncomparable|bad-percentile|r0-fake-off-predicts|r0-only-flag|r0-instantaneous-only|r0-off-no-recheck|on-default-changed>
-dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll --list
-dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll --arms
-dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll --session --scenario p01-move100-obs2-dense-dispersed --arms R1,F1 --rounds 2 --warmup 1 --local-smoke --entities 256 --death-birth 16 --out <本地目录> --source-root Experiments/AOI/WorldSpatialV1
-dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/Recompute/bin/Release/net10.0/Recompute.dll --session <本地目录>
+root=Experiments/AOI/WorldSpatialV1
+cloud="$root/Benchmarks/Cloud"
+runner="$cloud/BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll"
+dotnet "$runner" --list
+dotnet "$runner" --arms
+dotnet "$runner" --orchestrate --plan --out A22-plan --source-root "$root"
 ```
 
-云端正式三臂（需 R0 开关发布且用户授权后）：`BenchmarkRunner --session --scenario <场景> --arms R0,R1,F1 --rounds 3 --warmup 1 --out <云机会话目录> --source-root Experiments/AOI/WorldSpatialV1`，随后对同一目录运行 `Recompute --session`。
+`--list` 和 `--arms` 可单独查询目录。`--manifest`、`--session`、`--orchestrate` 三种模式互斥。只有 `--session` 可指定 `--arms`、`--rounds`、`--warmup`、`--seed`。默认双臂为 `F0,F1`，单场景默认 1 轮预热、2 轮测量。以下示例沿用上面的变量，缩减夹具并独立复算，`localSmoke=true`、`p01Eligible=false`。
 
+```sh
+dotnet "$runner" --session --scenario p01-move100-obs2-dense-dispersed \
+  --arms F0,F1 --rounds 2 --warmup 1 --local-smoke --entities 256 --death-birth 16 \
+  --out A22-smoke --source-root "$root"
+dotnet "$cloud/Recompute/bin/Release/net10.0/Recompute.dll" --session A22-smoke
+```
 
-## 5.1 全量 P01 编排与可校验续跑（方案 A 准备）
+[作者自测](SelfTest/Program.cs#L67-L101) 可用 `dotnet "$cloud/SelfTest/bin/Release/net10.0/SelfTest.dll" --fault f0-only-flag` 单独注入负控。现行名称见 [FaultChecks.cs](SelfTest/FaultChecks.cs)，包括 `f0-fake-off-predicts`、`f0-only-flag`、`f0-instantaneous-only`、`f0-off-no-recheck`、`legacy-session-schema` 和 `legacy-arm-label`。历史负控记录不代表当前版本已通过。
 
-- 固定清单 `BenchmarkFullP01.Plan`：48 个 `BenchmarkFixtureCatalog` 场景固定顺序，三臂 R0/R1/F1，各 1 预热 + 3 正式轮，每场景 12 次、总 576 次；固定种子 20261224。`manifestHash` 对固定清单规范文本（`A22-P01-Manifest-v1`，含每场景 fixtureHash/顺序/配置）做 SHA-256；`plan-manifest.json` 绑定完整清单。
+## 5.1 全量 P01 编排与可校验续跑
+
+[固定计划 `BenchmarkFullP01.Plan`](BenchmarkOrchestrationPlan.cs#L382-L409) `A22-P01-full-v2` 按目录顺序执行 48 个场景。每场景两臂各 1 轮预热、3 轮测量，共 8 次。全量为 **384 次**（96 次预热、288 次测量）。`plan-manifest.json`（`A22-P01-Manifest-v2`）绑定清单、顺序、配置和夹具哈希。当前环境标识为 `local-mac-not-cloud`。
+
 - CLI：`BenchmarkRunner --orchestrate --plan --out <目录> [--source-root <路径>]` 只读预检，逐场景输出 `skip/run/rerun/blocked` 与原因，不创建/修改任何文件；`BenchmarkRunner --orchestrate --run --out <目录> ...` 串行执行并支持断点续跑。若任一请求臂 Blocked 且存在待运行场景，run 在创建任何世界/写入前以 exit3 拒绝。
 - 每个场景独立目录 `<out>/<scenarioId>/`：`session.json`、每运行 `receipt.json/trace.jsonl/run.log`、`recomputed.json/txt/sha256`、`environment-samples.jsonl` 与 `scenario-manifest.json`。场景 manifest 绑定 plan/manifestHash、源树哈希、fixture/script、预期/实际运行 ID 与 provider ID/顺序、全部证据文件哈希、环境采样哈希与计时分离。根目录 `progress.json` 原子写入（temp+move）记录固定场景状态、完成列表、当前/下一场景、开始/结束/耗时、实际运行清单（每场景+全局扁平）、环境采样引用与校验结果；`orchestration-audit.jsonl` 追加审计事件。
-- 续跑强校验：重新读取 evidence 并核对 plan/source/fixture/script/arms/rounds/seed/manifest 哈希、session 运行顺序、每 receipt 绑定与真实 provider、文件哈希、环境采样哈希、fresh independent `RecomputeEngine.Recompute` 与存储 `recomputed.json/txt/sha256` 完全一致、计时字段与进度记录一致；仅完整且全部通过才 `skip` 且不重写证据。缺文件/半场景/哈希或版本不符/损坏复算/场景 manifest 篡改→不跳过：隔离移动到 `<out>/quarantine/<scenario>-<时间戳>[-n]` 并审计后重跑；全局 progress 篡改/配置不符/源树不匹配→fail-closed `Invalid` exit4，不执行不覆盖。progress 缺失但场景证据完整时可校验后采纳，不重跑。
+- [续跑校验](BenchmarkOrchestrator.cs#L355-L584) 重新核对计划、源树、夹具、脚本、双臂顺序、回执中的开关和实际后端、文件及环境采样哈希、计时与进度，并独立复算比对已存的三份输出。证据完整且一致才跳过。缺失进度时可采纳校验通过的场景。执行模式将不完整或损坏的场景目录移入 `quarantine/` 后重跑。[全局清单或进度配置不匹配](BenchmarkOrchestrator.cs#L1386-L1430) 时返回 `Invalid`（退出码 4），不覆盖原目录。
 - 环境与开销分离：`BenchmarkEnvironmentSampler` 在场景前/后与每次运行前/后记录 loadavg、活跃进程数/前三个进程工作集名、可观测 `pmset -g therm`（不杀进程、不抢占），运行中后台低开销轮询 loadavg；采样自身毫秒开销单列。场景 manifest `timings` 分离 `fixturePreparationSeconds`、`buildFirstFrameMs`（First 建场帧）、`measurementWarmupMs`/`measurementFormalMs`（非首帧测量）、`traceAlgorithmMs`（trace 帧时长合计，保持原测量口径）、`sessionWallSeconds`、`verificationSeconds`（复算/哈希/manifest/校验）、`environmentSamplingOverheadMs`、`totalScenarioWallSeconds` 与 `orchestrationOutsideTraceSeconds`；验证/日志/采样不进入帧计时，首帧仍留在 trace 且另列，不宣称稳定加速。
-- 负控增加 `orch-skip-no-validate`、`orch-tamper-still-skip`、`orch-repeat-completed`、`orch-verification-in-timing`，与既有 R0/负控合计 15 项；逐条 ASSERT 输出，负控均以指定 `FAIL neg.*` exit1 并撤除后全绿。
 
-## 6. 未验证与不做
+## 6. 验收状态
 
-- 未执行云 Linux 固定机、不上传、不部署、不开云付费实例；本地数字只是小夹具冒烟，不是 P01 结论。
-- 未实现/未验证：R0 真实关预测、云端串行交错多轮正式证据、真实云端 GC/跨线程分配、Unity Editor/PlayMode、无已批准预算不设毫秒放行线、旧 L1/004.2 数据替换、大范围 48 场景云上时长。
-- 不修改已发布源码、Contracts、A21/A23/A24、其他卡、保留测试隔离目录或全局设置；不改默认行为，不替代 A21 功能独立验收。
+Mac 分支上的工具链变更仍待主线统一验收。[单场景 `p01Eligible`](BenchmarkSessionRunner.cs#L51-L62) 要求双臂、非冒烟、默认种子和 17,689 个实体。该标记、`CompletedLocal` 或复算成功都不能单独证明 P01 通过。正式云端 Linux 固定机测量须在 A21 功能验收通过并另获授权后进行。运行器不负责联网、开云、上传或部署。本文不提供性能结论。Unity Editor/PlayMode、GC 收集、跨线程分配及云端全量时长均未在本次文档同步中验证。未经批准不设毫秒放行线，不更改默认行为。
