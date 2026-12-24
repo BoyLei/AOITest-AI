@@ -15,3 +15,14 @@ dotnet bin/Release/net10.0/WorldSpatial.Independent.StaticCombinedCampaign.dll -
 - 填 L 凹槽的负控仅改变第 2 帧预言机期望（包及产品不变），须 exit 1，首红 `frame.final.static.single`，frame 2。
 - 丢静态事件负控仅模拟检查端少收到首个真实静态 Recorder 事件，须 exit 1，首红 `delta.A17.static`，frame 1。不冒称修改过产品或阻塞真实流。
 - 仅真实粗态、占格/原形、通知和身份连续组合验证。此版真实 A21 driver 未公开静态 typed 精判入口；本测试不通过反射、伪造可信程序集名称或额外复制世界绕过，不代表完整 E08/A21 静态精裁剪验收。无性能计时、不改产品。
+
+## A21 trusted 静态精判补充模式
+
+在真正的 A21 程序集加入 `StaticObserverCampaign.Probe`，借用既有受信 E08 接线和真实 BoxPrecisionView。它只读同一 PublicAoiWorld 的已提交粗态/精判结果/缓存诊断，不造额外世界、不改变公共 AOI 合同。原17帧粗态和双流模式不变；单独运行：
+
+```sh
+dotnet bin/Release/net10.0/WorldSpatial.Independent.StaticCombinedCampaign.dll --precision
+dotnet bin/Release/net10.0/WorldSpatial.Independent.StaticCombinedCampaign.dll --precision-negative-hole
+```
+
+正例实际 L 臂/凹洞/有限Y、球角、Large真实体积与完整格证明；同视觉版本缓存、同粗格新视域失效、无关动态版不清缓存、场景/观察者代次失效及新代独立、隐藏/foreign拒绝，检查粗态版本不写回、动态 B 不构建。负控仅把 L 凹洞的独立预期改成可见，须精准拒绝。不运行整套或性能。

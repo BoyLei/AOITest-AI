@@ -11,5 +11,6 @@
   <ItemGroup>
     <ProjectReference Include="../../../Integration/PublicFacade/WorldSpatial.A24.csproj" />
     <ProjectReference Include="../../../Integration/StaticPresentation/WorldSpatial.StaticPresentation.csproj" />
+    <ProjectReference Include="../../../Integration/World/WorldSpatial.A21.csproj" />
   </ItemGroup>
 </Project>
