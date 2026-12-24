@@ -194,7 +194,7 @@ public sealed partial class DeadlineAoiHost
     internal ReadCount PublicGetVisible(ObserverHandle observer, Span<EntityHandle> destination)
     {
         ThrowIfDisposed();
-        ReadCount count = subscriptions.GetVisible(observer, destination);
+        ReadCount count = subscriptions.ReadZone(observer, destination, Zone.Visible, stableLiveness: true);
         return new ReadCount(count.Status, count.Required, count.Written, publication.PublishedVersion);
     }
 
@@ -202,7 +202,7 @@ public sealed partial class DeadlineAoiHost
     internal ReadCount PublicGetPreload(ObserverHandle observer, Span<EntityHandle> destination)
     {
         ThrowIfDisposed();
-        ReadCount count = subscriptions.GetPreload(observer, destination);
+        ReadCount count = subscriptions.ReadZone(observer, destination, Zone.Preload, stableLiveness: true);
         return new ReadCount(count.Status, count.Required, count.Written, publication.PublishedVersion);
     }
 

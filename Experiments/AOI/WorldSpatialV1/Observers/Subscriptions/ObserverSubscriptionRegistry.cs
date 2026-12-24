@@ -1179,26 +1179,31 @@ public sealed class ObserverSubscriptionRegistry
         BatchCommitted?.Invoke(observer, subscriptionVersion, changes);
     }
 
-    private ReadCount ReadZone(ObserverHandle observer, Span<EntityHandle> destination, Zone target)
+    /// <summary>仅当宿主提供稳定且不抛异常的判活，并且目标可容纳全部记录时，跳过预先计数。</summary>
+    internal ReadCount ReadZone(ObserverHandle observer, Span<EntityHandle> destination, Zone target, bool stableLiveness = false)
     {
         if (!TryResolveAlive(observer, out ObserverSlot? slot))
         {
             return new ReadCount(ReadStatus.InvalidObserver, 0, 0, Version);
         }
+        bool singlePass = stableLiveness && destination.Length >= slot.Records.Count;
         int required = 0;
-        foreach (KeyValuePair<EntityHandle, EntityHits> pair in slot.Records)
+        if (!singlePass)
         {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.1033", 1);
-#endif
-            if (ZoneOfHits(pair.Value) == target && IsOwnedLive(pair.Key))
+            foreach (KeyValuePair<EntityHandle, EntityHits> pair in slot.Records)
             {
-                required++;
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.1033", 1);
+#endif
+                if (ZoneOfHits(pair.Value) == target && IsOwnedLive(pair.Key))
+                {
+                    required++;
+                }
             }
-        }
-        if (required > destination.Length)
-        {
-            return new ReadCount(ReadStatus.InsufficientCapacity, required, 0, Version);
+            if (required > destination.Length)
+            {
+                return new ReadCount(ReadStatus.InsufficientCapacity, required, 0, Version);
+            }
         }
         int written = 0;
         foreach (KeyValuePair<EntityHandle, EntityHits> pair in slot.Records)
@@ -1212,7 +1217,7 @@ public sealed class ObserverSubscriptionRegistry
                 written++;
             }
         }
-        return new ReadCount(ReadStatus.Complete, required, written, Version);
+        return new ReadCount(ReadStatus.Complete, singlePass ? written : required, written, Version);
     }
 
     private bool TryResolveAlive(ObserverHandle observer, [NotNullWhen(true)] out ObserverSlot? slot)
