@@ -12,6 +12,7 @@ using WorldSpatial.V1.ObserverSubscriptions;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Safety;
 using WorldSpatial.V1.Publication;
+using WorldSpatial.V1.StaticIndex;
 
 namespace WorldSpatial.V1.Integration.Deadline;
 
@@ -170,7 +171,7 @@ public sealed partial class DeadlineAoiHost
     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
-    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<bool> commitStatic)
+    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<StaticCommitStatus> beginStatic)
     {
         ThrowIfDisposed();
         // 版本已耗尽时不能再安全提交任何潜在变更；先拒绝，不取得或消耗真实到期票。
@@ -201,9 +202,14 @@ public sealed partial class DeadlineAoiHost
             {
                 return new PublicBatchTickResult(false, false, 0, applied, publication.PublishedVersion);
             }
-            if (commitStatic != null)
+            if (beginStatic != null)
             {
-                staticChanged = commitStatic();
+                StaticCommitStatus staticStatus = beginStatic();
+                if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+                {
+                    return new PublicBatchTickResult(false, false, 0, applied, publication.PublishedVersion);
+                }
+                staticChanged = staticStatus == StaticCommitStatus.Changed;
             }
             DrainDueInto(dueItems);
             if (!ProcessDueItems(dueItems, nowTick, ref processedDue))

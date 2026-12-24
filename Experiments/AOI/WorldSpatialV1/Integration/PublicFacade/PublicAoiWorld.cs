@@ -566,14 +566,30 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
             return TickStatus.Unchanged;
         }
         PublicBatchTickResult result;
+        bool staticCompleted = false;
         externalReadDepth++;
         try
         {
-            result = host.PublicCommitTick(nowTick, pending, staticIndex.CommitStaged);
+            result = host.PublicCommitTick(nowTick, pending, staticIndex.BeginStagedCommit);
+            if (result.Succeeded)
+            {
+                staticIndex.CompleteStagedCommit();
+                staticCompleted = true;
+            }
         }
         finally
         {
-            externalReadDepth--;
+            try
+            {
+                if (!staticCompleted)
+                {
+                    staticIndex.RollbackStagedCommit();
+                }
+            }
+            finally
+            {
+                externalReadDepth--;
+            }
         }
         if (!result.Succeeded)
         {
