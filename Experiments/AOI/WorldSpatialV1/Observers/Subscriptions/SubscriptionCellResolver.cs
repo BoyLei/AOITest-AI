@@ -77,7 +77,21 @@ public static class SubscriptionCellResolver
             int x = startX;
             while (true)
             {
-                if (footprint is null || footprint.ClassifyCell(CellRect(x, z, cellWidth)) != RegionCellRelation.Outside)
+                bool included = true;
+                if (footprint is not null)
+                {
+                    // 外部分类器失败属于本次视域解析拒绝；此时只构造临时格集合，未改正式订阅。
+                    ViewRect cell = CellRect(x, z, cellWidth);
+                    try
+                    {
+                        included = footprint.ClassifyCell(cell) != RegionCellRelation.Outside;
+                    }
+                    catch (Exception)
+                    {
+                        return null;
+                    }
+                }
+                if (included)
                 {
                     result.Add(new CellKey(layer, x, z));
                 }

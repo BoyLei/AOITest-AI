@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
+
+// 仅允许正式A24消费准备阶段已物化的内部订阅格，不扩大外部API。
+[assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.ObserverSubscriptions;
 
@@ -91,6 +95,16 @@ public sealed class ObserverSubscriptionRegistry
             return new SubscriptionUpdateResult(WriteStatus.InvalidHandle, SubscriptionDiff.Empty);
         }
         return ApplyCells(slot, SubscriptionCellResolver.ResolveKnownSets(visibleCells, preloadCells));
+    }
+
+    /// <summary>A24 apply只消费prepare的互斥格，保持原已发布观察者身份校验和增量订阅逻辑。</summary>
+    internal SubscriptionUpdateResult UpdateObserver(ObserverHandle observer, SubscriptionCellSet cells)
+    {
+        if (!TryResolveAlive(observer, out ObserverSlot? slot))
+        {
+            return new SubscriptionUpdateResult(WriteStatus.InvalidHandle, SubscriptionDiff.Empty);
+        }
+        return ApplyCells(slot, cells);
     }
 
     /// <summary>从当前成员源仅全量重建本观察者的局部订阅与计数，不扫描其他格/观察者；产生净区带批次。</summary>
@@ -285,6 +299,21 @@ public sealed class ObserverSubscriptionRegistry
         {
             return WriteStatus.InvalidInput;
         }
+        return InstallReservedCells(slot, cells);
+    }
+
+    /// <summary>A24 apply用prepare已物化的互斥格完成原预留登记，不再次调用外部视域分类器。</summary>
+    internal WriteStatus CommitReservedObserver(ObserverHandle handle, SubscriptionCellSet cells)
+    {
+        if (!TryResolveReserved(handle, out ObserverSlot? slot) || slot is null)
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        return InstallReservedCells(slot, cells);
+    }
+
+    private WriteStatus InstallReservedCells(ObserverSlot slot, SubscriptionCellSet cells)
+    {
         Dictionary<CellKey, HashSet<EntityHandle>> cellMembers = new();
         Dictionary<EntityHandle, EntityHits> records = new();
         foreach (CellKey cell in cells.VisibleSet)

@@ -174,7 +174,8 @@ public sealed partial class DeadlineAoiHost
     {
         ThrowIfDisposed();
         // 版本已耗尽时不能再安全提交任何潜在变更；先拒绝，不取得或消耗真实到期票。
-        if (publication.PublishedVersion == long.MaxValue || !ValidateBatchGeometry(operations))
+        if (publication.PublishedVersion == long.MaxValue || !ValidateBatchGeometry(operations)
+            || !TryPrepareObserverBatch(operations, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, publication.PublishedVersion);
         }
@@ -222,7 +223,7 @@ public sealed partial class DeadlineAoiHost
             movement.Handles.Commit();
             transactionStaging = previousStaging;
             CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
-            if (versionChanged && !SyncBatchObservers(operations, netChanges, publication.PublishedVersion))
+            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
             {
                 return new PublicBatchTickResult(false, versionChanged, processedDue, applied, publication.PublishedVersion);
             }
@@ -714,14 +715,27 @@ public sealed partial class DeadlineAoiHost
         return false;
     }
 
-    private bool SyncBatchObservers(IReadOnlyList<PublicBatchOperation> operations, CellDelta[] netChanges, long version)
+    /// <summary>本次Tick局部冻结的最终观察者格及既有处理顺序；不会持有外部分类器或已发布成员副本。</summary>
+    private sealed class PreparedObserverBatch
     {
+        public List<ObserverHandle> UpdateOrder { get; } = new List<ObserverHandle>();
+        public List<ObserverHandle> Removals { get; } = new List<ObserverHandle>();
+        public List<ObserverHandle> NewOrder { get; } = new List<ObserverHandle>();
+        public Dictionary<ObserverHandle, SubscriptionCellSet> Cells { get; } = new Dictionary<ObserverHandle, SubscriptionCellSet>();
+    }
+
+    /// <summary>按原最终视域规约顺序，先解析全部实际格；任一分类失败不能进入真实状态写阶段。</summary>
+    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations, out PreparedObserverBatch prepared)
+    {
+        prepared = null;
+        if (!HasObserverOperation(operations))
+        {
+            return true;
+        }
+        prepared = new PreparedObserverBatch();
         Dictionary<ObserverHandle, ViewSpec> updates = new Dictionary<ObserverHandle, ViewSpec>();
-        List<ObserverHandle> updateOrder = new List<ObserverHandle>();
-        List<ObserverHandle> removals = new List<ObserverHandle>();
         HashSet<ObserverHandle> removed = new HashSet<ObserverHandle>();
         Dictionary<ObserverHandle, ViewSpec> newViews = new Dictionary<ObserverHandle, ViewSpec>();
-        List<ObserverHandle> newOrder = new List<ObserverHandle>();
         for (int i = 0; i < operations.Count; i++)
         {
             PublicBatchOperation op = operations[i];
@@ -731,7 +745,7 @@ public sealed partial class DeadlineAoiHost
                     if (!newViews.ContainsKey(op.Observer))
                     {
                         newViews.Add(op.Observer, op.View);
-                        newOrder.Add(op.Observer);
+                        prepared.NewOrder.Add(op.Observer);
                     }
                     break;
                 case PublicBatchKind.UpdateObserver:
@@ -743,7 +757,7 @@ public sealed partial class DeadlineAoiHost
                     {
                         if (!updates.ContainsKey(op.Observer))
                         {
-                            updateOrder.Add(op.Observer);
+                            prepared.UpdateOrder.Add(op.Observer);
                         }
                         updates[op.Observer] = op.View;
                     }
@@ -751,22 +765,43 @@ public sealed partial class DeadlineAoiHost
                 case PublicBatchKind.RemoveObserver:
                     if (newViews.Remove(op.Observer))
                     {
-                        newOrder.Remove(op.Observer);
+                        prepared.NewOrder.Remove(op.Observer);
                     }
                     else if (PublicIsValidObserver(op.Observer) && removed.Add(op.Observer))
                     {
-                        removals.Add(op.Observer);
+                        prepared.Removals.Add(op.Observer);
                         updates.Remove(op.Observer);
-                        updateOrder.Remove(op.Observer);
+                        prepared.UpdateOrder.Remove(op.Observer);
                     }
                     break;
                 default:
                     break;
             }
         }
-        for (int i = 0; i < removals.Count; i++)
+        foreach (ObserverHandle observer in prepared.UpdateOrder)
         {
-            ObserverHandle observer = removals[i];
+            if (!SubscriptionCellResolver.TryResolveView(updates[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells))
+            {
+                return false;
+            }
+            prepared.Cells.Add(observer, cells);
+        }
+        foreach (ObserverHandle observer in prepared.NewOrder)
+        {
+            if (!SubscriptionCellResolver.TryResolveView(newViews[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells))
+            {
+                return false;
+            }
+            prepared.Cells.Add(observer, cells);
+        }
+        return true;
+    }
+
+    private bool SyncBatchObservers(PreparedObserverBatch prepared, CellDelta[] netChanges, long version)
+    {
+        for (int i = 0; prepared != null && i < prepared.Removals.Count; i++)
+        {
+            ObserverHandle observer = prepared.Removals[i];
             publication.UnregisterObserver(observer);
             dispatcher.RemoveObserver(observer);
             reducer.ClearObserver(observer);
@@ -786,10 +821,10 @@ public sealed partial class DeadlineAoiHost
         }
         subscriptions.ApplyMemberChanges(subscriptionChanges);
         List<ObserverSubscriptionUpdate> pendingUpdates = new List<ObserverSubscriptionUpdate>();
-        for (int i = 0; i < updateOrder.Count; i++)
+        for (int i = 0; prepared != null && i < prepared.UpdateOrder.Count; i++)
         {
-            ObserverHandle observer = updateOrder[i];
-            SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, updates[observer]);
+            ObserverHandle observer = prepared.UpdateOrder[i];
+            SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, prepared.Cells[observer]);
             if ((update.Status == WriteStatus.Queued) && subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
             {
                 pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
@@ -807,14 +842,10 @@ public sealed partial class DeadlineAoiHost
             PublishFailures++;
             return false;
         }
-        for (int i = 0; i < newOrder.Count; i++)
+        for (int i = 0; prepared != null && i < prepared.NewOrder.Count; i++)
         {
-            ObserverHandle observer = newOrder[i];
-            if (!newViews.TryGetValue(observer, out ViewSpec view))
-            {
-                continue;
-            }
-            if (subscriptions.CommitReservedObserver(observer, view) != WriteStatus.Queued)
+            ObserverHandle observer = prepared.NewOrder[i];
+            if (subscriptions.CommitReservedObserver(observer, prepared.Cells[observer]) != WriteStatus.Queued)
             {
                 observerSyncFailures++;
                 PublishFailures++;
