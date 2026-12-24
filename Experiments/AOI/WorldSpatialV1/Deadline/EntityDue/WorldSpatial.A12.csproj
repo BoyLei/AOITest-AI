@@ -8,6 +8,10 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WorldSpatial.A23" />
+    <InternalsVisibleTo Include="WorldSpatial.A24" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
     <ProjectReference Include="../../Prediction/Boundaries/WorldSpatial.A09.csproj" />
     <ProjectReference Include="../Providers/WorldSpatial.A11.csproj" />

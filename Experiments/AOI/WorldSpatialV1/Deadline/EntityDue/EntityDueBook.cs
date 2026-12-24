@@ -85,6 +85,41 @@ public sealed class EntityDueBook : IDisposable
     public long RejectedDue => rejectedDue;
 
     /// <summary>
+    /// 仅供真实宿主在批前按预约记录上界预留原有容器及物理槽；0 只检查调度器资源健康。
+    /// 正数请求为活跃逻辑记录上界，额外一格物理槽用于同槽新旧世代短暂共存。
+    /// </summary>
+    internal void ReserveForHost(int recordUpperBound)
+    {
+        ThrowIfDisposed();
+        DeadlineProviders.TryReserveCapacity(scheduler, 0);
+        if (recordUpperBound < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(recordUpperBound));
+        }
+        if (recordUpperBound == 0)
+        {
+            return;
+        }
+
+        int requiredPhysical = checked(recordUpperBound + 1);
+        if (requiredPhysical > DeadlineProviders.MaximumSafeCapacity)
+        {
+            throw new ArgumentOutOfRangeException(nameof(recordUpperBound));
+        }
+        int requiredReady = checked(readyDue.Count + recordUpperBound);
+        if (requiredReady > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(recordUpperBound));
+        }
+
+        appointments.EnsureCapacity(recordUpperBound);
+        scratchSlots.EnsureCapacity(recordUpperBound);
+        readyDue.EnsureCapacity(requiredReady);
+        // 水位仍由每个真实新槽按累计不同槽数预留；不按预期活体或最大ID增长。
+        DeadlineProviders.TryReserveCapacity(scheduler, requiredPhysical);
+    }
+
+    /// <summary>
     /// 为实体按运动版本与绝对到期时刻建立或重签预约。
     /// 更低运动版本拒绝；同运动版本只允许提前到期而不允许放宽；新运动版本可重签；
     /// 到期不晚于当前时刻时进入立即到期集而不向后推；同槽更高世代先签新再撤旧，低世代拒绝。
