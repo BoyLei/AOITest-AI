@@ -77,6 +77,11 @@ public static class CellDeltaRules
                 removed.Add(cell);
             }
         }
+        // 两个集合使用相同比较器，等长且没有移除项时也不会有新增项。
+        if (removed.Count == 0 && registered.Count == target.Count)
+        {
+            return target.Count;
+        }
         foreach (CellKey cell in target)
         {
             if (!registered.Contains(cell))
