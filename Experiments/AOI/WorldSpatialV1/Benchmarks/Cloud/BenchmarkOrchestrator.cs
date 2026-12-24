@@ -182,6 +182,7 @@ public static class BenchmarkOrchestrator
 
             pEntry.Status = "Pending";
             pEntry.Completed = false;
+            pEntry.Validated = false;
             pEntry.ManifestSha256 = "";
             pEntry.SessionSha256 = "";
             pEntry.RecomputedJsonSha256 = "";
@@ -496,7 +497,7 @@ public static class BenchmarkOrchestrator
             string sessionText = File.ReadAllText(sessionPath);
             string sessionSha = A22Canon.Sha256(sessionText);
             ValidateSession(plan, entry, source, fixtureScriptSha, expectedRunIds, sessionText);
-            List<RunManifestRecord> actualRuns = ValidateReceipts(plan, entry, scenarioDir, expectedRunIds, fixtureScriptSha, source, sessionText);
+            List<RunManifestRecord> actualRuns = ValidateReceipts(plan, entry, scenarioDir, expectedRunIds, fixtureScriptSha, source, expectedRuns);
             if (actualRuns.Count != manifestRuns.Count)
             {
                 return InvalidValidation(ref result, "receipt-runs-count");
@@ -559,6 +560,18 @@ public static class BenchmarkOrchestrator
             ScenarioTimings timings = ReadScenarioTimings(manifest);
             if (progressEntry != null)
             {
+                if (progressEntry.Completed && (progressEntry.RecomputedJsonSha256 != A22Canon.Sha256(storedJson) ||
+                    progressEntry.RecomputedSha256FileHash != A22Canon.Sha256(storedSidecar) ||
+                    progressEntry.EnvironmentSamplesSha256 != envSha ||
+                    progressEntry.TraceAlgorithmMs != timings.TraceAlgorithmMs ||
+                    progressEntry.FirstFrameMs != timings.BuildFirstFrameMs ||
+                    progressEntry.VerificationSeconds != timings.VerificationSeconds ||
+                    progressEntry.EnvironmentSamplingOverheadMs != timings.EnvironmentSamplingOverheadMs ||
+                    progressEntry.ElapsedSeconds != timings.TotalScenarioWallSeconds))
+                {
+                    return InvalidValidation(ref result, "progress-evidence-mismatch");
+                }
+
                 if (progressEntry.SessionSha256.Length > 0 && progressEntry.SessionSha256 != sessionSha)
                 {
                     return InvalidValidation(ref result, "progress-session-sha-mismatch");
@@ -616,13 +629,14 @@ public static class BenchmarkOrchestrator
         RequireString(session, "scriptSha256", scriptSha, "session.scriptSha");
         RequireString(session, "sourceTreeSha256", source.Sha256, "session.sourceTreeSha");
         RequireString(session, "status", "CompletedLocal", "session.status");
-        if (GetInt(session, "entityCount") != entry.Spec.EntityCount ||
+        if (GetInt(session, "sourceFileCount") != source.FileCount ||
+            GetInt(session, "entityCount") != entry.Spec.EntityCount ||
             GetBool(session, "localSmoke") != !plan.IsFullP01 ||
             GetBool(session, "p01Eligible") != plan.IsFullP01 ||
             GetLong(session, "seed") != plan.Seed ||
             GetInt(session, "rounds") != plan.Rounds ||
             GetInt(session, "warmupRounds") != plan.WarmupRounds ||
-            (ExpectsF0F1Pair(plan) && !GetBool(session, "f0f1Comparable")))
+            GetBool(session, "f0f1Comparable") != ExpectsF0F1Pair(plan))
         {
             throw new InvalidDataException("session-config-mismatch");
         }
@@ -710,7 +724,7 @@ public static class BenchmarkOrchestrator
         string[] expectedRunIds,
         string scriptSha,
         SourceTreeSnapshot source,
-        string sessionText)
+        List<RunManifestRecord> expectedRuns)
     {
         List<RunManifestRecord> runs = new();
         for (int i = 0; i < expectedRunIds.Length; i++)
@@ -731,7 +745,7 @@ public static class BenchmarkOrchestrator
                 throw new InvalidDataException("receipt-run-failed:" + runId);
             }
 
-            RunManifestRecord expectedRun = BuildExpectedRunSequence(plan, entry.Index)[i];
+            RunManifestRecord expectedRun = expectedRuns[i];
             string arm = GetString(receipt, "arm");
             bool warmup = GetBool(receipt, "warmup");
             int round = GetInt(receipt, "round");
@@ -744,7 +758,7 @@ public static class BenchmarkOrchestrator
             bool expectedPrediction = armSpec.PredictionEnabled;
             if (GetBool(receipt, "predictionEnabled") != expectedPrediction ||
                 GetBool(receipt, "appliedPredictionEnabled") != expectedPrediction ||
-                (!expectedPrediction && !GetBool(receipt, "predictionOptionAvailable")) ||
+                !GetBool(receipt, "predictionOptionAvailable") ||
                 !GetBool(receipt, "providerExpected") || GetBool(receipt, "providerSwitched") ||
                 GetString(receipt, "requestedProvider") != armSpec.RequestedProvider.ToString() ||
                 GetString(receipt, "actualProviderKind") != armSpec.RequestedProvider.ToString() ||
@@ -777,7 +791,6 @@ public static class BenchmarkOrchestrator
             runs.Add(record);
         }
 
-        string sessionSha = A22Canon.Sha256(sessionText);
         if (runs.Count != plan.RunsPerScenario)
         {
             throw new InvalidDataException("receipt-total-runs");
@@ -1504,6 +1517,17 @@ public static class BenchmarkOrchestrator
                     LastQuarantineDir = GetString(item, "lastQuarantineDir")
                 };
                 ps.RunManifest = ReadProgressRunManifest(item);
+                if (ps.Completed != (ps.Status == "Completed") || ps.Validated != ps.Completed ||
+                    ps.Directory != scenarioId || ps.ManifestFile != scenarioId + "/" + ScenarioManifestFile ||
+                    (ps.Completed && (ps.ManifestSha256.Length != 64 || ps.SessionSha256.Length != 64 ||
+                        ps.EnvironmentSamplesFile != scenarioId + "/" + EnvironmentSamplesFile ||
+                        !RunListsEqual(ps.RunManifest, BuildExpectedRunSequence(plan, index)))) ||
+                    (!ps.Completed && ps.RunManifest.Count != 0))
+                {
+                    error = "progress-scenario-runs-mismatch";
+                    return null;
+                }
+
                 state.Scenarios.Add(ps);
                 index++;
             }
@@ -1511,6 +1535,23 @@ public static class BenchmarkOrchestrator
             if (index != plan.ScenarioCount)
             {
                 error = "progress-scenario-count";
+                return null;
+            }
+
+            PopulateAggregates(state);
+            if ((status == "Completed" && state.TotalRunCount != plan.TotalRuns) ||
+                GetInt(root, "completedScenarioCount") != state.CompletedScenarios.Count ||
+                GetInt(root, "totalRunCount") != state.TotalRunCount ||
+                !SequenceEqual(GetStringArray(root, "completedScenarios"), state.CompletedScenarios.ToArray()) ||
+                !SequenceEqual(GetStringArray(root, "environmentSampleFiles"), state.EnvironmentSampleFiles.ToArray()) ||
+                !RunListsEqual(ReadProgressRunManifest(root), state.AllRuns) ||
+                GetDouble(root, "totalTraceAlgorithmMs") != state.TotalTraceAlgorithmMs ||
+                GetDouble(root, "totalFirstFrameMs") != state.TotalFirstFrameMs ||
+                GetDouble(root, "totalVerificationSeconds") != state.TotalVerificationSeconds ||
+                GetDouble(root, "totalEnvironmentSamplingOverheadMs") != state.TotalEnvironmentSamplingOverheadMs ||
+                GetDouble(root, "totalScenarioWallSeconds") != state.TotalScenarioWallSeconds)
+            {
+                error = "progress-aggregate-mismatch";
                 return null;
             }
 
@@ -1718,7 +1759,7 @@ public static class BenchmarkOrchestrator
         List<RunManifestRecord> list = new();
         if (!item.TryGetProperty("runManifest", out JsonElement runs) || runs.ValueKind != JsonValueKind.Array)
         {
-            return list;
+            throw new InvalidDataException("progress.runManifest");
         }
 
         foreach (JsonElement run in runs.EnumerateArray())

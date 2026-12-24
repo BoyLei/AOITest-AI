@@ -177,7 +177,8 @@ public static class RecomputeEngine
         "truncationCountDelta", "registrationScalarDelta", "bodyBuildDelta", "precisionEvaluationDelta",
         "precisionBodyBuildDelta", "precisionDirtyWriteDelta", "layerCoverageApplyDelta",
         "largeObserverDiffDelta", "subscriptionCellReadsDelta", "denseTailSwapDelta",
-        "publishFailuresDelta", "observerSyncFailuresDelta"
+        "publishFailuresDelta", "observerSyncFailuresDelta", "expectedPositionMismatches",
+        "expectedExistenceMismatches", "expectedShapeMismatches", "expectedDue", "processedDueDelta"
     };
 
     public static RecomputeReport Recompute(string sessionDirectory)
@@ -224,6 +225,14 @@ public static class RecomputeEngine
         List<string> armsRequested = ReadStringArray(session, "armsRequested");
         List<string> armsExecuted = ReadStringArray(session, "armsExecuted");
         ValidateArms(armsRequested, armsExecuted);
+        bool paired = armsRequested.Count == 2;
+        if (entityCount <= 0 || seed < 0 || GetInt(session, "sourceFileCount") <= 0 ||
+            (p01Eligible && (!paired || localSmoke || entityCount != 17689 || seed != 20261224)))
+        {
+            throw new InvalidDataException("session-config-mismatch");
+        }
+
+        ValidateSessionOrder(session, armsRequested, rounds);
         List<RunManifest> manifest = ReadManifest(session);
         ValidateManifestOrder(manifest, armsRequested, rounds, warmupRounds);
 
@@ -236,9 +245,8 @@ public static class RecomputeEngine
             LocalSmoke = localSmoke,
             P01Eligible = p01Eligible,
             SessionSha256 = sessionSha,
-            F0CoverageDisclosure = armsRequested.Contains("F0")
-                ? BenchmarkStrings.F0CoverageDisclosureMeasured
-                : BenchmarkStrings.F0CoverageDisclosureUnavailable
+            F0CoverageDisclosure = paired ? BenchmarkStrings.F0CoverageDisclosureMeasured :
+                "F1-F0 unavailable: missing " + (armsRequested[0] == "F0" ? "F1" : "F0") + " arm."
         };
 
         List<ParsedRecomputeRun> runs = new();
@@ -246,15 +254,7 @@ public static class RecomputeEngine
         for (int i = 0; i < manifest.Count; i++)
         {
             RunManifest entry = manifest[i];
-            ParsedRecomputeRun run = ReadRun(
-                sessionDirectory,
-                entry,
-                scenarioId,
-                fixtureHash,
-                scriptSha,
-                sourceSha,
-                localSmoke,
-                entityCount);
+            ParsedRecomputeRun run = ReadRun(sessionDirectory, entry, session);
             if (frequency == 0)
             {
                 frequency = run.StopwatchFrequency;
@@ -271,6 +271,11 @@ public static class RecomputeEngine
 
         report.InputsMergedSha256 = ComputeMergedHash(sessionSha, report.ReceiptSha256ByRun, report.TraceSha256ByRun);
         report.Comparability = CompareF0F1Pairing(runs, session);
+        if (!report.Comparability.MatchesSession || report.Comparability.F0F1Comparable != paired)
+        {
+            throw new InvalidDataException("session-pair-mismatch: " + report.Comparability.Summary);
+        }
+
         report.F0F1 = CompareF0F1Disclosure(runs);
         BuildStatistics(report, runs, armsRequested, frequency);
         return report;
@@ -288,15 +293,7 @@ public static class RecomputeEngine
         File.WriteAllText(Path.Combine(sessionDirectory, "recomputed.sha256"), sidecar.ToString(), new UTF8Encoding(false));
     }
 
-    private static ParsedRecomputeRun ReadRun(
-        string sessionDirectory,
-        RunManifest entry,
-        string scenarioId,
-        string fixtureHash,
-        string scriptSha,
-        string sourceSha,
-        bool localSmoke,
-        int entityCount)
+    private static ParsedRecomputeRun ReadRun(string sessionDirectory, RunManifest entry, JsonElement session)
     {
         string safeDir = ValidateRelativeDir(entry.Dir);
         string runDir = Path.Combine(sessionDirectory, safeDir);
@@ -317,6 +314,8 @@ public static class RecomputeEngine
         JsonElement receipt = receiptDoc.RootElement;
         RequireString(receipt, "schema", "A22-Receipt-v2", "receipt.schema");
         RequireString(receipt, "taskId", "A22", "receipt.taskId");
+        RequireString(receipt, "runId", entry.RunId, "receipt.runId");
+        RequireString(receipt, "status", "Completed", "receipt.status");
         string arm = GetString(receipt, "arm");
         if (arm != entry.Arm)
         {
@@ -336,16 +335,10 @@ public static class RecomputeEngine
             throw new InvalidDataException("prediction-flag-mismatch " + entry.RunId);
         }
 
-        bool optionAvailable = GetBoolOptional(receipt, "predictionOptionAvailable", false);
-        bool appliedPrediction = GetBoolOptional(receipt, "appliedPredictionEnabled", predictionEnabled);
-        if (appliedPrediction != predictionEnabled)
+        if (!GetBool(receipt, "predictionOptionAvailable") ||
+            GetBool(receipt, "appliedPredictionEnabled") != predictionEnabled)
         {
             throw new InvalidDataException("applied-prediction-mismatch " + entry.RunId);
-        }
-
-        if (arm == "F0" && !optionAvailable)
-        {
-            throw new InvalidDataException("f0-option-unavailable " + entry.RunId);
         }
 
         if (GetString(receipt, "requestedProvider") != providerKind ||
@@ -357,12 +350,18 @@ public static class RecomputeEngine
             throw new InvalidDataException("provider-mismatch " + entry.RunId);
         }
 
-        if (GetString(receipt, "scenarioId") != scenarioId ||
+        string fixtureHash = GetString(session, "fixtureHash");
+        string scriptSha = GetString(session, "scriptSha256");
+        string sourceSha = GetString(session, "sourceTreeSha256");
+        if (GetString(receipt, "scenarioId") != GetString(session, "scenarioId") ||
             GetString(receipt, "fixtureHash") != fixtureHash ||
             GetString(receipt, "scriptSha256") != scriptSha ||
             GetString(receipt, "sourceTreeSha256") != sourceSha ||
-            GetBool(receipt, "localSmoke") != localSmoke ||
-            GetInt(receipt, "entityCount") != entityCount)
+            GetInt(receipt, "sourceFileCount") != GetInt(session, "sourceFileCount") ||
+            GetLong(receipt, "seed") != GetLong(session, "seed") ||
+            GetBool(receipt, "p01Eligible") != GetBool(session, "p01Eligible") ||
+            GetBool(receipt, "localSmoke") != GetBool(session, "localSmoke") ||
+            GetInt(receipt, "entityCount") != GetInt(session, "entityCount"))
         {
             throw new InvalidDataException("binding-mismatch " + entry.RunId);
         }
@@ -390,12 +389,15 @@ public static class RecomputeEngine
             throw new InvalidDataException("missing run.log " + entry.RunId);
         }
 
+        CheckHygiene(File.ReadAllText(Path.Combine(runDir, "run.log")), entry.RunId + "/run.log");
         if (GetString(receipt, "traceSha256") != traceSha)
         {
             throw new InvalidDataException("trace-sha-mismatch " + entry.RunId);
         }
 
         int declaredFrames = GetInt(receipt, "frames");
+        long dueTotal = 0;
+        long rejectedTotal = 0;
         string[] lines = traceText.Split('\n');
         List<RawRecomputeFrame> frames = new();
         for (int i = 0; i < lines.Length; i++)
@@ -426,11 +428,12 @@ public static class RecomputeEngine
                 ObserverDigest = GetString(frame, "observerDigest"),
                 FrameDigest = GetString(frame, "frameDigest"),
                 CoverageDigest = GetString(frame, "coverageDigest"),
-                CallbackChanges = GetLongOptional(frame, "callbackChanges", 0),
-                CallbackChecksum = GetStringOptional(frame, "callbackChecksum", ""),
+                CallbackChanges = GetLong(frame, "callbackChanges"),
+                CallbackChecksum = GetString(frame, "callbackChecksum"),
                 FirstDifference = GetString(frame, "firstDifference")
             };
-            if (parsed.Segment.Length == 0 || parsed.DurationTicks < 0 || parsed.AllocatedBytes < 0 ||
+            if (parsed.FrameIndex != frames.Count || parsed.Tick != frames.Count * 20L ||
+                Array.IndexOf(segmentOrder, parsed.Segment) < 0 || parsed.DurationTicks < 0 || parsed.AllocatedBytes < 0 ||
                 parsed.ExpectedDue < 0 || parsed.ProcessedDueDelta < 0 ||
                 parsed.ExpectedDue != parsed.ProcessedDueDelta || parsed.FirstDifference.Length != 0 ||
                 parsed.OperationStatusDigest.Length == 0 || parsed.EntityDigest.Length == 0 ||
@@ -443,10 +446,21 @@ public static class RecomputeEngine
             for (int c = 0; c < counterNames.Length; c++)
             {
                 string name = counterNames[c];
-                if (frame.TryGetProperty(name, out JsonElement counterValue))
+                long value = GetLong(frame, name);
+                if (value < 0)
                 {
-                    parsed.Counters[name] = counterValue.GetInt64();
+                    throw new InvalidDataException("negative-counter-" + name + " " + entry.RunId);
                 }
+
+                parsed.Counters[name] = value;
+            }
+
+            dueTotal = checked(dueTotal + parsed.ProcessedDueDelta);
+            rejectedTotal = checked(rejectedTotal + parsed.Counters["rejectedDueDelta"]);
+            if (parsed.Counters["actualWrites"] != parsed.Counters["inputOperations"] ||
+                parsed.Counters["inputSetMotionGuaranteedLinear"] != parsed.Counters["inputSetMotion"])
+            {
+                throw new InvalidDataException("input-mismatch " + entry.RunId);
             }
 
             RequireZeroCounter(parsed, "operationRejectCount", entry.RunId);
@@ -459,11 +473,23 @@ public static class RecomputeEngine
             {
                 ValidateF0Frame(parsed, entry.RunId);
             }
+            else if (parsed.Counters["inputSetMotion"] > 0 &&
+                (parsed.Counters["boundaryPredictionsDelta"] == 0 || parsed.Counters["issuedCertificatesDelta"] == 0 ||
+                    parsed.Counters["certificatePresentCount"] == 0 || parsed.Counters["appointmentPresentCount"] == 0))
+            {
+                throw new InvalidDataException("f1-missing-prediction " + entry.RunId);
+            }
 
             frames.Add(parsed);
         }
 
-        if (frames.Count != declaredFrames)
+        if (dueTotal != GetLong(receipt, "processedDueTotal") || dueTotal != GetLong(receipt, "expectedDueTotal") ||
+            rejectedTotal != GetLong(receipt, "rejectedDueTotal"))
+        {
+            throw new InvalidDataException("due-total-mismatch " + entry.RunId);
+        }
+
+        if (frames.Count != 11 || frames.Count != declaredFrames)
         {
             throw new InvalidDataException("frame-count-mismatch " + entry.RunId);
         }
@@ -503,7 +529,7 @@ public static class RecomputeEngine
 
     private static void RequireZeroCounter(RawRecomputeFrame frame, string name, string runId)
     {
-        if (frame.Counters.TryGetValue(name, out long value) && value != 0)
+        if (frame.Counters[name] != 0)
         {
             throw new InvalidDataException("nonzero-" + name + " " + runId);
         }
@@ -536,13 +562,50 @@ public static class RecomputeEngine
         }
     }
 
+    // 独立核对稳定编号与配对方向，拒绝旧枚举混入预热顺序或轮次对照。
+    private static void ValidateSessionOrder(JsonElement session, List<string> arms, int rounds)
+    {
+        if (!session.TryGetProperty("warmupOrder", out JsonElement order) || order.ValueKind != JsonValueKind.Array ||
+            order.GetArrayLength() != arms.Count)
+        {
+            throw new InvalidDataException("warmup-order-count");
+        }
+
+        for (int i = 0; i < arms.Count; i++)
+        {
+            if (order[i].GetInt32() != (arms[i] == "F0" ? 3 : 2))
+            {
+                throw new InvalidDataException("warmup-order-mismatch");
+            }
+        }
+
+        if (!session.TryGetProperty("pairs", out JsonElement pairs) || pairs.ValueKind != JsonValueKind.Array ||
+            pairs.GetArrayLength() != (arms.Count == 2 ? rounds : 0))
+        {
+            throw new InvalidDataException("pair-count");
+        }
+
+        int round = 0;
+        foreach (JsonElement pair in pairs.EnumerateArray())
+        {
+            if (GetInt(pair, "round") != round || GetString(pair, "runA") != "round-" + round + "-F0" ||
+                GetString(pair, "runB") != "round-" + round + "-F1" || !GetBool(pair, "comparable") ||
+                GetString(pair, "mismatch").Length != 0)
+            {
+                throw new InvalidDataException("pair-order-mismatch");
+            }
+
+            round++;
+        }
+    }
+
     private static void ValidateManifestOrder(
         List<RunManifest> manifest,
         List<string> arms,
         int rounds,
         int warmupRounds)
     {
-        int expectedCount = (warmupRounds + rounds) * arms.Count;
+        long expectedCount = ((long)warmupRounds + rounds) * arms.Count;
         if (manifest.Count != expectedCount)
         {
             throw new InvalidDataException("run-order-count");
@@ -647,6 +710,7 @@ public static class RecomputeEngine
         if (rounds.Count == 0)
         {
             result.F0F1Comparable = false;
+            result.MatchesSession = !declared;
             result.Summary = "F0/F1 pair unavailable";
             return result;
         }
@@ -701,7 +765,12 @@ public static class RecomputeEngine
 
         for (int i = 0; i < a.Frames.Count; i++)
         {
-            if (a.Frames[i].FrameIndex != b.Frames[i].FrameIndex)
+            RawRecomputeFrame left = a.Frames[i];
+            RawRecomputeFrame right = b.Frames[i];
+            if (left.FrameIndex != right.FrameIndex || left.Tick != right.Tick || left.Segment != right.Segment ||
+                left.Counters["inputOperations"] != right.Counters["inputOperations"] ||
+                left.Counters["inputSetMotion"] != right.Counters["inputSetMotion"] ||
+                left.Counters["inputSetPosition"] != right.Counters["inputSetPosition"])
             {
                 return "frame-" + i + ".order";
             }
@@ -750,7 +819,7 @@ public static class RecomputeEngine
         if (rounds.Count == 0)
         {
             result.Available = false;
-            result.Summary = "F0/F1 pair unavailable: F0 prediction-off arm not measured";
+            result.Summary = "F0/F1 pair unavailable: missing " + (f0.Count == 0 ? "F0" : "F1") + " arm.";
             return result;
         }
 
@@ -1047,12 +1116,7 @@ public static class RecomputeEngine
         string reason = "";
         if (!armsRequested.Contains(armA) || !armsRequested.Contains(armB))
         {
-            reason = "missing arm measured: " + (!armsRequested.Contains(armA) ? armA : armB);
-            if (!armsRequested.Contains("F0"))
-            {
-                reason += " (F0 blocked: P01-GAP-F0-PREDICTION-SWITCH)";
-            }
-
+            reason = "missing arm: " + (!armsRequested.Contains(armA) ? armA : armB);
             rounds.Clear();
         }
 
@@ -1291,52 +1355,7 @@ public static class RecomputeEngine
 
     private static int GetInt(JsonElement element, string name)
     {
-        return (int)GetLong(element, name);
-    }
-
-    private static bool GetBoolOptional(JsonElement element, string name, bool fallback)
-    {
-        if (!element.TryGetProperty(name, out JsonElement value))
-        {
-            return fallback;
-        }
-
-        if (value.ValueKind != JsonValueKind.True && value.ValueKind != JsonValueKind.False)
-        {
-            throw new InvalidDataException("bad optional bool " + name);
-        }
-
-        return value.GetBoolean();
-    }
-
-    private static long GetLongOptional(JsonElement element, string name, long fallback)
-    {
-        if (!element.TryGetProperty(name, out JsonElement value))
-        {
-            return fallback;
-        }
-
-        if (value.ValueKind != JsonValueKind.Number)
-        {
-            throw new InvalidDataException("bad optional number " + name);
-        }
-
-        return value.GetInt64();
-    }
-
-    private static string GetStringOptional(JsonElement element, string name, string fallback)
-    {
-        if (!element.TryGetProperty(name, out JsonElement value))
-        {
-            return fallback;
-        }
-
-        if (value.ValueKind != JsonValueKind.String)
-        {
-            throw new InvalidDataException("bad optional string " + name);
-        }
-
-        return value.GetString() ?? fallback;
+        return checked((int)GetLong(element, name));
     }
 
     private static bool GetBool(JsonElement element, string name)
@@ -1392,6 +1411,4 @@ internal static class BenchmarkStrings
     public const string F0CoverageDisclosureMeasured =
         "F1-F0 uses the same FishMMO backend with prediction enabled versus disabled and discloses only the net effect of the prediction policy; it does not establish provider causality or measured performance.";
 
-    public const string F0CoverageDisclosureUnavailable =
-        "F0 was not measured in this session: F1-F0 is unavailable and is not reported as zero.";
 }

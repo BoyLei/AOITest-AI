@@ -42,14 +42,13 @@ internal static class BenchmarkRunnerProgram
         }
 
         string scenarioId = "";
-        string armsText = "F0,F1";
-        BenchmarkArmId[] armIds = Array.Empty<BenchmarkArmId>();
+        BenchmarkArmId[] armIds = { BenchmarkArmId.F0, BenchmarkArmId.F1 };
         string outputDirectory = "";
         string sourceRoot = "";
         int rounds = 2;
         int warmupRounds = 1;
         long seed = BenchmarkFixtureCatalog.DefaultSeed;
-        bool armsSpecified = false;
+        HashSet<string> options = new(StringComparer.Ordinal);
         bool localSmoke = false;
         int entityCount = 0;
         int deathBirthCount = -1;
@@ -59,7 +58,20 @@ internal static class BenchmarkRunnerProgram
         bool orchestrateRun = false;
         for (int i = 0; i < args.Length; i++)
         {
-            switch (args[i])
+            string option = args[i];
+            if (!options.Add(option))
+            {
+                return Usage(option + " may be specified only once");
+            }
+
+            if ((option is "--scenario" or "--arms" or "--out" or "--source-root") &&
+                (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) ||
+                    args[i + 1].StartsWith("--", StringComparison.Ordinal)))
+            {
+                return Usage("missing value for " + option);
+            }
+
+            switch (option)
             {
                 case "--manifest":
                     manifest = true;
@@ -76,28 +88,12 @@ internal static class BenchmarkRunnerProgram
                 case "--session":
                     break;
                 case "--scenario":
-                    if (i + 1 >= args.Length)
-                    {
-                        return Usage("missing scenario id");
-                    }
                     scenarioId = args[++i];
                     break;
                 case "--arms":
-                    if (i + 1 >= args.Length)
-                    {
-                        return Usage("missing arms list");
-                    }
-
-                    if (armsSpecified)
-                    {
-                        return Usage("--arms may be specified only once");
-                    }
-
-                    armsSpecified = true;
-                    armsText = args[++i];
                     try
                     {
-                        armIds = BenchmarkArmCatalog.ParseList(armsText);
+                        armIds = BenchmarkArmCatalog.ParseList(args[++i]);
                     }
                     catch (ArgumentException exception)
                     {
@@ -106,10 +102,6 @@ internal static class BenchmarkRunnerProgram
 
                     break;
                 case "--out":
-                    if (i + 1 >= args.Length)
-                    {
-                        return Usage("missing output directory");
-                    }
                     outputDirectory = args[++i];
                     break;
                 case "--rounds":
@@ -137,10 +129,6 @@ internal static class BenchmarkRunnerProgram
                     i++;
                     break;
                 case "--source-root":
-                    if (i + 1 >= args.Length)
-                    {
-                        return Usage("missing source root");
-                    }
                     sourceRoot = args[++i];
                     break;
                 case "--local-smoke":
@@ -167,21 +155,33 @@ internal static class BenchmarkRunnerProgram
             }
         }
 
-        if (armsSpecified && (manifest || orchestrate))
+        bool session = options.Contains("--session");
+        if ((session ? 1 : 0) + (manifest ? 1 : 0) + (orchestrate ? 1 : 0) != 1)
         {
-            return Usage("--arms is not supported with --manifest or --orchestrate");
+            return Usage("choose exactly one of --manifest, --session or --orchestrate");
         }
 
-        if (!armsSpecified)
+        if (!orchestrate && (orchestratePlan || orchestrateRun))
         {
-            armIds = BenchmarkArmCatalog.ParseList(armsText);
+            return Usage("--plan and --run require --orchestrate");
+        }
+
+        if (!session && (options.Contains("--arms") || options.Contains("--rounds") ||
+            options.Contains("--warmup") || options.Contains("--seed")))
+        {
+            return Usage("--arms, --rounds, --warmup and --seed require --session");
+        }
+
+        if (manifest && (options.Contains("--out") || options.Contains("--source-root")))
+        {
+            return Usage("--manifest does not accept --out or --source-root");
         }
 
         if (orchestrate)
         {
-            if (scenarioId.Length > 0 || manifest || localSmoke || entityCount > 0 || deathBirthCount >= 0)
+            if (scenarioId.Length > 0 || localSmoke || entityCount > 0 || deathBirthCount >= 0)
             {
-                return Usage("--orchestrate cannot be combined with scenario/manifest/local-smoke/entities options");
+                return Usage("--orchestrate cannot be combined with scenario/local-smoke/entities options");
             }
 
             if (orchestratePlan == orchestrateRun || outputDirectory.Length == 0)
@@ -247,8 +247,22 @@ internal static class BenchmarkRunnerProgram
             return Usage("--scenario is required");
         }
 
-        BenchmarkFixtureSpec catalogSpec = BenchmarkFixtureCatalog.Get(scenarioId);
-        BenchmarkFixtureSpec spec = catalogSpec;
+        BenchmarkFixtureSpec spec;
+        try
+        {
+            spec = BenchmarkFixtureCatalog.Get(scenarioId);
+        }
+        catch (ArgumentException exception)
+        {
+            return Usage(exception.Message);
+        }
+
+        if (seed != spec.Seed)
+        {
+            spec = new BenchmarkFixtureSpec(spec.ScenarioId, spec.EntityCount, spec.Movement, spec.Observers,
+                spec.Density, spec.Due, seed, spec.DeathBirthCount);
+        }
+
         if (localSmoke)
         {
             if (entityCount <= 0 || entityCount >= BenchmarkFixtureCatalog.P01EntityCount)
@@ -267,7 +281,7 @@ internal static class BenchmarkRunnerProgram
                 return Usage("--death-birth exceeds entities");
             }
 
-            spec = BenchmarkFixtureCatalog.ForLocalSmoke(catalogSpec, entityCount, deaths);
+            spec = BenchmarkFixtureCatalog.ForLocalSmoke(spec, entityCount, deaths);
         }
         else if (entityCount > 0 || deathBirthCount >= 0)
         {
@@ -300,6 +314,11 @@ internal static class BenchmarkRunnerProgram
         if (outputDirectory.Length == 0)
         {
             return Usage("--out is required for session");
+        }
+
+        if ((rounds + (long)warmupRounds) * armIds.Length > int.MaxValue)
+        {
+            return Usage("too many runs");
         }
 
         if (sourceRoot.Length == 0)
@@ -384,7 +403,8 @@ internal static class BenchmarkRunnerProgram
     {
         Console.Error.WriteLine("Usage: BenchmarkRunner --list | --arms | --manifest --scenario <id> [--local-smoke --entities N [--death-birth M]]");
         Console.Error.WriteLine("       BenchmarkRunner --session --scenario <id> --out <dir> [--arms F0,F1] [--rounds N] [--warmup N] [--seed N] [--source-root <path>] [--local-smoke --entities N]");
-        Console.Error.WriteLine("       --arms applies to --session only; --manifest and --orchestrate reject explicit --arms.");
+        Console.Error.WriteLine("       BenchmarkRunner --orchestrate (--plan | --run) --out <dir> [--source-root <path>]");
+        Console.Error.WriteLine("       --plan is read-only. Explicit --arms applies only to --session.");
         Console.Error.WriteLine("No network, cloud host, upload, deployment or old-data substitution is implemented by this runner.");
     }
 }

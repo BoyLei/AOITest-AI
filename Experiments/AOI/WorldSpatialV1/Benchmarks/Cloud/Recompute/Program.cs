@@ -27,28 +27,15 @@ public static class RecomputeProgram
             return 2;
         }
 
-        string sessionDirectory = "";
-        for (int i = 0; i < args.Length; i++)
+        if (args.Length != 2 || args[0] != "--session" || string.IsNullOrWhiteSpace(args[1]) ||
+            args[1].StartsWith("--", StringComparison.Ordinal))
         {
-            if (args[i] == "--session" && i + 1 < args.Length)
-            {
-                sessionDirectory = args[++i];
-            }
-            else
-            {
-                Console.Error.WriteLine("A22-RECOMPUTE-USAGE unknown argument " + args[i]);
-                PrintUsage();
-                return 2;
-            }
-        }
-
-        if (sessionDirectory.Length == 0)
-        {
-            Console.Error.WriteLine("A22-RECOMPUTE-USAGE --session is required");
+            Console.Error.WriteLine("A22-RECOMPUTE-USAGE expected one --session <directory>");
             PrintUsage();
             return 2;
         }
 
+        string sessionDirectory = args[1];
         RecomputeReport report = RecomputeEngine.Recompute(sessionDirectory);
         RecomputeEngine.WriteReportFiles(sessionDirectory, report);
         Console.Out.WriteLine("A22-RECOMPUTE status=ok scenario=" + report.ScenarioId +
