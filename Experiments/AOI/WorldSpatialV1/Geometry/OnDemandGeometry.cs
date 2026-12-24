@@ -51,9 +51,10 @@ public sealed class OnDemandGeometry
     public RegistrationExtent ComputeRegistrationExtent(RealPose pose, ShapeConfig shape, double margin)
     {
         ValidatePose(pose);
-        ShapeGeometry.ValidateShape(shape);
         if (!double.IsFinite(margin) || margin < 0)
         {
+            // 正常路径由 ComputeBounds 首先校验形状，余量非法时也要优先报告形状错误。
+            ShapeGeometry.ValidateShape(shape);
             throw new ArgumentOutOfRangeException(nameof(margin));
         }
         WorldBounds bounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
