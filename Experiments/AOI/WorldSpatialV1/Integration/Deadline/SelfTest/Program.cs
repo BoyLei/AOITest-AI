@@ -10,7 +10,7 @@ using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Precision;
 using WorldSpatial.V1.Prediction.Safety;
 
-/// <summary>A23 作者自测：真实 Reference/FishMMO 两臂公开宿主入口、到期批、安全窗口、双观察者净事件与回退；非独立验收。</summary>
+/// <summary>A23 作者自测：真实 FishMMO 公开宿主入口、到期批、安全窗口、双观察者净事件与普通重签；非独立验收。</summary>
 internal static class Program
 {
     private static readonly WorldSession world = new(23, 1);
@@ -27,7 +27,7 @@ internal static class Program
     {
         if (HasFault("wrong-fish") && provider == DeadlineProviderKind.FishMMO)
         {
-            return DeadlineProviders.ReferenceProviderId;
+            return "invalid-test-provider-id";
         }
         return host.ProviderId;
     }
@@ -125,32 +125,57 @@ internal static class Program
     private static int Main(string[] args)
     {
         activeFault = args.Length > 0 ? args[0] : "none";
-        bool faultHit = false;
-        foreach (DeadlineProviderKind provider in new[] { DeadlineProviderKind.Reference, DeadlineProviderKind.FishMMO })
+        string? expectedLabel = activeFault switch
         {
-            int before = checks;
-            try
-            {
-                RunFor(provider);
-                Console.WriteLine("A23 provider " + DeadlineProviders.GetProviderId(provider) + " PASS checks=" + (checks - before));
-            }
-            catch (Exception error)
-            {
-                if (activeFault == "none")
-                {
-                    Console.Error.WriteLine(error.Message);
-                    return 1;
-                }
-                faultHit = true;
-                Console.WriteLine("A23 provider " + DeadlineProviders.GetProviderId(provider) + " FAULT " + error.Message);
-                Console.Error.WriteLine(error.Message);
-            }
-        }
-        if (activeFault != "none")
+            "wrong-fish" => "fault.wrongFish.explicitProvider",
+            "noop-motion" => "fault.noopMotion.positionApplies",
+            "bucket-bypass" => "fault.bucketBypass.publishedCellUpdated",
+            "early-notify" => "fault.earlyNotify.matchesPublishedVersion",
+            "missing-endpoint" => "fault.missingEndpoint.notWrongOutside",
+            "large-representative" => "fault.largeRepresentative.notSingleCell",
+            "ignore-incomplete" => "fault.incompleteProof.notFastOutside",
+            "stale-explicit" => "fault.staleExplicit.publishedCellsUpdated",
+            "due-stale-coverage" => "fault.staleDue.publishedCellsUpdated",
+            "fake-off-flag" => "fault.fakeOffFlag.offNoPredictionAfterMotion",
+            "fake-off-instantaneous" => "fault.fakeOffInstantaneous.guaranteedLinearInput",
+            "off-residual-cert" => "fault.offResidualCert.offCertificateCountObservedZero",
+            "off-no-recheck" => "fault.offNoRecheck.positionPublished",
+            "off-no-net-diff" => "fault.offNoNetDiff.dualObserversNotified",
+            "on-default-changed" => "fault.onDefaultChanged.defaultOnPredicts",
+            _ => null
+        };
+        if (args.Length > 1 || (activeFault != "none" && expectedLabel == null))
         {
-            return faultHit ? 1 : 0;
+            Console.Error.WriteLine("Expected no arguments, none, or one known A23 fault name.");
+            return 2;
         }
-        Console.WriteLine("A23 developer self-test PASS: " + checks + " assertions; providers=2");
+        const DeadlineProviderKind Provider = DeadlineProviderKind.FishMMO;
+        try
+        {
+            RunFor(Provider);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error.Message);
+            if (expectedLabel == null)
+            {
+                return 1;
+            }
+            if (error is InvalidOperationException && error.Message == "A23 self-test failed: " + expectedLabel)
+            {
+                Console.WriteLine("A23 provider " + DeadlineProviders.GetProviderId(Provider) + " FAULT " + error.Message);
+                return 1;
+            }
+            Console.Error.WriteLine("Expected first failure at " + expectedLabel);
+            return 3;
+        }
+        if (expectedLabel != null)
+        {
+            Console.Error.WriteLine("Fault did not reach " + expectedLabel);
+            return 3;
+        }
+        Console.WriteLine("A23 provider " + DeadlineProviders.GetProviderId(Provider) + " PASS checks=" + checks);
+        Console.WriteLine("A23 developer self-test PASS: " + checks + " assertions; providers=1");
         return 0;
     }
 
@@ -168,7 +193,7 @@ internal static class Program
         EightyTwoHundredSixty(provider);
         EdgeAndBacklogAndStationary(provider);
         CancellationAndRestart(provider);
-        FallbackAndAbort(provider);
+        AbortAndOrdinaryRearm(provider);
     }
 
 
@@ -925,10 +950,8 @@ internal static class Program
         using DeadlineAoiHost host = NewHost(provider);
         Ok(ObservedProviderId(provider, host) == DeadlineProviders.GetProviderId(provider), "fault.wrongFish.explicitProvider");
         Ok(host.ProviderKind == provider, "explicit provider kind selected");
-        if (provider == DeadlineProviderKind.FishMMO)
-        {
-            Ok(host.ProviderId == DeadlineProviders.FishMMOProviderId && host.ProviderId != DeadlineProviders.ReferenceProviderId, "Fish no silent fallback");
-        }
+        Ok(host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId &&
+            host.ProviderId == DeadlineProviders.GetProviderId(provider), "Fish no silent fallback");
         ObserverHandle west = host.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(1, 0)));
         ObserverHandle east = host.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(0, 0)));
         Ok(west != default(ObserverHandle) && east != default(ObserverHandle) && west != east, "two independent observers");
@@ -1088,29 +1111,31 @@ internal static class Program
         Ok(host.Tick(200).ProcessedDue == 1 && host.ProcessedDueCount == 1, "only new generation due delivered");
     }
 
-    private static void FallbackAndAbort(DeadlineProviderKind provider)
+    private static void AbortAndOrdinaryRearm(DeadlineProviderKind provider)
     {
         using DeadlineAoiHost host = NewHost(provider);
         EntityHandle entity = host.Add(91, new Position(4, 0, 4), box1);
         Ok(host.SetMotion(entity, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, "fallback plan");
-        Ok(host.TryGetAppointment(entity, out EntityAppointment before) && before.DueTick == 200, "fallback appointment");
+        Ok(host.TryGetAppointment(entity, out EntityAppointment before) && before.HasProviderTicket &&
+            before.Entity == entity && before.MotionRevision == 1 && before.DueTick == 200, "fallback appointment");
         long version = host.PublishedVersion;
+        long now = host.NowTick;
         host.AbortPending();
-        Ok(host.PublishedVersion == version && host.TryGetPublishedEntity(entity, out HostEntitySnapshot snapshot) && snapshot.X == 4, "abort leaves committed version intact");
-        if (provider == DeadlineProviderKind.FishMMO)
-        {
-            DueFallbackResult fallback = host.FallbackToReference();
-            Ok(fallback.Status == FallbackStatus.Rebuilt && fallback.ProviderId == DeadlineProviders.ReferenceProviderId, "fish fallback to reference rebuilt");
-            Ok(host.ProviderKind == DeadlineProviderKind.Reference && host.ProviderId == DeadlineProviders.ReferenceProviderId, "provider switches to reference explicitly");
-            Ok(host.TryGetAppointment(entity, out EntityAppointment after) && after.DueTick == before.DueTick && after.Ticket != before.Ticket, "fallback preserves due but rebuilds ticket");
-        }
-        else
-        {
-            DueFallbackResult fallback = host.FallbackToReference();
-            Ok(fallback.Status == FallbackStatus.Rebuilt && fallback.ProviderId == DeadlineProviders.ReferenceProviderId, "reference fallback rebuilt");
-        }
-        Ok(host.Tick(199).ProcessedDue == 0, "fallback no early due");
-        Ok(host.Tick(200).ProcessedDue == 1, "fallback due boundary preserved");
+        Ok(host.PublishedVersion == version && host.TryGetPublishedEntity(entity, out HostEntitySnapshot snapshot) &&
+            snapshot.X == 4 && snapshot.Y == 0 && snapshot.Z == 4 && snapshot.HasPlan &&
+            snapshot.Plan == Plan(2, 0, 1000, 1), "abort leaves committed version intact");
+        Ok(host.NowTick == now && host.TryGetAppointment(entity, out EntityAppointment retained) &&
+            retained == before, "continuity.abortKeepsOldTicket");
+        Ok(host.ProviderKind == provider && host.ProviderId == DeadlineProviders.FishMMOProviderId, "continuity.fishRemainsSelected");
+        Ok(host.SetMotion(entity, Plan(2, 0, 1000, 2)) == WriteStatus.Queued &&
+            host.TryGetPublishedEntity(entity, out HostEntitySnapshot rearmed) && rearmed.HasPlan &&
+            rearmed.Plan == Plan(2, 0, 1000, 2), "continuity.ordinaryRearmAccepted");
+        Ok(host.TryGetAppointment(entity, out EntityAppointment after) && after.HasProviderTicket &&
+            after.Entity == entity && after.MotionRevision == 2 && after.DueTick == before.DueTick &&
+            after.Ticket != before.Ticket && host.ProviderId == DeadlineProviders.FishMMOProviderId, "continuity.rearmSameDueNewTicket");
+        Ok(host.Tick(199).ProcessedDue == 0 && host.ProcessedDueCount == 0, "fallback no early due");
+        Ok(host.Tick(200).ProcessedDue == 1 && host.ProcessedDueCount == 1 &&
+            host.Tick(200).ProcessedDue == 0 && host.ProcessedDueCount == 1, "fallback due boundary preserved");
     }
 
     private static PublishedObserverBatch? FindBatch(DeadlineAoiHost host, ObserverHandle observer, long version)
