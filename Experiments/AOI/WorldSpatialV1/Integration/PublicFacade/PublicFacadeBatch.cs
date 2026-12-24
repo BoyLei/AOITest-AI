@@ -222,7 +222,8 @@ public sealed partial class DeadlineAoiHost
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<StaticCommitStatus> beginStatic,
-        StaticObserverTransaction staticObservers)
+        StaticObserverTransaction staticObservers,
+        IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
     {
         ThrowIfDisposed();
         long oldVersion = publication.PublishedVersion;
@@ -230,7 +231,7 @@ public sealed partial class DeadlineAoiHost
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
             || !ValidateBatchGeometry(operations, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
-            || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, out PreparedObserverBatch observerBatch))
+            || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
         }
@@ -866,13 +867,27 @@ public sealed partial class DeadlineAoiHost
 
     /// <summary>按原最终视域规约顺序，先解析全部实际格；任一分类失败不能进入真实状态写阶段。</summary>
     private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations, bool hasObserverOperations,
-        StaticObserverTransaction staticObservers, out PreparedObserverBatch prepared)
+        StaticObserverTransaction staticObservers, IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles,
+        out PreparedObserverBatch prepared)
     {
         prepared = null;
         if (!hasObserverOperations)
         {
             return true;
         }
+        // 普通矩形没有外部分类器，正式提交只借用本批已校验的最终视域。静态域仍独立准备。
+        bool TryResolveFinalView(ObserverHandle observer, ViewSpec view, out SubscriptionCellSet cells)
+        {
+            if (view.VisibleFootprint is null && view.PreloadFootprint is null &&
+                acceptedRectangles != null && acceptedRectangles.TryGetValue(observer, out var accepted) &&
+                accepted.View.Visible == view.Visible && accepted.View.Preload == view.Preload)
+            {
+                cells = accepted.Cells;
+                return true;
+            }
+            return PublicTryResolveView(view, out cells);
+        }
+
         prepared = new PreparedObserverBatch();
         Dictionary<ObserverHandle, ViewSpec> updates = new Dictionary<ObserverHandle, ViewSpec>();
         HashSet<ObserverHandle> removed = new HashSet<ObserverHandle>();
@@ -937,7 +952,7 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.PublicFacadeBatch.795", 1);
 #endif
-            if (!SubscriptionCellResolver.TryResolveView(updates[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells)
+            if (!TryResolveFinalView(observer, updates[observer], out SubscriptionCellSet cells)
                 || !staticObservers.PrepareUpdate(observer, updates[observer]))
             {
                 return false;
@@ -949,7 +964,7 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.PublicFacadeBatch.804", 1);
 #endif
-            if (!SubscriptionCellResolver.TryResolveView(newViews[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells)
+            if (!TryResolveFinalView(observer, newViews[observer], out SubscriptionCellSet cells)
                 || !staticObservers.PrepareRegister(observer, newViews[observer]))
             {
                 return false;
