@@ -307,6 +307,15 @@ public sealed class CellMembershipIndex
         BucketVisits++;
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06", 1);
+        // 合法读请求含空桶和容量不足。独立前缀避免重复计入原有 Bucket 汇总。
+        X07StructureDiagnostics.Count(cell.Layer switch
+        {
+            IndexLayer.Static => "Layer.A06.Read.Static",
+            IndexLayer.Fine => "Layer.A06.Read.Fine",
+            IndexLayer.Coarse => "Layer.A06.Read.Coarse",
+            IndexLayer.Large => "Layer.A06.Read.Large",
+            _ => "Layer.A06.Read.Other"
+        }, 1);
 #endif
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06WriteOrQueryLookup", 1);
@@ -355,6 +364,15 @@ public sealed class CellMembershipIndex
         RecordUndo(MembershipUndoKind.BucketMemberRemoved, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
+        // 只计成功修改的桶成员，事务回滚不扣减。独立前缀避免重复计入原有 Bucket 汇总。
+        X07StructureDiagnostics.Count(cell.Layer switch
+        {
+            IndexLayer.Static => "Layer.A06.Remove.Static",
+            IndexLayer.Fine => "Layer.A06.Remove.Fine",
+            IndexLayer.Coarse => "Layer.A06.Remove.Coarse",
+            IndexLayer.Large => "Layer.A06.Remove.Large",
+            _ => "Layer.A06.Remove.Other"
+        }, 1);
 #endif
         if (bucket.Count == 0)
         {
@@ -395,6 +413,15 @@ public sealed class CellMembershipIndex
         RecordUndo(MembershipUndoKind.BucketMemberAdded, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
+        // 只计成功修改的桶成员，事务回滚不扣减。独立前缀避免重复计入原有 Bucket 汇总。
+        X07StructureDiagnostics.Count(cell.Layer switch
+        {
+            IndexLayer.Static => "Layer.A06.Add.Static",
+            IndexLayer.Fine => "Layer.A06.Add.Fine",
+            IndexLayer.Coarse => "Layer.A06.Add.Coarse",
+            IndexLayer.Large => "Layer.A06.Add.Large",
+            _ => "Layer.A06.Add.Other"
+        }, 1);
 #endif
         return true;
     }
