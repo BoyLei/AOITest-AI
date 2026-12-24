@@ -14,6 +14,8 @@ public sealed class MembershipBuckets : ICellMembershipStore
     {
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A18AddOrCopy", 1);
+        CountLayer(cell.Layer, "Layer.A18.Read.Add.Fine", "Layer.A18.Read.Add.Coarse",
+            "Layer.A18.Read.Add.Large", "Layer.A18.Read.Add.Static", "Layer.A18.Read.Add.Other");
 #endif
         if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? members))
         {
@@ -24,6 +26,8 @@ public sealed class MembershipBuckets : ICellMembershipStore
         if (members.Add(entity))
         {
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A18", 1);
+            CountLayer(cell.Layer, "Layer.A18.Write.Add.Fine", "Layer.A18.Write.Add.Coarse",
+                "Layer.A18.Write.Add.Large", "Layer.A18.Write.Add.Static", "Layer.A18.Write.Add.Other");
         }
 #else
         members.Add(entity);
@@ -34,6 +38,8 @@ public sealed class MembershipBuckets : ICellMembershipStore
     {
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A18Remove", 1);
+        CountLayer(cell.Layer, "Layer.A18.Read.Remove.Fine", "Layer.A18.Read.Remove.Coarse",
+            "Layer.A18.Read.Remove.Large", "Layer.A18.Read.Remove.Static", "Layer.A18.Read.Remove.Other");
 #endif
         if (buckets.TryGetValue(cell, out HashSet<EntityHandle>? members))
         {
@@ -41,6 +47,8 @@ public sealed class MembershipBuckets : ICellMembershipStore
             if (members.Remove(entity))
             {
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A18", 1);
+                CountLayer(cell.Layer, "Layer.A18.Write.Remove.Fine", "Layer.A18.Write.Remove.Coarse",
+                    "Layer.A18.Write.Remove.Large", "Layer.A18.Write.Remove.Static", "Layer.A18.Write.Remove.Other");
             }
 #else
             members.Remove(entity);
@@ -56,6 +64,8 @@ public sealed class MembershipBuckets : ICellMembershipStore
     {
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A18", 1);
+        CountLayer(cell.Layer, "Layer.A18.Read.Contains.Fine", "Layer.A18.Read.Contains.Coarse",
+            "Layer.A18.Read.Contains.Large", "Layer.A18.Read.Contains.Static", "Layer.A18.Read.Contains.Other");
 #endif
         return buckets.TryGetValue(cell, out HashSet<EntityHandle>? members) && members.Contains(entity);
     }
@@ -64,6 +74,8 @@ public sealed class MembershipBuckets : ICellMembershipStore
     {
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A18", 1);
+        CountLayer(cell.Layer, "Layer.A18.Read.Count.Fine", "Layer.A18.Read.Count.Coarse",
+            "Layer.A18.Read.Count.Large", "Layer.A18.Read.Count.Static", "Layer.A18.Read.Count.Other");
 #endif
         return buckets.TryGetValue(cell, out HashSet<EntityHandle>? members) ? members.Count : 0;
     }
@@ -72,6 +84,8 @@ public sealed class MembershipBuckets : ICellMembershipStore
     {
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A18AddOrCopy", 1);
+        CountLayer(cell.Layer, "Layer.A18.Read.Copy.Fine", "Layer.A18.Read.Copy.Coarse",
+            "Layer.A18.Read.Copy.Large", "Layer.A18.Read.Copy.Static", "Layer.A18.Read.Copy.Other");
 #endif
         if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? members))
         {
@@ -90,8 +104,25 @@ public sealed class MembershipBuckets : ICellMembershipStore
             destination[written++] = entity;
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Copy.BucketMember.A18", 1);
+            CountLayer(cell.Layer, "Layer.A18.Copy.Member.Fine", "Layer.A18.Copy.Member.Coarse",
+                "Layer.A18.Copy.Member.Large", "Layer.A18.Copy.Member.Static", "Layer.A18.Copy.Member.Other");
 #endif
         }
         return written;
     }
+#if C2_ATOMIC_TEST
+
+    /// <summary>在原计数点按格层补记一次操作，独立键前缀避免重复汇总。未知层单列。</summary>
+    private static void CountLayer(IndexLayer layer, string fine, string coarse, string large, string staticLayer, string other)
+    {
+        X07StructureDiagnostics.Count(layer switch
+        {
+            IndexLayer.Fine => fine,
+            IndexLayer.Coarse => coarse,
+            IndexLayer.Large => large,
+            IndexLayer.Static => staticLayer,
+            _ => other
+        }, 1);
+    }
+#endif
 }
