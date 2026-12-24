@@ -912,10 +912,9 @@ namespace WorldSpatial.V1.Deadline
             if (count > 0)
             {
                 RememberHeap(heap, 0);
-                RememberEntry(heap[count]);
-                heap[0] = heap[count];
-                entries[heap[0]].HeapIndex = 0;
-                DownHeap(heap, count, 0);
+                int last = heap[count];
+                RememberEntry(last);
+                SiftDown(heap, count, 0, last);
             }
             entries[min].HeapIndex = -1;
             return min;
@@ -923,7 +922,12 @@ namespace WorldSpatial.V1.Deadline
 
         private void DownHeap(int[] heap, int count, int index)
         {
-            int slot = heap[index];
+            SiftDown(heap, count, index, heap[index]);
+        }
+
+        /// <summary>从空位向下筛选子节点，只在最终位置写入待落槽及其反向索引。</summary>
+        private void SiftDown(int[] heap, int count, int index, int slot)
+        {
             while (true)
             {
 #if C2_ATOMIC_TEST
