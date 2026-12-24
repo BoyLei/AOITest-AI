@@ -1,0 +1,14 @@
+# Growth C04 independent functional scale suite
+Pinned C03 product closure and frozen Growth V2 / C00 scale-cases.json. Standard public real FishMMO scheduler, only read-only native wheel identity/capacity/count diagnostics. The independent data table tracks captured opaque receipts and input admission order, not another scheduler.
+
+Eight mandatory future groups: 17689/50000/100000/200000 × same/spread. Initial cap2, spokes256, tick0. Exact C00 formulas, first floor(N/4) cancellations, next floor(N/4) reschedules (same keeps due, spread +13), initial successful command order and later rearm order. Every active item compared by owner, actual ticket.Equals, due and sorted (due, admission order) position. Stale cancelled/replaced/consumed receipt cannot cancel or rearm. All exact due ticks, none early/extra, at-most17 receive window, exact moreDue, untouched guard/tail, no duplicates/loss, final actual owner/ready/far/free/native stores empty, real wheel identity across growth. Each group's receipt equality count is N-floor(N/4); digest over actual owner/Generation/DueTick plus independently known order checked by independent Python expected digest. No per-operation timing or allocation measurement.
+
+Small calibration only on Mac: n=65 same/spread including short drain; separate actual native uint wrap/old half-range near+far (far-only due, far/near tie, long.MaxValue), partial ready drain and growth while old ready+far still pending. Real isolated source mutants, only calibrated small commands: remove native wheel booking (N-C04.native-chain), skip equality-time far due (N-C04.delivery.count), hide moreDue (N-C04.short-drain.more), reverse tie admission order (N-C04.order.owner). Group-inventory negative control removes one expected ID from the required 8 list; this verifies the gate, not product behavior.
+
+Run on a detached isolated checkout using frozen external product and suite manifest SHA values (not auto-selected):
+    python3 tests/Independent/A11GrowthC04/VerifyC04.py --root <git-root> --plan-file <Growth-v2-plan> --product-sha <frozen SHA> --suite-sha <frozen SHA> --evidence <new-outside-dir> --mode calibration
+
+Formal execution separately authorized on Linux only, serial eight groups:
+    python3 tests/Independent/A11GrowthC04/VerifyC04.py --root <git-root> --plan-file <Growth-v2-plan> --product-sha <frozen SHA> --suite-sha <frozen SHA> --evidence <new-outside-dir> --mode formal --allow-large cloud-functional
+
+The wrapper verifies actual source & test manifests, pinned plan and scale specification, actual A11 MSBuild items / loaded DLL, every case summary and digest, and rejects missing/duplicate groups. No PASS until all 8 formal groups run and match, independent from calibration. The Mac phase may only yield CALIBRATION_ONLY, formalCases=0. No C05/C06/T04/World or performance claim.
