@@ -315,7 +315,21 @@ public sealed partial class DeadlineAoiHost
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
-        Dictionary<EntityHandle, SimulatedTransform> transforms = new Dictionary<EntityHandle, SimulatedTransform>();
+        // 纯位置批与纯换计划批均不改变身份、体型或朝向。混批仍从第一项开始模拟。
+        bool publishedOnly = false;
+        if (operations is List<PublicBatchOperation> batch && batch.Count > 0)
+        {
+            PublicBatchKind? kind = batch[0]?.Kind;
+            publishedOnly = kind == PublicBatchKind.SetPosition || kind == PublicBatchKind.SetMotion;
+            for (int i = batch.Count - 1; publishedOnly && i > 0; i--)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.BatchKind", 1);
+#endif
+                publishedOnly = batch[i]?.Kind == kind;
+            }
+        }
+        Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly ? null : new Dictionary<EntityHandle, SimulatedTransform>();
         HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
         {
@@ -323,6 +337,16 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
 #endif
             PublicBatchOperation op = operations[i];
+            if (publishedOnly)
+            {
+                // 换计划在此只核存在性，执行时仍按命令顺序复核工作态修订。
+                if (!movement.TryGetPublished(op.Entity, out EntitySnapshot state)
+                    || (op.Kind == PublicBatchKind.SetPosition && !PublicCanPlace(op.Position, state.Shape, state.Orientation)))
+                {
+                    return false;
+                }
+                continue;
+            }
             // 已在本批移除的旧身份不能再回退查找上一次发布的几何。
             if (removed != null && removed.Contains(op.Entity))
             {
@@ -698,7 +722,7 @@ public sealed partial class DeadlineAoiHost
         movement.Commit();
         denseRows.Append(op.Entity);
         AddLiveEntity(op.Entity);
-        return SyncRouterFromA08(op.Entity) && PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, GetCells(op.Entity)));
+        return SyncRouterFromA08(op.Entity) && PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, backend.ReadRegisteredCells(op.Entity)));
     }
 
     private bool PublishBatchState(bool stateChanged, out bool versionChanged)
@@ -768,16 +792,8 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        // 显式观察格和 A08 登记格均已排序。仅首触前像需要跨越重核，末态由 AppendCellChanges 同步借读。
-        ReadOnlySpan<CellKey> ReadDueCells(EntityHandle entity)
-        {
-            return layerStates.TryGetValue(entity, out LayerCoverageState coverage)
-                ? coverage.ObserverCells
-                : backend.ReadRegisteredCells(entity);
-        }
-
-        Dictionary<EntityHandle, CellKey[]> beforeByEntity = new Dictionary<EntityHandle, CellKey[]>();
-        List<EntityHandle> touched = new List<EntityHandle>();
+        HashSet<EntityHandle> seen = new();
+        List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();
         for (int i = 0; i < dueItems.Count; i++)
         {
 #if C2_ATOMIC_TEST
@@ -800,15 +816,13 @@ public sealed partial class DeadlineAoiHost
             {
                 continue;
             }
-            if (!beforeByEntity.ContainsKey(due.Entity))
+            if (seen.Add(due.Entity))
             {
-                CellKey[] before = ReadDueCells(due.Entity).ToArray();
-#if C2_ATOMIC_TEST
-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count(
-                    layerStates.ContainsKey(due.Entity) ? "Legacy.Copy.LayerCells" : "Legacy.Copy.RegisteredCell", before.Length);
-#endif
-                beforeByEntity.Add(due.Entity, before);
-                touched.Add(due.Entity);
+                // 保存首触时的数组版本。显式覆盖与 A08 登记格均整组替换，不随后续重核改变。
+                ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
+                    ? coverage.ObserverCells
+                    : backend.BorrowRegisteredCells(due.Entity);
+                touched.Add((due.Entity, before));
             }
             RealPose actual = ToRealPose(due.Entity, state);
             FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
@@ -831,8 +845,8 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
 #endif
-            EntityHandle entity = touched[i];
-            AppendCellChanges(entity, beforeByEntity[entity], ReadDueCells(entity), batchChanges);
+            (EntityHandle entity, ReadOnlyMemory<CellKey> before) = touched[i];
+            AppendCellChanges(entity, before.Span, ReadObserverCells(entity), batchChanges);
         }
         if (batchChanges.Count > 0)
         {
@@ -1003,18 +1017,20 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.859", 1);
 #endif
             ObserverHandle observer = prepared.UpdateOrder[i];
-            SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, prepared.Cells[observer]);
-            if (update.Status != WriteStatus.Queued || !subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
+            // 本批最终视域已冻结。A13 按此集合更新自己的槽，A14 同步读取同一输入并独立建态。
+            SubscriptionCellSet cells = prepared.Cells[observer];
+            SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, cells);
+            if (update.Status != WriteStatus.Queued || !subscriptions.IsAlive(observer))
             {
                 return false;
             }
-            pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
+            pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, cells, update.Diff));
         }
         // A13 已校验全部实体。两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
         CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
             ? Array.Empty<CellMemberDelta>()
             : BuildMemberDeltas(changes);
-        MemberDispatchStatus dispatch = dispatcher.ApplyVersion(version, deltas, pendingUpdates.ToArray());
+        MemberDispatchStatus dispatch = dispatcher.ApplyVersionCore(version, deltas, pendingUpdates.ToArray(), frozenSubscriptions: true);
         if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
         {
             observerSyncFailures++;
@@ -1027,13 +1043,14 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.877", 1);
 #endif
             ObserverHandle observer = prepared.NewOrder[i];
-            if (subscriptions.CommitReservedObserver(observer, prepared.Cells[observer]) != WriteStatus.Queued)
+            SubscriptionCellSet cells = prepared.Cells[observer];
+            if (subscriptions.CommitReservedObserver(observer, cells) != WriteStatus.Queued)
             {
                 observerSyncFailures++;
                 PublishFailures++;
                 return false;
             }
-            if (!subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
+            if (!subscriptions.IsAlive(observer))
             {
                 observerSyncFailures++;
                 PublishFailures++;
@@ -1043,7 +1060,7 @@ public sealed partial class DeadlineAoiHost
             {
                 return false;
             }
-            MemberDispatchStatus registered = dispatcher.RegisterObserver(observer, version, snapshot.Cells);
+            MemberDispatchStatus registered = dispatcher.RegisterObserver(observer, version, cells);
             if (registered != MemberDispatchStatus.Applied)
             {
                 observerSyncFailures++;

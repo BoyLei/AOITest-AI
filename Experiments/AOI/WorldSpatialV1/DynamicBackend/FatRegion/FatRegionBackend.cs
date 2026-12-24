@@ -607,6 +607,12 @@ public sealed class FatRegionBackend
         return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlySpan<CellKey>.Empty;
     }
 
+    /// <summary>仅供批内保存首触时的登记格。重建和回滚都只替换数组引用，不会改写已借出的格。</summary>
+    internal ReadOnlyMemory<CellKey> BorrowRegisteredCells(EntityHandle entity)
+    {
+        return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlyMemory<CellKey>.Empty;
+    }
+
     /// <summary>读取指定实体的只读快照；句柄不属于本世界或未登记返回 false。</summary>
     public bool TryGetSnapshot(EntityHandle entity, out FatRegionSnapshot snapshot)
     {
@@ -1005,11 +1011,12 @@ public sealed class FatRegionBackend
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.951", 1);
 #endif
-            // 同一列的 X 时间区间相同。Z 求交只会抬高下界，不能得到更早时刻时仅跳过本列。
+            // 已有最早时刻时可用 X 下界剪枝；否则等本列首次缺格才求交，跳过长盒的全覆盖列。
             double lowX = 0;
             double highX = horizonSeconds;
-            if (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref lowX, ref highX)
-                || (double.IsFinite(best) && lowX >= best))
+            bool hasX = double.IsFinite(best);
+            if (hasX && (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref lowX, ref highX)
+                || lowX >= best))
             {
                 continue;
             }
@@ -1022,6 +1029,14 @@ public sealed class FatRegionBackend
                 if (covered.Contains(cell))
                 {
                     continue;
+                }
+                if (!hasX)
+                {
+                    if (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref lowX, ref highX))
+                    {
+                        break;
+                    }
+                    hasX = true;
                 }
                 double low = lowX;
                 double high = highX;

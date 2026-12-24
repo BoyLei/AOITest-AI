@@ -50,6 +50,17 @@ public sealed class EntityDueBook : IDisposable
         public void Record(int slot, Dictionary<int, T> source)
         {
             bool exists = source.TryGetValue(slot, out T value);
+            RecordBefore(slot, exists, value);
+        }
+
+        /// <summary>调用方已核实同槽当前值，删除前仍只保留本事务首次写入的前像。</summary>
+        internal void RecordExisting(int slot, in T value)
+        {
+            RecordBefore(slot, true, value);
+        }
+
+        private void RecordBefore(int slot, bool exists, in T value)
+        {
             if (!before.TryAdd(slot, new Previous(exists, value)))
             {
                 return;
@@ -283,11 +294,11 @@ public sealed class EntityDueBook : IDisposable
         InvalidatePendingDue(slot);
     }
 
-    private void RemoveAppointment(int slot)
+    private void RemoveAppointment(int slot, in SlotAppointment current)
     {
         if (transactionActive)
         {
-            appointmentJournal.Record(slot, appointments);
+            appointmentJournal.RecordExisting(slot, current);
         }
         appointments.Remove(slot);
         RemoveImmediateSlot(slot);
@@ -404,18 +415,18 @@ public sealed class EntityDueBook : IDisposable
 
     private void InvalidatePendingDue(int slot)
     {
-        if (!pendingDue.ContainsKey(slot))
+        if (!pendingDue.TryGetValue(slot, out EntityDue current))
         {
             return;
         }
-        RemoveKnownPendingDue(slot);
+        RemoveKnownPendingDue(slot, current);
     }
 
-    private void RemoveKnownPendingDue(int slot)
+    private void RemoveKnownPendingDue(int slot, in EntityDue current)
     {
         if (transactionActive)
         {
-            pendingDueJournal.Record(slot, pendingDue);
+            pendingDueJournal.RecordExisting(slot, current);
         }
         pendingDue.Remove(slot);
     }
@@ -428,7 +439,7 @@ public sealed class EntityDueBook : IDisposable
         {
             return false;
         }
-        RemoveKnownPendingDue(due.Entity.Slot);
+        RemoveKnownPendingDue(due.Entity.Slot, due);
         return true;
     }
 
@@ -843,7 +854,7 @@ public sealed class EntityDueBook : IDisposable
                 throw new InvalidOperationException("An immediate deadline appointment changed during collection.");
             }
 
-            RemoveAppointment(slot);
+            RemoveAppointment(slot, due);
             RecordPendingDue(due);
         }
 
@@ -1124,7 +1135,7 @@ public sealed class EntityDueBook : IDisposable
             return false;
         }
 
-        RemoveAppointment(existing.Entity.Slot);
+        RemoveAppointment(existing.Entity.Slot, existing);
         return true;
     }
 
@@ -1147,7 +1158,7 @@ public sealed class EntityDueBook : IDisposable
             return;
         }
 
-        RemoveAppointment(due.Owner.Slot);
+        RemoveAppointment(due.Owner.Slot, appointment);
         RecordPendingDue(appointment);
     }
 

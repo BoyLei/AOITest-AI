@@ -855,7 +855,8 @@ namespace WorldSpatial.V1.StaticObservers
             stats = default;
             changedSet.Clear();
             changedCells.Clear();
-            if (index.Owner != directory.Owner || !directory.TryGetBand(observer, new CellKey(IndexLayer.Static, 0, 0), out _))
+            // 本次同步筛选期间目录不变，两个差量循环共用同一观察者的当前关注簿。
+            if (index.Owner != directory.Owner || !directory.TryBorrowBands(observer, out StaticObserverCellDirectory.BandReader bands))
             {
                 return false;
             }
@@ -866,8 +867,7 @@ namespace WorldSpatial.V1.StaticObservers
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSubscriptionBook.806", 1);
 #endif
                 if (change.Cell.Layer != IndexLayer.Static || !IsBand(change.Old) || !IsBand(change.New) ||
-                    change.Old == change.New || !directory.TryGetBand(observer, change.Cell, out Zone current) ||
-                    current != change.New)
+                    change.Old == change.New || bands.GetBand(change.Cell) != change.New)
                 {
                     return false;
                 }
@@ -890,7 +890,7 @@ namespace WorldSpatial.V1.StaticObservers
                     return false;
                 }
                 CellKey cell = new(IndexLayer.Static, change.Cell.X, change.Cell.Z);
-                directory.TryGetBand(observer, cell, out Zone band);
+                Zone band = bands.GetBand(cell);
                 if (changedSet.Contains(change.Cell) || band != Zone.Hidden)
                 {
                     relevant++;

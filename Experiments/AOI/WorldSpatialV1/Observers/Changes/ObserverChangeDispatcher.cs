@@ -373,6 +373,13 @@ public sealed class ObserverChangeDispatcher
     /// <summary>同批合并发布净成员增删与订阅变化：仅出每观察者一条净局部成员流，连续未知格差只读进入格，不重扫未变格，不做区带归约。</summary>
     public MemberDispatchStatus ApplyVersion(long version, ReadOnlySpan<CellMemberDelta> deltas, ReadOnlySpan<ObserverSubscriptionUpdate> subscriptionUpdates)
     {
+        return ApplyVersionCore(version, deltas, subscriptionUpdates, frozenSubscriptions: false);
+    }
+
+    /// <summary>仅当宿主独占本批订阅且快照源读取版本时不会调用外部代码，才可复用已校验的进入格。</summary>
+    internal MemberDispatchStatus ApplyVersionCore(long version, ReadOnlySpan<CellMemberDelta> deltas,
+        ReadOnlySpan<ObserverSubscriptionUpdate> subscriptionUpdates, bool frozenSubscriptions)
+    {
         if (notifying || readingSnapshot)
         {
             return MemberDispatchStatus.Reentrant;
@@ -389,7 +396,7 @@ public sealed class ObserverChangeDispatcher
         {
             return MemberDispatchStatus.InvalidInput;
         }
-        Dictionary<ObserverHandle, ObserverSubscriptionUpdate> updates = new();
+        Dictionary<ObserverHandle, (ObserverSubscriptionUpdate Update, List<CellKey>? Entering)> updates = new();
         for (int i = 0; i < subscriptionUpdates.Length; i++)
         {
 #if C2_ATOMIC_TEST
@@ -408,6 +415,7 @@ public sealed class ObserverChangeDispatcher
             {
                 return MemberDispatchStatus.InvalidInput;
             }
+            List<CellKey>? validatedEntering = null;
             if (observers.TryGetValue(update.Observer, out ObserverState? existing))
             {
                 Dictionary<CellKey, SubscriptionCellChange> transitions = ComputeTransitions(existing, update.Cells);
@@ -415,12 +423,16 @@ public sealed class ObserverChangeDispatcher
                 {
                     return MemberDispatchStatus.InvalidInput;
                 }
+                if (frozenSubscriptions && existing.Version == version - 1)
+                {
+                    validatedEntering = CollectEnteringCells(transitions);
+                }
             }
             else if (update.Diff is not null && update.Diff.Count != 0)
             {
                 return MemberDispatchStatus.InvalidInput;
             }
-            updates.Add(update.Observer, update);
+            updates.Add(update.Observer, (update, validatedEntering));
         }
         List<ObserverHandle> handles = new(observers.Keys);
 #if C2_ATOMIC_TEST
@@ -444,7 +456,8 @@ public sealed class ObserverChangeDispatcher
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
 #endif
-            bool hasUpdate = updates.TryGetValue(handle, out ObserverSubscriptionUpdate update);
+            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate);
+            ObserverSubscriptionUpdate update = preparedUpdate.Update;
             ObserverState? old = observers.TryGetValue(handle, out ObserverState? found) ? found : null;
             if (old is not null)
             {
@@ -479,9 +492,8 @@ public sealed class ObserverChangeDispatcher
                 {
                     if (hasUpdate)
                     {
-                        SubscriptionCellSet cells = update.Cells!;
-                        Dictionary<CellKey, SubscriptionCellChange> transitions = ComputeTransitions(old, cells);
-                        List<CellKey> entering = CollectEnteringCells(transitions);
+                        List<CellKey> entering = preparedUpdate.Entering
+                            ?? CollectEnteringCells(ComputeTransitions(old, update.Cells!));
                         if (entering.Count > 0)
                         {
                             if (snapshotVersion != version)
@@ -530,7 +542,8 @@ public sealed class ObserverChangeDispatcher
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
 #endif
-            bool hasUpdate = updates.TryGetValue(handle, out ObserverSubscriptionUpdate update);
+            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate);
+            ObserverSubscriptionUpdate update = preparedUpdate.Update;
             if (observers.TryGetValue(handle, out ObserverState? old))
             {
                 if (old.Version > version)
@@ -821,6 +834,7 @@ public sealed class ObserverChangeDispatcher
 #endif
     }
 
+    /// <summary>每次仅为一名观察者读取，按格新建独占成员集，交给本次候选状态。旧状态的成员集仍需复制。</summary>
     private MemberDispatchStatus ReadSnapshotCells(IEnumerable<CellKey> cells, long expectedVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? result)
     {
         result = null;
@@ -890,10 +904,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.778", 1);
 #endif
             state.VisibleCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         foreach (CellKey cell in cells.PreloadOnlyCells)
         {
@@ -901,10 +912,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.783", 1);
 #endif
             state.PreloadOnlyCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         return state;
     }
@@ -947,13 +955,7 @@ public sealed class ObserverChangeDispatcher
         }
         if (snapshotMap is not null && snapshotMap.TryGetValue(cell, out HashSet<EntityHandle>? fresh))
         {
-#if C2_ATOMIC_TEST
-            var x07CopiedMembers = new HashSet<EntityHandle>(fresh);
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembersReturn", x07CopiedMembers.Count);
-            return x07CopiedMembers;
-#else
-            return new HashSet<EntityHandle>(fresh);
-#endif
+            return fresh;
         }
         throw new InvalidOperationException("进入格缺少本地或快照成员。");
     }
@@ -1011,13 +1013,7 @@ public sealed class ObserverChangeDispatcher
         }
         if (snapshotMap is not null && snapshotMap.TryGetValue(cell, out HashSet<EntityHandle>? fresh))
         {
-#if C2_ATOMIC_TEST
-            var x07CopiedMembers = new HashSet<EntityHandle>(fresh);
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembersReturn", x07CopiedMembers.Count);
-            return x07CopiedMembers;
-#else
-            return new HashSet<EntityHandle>(fresh);
-#endif
+            return fresh;
         }
         throw new InvalidOperationException("进入格缺少快照成员。");
     }
@@ -1031,10 +1027,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.868", 1);
 #endif
             state.VisibleCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         foreach (CellKey cell in old.PreloadOnlyCells)
         {
@@ -1042,10 +1035,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.873", 1);
 #endif
             state.PreloadOnlyCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         return state;
     }
