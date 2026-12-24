@@ -92,8 +92,28 @@ internal sealed class PublicBatchOperation
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
     public BakedCell[] Coverage { get; init; }
-    public ObserverHandle Observer { get; init; }
-    public ViewSpec View { get; init; }
+
+    /// <summary>仅观察者命令按需持有本条命令的句柄和视域，位置和换计划命令池均不持有此对象。</summary>
+    private sealed class ObserverData
+    {
+        internal ObserverHandle Handle;
+        internal ViewSpec View;
+    }
+
+    private ObserverData observerData;
+
+    public ObserverHandle Observer
+    {
+        get => observerData == null ? default : observerData.Handle;
+        init => (observerData ??= new ObserverData()).Handle = value;
+    }
+
+    public ViewSpec View
+    {
+        get => observerData == null ? default : observerData.View;
+        init => (observerData ??= new ObserverData()).View = value;
+    }
+
     public long SceneId { get; init; }
 }
 
