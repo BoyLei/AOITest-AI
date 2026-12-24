@@ -1000,7 +1000,10 @@ public sealed partial class DeadlineAoiHost
             }
             pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
         }
-        CellMemberDelta[] deltas = BuildMemberDeltas(changes);
+        // A13 已校验全部实体。两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
+        CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
+            ? Array.Empty<CellMemberDelta>()
+            : BuildMemberDeltas(changes);
         MemberDispatchStatus dispatch = dispatcher.ApplyVersion(version, deltas, pendingUpdates.ToArray());
         if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
         {
