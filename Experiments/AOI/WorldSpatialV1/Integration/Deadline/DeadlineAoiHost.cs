@@ -508,7 +508,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     return WriteStatus.Conflict;
                 }
                 // A08 重建时替换有序格数组，重核前的跨度仍可用于逐格比较。
-                if (!explicitCoverage && !before.IsEmpty && before.SequenceEqual(backend.ReadRegisteredCells(entity))
+                if (transactionStaging && atomicHostActive && !explicitCoverage && !before.IsEmpty && before.SequenceEqual(backend.ReadRegisteredCells(entity))
                     && layerRouter.TryGetRoute(entity, out _))
                 {
                     return WriteStatus.Queued;
