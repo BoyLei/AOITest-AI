@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using WorldSpatial.V1.Contracts;
 
 [assembly: InternalsVisibleTo("WorldSpatial.A24")]
@@ -38,6 +39,9 @@ public sealed class StaticSpatialIndex
     private (long Version, int Entities, long Epoch, long BucketAdds, long BucketRemoves,
         long LargeAdds, long LargeRemoves) metadataBefore;
     private bool commitActive;
+    // 工作与已提交成员差双缓冲：工作区仅当前活动批，成功后交换并清旧工作。
+    private List<StaticMembershipDelta> membershipWork = new();
+    private List<StaticMembershipDelta> membershipCommitted = new();
 #if AOI_STATIC_TEST
     // 独立真故障：只在真实成员写及计数已发生后调用；普通构建无此入口。
     internal Action? AfterStagedMembershipWrite { get; set; }
@@ -45,6 +49,12 @@ public sealed class StaticSpatialIndex
     internal long IssuedEpochForTest => IssuedEpoch;
     internal void SetVersionForTest(long version) => Version = version;
 #endif
+
+    /// <summary>当前活动批已真实写入的成员差；借用只读，仅在本批未结束前有效。</summary>
+    internal ReadOnlySpan<StaticMembershipDelta> PreparedMembershipChanges => CollectionsMarshal.AsSpan(membershipWork);
+
+    /// <summary>最近一次成功提交绑定的成员差，借用只读并有效至下次成功提交；拒绝、回滚和未变批不改变它。</summary>
+    internal ReadOnlySpan<StaticMembershipDelta> LastCommittedMembershipChanges => CollectionsMarshal.AsSpan(membershipCommitted);
 
     private readonly struct MembershipUndo
     {
@@ -196,6 +206,7 @@ public sealed class StaticSpatialIndex
         {
             return StaticCommitStatus.Rejected;
         }
+        membershipWork.Clear();
         if (stagedImports.Count == 0 && stagedUnloads.Count == 0)
         {
             return StaticCommitStatus.Unchanged;
@@ -234,6 +245,8 @@ public sealed class StaticSpatialIndex
         }
         ClearStaged();
         ClearCommitJournal();
+        (membershipWork, membershipCommitted) = (membershipCommitted, membershipWork);
+        membershipWork.Clear();
     }
 
     /// <summary>丢弃失败批，反序还原实际桶成员及原始场景引用，保持已发代次不可重用。</summary>
@@ -259,6 +272,7 @@ public sealed class StaticSpatialIndex
             (Version, EntityCount, nextEpoch, BucketAdds, BucketRemoves, LargeAdds, LargeRemoves) = metadataBefore;
             ClearCommitJournal();
         }
+        membershipWork.Clear();
         ClearStaged();
     }
 
@@ -353,6 +367,10 @@ public sealed class StaticSpatialIndex
             {
                 LargeRemoves = checked(LargeRemoves + 1);
             }
+            foreach (BakedCell cell in item.Cells)
+            {
+                membershipWork.Add(new StaticMembershipDelta(item.Key, cell, adding));
+            }
 #if AOI_STATIC_TEST
             AfterStagedMembershipWrite?.Invoke();
 #endif
@@ -392,6 +410,7 @@ public sealed class StaticSpatialIndex
                 }
                 BucketRemoves = checked(BucketRemoves + 1);
             }
+            membershipWork.Add(new StaticMembershipDelta(item.Key, cell, adding));
 #if AOI_STATIC_TEST
             AfterStagedMembershipWrite?.Invoke();
 #endif
