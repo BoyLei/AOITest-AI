@@ -15,7 +15,7 @@ internal static class MotionFixedChecks
         AssertEdgeCrossing(frames[100], tag);
         AssertEdgeCrossingZones(frames[100], tag);
         AssertBatchAbortReplay(frames, tag);
-        AssertFallback(frames, providerName, tag);
+        AssertContinuity(frames, tag);
         AssertRecheck320(frames, tag);
         AssertProvider(frames, providerName, tag);
     }
@@ -64,7 +64,7 @@ internal static class MotionFixedChecks
     {
         string id = tag + "FIXED.EDGE.CROSS.CELLS";
         WorldEntityReadout edge = Entity(frame, "edge");
-        string[] observed = Faults.FilterCells(edge.RegisteredCells, tag == "MOTION.Reference." ? "fault-drop-boundary-cell" : "");
+        string[] observed = Faults.FilterCells(edge.RegisteredCells, tag == "MOTION.FishMMO." ? "fault-drop-boundary-cell" : "");
         Suite.True(TruthGeometry.SetEquals(new[] { "Coarse:0:0", "Coarse:1:0" }, observed), id,
             "edge real cells expected two, actual=" + string.Join(";", observed));
         Suite.True(edge.HasPlan && edge.Plan.Revision == 1 && edge.HasCertificate && edge.HasAppointment && edge.AppointmentDueTick == 300, tag + "FIXED.EDGE.CROSS.CLEAR",
@@ -79,7 +79,7 @@ internal static class MotionFixedChecks
     public static void AssertEdgeCrossingZones(WorldFrameReadout frame, string tag)
     {
         string observedZone = ZoneOf(frame, "east", "edge");
-        if (Faults.Active == "fault-zone-miss" && tag == "MOTION.Reference.")
+        if (Faults.Active == "fault-zone-miss" && tag == "MOTION.FishMMO.")
         {
             observedZone = "Hidden";
         }
@@ -106,32 +106,36 @@ internal static class MotionFixedChecks
         Suite.Equal(4L, Entity(replay, "wake").PoseVersion, tag + "FIXED.INVALIDATE.DISTINCT", "wake pose advanced independently");
     }
 
-    public static void AssertFallback(Dictionary<long, WorldFrameReadout> frames, string providerName, string tag)
+    public static void AssertContinuity(Dictionary<long, WorldFrameReadout> frames, string tag)
     {
         WorldFrameReadout before = frames[260];
         WorldFrameReadout after = frames[270];
-        WorldOpReadout fallbackOp = FindFallback(after);
-        Suite.Equal("FallbackToReference", fallbackOp.Kind, tag + "FIXED.FALLBACK.OPKIND", "fallback op kind");
-        Suite.Equal("Rebuilt", fallbackOp.Status, tag + "FIXED.FALLBACK.STATUS", "fallback rebuilt status");
-        string observedKind = after.Diagnostics.ProviderKind;
-        if (Faults.Active == "fault-provider-fallback" && providerName == "Reference")
+        Suite.Equal("same-fish-continuity", after.Kind, tag + "FIXED.CONTINUITY.KIND", "continuous input frame");
+        Suite.Equal(2, after.Operations.Length, tag + "FIXED.CONTINUITY.OPS", "only the two actual samples");
+        foreach (WorldOpReadout operation in after.Operations)
         {
-            observedKind = "FishMMO";
+            Suite.Equal("SetPosition", operation.Kind, tag + "FIXED.CONTINUITY.OP", "no retired provider transition");
         }
-
-        Suite.Equal("Reference", observedKind, tag + "FIXED.FALLBACK.REFERENCE", "fallback selects Reference");
-        Suite.Equal(before.VersionAfter + 1, after.VersionAfter, tag + "FIXED.FALLBACK.PUBLISHVERSION", "fallback does not publish; the ordinary samples publish once");
-        Suite.Equal(320L, Entity(after, "edge").AppointmentDueTick, tag + "FIXED.FALLBACK.DUE.EDGE", "edge due preserved");
-        Suite.Equal(320L, Entity(after, "wake").AppointmentDueTick, tag + "FIXED.FALLBACK.DUE.WAKE", "wake due preserved");
-        Suite.Equal(400L, Entity(after, "slow").AppointmentDueTick, tag + "FIXED.FALLBACK.DUE.SLOW", "slow due preserved");
-        Suite.Equal(460L, Entity(after, "limit").AppointmentDueTick, tag + "FIXED.FALLBACK.DUE.LIMIT", "limit due preserved");
-        Suite.Equal(320L, Entity(after, "edge").Certificate.ExpiresTick, tag + "FIXED.FALLBACK.CERT.EDGE", "edge cert preserved");
-        Suite.Equal(460L, Entity(after, "limit").Certificate.ExpiresTick, tag + "FIXED.FALLBACK.CERT.LIMIT", "limit cert preserved");
-        Suite.True(Entity(after, "edge").AppointmentRevision > Entity(before, "edge").AppointmentRevision &&
-            Entity(after, "wake").AppointmentRevision > Entity(before, "wake").AppointmentRevision &&
-            Entity(after, "slow").AppointmentRevision > Entity(before, "slow").AppointmentRevision &&
-            Entity(after, "limit").AppointmentRevision > Entity(before, "limit").AppointmentRevision,
-            tag + "FIXED.FALLBACK.REISSUE", "fallback reissues live tickets");
+        string observedKind = after.Diagnostics.ProviderKind;
+        if (Faults.Active == "fault-provider-fallback")
+        {
+            observedKind = "Reference";
+        }
+        Suite.Equal("FishMMO", observedKind, tag + "FIXED.CONTINUITY.FISH", "same Fish provider");
+        Suite.Equal("fishmmo-timerwheel-1155a0dee2f9", after.Diagnostics.ProviderId, tag + "FIXED.CONTINUITY.PROVIDERID", "exact same provider identity");
+        Suite.Near(7.8, Entity(after, "edge").X, tag + "FIXED.CONTINUITY.POS", "7.5 + 2 * 150ms");
+        Suite.Equal(before.VersionAfter + 1, after.VersionAfter, tag + "FIXED.CONTINUITY.PUBLISHVERSION", "ordinary samples publish once");
+        Suite.Equal(320L, Entity(after, "edge").AppointmentDueTick, tag + "FIXED.CONTINUITY.DUE.EDGE", "edge due preserved");
+        Suite.Equal(320L, Entity(after, "wake").AppointmentDueTick, tag + "FIXED.CONTINUITY.DUE.WAKE", "wake due preserved");
+        Suite.Equal(400L, Entity(after, "slow").AppointmentDueTick, tag + "FIXED.CONTINUITY.DUE.SLOW", "slow due preserved");
+        Suite.Equal(460L, Entity(after, "limit").AppointmentDueTick, tag + "FIXED.CONTINUITY.DUE.LIMIT", "limit due preserved");
+        Suite.Equal(320L, Entity(after, "edge").Certificate.ExpiresTick, tag + "FIXED.CONTINUITY.CERT.EDGE", "edge cert preserved");
+        Suite.Equal(460L, Entity(after, "limit").Certificate.ExpiresTick, tag + "FIXED.CONTINUITY.CERT.LIMIT", "limit cert preserved");
+        foreach (string key in new[] { "edge", "wake", "slow", "limit" })
+        {
+            Suite.Equal(Entity(before, key).AppointmentRevision, Entity(after, key).AppointmentRevision,
+                tag + "FIXED.CONTINUITY.KEEP." + key, "unchanged live appointment revision");
+        }
     }
 
     private static void AssertRecheck320(Dictionary<long, WorldFrameReadout> frames, string tag)
@@ -155,14 +159,8 @@ internal static class MotionFixedChecks
     private static void AssertProvider(Dictionary<long, WorldFrameReadout> frames, string providerName, string tag)
     {
         Suite.Equal(providerName, frames[0].Diagnostics.ProviderKind, tag + "FIXED.PROVIDER.INITIAL", "initial provider kind");
-        Suite.True(frames[0].Diagnostics.ProviderId.Length > 0, tag + "FIXED.PROVIDER.ID", "initial provider id recorded");
-        if (providerName == "FishMMO")
-        {
-            Suite.True(frames[0].Diagnostics.ProviderId != "reference-deadline-m1" &&
-                frames[0].Diagnostics.ProviderKind == "FishMMO", tag + "FIXED.PROVIDER.NOTREFERENCE", "fish provider not silently reference");
-        }
-
-        Suite.Equal("Reference", frames[270].Diagnostics.ProviderKind, tag + "FIXED.PROVIDER.AFTERFALLBACK", "reference after fallback");
+        Suite.Equal("fishmmo-timerwheel-1155a0dee2f9", frames[0].Diagnostics.ProviderId, tag + "FIXED.PROVIDER.ID", "exact Fish provider");
+        Suite.Equal("FishMMO", frames[320].Diagnostics.ProviderKind, tag + "FIXED.PROVIDER.FINAL", "Fish retained");
     }
 
     private static WorldEntityReadout Entity(WorldFrameReadout frame, string key)
@@ -191,19 +189,6 @@ internal static class MotionFixedChecks
     {
         Suite.True(frame.TryGetBucket(cell, out WorldBucketReadout bucket), "MOTION.FIXED.BUCKET", "missing bucket " + cell);
         return bucket;
-    }
-
-    private static WorldOpReadout FindFallback(WorldFrameReadout frame)
-    {
-        Suite.True(frame.Operations.Length > 0, "MOTION.FIXED.OP", "frame has no operations");
-        foreach (WorldOpReadout operation in frame.Operations)
-        {
-            if (operation.Kind == "FallbackToReference")
-            {
-                return operation;
-            }
-        }
-        throw new MotionAssertionException("MOTION.FIXED.OP", "missing fallback operation");
     }
 
     private static bool CallbackExists(WorldFrameReadout frame, string observerKey, long version, string entityKey, string oldZone, string newZone)

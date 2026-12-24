@@ -39,11 +39,6 @@ internal static class JointScript
                 frame.Ops.Add(new ModelOp { Kind = "UnloadStatic", Key = "scene-dup" });
             }
 
-            if (tick == 320)
-            {
-                frame.Ops.Add(ScriptOps.FallbackToReference());
-            }
-
             if (tick <= 180)
             {
                 frame.Ops.Add(ScriptOps.SetPosition("actor", CampaignScripts.Pos(4.0 + tick / 1000.0, 0, 4)));
@@ -123,7 +118,7 @@ internal static class JointScript
             case 300:
                 return "static-unload";
             case 320:
-                return "fallback-reference";
+                return "same-fish-continuity";
             case 340:
                 return "joint-final";
             default:

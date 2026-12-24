@@ -4,7 +4,7 @@ using WorldSpatial.V1.Integration.World;
 
 namespace WorldSpatial.V1.Independent.A21Motion;
 
-/// <summary>测试侧故障负控执行器：向同一具名断言注入漏报、区带漏报、错真值或静默回退。</summary>
+/// <summary>测试侧故障负控执行器：向同一具名断言注入漏报、区带漏报、错真值或非法 provider 观察值。</summary>
 internal static class FaultScenarios
 {
     public static string ExpectedAssertion(string faultName)
@@ -12,13 +12,13 @@ internal static class FaultScenarios
         switch (faultName)
         {
             case "fault-drop-boundary-cell":
-                return "MOTION.Reference.FIXED.EDGE.CROSS.CELLS";
+                return "MOTION.FishMMO.FIXED.EDGE.CROSS.CELLS";
             case "fault-center-threshold":
-                return "MOTION.Reference.FIXED.EDGE.DUE.100";
+                return "MOTION.FishMMO.FIXED.EDGE.DUE.100";
             case "fault-zone-miss":
-                return "MOTION.Reference.FIXED.EDGE.ZONE.EAST";
+                return "MOTION.FishMMO.FIXED.EDGE.ZONE.EAST";
             case "fault-provider-fallback":
-                return "MOTION.Reference.FIXED.FALLBACK.REFERENCE";
+                return "MOTION.FishMMO.FIXED.CONTINUITY.FISH";
             default:
                 return "";
         }
@@ -29,8 +29,8 @@ internal static class FaultScenarios
         Faults.Active = faultName;
         try
         {
-            string tag = "MOTION.Reference.";
-            Dictionary<long, WorldFrameReadout> frames = FixedCampaignChecks.RunDriver("motion", "Reference");
+            string tag = "MOTION.FishMMO.";
+            Dictionary<long, WorldFrameReadout> frames = FixedCampaignChecks.RunDriver("motion", "FishMMO");
             switch (faultName)
             {
                 case "fault-drop-boundary-cell":
@@ -43,7 +43,7 @@ internal static class FaultScenarios
                     MotionFixedChecks.AssertEdgeCrossingZones(frames[100], tag);
                     break;
                 case "fault-provider-fallback":
-                    MotionFixedChecks.AssertFallback(frames, "Reference", tag);
+                    MotionFixedChecks.AssertContinuity(frames, tag);
                     break;
                 default:
                     throw new MotionAssertionException("FAULT.UNKNOWN", "unknown fault " + faultName);

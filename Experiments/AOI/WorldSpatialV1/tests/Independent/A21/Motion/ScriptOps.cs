@@ -69,9 +69,4 @@ internal static class ScriptOps
     {
         return new ModelOp { Kind = "AbortPending" };
     }
-
-    public static ModelOp FallbackToReference()
-    {
-        return new ModelOp { Kind = "FallbackToReference" };
-    }
 }

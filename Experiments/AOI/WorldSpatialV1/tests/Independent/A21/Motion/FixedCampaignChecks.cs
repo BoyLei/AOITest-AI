@@ -12,7 +12,11 @@ internal static class FixedCampaignChecks
 
     public static Dictionary<long, WorldFrameReadout> RunDriver(string campaignId, string providerName)
     {
-        DeadlineProviderKind provider = providerName == "Reference" ? DeadlineProviderKind.Reference : DeadlineProviderKind.FishMMO;
+        if (providerName != "FishMMO")
+        {
+            throw new ArgumentOutOfRangeException(nameof(providerName));
+        }
+        DeadlineProviderKind provider = DeadlineProviderKind.FishMMO;
         using WorldFrameDriver driver = WorldFrameDriver.Create(campaignId, provider);
         IReadOnlyList<WorldFrameReadout> frames = driver.Run();
         string tag = campaignId.ToUpperInvariant() + "." + providerName + ".";
@@ -79,10 +83,10 @@ internal static class FixedCampaignChecks
     {
         if (campaignId == "motion")
         {
-            return "e2017603bbb806bd360acfa17df9b99082afd128310589fb924091774c9577c0";
+            return "7d34b85aa173affdb3972dfdffb8f1959c31ea1b79b6bcf0443c83e1592307c3";
         }
 
-        return "65943b0b4457a279d0fbcba15745b19ae4c75f182d1602b1bb5734799cd2fd1f";
+        return "a98b67fafac4613c9b1881cabecbd02834c25964acbfac60e9a6a431e61a6e9f";
     }
 
     public static int ExpectedFrameCount(string campaignId)
@@ -92,15 +96,14 @@ internal static class FixedCampaignChecks
 
     public static string ExpectedFramesHash(string campaignId, string providerName)
     {
-        if (campaignId == "motion")
+        if (providerName != "FishMMO")
         {
-            return providerName == "Reference"
-                ? "c4a459d61e1f7261399a4371bb29dbf92d918f77887a196af7d515dc29bdd5d9"
-                : "00305b9e605465aaa94c1ff0b5d019d1d05c7851d26160c5eac7db2f528ecbca";
+            throw new ArgumentOutOfRangeException(nameof(providerName));
         }
 
-        return providerName == "Reference"
-            ? "47b515f302787f99ecc0bc23b2b6e471354a9cf5c2e6fc995cd68fb81d582e65"
-            : "6219e004ed55a6da2ef7de163144253374310cb4df2f28e91478a56e1b4e0b99";
+        // Hashes frozen independently in c2 author evidence, before this suite is run.
+        return campaignId == "motion"
+            ? "8edad4ed3e749cdcd735f217a6053d99d9cc88f36ffc90d4ce85caac16556971"
+            : "50d6856cd5d1febbbca217eff2336e6c5da94212ef4036a1b58df1459d08a779";
     }
 }

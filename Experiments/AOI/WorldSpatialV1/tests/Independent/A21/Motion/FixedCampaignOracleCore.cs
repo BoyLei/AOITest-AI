@@ -28,13 +28,16 @@ internal sealed partial class FixedCampaignOracle
     private long predictionCount;
     private long issuedCount;
     private long rebuildCount;
-    private bool fallbackThisFrame;
 
     /// <summary>构造指定固定 campaign 与 provider 的独立真值帧列表。</summary>
     public static List<ModelFrame> Build(string campaignId, string provider)
     {
         FixedCampaignOracle oracle = new FixedCampaignOracle();
         oracle.Configure(campaignId);
+        if (provider != "FishMMO")
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider));
+        }
         oracle.providerKind = provider;
         List<CampaignFrameScript> script = campaignId == "motion"
             ? CampaignScripts.BuildMotion()
@@ -44,7 +47,6 @@ internal sealed partial class FixedCampaignOracle
         {
             CampaignFrameScript frameScript = script[index];
             long versionBefore = oracle.version;
-            oracle.fallbackThisFrame = false;
             // 先保留旧票身份，再受理当前帧；重新预约或撤销均使旧票无效。
             oracle.nowTick = frameScript.Tick;
             List<(ModelEntity Entity, long Revision)> due = new();
@@ -61,11 +63,6 @@ internal sealed partial class FixedCampaignOracle
                 if (op.Kind == "AbortPending")
                 {
                     oracle.pending.Clear();
-                }
-                else if (op.Kind == "FallbackToReference")
-                {
-                    oracle.providerKind = "Reference";
-                    oracle.fallbackThisFrame = true;
                 }
                 else if (op.Kind != "CommitPending")
                 {

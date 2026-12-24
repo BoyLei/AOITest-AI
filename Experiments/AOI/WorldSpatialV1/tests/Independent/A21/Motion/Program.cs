@@ -23,9 +23,7 @@ internal static class Program
             return 2;
         }
 
-        Suite.RunCase("FIXED_MOTION_REFERENCE", () => FixedCampaignChecks.VerifyCampaign("motion", "Reference"));
         Suite.RunCase("FIXED_MOTION_FISHMMO", () => FixedCampaignChecks.VerifyCampaign("motion", "FishMMO"));
-        Suite.RunCase("FIXED_JOINT_REFERENCE", () => FixedCampaignChecks.VerifyCampaign("joint", "Reference"));
         Suite.RunCase("FIXED_JOINT_FISHMMO", () => FixedCampaignChecks.VerifyCampaign("joint", "FishMMO"));
         Suite.RunCase("M01_TRAJECTORY_CONTINUATION", M01Check.Run);
         Suite.RunCase("M02_WINDOW_ZERO_CHECK_AND_REVERSE", M02Check.Run);
@@ -37,7 +35,7 @@ internal static class Program
         Suite.RunCase("M04_REVOKE_AND_RECOMPUTE", M04RevokeCheck.Run);
         Suite.RunCase("M05_MULTI_CELL_CROSSING", M05Check.Run);
         Suite.RunCase("M05_REVERSE_COVERAGE_RESET", M05ReverseCheck.Run);
-        Suite.RunCase("M06_SCHEDULE_FAIRNESS_TWO_PROVIDERS", M06ScheduleCheck.Run);
+        Suite.RunCase("M06_SCHEDULE_FAIRNESS_FISHMMO", M06ScheduleCheck.Run);
         Suite.RunCase("M06_SIMULTANEOUS_CLOCK_SKIP_WAKE", M06SimultaneousCheck.Run);
         Suite.RunCase("M06_OLD_TICKET_REARM", M06OldTicketCheck.Run);
         Suite.RunCase("M06_SAME_TICK_REPLAN_AND_REBIRTH", M06OldTicketCheck.CheckSameTickReplacement);
