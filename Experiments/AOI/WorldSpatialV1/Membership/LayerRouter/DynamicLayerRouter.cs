@@ -6,6 +6,9 @@ using WorldSpatial.V1.Membership.Delta;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.StaticIndex;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
+
 namespace WorldSpatial.V1.Membership.LayerRouter;
 
 /// <summary>
@@ -29,6 +32,9 @@ public sealed class DynamicLayerRouter
     private readonly HashSet<CellKey> scratchReadCoarse = new();
     private EntityHandle[] cellScratch = Array.Empty<EntityHandle>();
     private long routeMigrations;
+    private readonly Dictionary<EntityHandle, RouteEntry?> routeBefore = new();
+    private bool routeTransactionActive;
+    private long previousRouteMigrations;
 
     /// <summary>创建仅属于指定世界会话的路由器；世界会话无效或阈值策略无效时抛出参数越界。</summary>
     public DynamicLayerRouter(WorldSession owner, LayerPolicy policy)
@@ -46,6 +52,76 @@ public sealed class DynamicLayerRouter
         this.owner = owner;
         this.policy = policy;
         membership = new CellMembershipIndex(owner);
+    }
+
+    /// <summary>开启本路由与其独立A06索引的同一事务，仅首次记录触及完整柄的旧路线。</summary>
+    internal void BeginRouteTransaction()
+    {
+        if (routeTransactionActive)
+        {
+            throw new InvalidOperationException("A route transaction is already active.");
+        }
+
+        membership.BeginMembershipTransaction();
+        previousRouteMigrations = routeMigrations;
+        routeTransactionActive = true;
+    }
+
+    /// <summary>调用方确认真实A07写入成功后释放局部路线及成员账。</summary>
+    internal void CompleteRouteTransaction()
+    {
+        RequireRouteTransaction();
+        membership.CompleteMembershipTransaction();
+        routeBefore.Clear();
+        routeTransactionActive = false;
+    }
+
+    /// <summary>撤销本批真实A06成员变化和路线写入，恢复旧外包证明与迁移次数。</summary>
+    internal void RollbackRouteTransaction()
+    {
+        RequireRouteTransaction();
+        try
+        {
+            membership.RollbackMembershipTransaction();
+        }
+        finally
+        {
+            foreach (KeyValuePair<EntityHandle, RouteEntry?> entry in routeBefore)
+            {
+                if (!entry.Value.HasValue)
+                {
+                    routes.Remove(entry.Key);
+                }
+            }
+
+            foreach (KeyValuePair<EntityHandle, RouteEntry?> entry in routeBefore)
+            {
+                if (entry.Value.HasValue)
+                {
+                    routes[entry.Key] = entry.Value.Value;
+                }
+            }
+
+            routeMigrations = previousRouteMigrations;
+            routeBefore.Clear();
+            routeTransactionActive = false;
+        }
+    }
+
+    private void RequireRouteTransaction()
+    {
+        if (!routeTransactionActive)
+        {
+            throw new InvalidOperationException("No active route transaction.");
+        }
+    }
+
+    private void RememberRoute(EntityHandle entity, bool hadRoute, RouteEntry previous)
+    {
+        if (routeTransactionActive && !routeBefore.ContainsKey(entity))
+        {
+            routeBefore.Add(entity, hadRoute ? previous : null);
+        }
     }
 
     /// <summary>本路由器校验句柄与本世界静态索引所用的世界会话。</summary>
@@ -165,6 +241,7 @@ public sealed class DynamicLayerRouter
         }
 
         bool hadRoute = routes.TryGetValue(entity, out RouteEntry previous);
+        RememberRoute(entity, hadRoute, previous);
         bool routeChanged = hadRoute && previous.Route != route;
         if (routeChanged)
         {
@@ -209,6 +286,7 @@ public sealed class DynamicLayerRouter
 
         if (hadRoute)
         {
+            RememberRoute(entity, true, previous);
             routes.Remove(entity);
         }
 

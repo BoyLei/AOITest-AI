@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
 
-// 仅授权 A16 精判生产程序集使用局部读账的 internal 入口；不新增公开接口。
+// 授权 A16 精判读账与 A23/A24 真实宿主的外层几何事务；不新增公开接口。
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A16")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.Geometry;
 
@@ -29,6 +31,7 @@ public sealed class OnDemandGeometry
 {
     private readonly Dictionary<EntityHandle, BodyGeometry> bodies = new();
     private readonly PrecisionReadLedger precisionRead = new();
+    private readonly PrecisionReadLedger geometryTransaction = new();
 
     /// <summary>已物化精确 B 的累计次数；仅计算保守标量不计入。</summary>
     public long BodyBuildCount { get; private set; }
@@ -86,19 +89,11 @@ public sealed class OnDemandGeometry
         {
             throw new ArgumentOutOfRangeException(nameof(pose));
         }
+        RecordBodyBefore(pose.Owner, existing);
         if (hasExisting)
         {
-            if (precisionRead.IsActive)
-            {
-                precisionRead.RecordFirstTouch(pose.Owner, existing);
-            }
-
             bodies.Remove(pose.Owner);
             BodyInvalidationCount++;
-        }
-        else if (precisionRead.IsActive)
-        {
-            precisionRead.RecordFirstTouch(pose.Owner, null);
         }
 
         bodies.Add(pose.Owner, body);
@@ -113,9 +108,9 @@ public sealed class OnDemandGeometry
         {
             throw new ArgumentOutOfRangeException(nameof(entity));
         }
-        if (precisionRead.IsActive && bodies.TryGetValue(entity, out BodyGeometry? previous))
+        if ((precisionRead.IsActive || geometryTransaction.IsActive) && bodies.TryGetValue(entity, out BodyGeometry? previous))
         {
-            precisionRead.RecordFirstTouch(entity, previous);
+            RecordBodyBefore(entity, previous);
         }
 
         if (!bodies.Remove(entity))
@@ -143,18 +138,69 @@ public sealed class OnDemandGeometry
     /// </summary>
     internal void EndPrecisionRead(bool keep)
     {
-        if (!precisionRead.IsActive)
+        EndLedger(precisionRead, keep);
+    }
+
+    /// <summary>开启外层几何事务；P06单次临时读账可在其内独立起止，不丢失首次写前像。</summary>
+    internal void BeginGeometryTransaction()
+    {
+        if (precisionRead.IsActive)
         {
-            throw new InvalidOperationException("Precision read is not active.");
+            throw new InvalidOperationException("Cannot begin a geometry transaction during a precision read.");
+        }
+
+        geometryTransaction.Begin(BodyBuildCount, BodyReuseCount, BodyInvalidationCount, RegistrationScalarCount);
+    }
+
+    /// <summary>确认外层实际几何写入及计数，不做全缓存清理。</summary>
+    internal void CompleteGeometryTransaction()
+    {
+        RequireNoPrecisionRead();
+        EndLedger(geometryTransaction, true);
+    }
+
+    /// <summary>恢复外层实际触及B及四计数，未触及的原缓存引用原样保留。</summary>
+    internal void RollbackGeometryTransaction()
+    {
+        RequireNoPrecisionRead();
+        EndLedger(geometryTransaction, false);
+    }
+
+    private void RequireNoPrecisionRead()
+    {
+        if (precisionRead.IsActive)
+        {
+            throw new InvalidOperationException("A precision read is still active.");
+        }
+    }
+
+    private void RecordBodyBefore(EntityHandle entity, BodyGeometry? previous)
+    {
+        if (precisionRead.IsActive)
+        {
+            precisionRead.RecordFirstTouch(entity, previous);
+        }
+
+        if (geometryTransaction.IsActive)
+        {
+            geometryTransaction.RecordFirstTouch(entity, previous);
+        }
+    }
+
+    private void EndLedger(PrecisionReadLedger ledger, bool keep)
+    {
+        if (!ledger.IsActive)
+        {
+            throw new InvalidOperationException("Geometry ledger is not active.");
         }
 
         if (!keep)
         {
-            BodyBuildCount = precisionRead.BodyBuildCount;
-            BodyReuseCount = precisionRead.BodyReuseCount;
-            BodyInvalidationCount = precisionRead.BodyInvalidationCount;
-            RegistrationScalarCount = precisionRead.RegistrationScalarCount;
-            foreach (KeyValuePair<EntityHandle, BodyGeometry?> entry in precisionRead.Touched)
+            BodyBuildCount = ledger.BodyBuildCount;
+            BodyReuseCount = ledger.BodyReuseCount;
+            BodyInvalidationCount = ledger.BodyInvalidationCount;
+            RegistrationScalarCount = ledger.RegistrationScalarCount;
+            foreach (KeyValuePair<EntityHandle, BodyGeometry?> entry in ledger.Touched)
             {
                 if (entry.Value is null)
                 {
@@ -167,7 +213,7 @@ public sealed class OnDemandGeometry
             }
         }
 
-        precisionRead.End();
+        ledger.End();
     }
 
     private static GeometryVersionKey CreateKey(RealPose pose)

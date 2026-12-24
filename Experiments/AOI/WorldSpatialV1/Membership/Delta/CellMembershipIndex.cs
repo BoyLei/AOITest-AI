@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A07")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A08")]
+
 namespace WorldSpatial.V1.Membership.Delta;
 
 /// <summary>

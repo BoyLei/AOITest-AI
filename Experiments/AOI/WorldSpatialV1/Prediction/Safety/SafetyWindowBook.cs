@@ -6,6 +6,9 @@ using WorldSpatial.V1.MovementInput;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Boundaries;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
+
 namespace WorldSpatial.V1.Prediction.Safety;
 
 /// <summary>

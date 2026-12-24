@@ -5,6 +5,9 @@ using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.Membership.Delta;
 using WorldSpatial.V1.Ports;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
+
 namespace WorldSpatial.V1.DynamicBackend.FatRegion;
 
 /// <summary>
@@ -119,6 +122,7 @@ public sealed class FatRegionBackend
     private readonly Dictionary<EntityHandle, EntityRegion> regions = new();
     private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new();
     private bool regionTransactionActive;
+    private bool spatialTransactionActive;
     private (long Registration, long Recheck, long Rebuild, long Expansion, long Truncation, long Invalidation, long Removed) previousCounts;
 
 #if C2_ATOMIC_TEST
@@ -153,6 +157,51 @@ public sealed class FatRegionBackend
         this.membership = membership;
         this.geometry = geometry;
         this.settings = settings;
+    }
+
+    /// <summary>同时打开真实A08和其A06成员索引的空间事务；几何统计由调用方另行开启对应几何事务。</summary>
+    internal void BeginSpatialTransaction()
+    {
+        if (spatialTransactionActive || regionTransactionActive)
+        {
+            throw new InvalidOperationException("A spatial transaction is already active.");
+        }
+
+        membership.BeginMembershipTransaction();
+        BeginRegionTransaction();
+        spatialTransactionActive = true;
+    }
+
+    /// <summary>局部A/G及真实双向成员确认成功后，一次释放两域撤销账。</summary>
+    internal void CompleteSpatialTransaction()
+    {
+        RequireSpatialTransaction();
+        membership.CompleteMembershipTransaction();
+        CompleteRegionTransaction();
+        spatialTransactionActive = false;
+    }
+
+    /// <summary>真实成员拒绝或后续失败时还原A06及区域前像，避免A/G与双向桶分属不同版本。</summary>
+    internal void RollbackSpatialTransaction()
+    {
+        RequireSpatialTransaction();
+        try
+        {
+            membership.RollbackMembershipTransaction();
+        }
+        finally
+        {
+            RollbackRegionTransaction();
+            spatialTransactionActive = false;
+        }
+    }
+
+    private void RequireSpatialTransaction()
+    {
+        if (!spatialTransactionActive)
+        {
+            throw new InvalidOperationException("No active spatial transaction.");
+        }
     }
 
     /// <summary>开启局部A08事务，保存七项本地计数；实体前像仅在首次实际写入时记录。</summary>
