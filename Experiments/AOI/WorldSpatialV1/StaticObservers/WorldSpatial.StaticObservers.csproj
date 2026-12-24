@@ -10,5 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj" />
     <Compile Include="StaticCellResolver.cs" />
+    <Compile Include="StaticSubscriptionBook.cs" />
   </ItemGroup>
 </Project>
