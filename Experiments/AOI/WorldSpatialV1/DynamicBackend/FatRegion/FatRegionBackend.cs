@@ -707,7 +707,10 @@ public sealed class FatRegionBackend
                 }
             }
         }
-        double edgeSeconds = EarliestUncoveredSeconds(region.TightBounds, plan.VelocityPerSecond, region.Cells, horizonSeconds);
+        // 原抗抖盒的闭格已全部登记，扩展时也已逐格验证并集。仅这两种情况能证明整个扫掠盒无缺格。
+        double edgeSeconds = expansion is ExpansionKind.Contained or ExpansionKind.Expanded
+            ? double.PositiveInfinity
+            : EarliestUncoveredSeconds(region.TightBounds, plan.VelocityPerSecond, region.Cells, horizonSeconds);
         long due = nowTick + horizonTicks;
         if (edgeSeconds < horizonSeconds)
         {
