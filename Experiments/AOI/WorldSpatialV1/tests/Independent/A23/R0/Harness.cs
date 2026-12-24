@@ -136,13 +136,8 @@ internal static class Check
             {
                 new Dictionary<string, object>
                 {
-                    ["kind"] = "Reference",
-                    ["id"] = DeadlineProviders.ReferenceProviderId
-                },
-                new Dictionary<string, object>
-                {
                     ["kind"] = "FishMMO",
-                    ["id"] = DeadlineProviders.FishMMOProviderId,
+                    ["id"] = DeadlineProviders.GetProviderId(DeadlineProviderKind.FishMMO),
                     ["upstreamCommit"] = DeadlineProviders.FishMMOUpstreamCommit
                 }
             },
@@ -207,8 +202,8 @@ internal static class Check
 /// <summary>固定夹具：仓库冻结格宽/时基/形状/运动计划/观察者视域与真实 provider 标识；On/Off 使用同一输入。</summary>
 internal static class Fixture
 {
-    public const string WindowId = "c2-resume-20261224-r0-functional";
-    public const string ProductSha = "4d8c66caf6a8b7e5484232595901ebe82012966f";
+    public const string WindowId = "c2-d03-r0-fish-functional-20261224";
+    public const string ProductSha = "9b3b6a8e7a66691fb102af4e40c1c311266298f2";
     public const string BaselineSha = "7d6567ecc1598f2fb1a24d8fa5567eda7976fa02";
     public const double CellWidth = 8.0;
     public const double SafetyMargin = 0.25;
@@ -324,13 +319,20 @@ internal static class Fixture
 
     public static string ProviderTag(DeadlineProviderKind provider)
     {
-        return provider == DeadlineProviderKind.Reference ? "ref" : "fish";
+        if (provider != DeadlineProviderKind.FishMMO)
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider));
+        }
+        return "fish";
     }
 
     public static long ScenarioWorldId(DeadlineProviderKind provider, int scenario)
     {
-        long baseId = provider == DeadlineProviderKind.Reference ? 31000L : 32000L;
-        return baseId + scenario;
+        if (provider != DeadlineProviderKind.FishMMO)
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider));
+        }
+        return 32000L + scenario;
     }
 }
 
