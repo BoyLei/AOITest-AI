@@ -101,8 +101,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
 
         internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
+#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
             int acceptedWriteCount, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
             out ReadOnlySpan<CellKey> registeredBefore)
+#else
+            int acceptedWriteCount, in EntitySnapshot snapshot, bool captureRegisteredCells,
+            out ReadOnlyMemory<CellKey> registeredBefore)
+#endif
         {
             return inner.ApplyOrdinarySampleFromSnapshot(entity, position, nowTick, acceptedWriteCount, in snapshot,
                 captureRegisteredCells, out registeredBefore);
@@ -505,11 +510,20 @@ public sealed partial class DeadlineAoiHost : IDisposable
         if (atomicHostActive)
         {
             result = safety.ApplyOrdinarySampleFromSnapshot(entity, position, dueBook.NowTick, acceptedWriteCount,
+#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
                 in snapshot, !explicitCoverage, out ReadOnlySpan<CellKey> registeredBefore);
             if (!explicitCoverage)
             {
                 before = registeredBefore;
             }
+#else
+                in snapshot, !explicitCoverage, out ReadOnlyMemory<CellKey> registeredBefore);
+            if (!explicitCoverage)
+            {
+                // 旧编译器通过只读内存传递原数组，跨度仅在本次同步调用中使用。
+                before = registeredBefore.Span;
+            }
+#endif
         }
         else
         {

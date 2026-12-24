@@ -502,16 +502,26 @@ public sealed class SafetyWindowBook
 
     /// <summary>封闭事务内复用宿主按完整柄读取的工作态。仅在请求且进入重核时同步借出本次写前的登记格。</summary>
     internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
+#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         int acceptedWriteCount, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
         out ReadOnlySpan<CellKey> registeredBefore)
+#else
+        int acceptedWriteCount, in EntitySnapshot snapshot, bool captureRegisteredCells,
+        out ReadOnlyMemory<CellKey> registeredBefore)
+#endif
     {
         return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, certificateTransactionActive,
             in snapshot, captureRegisteredCells, out registeredBefore);
     }
 
     private SafetySampleResult ApplyOrdinarySampleCore(EntityHandle entity, Position position, long nowTick,
+#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         int acceptedWriteCount, bool hasSnapshot, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
         out ReadOnlySpan<CellKey> registeredBefore)
+#else
+        int acceptedWriteCount, bool hasSnapshot, in EntitySnapshot snapshot, bool captureRegisteredCells,
+        out ReadOnlyMemory<CellKey> registeredBefore)
+#endif
     {
         registeredBefore = default;
         if (!IsOwned(entity))
@@ -573,7 +583,12 @@ public sealed class SafetyWindowBook
         // PoseOnly 不消费登记格。重核前必须先借读，再撤证和写入可能替换格数组的 A08。
         if (captureRegisteredCells)
         {
+#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
             registeredBefore = backend.ReadRegisteredCells(entity);
+#else
+            // 登记格只整组替换，兼容路径在相同时点借读同一数组，不复制或延长持有。
+            registeredBefore = backend.BorrowRegisteredCells(entity);
+#endif
         }
         return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot);
     }
