@@ -29,6 +29,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private sealed class PublicationMemberSource : ICellMemberSource, ICellSnapshotSource
     {
         private readonly SpatialPublication publication;
+        private EntityHandle[] buffer;
 
         public PublicationMemberSource(SpatialPublication publication)
         {
@@ -40,7 +41,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
         public void ReadCell(CellKey cell, List<EntityHandle> destination)
         {
             destination.Clear();
-            EntityHandle[] buffer = new EntityHandle[16];
+            // 单写者同步读取，仅复制本次写入的值，A13/A14 不持有此临时数组。
+            buffer ??= new EntityHandle[16];
             ReadCount count = publication.ReadCell(cell, buffer);
             if (count.Status == ReadStatus.InsufficientCapacity)
             {
