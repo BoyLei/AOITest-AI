@@ -278,14 +278,22 @@ public sealed class DynamicLayerRouter
         }
 
         bool hadRoute = routes.TryGetValue(entity, out RouteEntry previous);
-        RememberRoute(entity, hadRoute, previous);
         bool routeChanged = hadRoute && previous.Route != next.Route;
-        if (routeChanged)
+        // Large 的代表格不变时，查询所用的实际格范围仍可能移动。
+        bool unchanged = status == LayerRouteStatus.Unchanged && hadRoute && previous.Route == next.Route
+            && previous.MinX == next.MinX && previous.MaxX == next.MaxX
+            && previous.MinZ == next.MinZ && previous.MaxZ == next.MaxZ;
+        if (!unchanged)
         {
-            routeMigrations++;
+            RememberRoute(entity, hadRoute, previous);
+            if (routeChanged)
+            {
+                routeMigrations++;
+            }
+
+            routes[entity] = next;
         }
 
-        routes[entity] = next;
         return new LayerDecision(
             update.Version,
             status,

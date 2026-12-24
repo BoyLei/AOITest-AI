@@ -29,7 +29,7 @@ public sealed partial class DeadlineAoiHost
 
     internal bool PublicIsValidObserver(ObserverHandle observer)
     {
-        return subscriptions.TryGetSubscription(observer, out _);
+        return subscriptions.IsAlive(observer);
     }
 
     internal bool PublicIsValidView(ViewSpec view)
@@ -104,11 +104,16 @@ public sealed partial class DeadlineAoiHost
     internal WriteStatus PublicSetMotion(EntityHandle entity, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot currentMotion))
         {
             return WriteStatus.InvalidHandle;
         }
-        CellKey[] before = GetObserverCells(entity);
+        // 在读取登记格和撤销旧票之前，用本批工作态复核已受理的修订。
+        if (IsOlderMotionRevision(currentMotion.HasMotionPlan ? currentMotion.MotionPlan.Revision : null, plan))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        ReadOnlySpan<CellKey> before = ReadObserverCells(entity);
         SafetyOperationResult result = safety.ApplyMotionChange(entity, plan, dueBook.NowTick);
         switch (result.Status)
         {
@@ -116,14 +121,14 @@ public sealed partial class DeadlineAoiHost
             {
                 InvalidateExplicitCoverage(entity);
                 return RearmFromCertificate(entity, result.Certificate)
-                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.AppliedNoWindow:
             {
                 InvalidateExplicitCoverage(entity);
                 return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
-                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.InvalidInput:

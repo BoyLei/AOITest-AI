@@ -1236,31 +1236,12 @@ public sealed class ObserverChangeDispatcher
 #endif
     }
 
+    /// <summary>双向比较已按格去重的成员。换带时旧关系移出、新关系加入，净变化仍按原规则排序。</summary>
     private static ObserverMemberChange[] BuildNetChanges(ObserverState before, ObserverState after)
     {
-        HashSet<LocalMemberRelation> oldRelations = BuildRelations(before);
-        HashSet<LocalMemberRelation> newRelations = BuildRelations(after);
         List<ObserverMemberChange> changes = new();
-        foreach (LocalMemberRelation relation in oldRelations)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverChangeDispatcher.1010", 1);
-#endif
-            if (!newRelations.Contains(relation))
-            {
-                changes.Add(new ObserverMemberChange(relation.Cell, relation.Entity, relation.Band, false));
-            }
-        }
-        foreach (LocalMemberRelation relation in newRelations)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverChangeDispatcher.1017", 1);
-#endif
-            if (!oldRelations.Contains(relation))
-            {
-                changes.Add(new ObserverMemberChange(relation.Cell, relation.Entity, relation.Band, true));
-            }
-        }
+        AppendRelationDifference(before, after, false, changes);
+        AppendRelationDifference(after, before, true, changes);
         changes.Sort(CompareMemberChanges);
 #if C2_ATOMIC_TEST
         var x07Copied = changes.ToArray();
@@ -1269,6 +1250,39 @@ public sealed class ObserverChangeDispatcher
 #else
         return changes.ToArray();
 #endif
+    }
+
+    private static void AppendRelationDifference(ObserverState source, ObserverState other, bool added,
+        List<ObserverMemberChange> changes)
+    {
+        foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in source.CellMembers)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.A14RelationDifference", 1);
+#endif
+            if (pair.Value.Count == 0)
+            {
+                continue;
+            }
+            bool visible = source.VisibleCells.Contains(pair.Key);
+            MemberBand band = visible ? MemberBand.Visible : MemberBand.PreloadOnly;
+            HashSet<EntityHandle>? sameBandMembers = null;
+            if (other.VisibleCells.Contains(pair.Key) == visible)
+            {
+                other.CellMembers.TryGetValue(pair.Key, out sameBandMembers);
+            }
+            foreach (EntityHandle entity in pair.Value)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count(
+                    added ? "Legacy.Visit.Local.ObserverChangeDispatcher.1017" : "Legacy.Visit.Local.ObserverChangeDispatcher.1010", 1);
+#endif
+                if (sameBandMembers is null || !sameBandMembers.Contains(entity))
+                {
+                    changes.Add(new ObserverMemberChange(pair.Key, entity, band, added));
+                }
+            }
+        }
     }
 
     private void Notify(ObserverHandle observer, long version, MemberFlowKind kind, ObserverMemberChange[] changes)

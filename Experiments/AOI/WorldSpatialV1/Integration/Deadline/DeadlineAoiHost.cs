@@ -960,7 +960,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return RearmFromCertificate(entity, issued.Certificate);
         }
         // 合法不可证明可以无证运行；当前实体的实际几何/状态冲突不能装作未签发。
-        return issued.Status == SafetyIssueStatus.Unproven && CancelCurrentAppointment(entity) && SyncRouterFromA08(entity);
+        return issued.Status == SafetyIssueStatus.Unproven
+            && (dueBook.IsCurrentSlotIdle(entity) || CancelCurrentAppointment(entity))
+            && SyncRouterFromA08(entity);
     }
 
     private bool IsUsableAppointment(EntityAppointment appointment, SafetyCertificate certificate)
@@ -1198,7 +1200,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.DeadlineAoiHost.1075", 1);
 #endif
-                if (reducer.Establish(observer, pair.Key, pair.Value.ToArray()) != ZoneHitApplyStatus.Applied)
+                // 分组已完成，Establish 同步读取命中并建立自己的基线，不保留列表引用。
+                ReadOnlySpan<CellHit> hits = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pair.Value);
+                if (reducer.Establish(observer, pair.Key, hits) != ZoneHitApplyStatus.Applied)
                 {
                     throw new InvalidOperationException("Observer snapshot could not establish its actual relation.");
                 }
@@ -1304,6 +1308,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private static List<CellDelta> DiffCells(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)
     {
         List<CellDelta> changes = new();
+        AppendCellChanges(entity, before, after, changes);
+        return changes;
+    }
+
+    /// <summary>将一个实体的有序格差量追加到调用方列表，保留已有实体的顺序。</summary>
+    private static void AppendCellChanges(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after, List<CellDelta> changes)
+    {
         // 两侧均按层、X、Z 排序且唯一；归并时只报告真正离开或进入的格。
         int i = 0;
         int j = 0;
@@ -1327,7 +1338,6 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 j++;
             }
         }
-        return changes;
     }
 
     private static RealPose ToRealPose(EntityHandle entity, EntitySnapshot state)

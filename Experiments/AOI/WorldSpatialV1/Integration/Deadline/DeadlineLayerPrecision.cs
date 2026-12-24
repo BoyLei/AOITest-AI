@@ -540,17 +540,18 @@ public sealed partial class DeadlineAoiHost
         {
             return true;
         }
-        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot snapshot) || snapshot.RegisteredCells.Count == 0)
+        ReadOnlySpan<CellKey> cells = backend.ReadRegisteredCells(entity);
+        if (cells.IsEmpty)
         {
             return false;
         }
-        BakedCell[] coverage = new BakedCell[snapshot.RegisteredCells.Count];
+        Span<BakedCell> coverage = cells.Length == 1 ? stackalloc BakedCell[1] : new BakedCell[cells.Length];
         for (int i = 0; i < coverage.Length; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.486", 1);
 #endif
-            coverage[i] = new BakedCell(snapshot.RegisteredCells[i].X, snapshot.RegisteredCells[i].Z);
+            coverage[i] = new BakedCell(cells[i].X, cells[i].Z);
         }
         LayerDecision decision = layerRouter.ApplyCoverage(entity, coverage);
         return decision.Status is LayerRouteStatus.Applied or LayerRouteStatus.Unchanged;
@@ -574,6 +575,14 @@ public sealed partial class DeadlineAoiHost
             layerCoverageApplies++;
         }
         return decision;
+    }
+
+    /// <summary>同步借读有序观察格。显式覆盖和 A08 登记格均整组替换，换计划前取得的跨度仍表示原版本。</summary>
+    private ReadOnlySpan<CellKey> ReadObserverCells(EntityHandle entity)
+    {
+        return layerStates.TryGetValue(entity, out LayerCoverageState state)
+            ? state.ObserverCells
+            : backend.ReadRegisteredCells(entity);
     }
 
     private CellKey[] GetObserverCells(EntityHandle entity)

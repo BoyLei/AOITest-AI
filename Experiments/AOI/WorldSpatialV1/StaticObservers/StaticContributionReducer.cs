@@ -50,6 +50,11 @@ namespace WorldSpatial.V1.StaticObservers
             StaticObjectView item, out StaticContributionCounts result)
         {
             result = default;
+            if (!directory.TryBorrowBands(observer, out StaticObserverCellDirectory.BandReader bands))
+            {
+                return false;
+            }
+
             int visible = 0;
             int preload = 0;
             foreach (BakedCell cell in item.Cells)
@@ -57,10 +62,7 @@ namespace WorldSpatial.V1.StaticObservers
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticContributionReducer.55", 1);
 #endif
-                if (!directory.TryGetBand(observer, new CellKey(IndexLayer.Static, cell.X, cell.Z), out Zone band))
-                {
-                    return false;
-                }
+                Zone band = bands.GetBand(new CellKey(IndexLayer.Static, cell.X, cell.Z));
                 if (band == Zone.Visible)
                 {
                     visible++;

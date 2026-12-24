@@ -408,6 +408,11 @@ public sealed class EntityDueBook : IDisposable
         {
             return;
         }
+        RemoveKnownPendingDue(slot);
+    }
+
+    private void RemoveKnownPendingDue(int slot)
+    {
         if (transactionActive)
         {
             pendingDueJournal.Record(slot, pendingDue);
@@ -423,7 +428,7 @@ public sealed class EntityDueBook : IDisposable
         {
             return false;
         }
-        InvalidatePendingDue(due.Entity.Slot);
+        RemoveKnownPendingDue(due.Entity.Slot);
         return true;
     }
 
@@ -573,7 +578,7 @@ public sealed class EntityDueBook : IDisposable
                 reason = DueFailureReason.TokenMismatch;
                 return new DueUpdateResult(DueUpdateStatus.StaleMotion, default);
             }
-            return ScheduleNew(entity, motionRevision, dueTick, watermark == 0, out reason);
+            return ScheduleNew(entity, motionRevision, dueTick, watermark, out reason);
         }
 
         if (existing.Entity != entity)
@@ -732,6 +737,14 @@ public sealed class EntityDueBook : IDisposable
         SetWatermark(entity.Slot, entity.Generation);
         InvalidatePendingDue(entity.Slot);
         return new DueUpdateResult(DueUpdateStatus.Parked, default);
+    }
+
+    /// <summary>核对当前世代的槽是否已无预约和待裁决票，供到期重核结束时判断撤票是否无操作。</summary>
+    internal bool IsCurrentSlotIdle(EntityHandle entity)
+    {
+        ThrowIfDisposed();
+        return IsOwned(entity) && Watermark(entity.Slot) == entity.Generation
+            && !appointments.ContainsKey(entity.Slot) && !pendingDue.ContainsKey(entity.Slot);
     }
 
     /// <summary>只读查询实体当前有效预约快照；非当前有效句柄或已消费/撤销/停放返回 false 与默认值。</summary>
@@ -1031,7 +1044,7 @@ public sealed class EntityDueBook : IDisposable
         EntityHandle entity,
         long motionRevision,
         long dueTick,
-        bool isNewSlot,
+        long watermark,
         out DueFailureReason reason)
     {
         reason = DueFailureReason.None;
@@ -1043,7 +1056,7 @@ public sealed class EntityDueBook : IDisposable
 
         // 逻辑记录按真实新增数量预留，水位按累计曾见的不同槽位增长；不按最大槽ID分配。
         appointments.EnsureCapacity(checked(appointments.Count + 1));
-        if (isNewSlot)
+        if (watermark == 0)
         {
             generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
         }
@@ -1067,7 +1080,10 @@ public sealed class EntityDueBook : IDisposable
 
         SlotAppointment created = new SlotAppointment(entity, motionRevision, revision, dueTick, ticket);
         SetAppointment(entity.Slot, created);
-        SetWatermark(entity.Slot, entity.Generation);
+        if (watermark != entity.Generation)
+        {
+            SetWatermark(entity.Slot, entity.Generation);
+        }
         appointmentSequence = revision;
         return new DueUpdateResult(DueUpdateStatus.Scheduled, Snapshot(created));
     }

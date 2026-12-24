@@ -402,6 +402,36 @@ namespace WorldSpatial.V1.StaticObservers
             return true;
         }
 
+        /// <summary>校验完整观察者身份后借读区带，仅供单写者同步归约当前对象，不跨视域安装、回滚或注销。</summary>
+        internal bool TryBorrowBands(ObserverHandle observer, out BandReader reader)
+        {
+            StaticSubscriptionBook? book = FindAlive(observer)?.Book;
+            if (book is null)
+            {
+                reader = default;
+                return false;
+            }
+
+            reader = new BandReader(book);
+            return true;
+        }
+
+        /// <summary>只读区带视图，不向归约方暴露可变关注簿或格集合。</summary>
+        internal readonly ref struct BandReader
+        {
+            private readonly StaticSubscriptionBook book;
+
+            internal BandReader(StaticSubscriptionBook book)
+            {
+                this.book = book;
+            }
+
+            internal Zone GetBand(CellKey cell)
+            {
+                return book.GetBand(cell);
+            }
+        }
+
         /// <summary>把当前关注该格的全部观察者句柄追加到 destination，返回追加数；顺序不承诺。</summary>
         public int AppendCellObservers(CellKey cell, List<ObserverHandle> destination)
         {

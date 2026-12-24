@@ -257,14 +257,71 @@ public sealed class LocalPrecisionEvaluator
     public int InvalidateObserver(ObserverHandle observer)
     {
         ValidateObserver(observer);
-        return RemoveEntries((key, entry) => key.Observer == observer);
+        // ObserveGenerations 先清旧代再登记新代，缓存只可能包含两端各槽的已记录世代。
+        if (cache.Count == 0 || !latestObserverGeneration.TryGetValue(observer.Slot, out long generation)
+            || generation != observer.Generation)
+        {
+            return 0;
+        }
+        if (latestEntityGeneration.Count >= cache.Count)
+        {
+            return RemoveEntries((key, entry) => key.Observer == observer);
+        }
+        int removed = 0;
+        foreach (KeyValuePair<int, long> slot in latestEntityGeneration)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Scan.PrecisionEntityGenerations.A16", 1);
+#endif
+            if (TryInvalidatePair((observer, new EntityHandle(Owner, slot.Key, slot.Value))))
+            {
+                removed++;
+            }
+        }
+        return removed;
     }
 
     /// <summary>注销指定本世界实体的全部观察者精判缓存条目，返回移除条数；非法句柄抛异常。</summary>
     public int InvalidateEntity(EntityHandle entity)
     {
         ValidateEntity(entity);
-        return RemoveEntries((key, entry) => key.Entity == entity);
+        if (cache.Count == 0 || !latestEntityGeneration.TryGetValue(entity.Slot, out long generation)
+            || generation != entity.Generation)
+        {
+            return 0;
+        }
+        if (latestObserverGeneration.Count >= cache.Count)
+        {
+            return RemoveEntries((key, entry) => key.Entity == entity);
+        }
+        int removed = 0;
+        foreach (KeyValuePair<int, long> slot in latestObserverGeneration)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Scan.PrecisionObserverGenerations.A16", 1);
+#endif
+            if (TryInvalidatePair((new ObserverHandle(Owner, slot.Key, slot.Value), entity)))
+            {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>世代记录可能包含已失效的槽。仅对仍在缓存中的完整键记录前像并计一次移除。</summary>
+    private bool TryInvalidatePair((ObserverHandle Observer, EntityHandle Entity) key)
+    {
+        if (!cache.ContainsKey(key))
+        {
+            return false;
+        }
+        RecordCacheBefore(key);
+        if (!cache.Remove(key))
+        {
+            return false;
+        }
+        CacheInvalidationCount++;
+        return true;
     }
 
     private void ValidateObserver(ObserverHandle observer)

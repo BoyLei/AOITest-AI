@@ -511,9 +511,9 @@ public sealed class SafetyWindowBook
             }
 
             bool geometryMatches = TryReadForMaintenance(entity, certificate, out EntitySnapshot snapshot);
+            // 刚从当前记录取得预约，直接核对证书引用的修订即可。
             bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
-                reservation.Revision == certificate.ReservationRevision &&
-                backend.IsReservationCurrent(reservation);
+                reservation.Revision == certificate.ReservationRevision;
             bool onPath = IsOnPath(certificate, position, nowTick, out bool exactPath);
             if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
                 (exactPath || IsApproximationCovered(entry, position)))

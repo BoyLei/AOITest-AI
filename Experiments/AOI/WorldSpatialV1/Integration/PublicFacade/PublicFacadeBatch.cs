@@ -74,7 +74,21 @@ internal sealed class PublicBatchOperation
         PositionWriteCount = count;
     }
 
-    public MotionPlan Plan { get; init; }
+    private MotionPlan plan;
+
+    public MotionPlan Plan
+    {
+        get => plan;
+        init => plan = value;
+    }
+
+    /// <summary>仅供尚未入队的换计划命令使用，完整覆盖含代次的句柄与运动计划。</summary>
+    internal void ResetMotion(EntityHandle handle, MotionPlan newPlan)
+    {
+        entity = handle;
+        plan = newPlan;
+    }
+
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
     public BakedCell[] Coverage { get; init; }
@@ -214,8 +228,9 @@ public sealed partial class DeadlineAoiHost
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
-        if (oldVersion == long.MaxValue || nowTick < oldTick || !ValidateBatchGeometry(operations, out int acceptedCreateCount)
-            || !TryPrepareObserverBatch(operations, staticObservers, out PreparedObserverBatch observerBatch))
+        if (oldVersion == long.MaxValue || nowTick < oldTick
+            || !ValidateBatchGeometry(operations, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
         }
@@ -235,7 +250,7 @@ public sealed partial class DeadlineAoiHost
             {
                 dueBook.AdvanceTo(nowTick);
             }
-            if (!ApplyEntityOperations(operations, ref applied, out bool entityChanged))
+            if (!ApplyEntityOperations(operations, hasLayerCoverage, ref applied, out bool entityChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -294,9 +309,12 @@ public sealed partial class DeadlineAoiHost
         public Position Position;
     }
 
-    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, out int acceptedCreateCount)
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, out int acceptedCreateCount,
+        out bool hasLayerCoverage, out bool hasObserverOperations)
     {
         acceptedCreateCount = 0;
+        hasLayerCoverage = false;
+        hasObserverOperations = false;
         Dictionary<EntityHandle, SimulatedTransform> transforms = new Dictionary<EntityHandle, SimulatedTransform>();
         HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
@@ -335,7 +353,7 @@ public sealed partial class DeadlineAoiHost
                     break;
                 case PublicBatchKind.SetPosition:
                 {
-                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
                     {
                         return false;
                     }
@@ -349,7 +367,7 @@ public sealed partial class DeadlineAoiHost
                 }
                 case PublicBatchKind.SetShape:
                 {
-                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
                     {
                         return false;
                     }
@@ -364,7 +382,7 @@ public sealed partial class DeadlineAoiHost
                 }
                 case PublicBatchKind.SetOrientation:
                 {
-                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
                     {
                         return false;
                     }
@@ -394,6 +412,12 @@ public sealed partial class DeadlineAoiHost
                     {
                         return false;
                     }
+                    hasLayerCoverage |= op.Kind == PublicBatchKind.LayerCoverage;
+                    break;
+                case PublicBatchKind.RegisterObserver:
+                case PublicBatchKind.UpdateObserver:
+                case PublicBatchKind.RemoveObserver:
+                    hasObserverOperations = true;
                     break;
                 default:
                     break;
@@ -403,7 +427,7 @@ public sealed partial class DeadlineAoiHost
     }
 
     private bool ResolveSimulated(EntityHandle entity, Dictionary<EntityHandle, SimulatedTransform> transforms,
-        out SimulatedTransform transform)
+        out SimulatedTransform transform, bool cacheOnRead = true)
     {
         if (transforms.TryGetValue(entity, out transform))
         {
@@ -417,19 +441,25 @@ public sealed partial class DeadlineAoiHost
                 Rotation = state.Orientation,
                 Position = state.Position
             };
-            transforms[entity] = transform;
+            // 变换命令在校验成功后写入新值，避免在同一键上先写旧值。
+            if (cacheOnRead)
+            {
+                transforms[entity] = transform;
+            }
             return true;
         }
         transform = new SimulatedTransform { Rotation = Rotation.Identity };
         return false;
     }
 
-    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchOperation> operations, ref int applied, out bool stateChanged)
+    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchOperation> operations, bool hasLayerCoverage,
+        ref int applied, out bool stateChanged)
     {
         stateChanged = false;
-        Dictionary<EntityHandle, LayerSnapshot> coverageBefore = new Dictionary<EntityHandle, LayerSnapshot>();
-        List<EntityHandle> coverageEntities = new List<EntityHandle>();
-        for (int i = 0; i < operations.Count; i++)
+        // 预检已确认有显式覆盖时，仍须在任何实体写入前捕获首触前像。
+        Dictionary<EntityHandle, LayerSnapshot> coverageBefore = hasLayerCoverage ? new Dictionary<EntityHandle, LayerSnapshot>() : null;
+        List<EntityHandle> coverageEntities = hasLayerCoverage ? new List<EntityHandle>() : null;
+        for (int i = 0; hasLayerCoverage && i < operations.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.392", 1);
@@ -476,10 +506,7 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetMotion:
-                    // 受理已核同批修订；防止真实工作值与验收时状态不一致时半途改写旧票。
-                    if (!TryGetMaintenanceEntity(op.Entity, out EntitySnapshot currentMotion) ||
-                        IsOlderMotionRevision(currentMotion.HasMotionPlan ? currentMotion.MotionPlan.Revision : null, op.Plan) ||
-                        PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
+                    if (PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
                     {
                         return false;
                     }
@@ -525,7 +552,7 @@ public sealed partial class DeadlineAoiHost
                     break;
             }
         }
-        for (int i = 0; i < coverageEntities.Count; i++)
+        for (int i = 0; hasLayerCoverage && i < coverageEntities.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.476", 1);
@@ -741,7 +768,7 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        // 显式观察格和 A08 登记格均已排序。仅首触前像需要跨越重核，末态由 DiffCells 同步借读。
+        // 显式观察格和 A08 登记格均已排序。仅首触前像需要跨越重核，末态由 AppendCellChanges 同步借读。
         ReadOnlySpan<CellKey> ReadDueCells(EntityHandle entity)
         {
             return layerStates.TryGetValue(entity, out LayerCoverageState coverage)
@@ -805,30 +832,13 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
 #endif
             EntityHandle entity = touched[i];
-            batchChanges.AddRange(DiffCells(entity, beforeByEntity[entity], ReadDueCells(entity)));
+            AppendCellChanges(entity, beforeByEntity[entity], ReadDueCells(entity), batchChanges);
         }
         if (batchChanges.Count > 0)
         {
             return PublishMembershipChanges(batchChanges);
         }
         return true;
-    }
-
-    private static bool HasObserverOperation(IReadOnlyList<PublicBatchOperation> operations)
-    {
-        for (int i = 0; i < operations.Count; i++)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.712", 1);
-#endif
-            PublicBatchKind kind = operations[i].Kind;
-            if (kind == PublicBatchKind.RegisterObserver || kind == PublicBatchKind.UpdateObserver ||
-                kind == PublicBatchKind.RemoveObserver)
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     /// <summary>本次Tick局部冻结的最终观察者格及既有处理顺序；不会持有外部分类器或已发布成员副本。</summary>
@@ -841,11 +851,11 @@ public sealed partial class DeadlineAoiHost
     }
 
     /// <summary>按原最终视域规约顺序，先解析全部实际格；任一分类失败不能进入真实状态写阶段。</summary>
-    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations,
+    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations, bool hasObserverOperations,
         StaticObserverTransaction staticObservers, out PreparedObserverBatch prepared)
     {
         prepared = null;
-        if (!HasObserverOperation(operations))
+        if (!hasObserverOperations)
         {
             return true;
         }
@@ -1000,7 +1010,10 @@ public sealed partial class DeadlineAoiHost
             }
             pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
         }
-        CellMemberDelta[] deltas = BuildMemberDeltas(changes);
+        // A13 已校验全部实体。两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
+        CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
+            ? Array.Empty<CellMemberDelta>()
+            : BuildMemberDeltas(changes);
         MemberDispatchStatus dispatch = dispatcher.ApplyVersion(version, deltas, pendingUpdates.ToArray());
         if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
         {

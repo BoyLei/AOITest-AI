@@ -331,7 +331,7 @@ public sealed class FatRegionBackend
         }
         RememberRegion(entity, null);
         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
-        RegistrationExtent extent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
+        RegistrationExtent extent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
         WorldBounds fatBounds = extent.Bounds;
         CellKey[] targetCells = FatCoverageRules.CellsForBox(fatBounds, settings.Layer, settings.CellWidth);
         MembershipUpdate update = membership.SetMembership(entity, targetCells);
@@ -462,12 +462,8 @@ public sealed class FatRegionBackend
         RecheckCount++;
         long priorRevision = region.ReservationRevision;
         WorldBounds priorFat = region.FatBounds;
-        bool actualCovered = FatCoverageRules.AreCellsCovered(region.Cells, tightBounds, settings.Layer, settings.CellWidth);
-        if (actualCovered)
+        if (TrySelectFatBoundsWithinCoverage(region, pose, tightBounds, out WorldBounds selected))
         {
-            RegistrationExtent extent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
-            WorldBounds candidate = extent.Bounds;
-            WorldBounds selected = SelectFatBoundsWithinCoverage(region, candidate, tightBounds);
             if (geometryChanged)
             {
                 region.Plan = null;
@@ -761,17 +757,35 @@ public sealed class FatRegionBackend
         return horizonSeconds > 0 && double.IsFinite(horizonSeconds);
     }
 
-    private WorldBounds SelectFatBoundsWithinCoverage(EntityRegion region, WorldBounds candidate, WorldBounds tightBounds)
+    /// <summary>紧盒未被实际登记格覆盖时交给重建路径；同层扩边前后闭格范围相同才复用逐格证明。</summary>
+    private bool TrySelectFatBoundsWithinCoverage(EntityRegion region, RealPose pose, WorldBounds tightBounds,
+        out WorldBounds selected)
     {
-        if (FatCoverageRules.AreCellsCovered(region.Cells, candidate, settings.Layer, settings.CellWidth))
+        selected = default;
+        if (!tightBounds.IsValid || region.Cells.Count == 0)
         {
-            return candidate;
+            return false;
         }
-        if (region.FatBounds.Contains(tightBounds))
+        FatCoverageRules.GetCellRange(tightBounds, settings.Layer, settings.CellWidth,
+            out int minX, out int maxX, out int minZ, out int maxZ);
+        if (!FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ))
         {
-            return region.FatBounds;
+            return false;
         }
-        return tightBounds;
+
+        WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin).Bounds;
+        FatCoverageRules.GetCellRange(candidate, settings.Layer, settings.CellWidth,
+            out int fatMinX, out int fatMaxX, out int fatMinZ, out int fatMaxZ);
+        bool sameRange = minX == fatMinX && maxX == fatMaxX && minZ == fatMinZ && maxZ == fatMaxZ;
+        if (sameRange || FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, fatMinX, fatMaxX, fatMinZ, fatMaxZ))
+        {
+            selected = candidate;
+        }
+        else
+        {
+            selected = region.FatBounds.Contains(tightBounds) ? region.FatBounds : tightBounds;
+        }
+        return true;
     }
 
     private WorldBounds TruncateToCovered(WorldBounds current, WorldBounds desired, HashSet<CellKey> covered)
@@ -991,6 +1005,14 @@ public sealed class FatRegionBackend
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.951", 1);
 #endif
+            // 同一列的 X 时间区间相同。Z 求交只会抬高下界，不能得到更早时刻时仅跳过本列。
+            double lowX = 0;
+            double highX = horizonSeconds;
+            if (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref lowX, ref highX)
+                || (double.IsFinite(best) && lowX >= best))
+            {
+                continue;
+            }
             for (long z = minZ; z <= maxZ; z++)
             {
 #if C2_ATOMIC_TEST
@@ -1001,12 +1023,8 @@ public sealed class FatRegionBackend
                 {
                     continue;
                 }
-                double low = 0;
-                double high = horizonSeconds;
-                if (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref low, ref high))
-                {
-                    continue;
-                }
+                double low = lowX;
+                double high = highX;
                 if (!ConstrainAxis(tightBounds.MinZ, tightBounds.MaxZ, velocity.Z, z, settings.CellWidth, ref low, ref high))
                 {
                     continue;
