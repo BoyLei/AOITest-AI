@@ -164,11 +164,16 @@ public sealed class SafetyWindowBook
         if (certificateTransactionActive && !certificateBefore.ContainsKey(slot))
         {
             bool hadValue = certificates.TryGetValue(slot, out CertificateEntry previous);
-            certificateBefore.Add(slot, new CertificateBefore(hadValue, previous));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Certificate", 1);
-#endif
+            AddCertificateBefore(slot, hadValue, previous);
         }
+    }
+
+    private void AddCertificateBefore(int slot, bool hadValue, in CertificateEntry previous)
+    {
+        certificateBefore.Add(slot, new CertificateBefore(hadValue, previous));
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Certificate", 1);
+#endif
     }
 
     /// <summary>事务中维护读取已局部提交的工作快照；公开查询仍走真实已发布快照。</summary>
@@ -1037,12 +1042,15 @@ public sealed class SafetyWindowBook
 
     private bool RemoveCertificate(EntityHandle entity)
     {
-        if (!TryGetCurrentEntry(entity, out _))
+        if (!TryGetCurrentEntry(entity, out CertificateEntry previous))
         {
             return false;
         }
 
-        RememberCertificate(entity.Slot);
+        if (certificateTransactionActive && !certificateBefore.ContainsKey(entity.Slot))
+        {
+            AddCertificateBefore(entity.Slot, true, previous);
+        }
         if (certificates.Remove(entity.Slot))
         {
             RevokedCertificateCount++;
