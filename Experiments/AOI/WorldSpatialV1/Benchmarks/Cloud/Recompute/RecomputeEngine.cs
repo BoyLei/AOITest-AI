@@ -22,6 +22,9 @@ public sealed class RawRecomputeFrame
     public string EntityDigest { get; set; } = "";
     public string ObserverDigest { get; set; } = "";
     public string FrameDigest { get; set; } = "";
+    public string CoverageDigest { get; set; } = "";
+    public long CallbackChanges { get; set; }
+    public string CallbackChecksum { get; set; } = "";
     public string FirstDifference { get; set; } = "";
     public Dictionary<string, long> Counters { get; set; } = new();
 }
@@ -105,6 +108,18 @@ public sealed class DeltaPairReport
     public List<DeltaMetric> Metrics { get; set; } = new();
 }
 
+/// <summary>R0/R1 覆盖与用户可观察语义差异披露：只称预测策略工作范围净差，不称等义加速。</summary>
+public sealed class RecomputeR0R1
+{
+    public bool Available { get; set; }
+    public int ComparedRounds { get; set; }
+    public bool CoverageMatches { get; set; }
+    public bool SemanticMatches { get; set; }
+    public List<string> CoverageDiffFrames { get; set; } = new();
+    public List<string> SemanticDiffFrames { get; set; } = new();
+    public string Summary { get; set; } = "";
+}
+
 /// <summary>独立复算的 R1/F1 逐帧同义核对结果。</summary>
 public sealed class RecomputeComparability
 {
@@ -140,6 +155,7 @@ public sealed partial class RecomputeReport
     public Dictionary<string, string> ReceiptSha256ByRun { get; set; } = new();
     public Dictionary<string, string> TraceSha256ByRun { get; set; } = new();
     public RecomputeComparability Comparability { get; set; } = new();
+    public RecomputeR0R1 R0R1 { get; set; } = new();
     public List<RecomputeArmSegment> ArmSegments { get; set; } = new();
     public List<DeltaPairReport> Deltas { get; set; } = new();
     public string R0CoverageDisclosure { get; set; } = "";
@@ -152,11 +168,11 @@ public static class RecomputeEngine
     private static readonly string[] armOrder = { "R0", "R1", "F1" };
     private static readonly string[] counterNames =
     {
-        "inputOperations", "inputCreate", "inputSetMotion", "inputSetPosition", "inputRemove",
+        "inputOperations", "inputCreate", "inputSetMotion", "inputSetMotionGuaranteedLinear", "inputSetPosition", "inputRemove",
         "inputObserverRegister", "inputObserverUpdate", "actualWrites", "operationRejectCount",
         "queryVisibleCalls", "queryVisibleWritten", "queryPreloadCalls", "queryPreloadWritten",
         "queryStateCalls", "queryCellCalls", "queryCellWritten", "callbackBatches", "callbackChanges",
-        "rejectedDueDelta", "poseOnlyDelta", "recheckSamplesDelta", "issuedCertificatesDelta",
+        "rejectedDueDelta", "poseOnlyDelta", "certificatePresentCount", "appointmentPresentCount", "recheckSamplesDelta", "issuedCertificatesDelta",
         "boundaryPredictionsDelta", "recheckCountDelta", "rebuildCountDelta", "expansionCountDelta",
         "truncationCountDelta", "registrationScalarDelta", "bodyBuildDelta", "precisionEvaluationDelta",
         "precisionBodyBuildDelta", "precisionDirtyWriteDelta", "layerCoverageApplyDelta",
@@ -253,6 +269,7 @@ public static class RecomputeEngine
 
         report.InputsMergedSha256 = ComputeMergedHash(sessionSha, report.ReceiptSha256ByRun, report.TraceSha256ByRun);
         report.Comparability = CompareR1F1(runs, session);
+        report.R0R1 = CompareR0R1(runs);
         BuildStatistics(report, runs, armsRequested, frequency);
         return report;
     }
@@ -315,6 +332,18 @@ public static class RecomputeEngine
         if (GetBool(receipt, "predictionEnabled") != predictionEnabled)
         {
             throw new InvalidDataException("prediction-flag-mismatch " + entry.RunId);
+        }
+
+        bool optionAvailable = GetBoolOptional(receipt, "predictionOptionAvailable", false);
+        bool appliedPrediction = GetBoolOptional(receipt, "appliedPredictionEnabled", predictionEnabled);
+        if (appliedPrediction != predictionEnabled)
+        {
+            throw new InvalidDataException("applied-prediction-mismatch " + entry.RunId);
+        }
+
+        if (arm == "R0" && !optionAvailable)
+        {
+            throw new InvalidDataException("r0-option-unavailable " + entry.RunId);
         }
 
         if (GetString(receipt, "requestedProvider") != providerKind ||
@@ -394,13 +423,17 @@ public static class RecomputeEngine
                 EntityDigest = GetString(frame, "entityDigest"),
                 ObserverDigest = GetString(frame, "observerDigest"),
                 FrameDigest = GetString(frame, "frameDigest"),
+                CoverageDigest = GetString(frame, "coverageDigest"),
+                CallbackChanges = GetLongOptional(frame, "callbackChanges", 0),
+                CallbackChecksum = GetStringOptional(frame, "callbackChecksum", ""),
                 FirstDifference = GetString(frame, "firstDifference")
             };
             if (parsed.Segment.Length == 0 || parsed.DurationTicks < 0 || parsed.AllocatedBytes < 0 ||
                 parsed.ExpectedDue < 0 || parsed.ProcessedDueDelta < 0 ||
                 parsed.ExpectedDue != parsed.ProcessedDueDelta || parsed.FirstDifference.Length != 0 ||
                 parsed.OperationStatusDigest.Length == 0 || parsed.EntityDigest.Length == 0 ||
-                parsed.ObserverDigest.Length == 0 || parsed.FrameDigest.Length == 0)
+                parsed.ObserverDigest.Length == 0 || parsed.FrameDigest.Length == 0 ||
+                parsed.CoverageDigest.Length == 0)
             {
                 throw new InvalidDataException("frame-invariant " + entry.RunId + " frame=" + parsed.FrameIndex);
             }
@@ -420,6 +453,11 @@ public static class RecomputeEngine
             RequireZeroCounter(parsed, "expectedPositionMismatches", entry.RunId);
             RequireZeroCounter(parsed, "expectedExistenceMismatches", entry.RunId);
             RequireZeroCounter(parsed, "expectedShapeMismatches", entry.RunId);
+            if (arm == "R0")
+            {
+                ValidateR0Frame(parsed, entry.RunId);
+            }
+
             frames.Add(parsed);
         }
 
@@ -639,13 +677,178 @@ public static class RecomputeEngine
             if (fa.FrameIndex != fb.FrameIndex || fa.Tick != fb.Tick || fa.Segment != fb.Segment ||
                 fa.ExpectedDue != fb.ExpectedDue || fa.ProcessedDueDelta != fb.ProcessedDueDelta ||
                 fa.OperationStatusDigest != fb.OperationStatusDigest || fa.EntityDigest != fb.EntityDigest ||
-                fa.ObserverDigest != fb.ObserverDigest || fa.FrameDigest != fb.FrameDigest)
+                fa.ObserverDigest != fb.ObserverDigest || fa.FrameDigest != fb.FrameDigest ||
+                fa.CoverageDigest != fb.CoverageDigest)
             {
                 return "frame-" + i + ".semantic";
             }
         }
 
         return "";
+    }
+
+    private static RecomputeR0R1 CompareR0R1(List<ParsedRecomputeRun> runs)
+    {
+        Dictionary<int, ParsedRecomputeRun> r0 = new();
+        Dictionary<int, ParsedRecomputeRun> r1 = new();
+        for (int i = 0; i < runs.Count; i++)
+        {
+            ParsedRecomputeRun run = runs[i];
+            if (run.Warmup)
+            {
+                continue;
+            }
+
+            if (run.Arm == "R0")
+            {
+                r0[run.Round] = run;
+            }
+            else if (run.Arm == "R1")
+            {
+                r1[run.Round] = run;
+            }
+        }
+
+        List<int> rounds = new();
+        foreach (int round in r0.Keys)
+        {
+            if (r1.ContainsKey(round))
+            {
+                rounds.Add(round);
+            }
+        }
+
+        rounds.Sort();
+        RecomputeR0R1 result = new() { CoverageMatches = true, SemanticMatches = true };
+        if (rounds.Count == 0)
+        {
+            result.Available = false;
+            result.Summary = "R0/R1 pair unavailable: R0 prediction-off arm not measured";
+            return result;
+        }
+
+        result.Available = true;
+        result.ComparedRounds = rounds.Count;
+        for (int r = 0; r < rounds.Count; r++)
+        {
+            int round = rounds[r];
+            ParsedRecomputeRun a = r0[round];
+            ParsedRecomputeRun b = r1[round];
+            if (a.Frames.Count != b.Frames.Count)
+            {
+                result.CoverageMatches = false;
+                result.SemanticMatches = false;
+                result.CoverageDiffFrames.Add("round=" + round + ":frameCount");
+                result.SemanticDiffFrames.Add("round=" + round + ":frameCount");
+                continue;
+            }
+
+            for (int i = 0; i < a.Frames.Count; i++)
+            {
+                RawRecomputeFrame fa = a.Frames[i];
+                RawRecomputeFrame fb = b.Frames[i];
+                string frameId = "round=" + round + ":frame=" + i;
+                if (fa.CoverageDigest != fb.CoverageDigest)
+                {
+                    result.CoverageMatches = false;
+                    result.CoverageDiffFrames.Add(frameId);
+                }
+
+                if (fa.Tick != fb.Tick || fa.Segment != fb.Segment || fa.OperationStatusDigest != fb.OperationStatusDigest ||
+                    fa.EntityDigest != fb.EntityDigest || fa.ObserverDigest != fb.ObserverDigest ||
+                    fa.CallbackChanges != fb.CallbackChanges || fa.CallbackChecksum != fb.CallbackChecksum)
+                {
+                    result.SemanticMatches = false;
+                    result.SemanticDiffFrames.Add(frameId);
+                }
+            }
+        }
+
+        if (result.SemanticMatches && result.CoverageMatches)
+        {
+            result.Summary = "R0/R1 observable semantics and registered coverage match; still only prediction-policy work net difference";
+        }
+        else if (result.SemanticMatches)
+        {
+            result.Summary = "R0/R1 observable semantics match but registered coverage differs at " +
+                result.CoverageDiffFrames.Count + " frame(s); only policy-work net difference claimed";
+        }
+        else
+        {
+            result.Summary = "R0/R1 differ: coverageDiffFrames=" + result.CoverageDiffFrames.Count +
+                " semanticDiffFrames=" + result.SemanticDiffFrames.Count + "; not comparable as equivalent speedup";
+        }
+
+        return result;
+    }
+
+    private static void ValidateR0Frame(RawRecomputeFrame frame, string runId)
+    {
+        long inputSetMotion = RequireCounter(frame, "inputSetMotion", runId);
+        long linear = RequireCounter(frame, "inputSetMotionGuaranteedLinear", runId);
+        long poseOnly = RequireCounter(frame, "poseOnlyDelta", runId);
+        long boundary = RequireCounter(frame, "boundaryPredictionsDelta", runId);
+        long issued = RequireCounter(frame, "issuedCertificatesDelta", runId);
+        long certificatePresent = RequireCounter(frame, "certificatePresentCount", runId);
+        long appointmentPresent = RequireCounter(frame, "appointmentPresentCount", runId);
+        long recheckSamples = RequireCounter(frame, "recheckSamplesDelta", runId);
+        long inputPositions = RequireCounter(frame, "inputSetPosition", runId);
+        long recheckCount = RequireCounter(frame, "recheckCountDelta", runId);
+        long processedDue = RequireCounter(frame, "processedDueDelta", runId);
+        if (linear != inputSetMotion)
+        {
+            throw new InvalidDataException("r0-not-guaranteed-linear " + runId);
+        }
+
+        if (poseOnly != 0)
+        {
+            throw new InvalidDataException("r0-off-pose-only " + runId);
+        }
+
+        if (boundary != 0)
+        {
+            throw new InvalidDataException("r0-off-boundary-prediction " + runId);
+        }
+
+        if (issued != 0)
+        {
+            throw new InvalidDataException("r0-off-issued-certificate " + runId);
+        }
+
+        if (certificatePresent != 0)
+        {
+            throw new InvalidDataException("r0-off-certificate-present " + runId);
+        }
+
+        if (appointmentPresent != 0)
+        {
+            throw new InvalidDataException("r0-off-prediction-appointment " + runId);
+        }
+
+        if (recheckSamples != inputPositions)
+        {
+            throw new InvalidDataException("r0-off-sample-recheck-mismatch " + runId);
+        }
+
+        if (recheckCount < inputPositions)
+        {
+            throw new InvalidDataException("r0-off-no-actual-recheck " + runId);
+        }
+
+        if (processedDue != 0)
+        {
+            throw new InvalidDataException("r0-off-due-processed " + runId);
+        }
+    }
+
+    private static long RequireCounter(RawRecomputeFrame frame, string name, string runId)
+    {
+        if (!frame.Counters.TryGetValue(name, out long value))
+        {
+            throw new InvalidDataException("r0-missing-counter-" + name + " " + runId);
+        }
+
+        return value;
     }
 
     private static void BuildStatistics(
@@ -974,7 +1177,10 @@ public static class RecomputeEngine
     {
         if (arm == "R0")
         {
-            throw new InvalidDataException("r0-measured-without-published-switch");
+            predictionEnabled = false;
+            providerKind = "Reference";
+            providerId = "reference-deadline-m1";
+            return;
         }
 
         if (arm == "R1")
@@ -1058,6 +1264,51 @@ public static class RecomputeEngine
     private static int GetInt(JsonElement element, string name)
     {
         return (int)GetLong(element, name);
+    }
+
+    private static bool GetBoolOptional(JsonElement element, string name, bool fallback)
+    {
+        if (!element.TryGetProperty(name, out JsonElement value))
+        {
+            return fallback;
+        }
+
+        if (value.ValueKind != JsonValueKind.True && value.ValueKind != JsonValueKind.False)
+        {
+            throw new InvalidDataException("bad optional bool " + name);
+        }
+
+        return value.GetBoolean();
+    }
+
+    private static long GetLongOptional(JsonElement element, string name, long fallback)
+    {
+        if (!element.TryGetProperty(name, out JsonElement value))
+        {
+            return fallback;
+        }
+
+        if (value.ValueKind != JsonValueKind.Number)
+        {
+            throw new InvalidDataException("bad optional number " + name);
+        }
+
+        return value.GetInt64();
+    }
+
+    private static string GetStringOptional(JsonElement element, string name, string fallback)
+    {
+        if (!element.TryGetProperty(name, out JsonElement value))
+        {
+            return fallback;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw new InvalidDataException("bad optional string " + name);
+        }
+
+        return value.GetString() ?? fallback;
     }
 
     private static bool GetBool(JsonElement element, string name)

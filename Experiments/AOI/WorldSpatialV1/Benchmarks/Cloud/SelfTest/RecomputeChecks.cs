@@ -60,10 +60,11 @@ internal static partial class Program
         TestLog.Check(report.InputsMergedSha256.Length == 64 && report.SessionSha256.Length == 64, "recompute.hashesPresent");
         TestLog.Check(report.SessionSha256 == Sha256(File.ReadAllText(Path.Combine(sessionDir, "session.json"))), "recompute.sessionHashActual");
 
+        bool hasR0 = document.ArmsExecuted.Contains("R0");
         List<OracleFrame> oracleFrames = LoadOracleFrames(sessionDir, document);
         List<string> segments = OracleSegments(oracleFrames);
         TestLog.Check(segments.Count == 4 && segments.Contains("First") && segments.Contains("Due"), "recompute.segmentSet");
-        TestLog.Check(report.ArmSegments.Count == segments.Count * 2, "recompute.armSegmentCount");
+        TestLog.Check(report.ArmSegments.Count == segments.Count * (hasR0 ? 3 : 2), "recompute.armSegmentCount");
 
         bool statsMatch = true;
         for (int i = 0; i < report.ArmSegments.Count; i++)
@@ -104,7 +105,7 @@ internal static partial class Program
 
         bool deltaStructure = true;
         bool deltasMatch = true;
-        bool r0Unavailable = true;
+        bool r0Policy = true;
         HashSet<string> pairNames = new();
         for (int i = 0; i < report.Deltas.Count; i++)
         {
@@ -115,10 +116,11 @@ internal static partial class Program
                 deltaStructure = false;
             }
 
+            bool expectedAvailable = pair.Pair == "F1-R1" || hasR0;
             for (int m = 0; m < pair.Metrics.Count; m++)
             {
                 DeltaMetric metric = pair.Metrics[m];
-                if (pair.Pair == "F1-R1")
+                if (expectedAvailable)
                 {
                     if (!metric.Available || metric.PairedRounds != 2 || metric.PerRound.Count != 2)
                     {
@@ -162,7 +164,7 @@ internal static partial class Program
                     if (metric.Available || metric.PairedRounds != 0 || metric.PerRound.Count != 0 ||
                         !metric.UnavailableReason.Contains(BenchmarkArmCatalog.R0GapCode, StringComparison.Ordinal))
                     {
-                        r0Unavailable = false;
+                        r0Policy = false;
                     }
                 }
             }
@@ -170,8 +172,58 @@ internal static partial class Program
 
         TestLog.Check(pairNames.Contains("R1-R0") && pairNames.Contains("F1-R1") && pairNames.Contains("F1-R0"), "recompute.threePairLabels");
         TestLog.Check(deltaStructure, "recompute.deltaStructure");
-        TestLog.Check(deltasMatch, "recompute.f1r1DeltasMatchOracle");
-        TestLog.Check(r0Unavailable, "recompute.r0PairsUnavailableNotZero");
+        TestLog.Check(deltasMatch, "recompute.allAvailableDeltasMatchOracle");
+        TestLog.Check(r0Policy, hasR0 ? "recompute.r0PairsAvailable" : "recompute.r0PairsUnavailableNotZero");
+        TestLog.Check(report.R0R1.Available == hasR0 && report.R0R1.ComparedRounds == (hasR0 ? 2 : 0), "recompute.r0r1Availability");
+        if (hasR0)
+        {
+            TestLog.Check(report.R0R1.Summary.Length > 0 && !report.R0R1.Summary.Contains("unavailable", StringComparison.Ordinal), "recompute.r0r1Summary");
+            bool expectedCoverage = true;
+            bool expectedSemantic = true;
+            int expectedCoverageDiffs = 0;
+            int expectedSemanticDiffs = 0;
+            for (int r = 0; r < 2; r++)
+            {
+                List<OracleFrame> r0Frames = OracleRoundFrames(oracleFrames, "R0", r);
+                List<OracleFrame> r1Frames = OracleRoundFrames(oracleFrames, "R1", r);
+                if (r0Frames.Count != r1Frames.Count)
+                {
+                    expectedCoverage = false;
+                    expectedSemantic = false;
+                    expectedCoverageDiffs++;
+                    expectedSemanticDiffs++;
+                    continue;
+                }
+
+                for (int i = 0; i < r0Frames.Count; i++)
+                {
+                    OracleFrame fa = r0Frames[i];
+                    OracleFrame fb = r1Frames[i];
+                    if (fa.CoverageDigest != fb.CoverageDigest)
+                    {
+                        expectedCoverage = false;
+                        expectedCoverageDiffs++;
+                    }
+
+                    if (fa.Tick != fb.Tick || fa.Segment != fb.Segment ||
+                        fa.OperationStatusDigest != fb.OperationStatusDigest ||
+                        fa.EntityDigest != fb.EntityDigest || fa.ObserverDigest != fb.ObserverDigest ||
+                        fa.CallbackChanges != fb.CallbackChanges || fa.CallbackChecksum != fb.CallbackChecksum)
+                    {
+                        expectedSemantic = false;
+                        expectedSemanticDiffs++;
+                    }
+                }
+            }
+
+            TestLog.Check(report.R0R1.CoverageMatches == expectedCoverage && report.R0R1.SemanticMatches == expectedSemantic &&
+                report.R0R1.CoverageDiffFrames.Count == expectedCoverageDiffs &&
+                report.R0R1.SemanticDiffFrames.Count == expectedSemanticDiffs, "recompute.r0r1MatchesRawOracle");
+        }
+        else
+        {
+            TestLog.Check(report.R0R1.Summary.Contains("unavailable", StringComparison.Ordinal), "recompute.r0r1UnavailableSummary");
+        }
 
         RecomputeReport secondRun = RecomputeEngine.Recompute(sessionDir);
         TestLog.Check(report.ToJson() == secondRun.ToJson(), "recompute.deterministicRawRecompute");
@@ -200,6 +252,13 @@ internal static partial class Program
         public string Segment { get; set; } = "";
         public double DurationMs { get; set; }
         public double AllocatedBytes { get; set; }
+        public long Tick { get; set; }
+        public string CoverageDigest { get; set; } = "";
+        public string OperationStatusDigest { get; set; } = "";
+        public string EntityDigest { get; set; } = "";
+        public string ObserverDigest { get; set; } = "";
+        public long CallbackChanges { get; set; }
+        public string CallbackChecksum { get; set; } = "";
     }
 
     /// <summary>自测独立统计结果：均值、最近秩分位、总体方差与极值，不调用复算器统计实现。</summary>
@@ -250,7 +309,14 @@ internal static partial class Program
                     Round = entry.Round,
                     Segment = root.GetProperty("segment").GetString() ?? "",
                     DurationMs = root.GetProperty("durationTicks").GetInt64() * 1000.0 / frequency,
-                    AllocatedBytes = root.GetProperty("allocatedBytes").GetInt64()
+                    AllocatedBytes = root.GetProperty("allocatedBytes").GetInt64(),
+                    Tick = root.GetProperty("tick").GetInt64(),
+                    CoverageDigest = root.GetProperty("coverageDigest").GetString() ?? "",
+                    OperationStatusDigest = root.GetProperty("operationStatusDigest").GetString() ?? "",
+                    EntityDigest = root.GetProperty("entityDigest").GetString() ?? "",
+                    ObserverDigest = root.GetProperty("observerDigest").GetString() ?? "",
+                    CallbackChanges = root.GetProperty("callbackChanges").GetInt64(),
+                    CallbackChecksum = root.GetProperty("callbackChecksum").GetString() ?? ""
                 });
             }
         }
@@ -323,6 +389,20 @@ internal static partial class Program
             index = sorted.Length - 1;
         }
         return sorted[index];
+    }
+
+    private static List<OracleFrame> OracleRoundFrames(List<OracleFrame> frames, string arm, int round)
+    {
+        List<OracleFrame> result = new();
+        for (int i = 0; i < frames.Count; i++)
+        {
+            if (frames[i].Arm == arm && frames[i].Round == round)
+            {
+                result.Add(frames[i]);
+            }
+        }
+
+        return result;
     }
 
     private static double OracleMetric(List<OracleFrame> frames, string arm, int round, string segment, string metric)

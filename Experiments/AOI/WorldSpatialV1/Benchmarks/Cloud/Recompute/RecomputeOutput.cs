@@ -65,6 +65,36 @@ public sealed partial class RecomputeReport
         }
 
         b.Append("]}");
+        b.Append(",\"r0r1\":{");
+        b.Append("\"available\":").Append(R0R1.Available ? "true" : "false");
+        b.Append(",\"comparedRounds\":").Append(R0R1.ComparedRounds);
+        b.Append(",\"coverageMatches\":").Append(R0R1.CoverageMatches ? "true" : "false");
+        b.Append(",\"semanticMatches\":").Append(R0R1.SemanticMatches ? "true" : "false");
+        b.Append(",\"summary\":");
+        Quoted(b, R0R1.Summary);
+        b.Append(",\"coverageDiffFrames\":[");
+        for (int i = 0; i < R0R1.CoverageDiffFrames.Count; i++)
+        {
+            if (i > 0)
+            {
+                b.Append(',');
+            }
+
+            Quoted(b, R0R1.CoverageDiffFrames[i]);
+        }
+
+        b.Append("],\"semanticDiffFrames\":[");
+        for (int i = 0; i < R0R1.SemanticDiffFrames.Count; i++)
+        {
+            if (i > 0)
+            {
+                b.Append(',');
+            }
+
+            Quoted(b, R0R1.SemanticDiffFrames[i]);
+        }
+
+        b.Append("]}");
         b.Append(",\"receiptSha256ByRun\":");
         AppendStringMap(b, ReceiptSha256ByRun);
         b.Append(",\"traceSha256ByRun\":");
@@ -112,6 +142,13 @@ public sealed partial class RecomputeReport
             .Append(" matchesSession=").Append(Comparability.MatchesSession ? "true" : "false")
             .Append(" rounds=").Append(Comparability.ComparedRounds).Append(" summary=").Append(Comparability.Summary).Append('\n');
         b.Append("r0CoverageDisclosure=").Append(R0CoverageDisclosure).Append('\n');
+        b.Append("r0r1 available=").Append(R0R1.Available ? "true" : "false")
+            .Append(" rounds=").Append(R0R1.ComparedRounds)
+            .Append(" coverageMatches=").Append(R0R1.CoverageMatches ? "true" : "false")
+            .Append(" semanticMatches=").Append(R0R1.SemanticMatches ? "true" : "false")
+            .Append(" coverageDiffFrames=").Append(R0R1.CoverageDiffFrames.Count)
+            .Append(" semanticDiffFrames=").Append(R0R1.SemanticDiffFrames.Count)
+            .Append(" summary=").Append(R0R1.Summary).Append('\n');
         for (int i = 0; i < ArmSegments.Count; i++)
         {
             RecomputeArmSegment s = ArmSegments[i];

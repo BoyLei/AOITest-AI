@@ -20,6 +20,7 @@ public sealed class FrameSample
     public int InputOperations { get; set; }
     public int InputCreate { get; set; }
     public int InputSetMotion { get; set; }
+    public int InputSetMotionGuaranteedLinear { get; set; }
     public int InputSetPosition { get; set; }
     public int InputRemove { get; set; }
     public int InputObserverRegister { get; set; }
@@ -41,6 +42,8 @@ public sealed class FrameSample
     public long ProcessedDueDelta { get; set; }
     public long RejectedDueDelta { get; set; }
     public long PoseOnlyDelta { get; set; }
+    public long CertificatePresentCount { get; set; }
+    public long AppointmentPresentCount { get; set; }
     public long RecheckSamplesDelta { get; set; }
     public long IssuedCertificatesDelta { get; set; }
     public long BoundaryPredictionsDelta { get; set; }
@@ -65,6 +68,7 @@ public sealed class FrameSample
     public ulong EntityDigest { get; set; }
     public ulong ObserverDigest { get; set; }
     public ulong FrameDigest { get; set; }
+    public ulong CoverageDigest { get; set; }
     public string FirstDifference { get; set; } = "";
 }
 
@@ -211,6 +215,8 @@ public sealed class RunReceipt
     public bool P01Eligible { get; set; }
     public string Arm { get; set; } = "";
     public bool PredictionEnabled { get; set; }
+    public bool PredictionOptionAvailable { get; set; }
+    public bool AppliedPredictionEnabled { get; set; }
     public string RequestedProvider { get; set; } = "";
     public string ActualProviderKind { get; set; } = "";
     public string ActualProviderId { get; set; } = "";
@@ -265,6 +271,8 @@ public sealed class RunReceipt
         AppendBool(b, "p01Eligible", P01Eligible);
         AppendString(b, "arm", Arm);
         AppendBool(b, "predictionEnabled", PredictionEnabled);
+        AppendBool(b, "predictionOptionAvailable", PredictionOptionAvailable);
+        AppendBool(b, "appliedPredictionEnabled", AppliedPredictionEnabled);
         AppendString(b, "requestedProvider", RequestedProvider);
         AppendString(b, "actualProviderKind", ActualProviderKind);
         AppendString(b, "actualProviderId", ActualProviderId);

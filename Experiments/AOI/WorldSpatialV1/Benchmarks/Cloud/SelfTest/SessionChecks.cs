@@ -24,7 +24,10 @@ internal static partial class Program
         string sourceRoot = SourceTreeSnapshot.DiscoverRoot(Directory.GetCurrentDirectory());
         SourceTreeSnapshot source = SourceTreeSnapshot.Compute(sourceRoot);
         string sessionDir = Path.Combine(context.Workspace, "mini-session");
-        BenchmarkArmId[] arms = { BenchmarkArmId.R1, BenchmarkArmId.F1 };
+        bool switchAvailable = BenchmarkPredictionOption.IsAvailable;
+        BenchmarkArmId[] arms = switchAvailable
+            ? new[] { BenchmarkArmId.R0, BenchmarkArmId.R1, BenchmarkArmId.F1 }
+            : new[] { BenchmarkArmId.R1, BenchmarkArmId.F1 };
         SessionDocument document = BenchmarkSessionRunner.Run(
             fixture,
             arms,
@@ -44,23 +47,40 @@ internal static partial class Program
         TestLog.Check(document.LocalSmoke && !document.P01Eligible, "session.localNotP01");
         TestLog.Check(document.R1F1Comparable, "session.r1f1Comparable");
         TestLog.Check(document.Pairs.Count == 2 && document.Pairs[0].Comparable && document.Pairs[1].Comparable, "session.twoPairsComparable");
-        TestLog.Check(document.Runs.Count == 6, "session.sixRuns");
-        string[] expectedRunIds =
+        int expectedRunCount = 3 * arms.Length;
+        TestLog.Check(document.Runs.Count == expectedRunCount, "session.runCount");
+        List<string> expectedRunIds = new();
+        for (int i = 0; i < arms.Length; i++)
         {
-            "warmup-0-R1", "warmup-0-F1",
-            "round-0-R1", "round-0-F1",
-            "round-1-F1", "round-1-R1"
-        };
-        bool orderMatches = document.Runs.Count == expectedRunIds.Length;
-        for (int i = 0; orderMatches && i < expectedRunIds.Length; i++)
+            expectedRunIds.Add("warmup-0-" + BenchmarkArmCatalog.Get(arms[i]).Label);
+        }
+
+        for (int r = 0; r < 2; r++)
+        {
+            BenchmarkArmId[] order = SessionOrder.RoundOrder(arms, r);
+            for (int i = 0; i < order.Length; i++)
+            {
+                expectedRunIds.Add("round-" + r + "-" + BenchmarkArmCatalog.Get(order[i]).Label);
+            }
+        }
+
+        bool orderMatches = document.Runs.Count == expectedRunIds.Count;
+        for (int i = 0; orderMatches && i < expectedRunIds.Count; i++)
         {
             orderMatches = document.Runs[i].RunId == expectedRunIds[i] &&
                 document.Runs[i].Dir == expectedRunIds[i] &&
-                document.Runs[i].Warmup == (i < 2);
+                document.Runs[i].Warmup == (i < arms.Length);
         }
 
         TestLog.Check(orderMatches, "session.actualManifestOrder");
-        TestLog.Check(document.R0CoverageDisclosure.Contains(BenchmarkArmCatalog.R0GapCode, StringComparison.Ordinal), "session.r0Disclosure");
+        if (switchAvailable)
+        {
+            TestLog.Check(document.R0CoverageDisclosure.Contains("PredictionEnabled=false", StringComparison.Ordinal), "session.r0Disclosure");
+        }
+        else
+        {
+            TestLog.Check(document.R0CoverageDisclosure.Contains(BenchmarkArmCatalog.R0GapCode, StringComparison.Ordinal), "session.r0Disclosure");
+        }
 
         TestLog.Check(File.Exists(Path.Combine(sessionDir, "session.json")), "session.fileExists");
         bool receiptsValid = true;
@@ -100,12 +120,21 @@ internal static partial class Program
                 noFirstDiff = false;
             }
 
-            string expectedProviderId = entry.Arm == "R1" ? "reference-deadline-m1" : "fishmmo-timerwheel-1155a0dee2f9";
-            if (!receipt.GetProperty("predictionEnabled").GetBoolean() ||
-                receipt.GetProperty("actualProviderKind").GetString() != (entry.Arm == "R1" ? "Reference" : "FishMMO") ||
+            bool expectedPrediction = entry.Arm != "R0";
+            string expectedProviderId = entry.Arm == "F1" ? "fishmmo-timerwheel-1155a0dee2f9" : "reference-deadline-m1";
+            string expectedProviderKind = entry.Arm == "F1" ? "FishMMO" : "Reference";
+            if (receipt.GetProperty("predictionEnabled").GetBoolean() != expectedPrediction ||
+                receipt.GetProperty("appliedPredictionEnabled").GetBoolean() != expectedPrediction ||
+                (entry.Arm == "R0" && !receipt.GetProperty("predictionOptionAvailable").GetBoolean()) ||
+                receipt.GetProperty("actualProviderKind").GetString() != expectedProviderKind ||
                 receipt.GetProperty("actualProviderId").GetString() != expectedProviderId ||
                 !receipt.GetProperty("providerExpected").GetBoolean() ||
                 receipt.GetProperty("providerSwitched").GetBoolean())
+            {
+                providersReal = false;
+            }
+
+            if (entry.Arm == "R0" && receipt.GetProperty("appliedPredictionEnabled").GetBoolean())
             {
                 providersReal = false;
             }
@@ -129,21 +158,28 @@ internal static partial class Program
         TestLog.Check(providersReal, "session.realProvidersNoFallback");
         CheckNoForbiddenPaths(sessionDir, "session.evidenceHygiene");
 
-        string blockedDir = Path.Combine(context.Workspace, "blocked-session");
-        SessionDocument blocked = BenchmarkSessionRunner.Run(
-            fixture,
-            new[] { BenchmarkArmId.R0 },
-            1,
-            0,
-            BenchmarkFixtureCatalog.DefaultSeed,
-            blockedDir,
-            source,
-            true,
-            false);
-        TestLog.Check(blocked.Status == "Blocked" && blocked.BlockedCode == BenchmarkArmCatalog.R0GapCode, "session.r0BlockedNoFakeRun");
-        TestLog.Check(blocked.Runs.Count == 0 && Directory.GetDirectories(blockedDir).Length == 0, "session.r0CreatesNoWorldRun");
-        TestLog.Check(File.Exists(Path.Combine(blockedDir, "session.json")), "session.r0BlockedSessionFile");
-        CheckNoForbiddenPaths(blockedDir, "session.r0BlockedHygiene");
+        if (!switchAvailable)
+        {
+            string blockedDir = Path.Combine(context.Workspace, "blocked-session");
+            SessionDocument blocked = BenchmarkSessionRunner.Run(
+                fixture,
+                new[] { BenchmarkArmId.R0 },
+                1,
+                0,
+                BenchmarkFixtureCatalog.DefaultSeed,
+                blockedDir,
+                source,
+                true,
+                false);
+            TestLog.Check(blocked.Status == "Blocked" && blocked.BlockedCode == BenchmarkArmCatalog.R0GapCode, "session.r0BlockedNoFakeRun");
+            TestLog.Check(blocked.Runs.Count == 0 && Directory.GetDirectories(blockedDir).Length == 0, "session.r0CreatesNoWorldRun");
+            TestLog.Check(File.Exists(Path.Combine(blockedDir, "session.json")), "session.r0BlockedSessionFile");
+            CheckNoForbiddenPaths(blockedDir, "session.r0BlockedHygiene");
+        }
+        else
+        {
+            TestLog.Check(!BenchmarkArmCatalog.Get(BenchmarkArmId.R0).IsBlocked && BenchmarkPredictionOption.DefaultEnabled, "session.r0RealSwitchReady");
+        }
 
         bool badRoundsRejected = false;
         try

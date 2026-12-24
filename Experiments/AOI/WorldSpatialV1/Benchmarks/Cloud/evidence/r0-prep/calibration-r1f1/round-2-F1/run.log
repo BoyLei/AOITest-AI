@@ -1,0 +1,22 @@
+A22 A22-WorldRunner-v1
+taskId=A22 feature=P01/29 scenario=p01-move100-obs2-dense-simultaneous
+arm=F1 predictionEnabled=True requestedProvider=FishMMO actualProviderKind=FishMMO actualProviderId=fishmmo-timerwheel-1155a0dee2f9
+fixtureHash=59c8bdf1a40addaaf3336328837397092219309b58c575063a8fa0a0abe29df3 scriptSha256=b7e1c926b8bcc84650b8cfc6116ce4e9d71d92b07d8291c8e3f1f98fb670a22d
+sourceTreeSha256=f451b67519ff0123af8a6b155911f12ed7afc5f25846af64dabe8ea20abad01e sourceFileCount=252
+entityCount=17689 deathBirthCount=64 localSmoke=False p01Eligible=False
+seed=20261224 round=2 warmup=False stopwatchFrequency=1000000000
+os=macOS 27.2.1 arch=Arm64 runtime=.NET 10.0.15 processors=8
+frame=0 tick=0 segment=First durationTicks=66681816500 durationMs=66681.8165 allocatedBytes=106711005480 expectedDue=0 processedDueDelta=0 callbacks=10952 callbackChanges=10952 frameDigest=774d6aaa80a26c25
+frame=1 tick=20 segment=Command durationTicks=794891375 durationMs=794.891375 allocatedBytes=83980112 expectedDue=0 processedDueDelta=0 callbacks=0 callbackChanges=0 frameDigest=342a5713d96a7a8b
+frame=2 tick=40 segment=Normal durationTicks=18750083 durationMs=18.750083 allocatedBytes=28776088 expectedDue=0 processedDueDelta=0 callbacks=0 callbackChanges=0 frameDigest=c521c6115a99c847
+frame=3 tick=60 segment=Command durationTicks=811526458 durationMs=811.526458 allocatedBytes=1207133992 expectedDue=0 processedDueDelta=0 callbacks=128 callbackChanges=128 frameDigest=9287e0972c103b5c
+frame=4 tick=80 segment=Peak durationTicks=765021042 durationMs=765.021042 allocatedBytes=87555584 expectedDue=17625 processedDueDelta=17625 callbacks=0 callbackChanges=0 frameDigest=cd192d2883bdd1d9
+frame=5 tick=100 segment=Command durationTicks=1445390875 durationMs=1445.390875 allocatedBytes=135434760 expectedDue=0 processedDueDelta=0 callbacks=2 callbackChanges=6464 frameDigest=ce2e606fb1ee06f0
+frame=6 tick=120 segment=Normal durationTicks=19713416 durationMs=19.713416 allocatedBytes=28776088 expectedDue=0 processedDueDelta=0 callbacks=0 callbackChanges=0 frameDigest=1f8925b2799d56af
+frame=7 tick=140 segment=Normal durationTicks=17435583 durationMs=17.435583 allocatedBytes=28776088 expectedDue=0 processedDueDelta=0 callbacks=0 callbackChanges=0 frameDigest=30a31e6f6359fbc2
+frame=8 tick=160 segment=Normal durationTicks=16324542 durationMs=16.324542 allocatedBytes=28776088 expectedDue=0 processedDueDelta=0 callbacks=0 callbackChanges=0 frameDigest=a1ec3186c03d9d37
+frame=9 tick=180 segment=Peak durationTicks=728648458 durationMs=728.648458 allocatedBytes=83885456 expectedDue=17625 processedDueDelta=17625 callbacks=0 callbackChanges=0 frameDigest=2d67ffefe6f36862
+frame=10 tick=200 segment=Normal durationTicks=22331541 durationMs=22.331541 allocatedBytes=28776088 expectedDue=0 processedDueDelta=0 callbacks=0 callbackChanges=0 frameDigest=1956ac64bc9e9a74
+framesHash=7f56ba41c0c1d0e3f01960be1a959a50e9186c8a901c0a811c82ce840ec45bd5
+traceSha256=3bc8eeb6bfb9c6d7b04621c8061dab62b88f04cffe1890f65d2de9ad69cc3d01
+exitCode=0 firstDifference=

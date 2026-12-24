@@ -1,0 +1,71 @@
+timestamp=2026-12-24T03:47:57Z
+=== sw_vers ===
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+=== uname ===
+Darwin kuaisanshilealeideMacBook-Pro.local 27.2.0 Darwin Kernel Version 27.2.0: Thu Oct 15 00:02:46 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T6000 arm64
+=== hw ===
+MacBookPro18,3
+Apple M1 Pro
+8
+8
+8
+17179869184
+=== dotnet ===
+10.0.404
+.NET SDK:
+ Version:           10.0.404
+ Commit:            2ab2854867
+ Workload version:  10.0.400-manifests.ad9f6d83
+ MSBuild version:   18.9.15+2ab285486
+
+运行时环境:
+ OS Name:     Mac OS X
+ OS Version:  27.2
+ OS Platform: Darwin
+ RID:         osx-arm64
+ Base Path:   /usr/local/share/dotnet/sdk/10.0.404/
+
+已安装 .NET 工作负载:
+没有要显示的已安装工作负载。
+已配置为在安装新清单时使用 workload sets。
+未安装任何 workload sets。运行 “dotnet workload restore” 以安装工作负载集。
+
+Host:
+  Version:      10.0.15
+  Architecture: arm64
+  Commit:       8e0f8ed231
+
+.NET SDKs installed:
+  10.0.404 [/usr/local/share/dotnet/sdk]
+=== disk ===
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   245Gi   171Gi    59%    2.9M  1.8G    0%   /System/Volumes/Data
+=== uptime/load ===
+11:47  up 1 day, 21:27, 3 users, load averages: 14.20 7.71 5.87
+=== pmset therm ===
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+=== top cpu ===
+  PID  %CPU %MEM    RSS COMM
+  776  10.9  0.1  23248 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+55726   7.1  0.2  39824 /Library/Application Support/io.wmsxwd.app/core/AtlasCore_arm64
+  432   5.4  0.1  23632 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+38341   4.3  2.0 334592 node
+40273   4.3  0.9 157552 node
+  722   3.4  0.2  27872 /System/Applications/Utilities/Activity Monitor.app/Contents/MacOS/Activity Monitor
+  545   3.4  0.2  34208 /System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN
+38486   2.9  1.7 287952 node
+  680   2.2  0.6  97232 /Applications/WorkBuddy.app/Contents/MacOS/Electron
+  364   2.2  0.0   3456 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd
+67762   2.1  0.1  19984 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared
+    1   2.0  0.1   8432 /sbin/launchd
+  783   1.9  0.2  41792 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder
+  389   1.1  0.1  14608 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+71874   1.0  0.2  39104 /Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/159.0.8154.113/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)
+  536   0.9  0.8 128384 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds_stores
+30675   0.7  0.0   5536 ~/.codebuddy/bin/tmux
+ 1205   0.7  0.2  35424 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/159.0.8154.113/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)
+  689   0.7  0.6 105504 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome

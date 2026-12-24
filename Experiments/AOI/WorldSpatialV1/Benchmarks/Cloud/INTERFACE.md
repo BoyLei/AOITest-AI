@@ -5,8 +5,8 @@
 ## 1. 真实边界与已发现缺口
 
 - 真实世界入口固定为 A24 `PublicAoiWorld`（`WorldSpatial.V1.Integration.PublicFacade`）；运行器不复制宿主、provider、桶、观察者或影子真值，只经公开 API 驱动，并读取公开只读诊断计数。Reference/FishMMO 均经真实 `DeadlineProviderKind` 与 public `ProviderId` 核对，记录实际开关与 provider 并拒绝静默回退。
-- **R0 缺口（停止上报，不擅自改已发布源码）**：`P01-GAP-R0-PREDICTION-SWITCH`。已发布的 `DeadlineHostOptions` 与 `PublicAoiWorld` 始终构造 A10 `SafetyWindowBook`，没有关闭预测的公开开关；以常规输入运行或把 `MotionTrust` 降级都不是“关预测 + 真实 Reference”的 R0。因此本工具链将 R0 标为 `Blocked`：请求包含 R0 的会话在任何世界创建前被拒绝，不生成假计时，不把 R0 差值写成 0。
-- 最小建议（供调度决定，未实施）：在已发布 A23/A24 宿主增加显式预测策略配置（例如 `PredictionPolicy.Off/On`）：Off 路径把所有普通样本直接走 A08/A07 实际重核、撤销旧证书，不签发 A09/A10 安全窗口、不建立预测型 A12 预约；保持相同运动输入、用户可观察结果与正确性，并在 R0/R1 覆盖或候选集合不同处披露实际工作量；只称策略相关净差。该改动需独立测试、门禁和评审通过后才可执行云端三臂。
+- **R0 开关门（发布依赖）**：`BenchmarkPredictionOption` 通过反射绑定 `DeadlineHostOptions.PredictionEnabled`，并在构造世界后回读核对。若当前已发布宿主不具备该属性，R0 保持 `Blocked`（`P01-GAP-R0-PREDICTION-SWITCH`）：请求包含 R0 的会话在世界创建前被拒绝，不伪造计时/差值；R1/F1 沿用旧默认 On。A23 推送 `PredictionEnabled`（默认 true，false 为关预测）后，重编译本工具链即可自动真实设置 `PredictionEnabled=false` 运行 R0；此时 `BenchmarkR0EvidenceValidator` 与独立复算同时强制 Boundary/Issued/Certificate/预测预约/到期投递为 0、输入仍为 GuaranteedLinear、普通样本全部走实际 Recheck 而非 PoseOnly。未以 `InstantaneousOnly` 或改输入假关。
+- 等待依赖（本轮未改已发布源码）：A23 `aoi-c2/a23-r0` 的 `PredictionEnabled` 推送与调度通知前，本树基线只能编译运行 R1/F1 与 R0 证据校验合成用例；待推送后再在最新 dev 上编译验证 R0 实接并跑正式全量三臂。
 
 ## 2. 固定夹具（fixture）
 
@@ -24,7 +24,7 @@
   - 计时 `durationTicks` 与当前线程分配 `allocatedBytes`（`Stopwatch.GetTimestamp`、`GC.GetAllocatedBytesForCurrentThread`）；计时区只含 `world.Tick`、公开写/观察入口与公开只读访问，排除快照/摘要/日志/复算/oracle/文件写入。仅测量当前线程分配；GC 收集采样与跨线程分配未验证。
   - 输入与实际写：各操作种类计数、`actualWrites`、`operationRejectCount`、操作返回状态摘要；公开访问：GetVisible/GetPreload/GetState/ReadPublishedCell 调用与写入数；回调批/变化数与无序校验和；`expectedDue/processedDueDelta/rejectedDueDelta`；公开诊断增量：PoseOnly、IssuedCertificates、BoundaryPrediction、A08 Recheck/Rebuild/Expansion/Truncation、RegistrationScalar、BodyBuild、Precision*、LayerCoverage、LargeObserverDiff、SubscriptionCellReads、DenseTailSwap、PublishFailures/ObserverSyncFailures。
   - 独立输入真值与语义摘要：逐实体公开快照与脚本最近写入位置/形状/存在性核对计数；观察者区带/Visible/Preload 批读排序摘要；`frameDigest` 仅含用户可观察语义与到期/操作状态，不含 provider、耗时或绝对路径。
-- R1 与 F1 逐帧同义核对：要求同夹具/脚本/源哈希、同为预测开、不同真实 provider、各帧 tick/segment/expectedDue/processedDueDelta/operationStatusDigest/entityDigest/observerDigest/frameDigest 相等；否则标记不可比及首个差异，不做单因归因。R0/R1 覆盖与候选差异因 R0 阻塞未测，披露为缺口而非 0。
+- R1 与 F1 逐帧同义核对：要求同夹具/脚本/源哈希、同为预测开、不同真实 provider、各帧 tick/segment/expectedDue/processedDueDelta/operationStatusDigest/entityDigest/observerDigest/frameDigest/coverageDigest 相等；否则标记不可比及首个差异，不做单因归因。R0 路径额外记录 `inputSetMotionGuaranteedLinear`、`certificatePresentCount`、`appointmentPresentCount`、`coverageDigest`、`expectedDue=0`（Off 无预测到期），R0/R1 的注册覆盖与可观察语义差异由复算器 `r0r1` 段单独披露；只称策略工作范围净差，不称等义加速。
 
 ## 4. 独立复算器（Recompute）
 
@@ -33,7 +33,7 @@
 - 固定公式（`A22-Recompute-v1`）：样本为每帧 `durationTicks*1000/frequency` 毫秒；均值为 `sum(x)/n`；P95/P99 为升序最近秩 `ceil(p*n)-1`；方差为总体方差 `sum((x-mean)^2)/n`；标准差为其平方根；同时报告升序原始分布、分配均/总/最大与原始计数合计。按臂/分段池化统计，并按配对轮次计算三组差值：
   - `R1-R0`、`F1-R1`、`F1-R0`；每组每指标先在各轮算 `metric(armA,round)-metric(armB,round)`，再报告配对轮数、均值/最小/最大差与逐轮明细；指标含 meanMs/P95Ms/P99Ms/maxMs/meanAllocatedBytes。
   - 任一侧缺测（例如 R0 Blocked）标 `available=false` 并保留原因 `missing arm ... (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)`，不伪零。
-- 输出 `recomputed.json`、`recomputed.txt`、`recomputed.sha256`；哈希绑定 session/receipt/trace 与输入合并哈希。自测用合成已知样本与真实小会话原始 trace 独立对照公式/排序/分位/差值/排序清单/可比性/脱敏。
+- 输出 `recomputed.json`、`recomputed.txt`、`recomputed.sha256`；哈希绑定 session/receipt/trace 与输入合并哈希。复算支持 R0/R1/F1 三臂差值（R1−R0、F1−R1、F1−R0），对 R0 强制证据规则（Off 不预测、全部普通样本实际重核、GuaranteedLinear 未降级），并输出 `r0r1` 覆盖/语义差异帧与不可比披露。自测用合成已知样本与真实小会话原始 trace 独立对照公式/排序/分位/差值/排序清单/可比性/脱敏/R0 门。
 
 ## 5. 本地命令
 
@@ -42,7 +42,7 @@
 ```sh
 dotnet build Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/SelfTest/SelfTest.csproj -c Release
 dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/SelfTest/bin/Release/net10.0/SelfTest.dll
-dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/SelfTest/bin/Release/net10.0/SelfTest.dll --fault <wrong-provider|absolute-path|missing-due|wrong-order|noncomparable|bad-percentile>
+dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/SelfTest/bin/Release/net10.0/SelfTest.dll --fault <wrong-provider|absolute-path|missing-due|wrong-order|noncomparable|bad-percentile|r0-fake-off-predicts|r0-only-flag|r0-instantaneous-only|r0-off-no-recheck|on-default-changed>
 dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll --list
 dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll --arms
 dotnet Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll --session --scenario p01-move100-obs2-dense-dispersed --arms R1,F1 --rounds 2 --warmup 1 --local-smoke --entities 256 --death-birth 16 --out <本地目录> --source-root Experiments/AOI/WorldSpatialV1

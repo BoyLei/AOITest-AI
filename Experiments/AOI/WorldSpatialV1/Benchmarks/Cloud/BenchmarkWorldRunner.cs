@@ -71,7 +71,7 @@ public static class BenchmarkWorldRunner
                 FrameIndex = fixture.Frames[i].FrameIndex,
                 Tick = fixture.Frames[i].Tick,
                 Segment = fixture.Frames[i].Segment,
-                ExpectedDue = fixture.Frames[i].ExpectedDue
+                ExpectedDue = arm.PredictionEnabled ? fixture.Frames[i].ExpectedDue : 0L
             };
         }
 
@@ -111,6 +111,14 @@ public static class BenchmarkWorldRunner
 
         WorldSession owner = new(worldId, 1);
         DeadlineHostOptions options = BenchmarkHostProfile.CreateOptions(fixture.Spec);
+        bool predictionOptionAvailable = BenchmarkPredictionOption.IsAvailable;
+        BenchmarkPredictionOption.Apply(options, arm.PredictionEnabled);
+        bool appliedPredictionEnabled = BenchmarkPredictionOption.Read(options);
+        if (appliedPredictionEnabled != arm.PredictionEnabled)
+        {
+            throw new InvalidOperationException("prediction-policy-apply-mismatch");
+        }
+
         using (PublicAoiWorld world = new(owner, arm.RequestedProvider, options))
         {
             initialProviderKind = world.ProviderKind.ToString();
@@ -151,6 +159,7 @@ public static class BenchmarkWorldRunner
 
                     int inputCreate = 0;
                     int inputSetMotion = 0;
+                    int inputSetMotionGuaranteedLinear = 0;
                     int inputSetPosition = 0;
                     int inputRemove = 0;
                     int inputObserverRegister = 0;
@@ -223,6 +232,11 @@ public static class BenchmarkWorldRunner
                             case ScriptOpKind.SetMotion:
                             {
                                 inputSetMotion++;
+                                if (op.Plan.Trust == MotionTrust.GuaranteedLinear)
+                                {
+                                    inputSetMotionGuaranteedLinear++;
+                                }
+
                                 WriteStatus status = world.SetMotion(handles[op.Index], op.Plan);
                                 operationDigest = A22Canon.FnvAdd(operationDigest, (long)status);
                                 if (status == WriteStatus.Queued)
@@ -323,6 +337,7 @@ public static class BenchmarkWorldRunner
                     sample.InputOperations = plan.Operations.Length;
                     sample.InputCreate = inputCreate;
                     sample.InputSetMotion = inputSetMotion;
+                    sample.InputSetMotionGuaranteedLinear = inputSetMotionGuaranteedLinear;
                     sample.InputSetPosition = inputSetPosition;
                     sample.InputRemove = inputRemove;
                     sample.InputObserverRegister = inputObserverRegister;
@@ -344,7 +359,7 @@ public static class BenchmarkWorldRunner
                     totalCallbackChanges += accumulator.Changes;
                     sample.ProcessedDueDelta = world.ProcessedDueCount - processedDueBefore;
                     sample.RejectedDueDelta = world.RejectedDue - rejectedDueBefore;
-                    totalExpectedDue += plan.ExpectedDue;
+                    totalExpectedDue += sample.ExpectedDue;
                     totalProcessedDue += sample.ProcessedDueDelta;
                     totalRejectedDue += sample.RejectedDueDelta;
                     sample.PoseOnlyDelta = world.PoseOnlySampleCount - poseOnlyBefore;
@@ -395,15 +410,16 @@ public static class BenchmarkWorldRunner
                         cellBuffer,
                         probeIndices,
                         probeCellX,
-                        probeCellZ);
+                        probeCellZ,
+                        !arm.PredictionEnabled);
                     if (sample.FirstDifference.Length > 0 && firstDifference.Length == 0)
                     {
                         firstDifference = sample.FirstDifference;
                     }
 
-                    if (sample.ProcessedDueDelta != plan.ExpectedDue && sample.FirstDifference.Length == 0)
+                    if (sample.ProcessedDueDelta != sample.ExpectedDue && sample.FirstDifference.Length == 0)
                     {
-                        sample.FirstDifference = "f" + f + ".due.expected=" + plan.ExpectedDue + " actual=" + sample.ProcessedDueDelta;
+                        sample.FirstDifference = "f" + f + ".due.expected=" + sample.ExpectedDue + " actual=" + sample.ProcessedDueDelta;
                         if (firstDifference.Length == 0)
                         {
                             firstDifference = sample.FirstDifference;
@@ -437,6 +453,15 @@ public static class BenchmarkWorldRunner
         receipt.RejectedDueTotal = totalRejectedDue;
         receipt.CallbackBatches = totalCallbackBatches;
         receipt.CallbackChanges = totalCallbackChanges;
+        if (!arm.PredictionEnabled && firstDifference.Length == 0)
+        {
+            string r0Error = BenchmarkR0EvidenceValidator.ValidateRun(false, samples);
+            if (r0Error.Length > 0)
+            {
+                firstDifference = "r0." + r0Error;
+            }
+        }
+
         receipt.FirstDifference = firstDifference;
         receipt.ExitCode = firstDifference.Length == 0 && providerExpected && !providerSwitched ? 0 : 1;
 
@@ -447,6 +472,8 @@ public static class BenchmarkWorldRunner
                 .Append(A22Canon.Hex(samples[i].FrameDigest)).Append('\n');
         }
 
+        receipt.PredictionOptionAvailable = predictionOptionAvailable;
+        receipt.AppliedPredictionEnabled = appliedPredictionEnabled;
         receipt.FramesHash = A22Canon.Sha256(framesHashBuilder.ToString());
         string tracePath = Path.Combine(runDirectory, receipt.TraceFile);
         WriteTrace(tracePath, samples);
@@ -506,9 +533,13 @@ public static class BenchmarkWorldRunner
         EntityHandle[] cellBuffer,
         int[] probeIndices,
         int[] probeCellX,
-        int[] probeCellZ)
+        int[] probeCellZ,
+        bool probePredictionState)
     {
         ulong entityDigest = A22Canon.FnvStart();
+        ulong coverageDigest = A22Canon.FnvStart();
+        long certificatePresent = 0;
+        long appointmentPresent = 0;
         long positionMismatches = 0;
         long existenceMismatches = 0;
         long shapeMismatches = 0;
@@ -569,6 +600,32 @@ public static class BenchmarkWorldRunner
                 entityDigest = A22Canon.FnvAdd(entityDigest, snapshot.ShapeVersion);
                 entityDigest = A22Canon.FnvAdd(entityDigest, snapshot.HasPlan);
                 entityDigest = A22Canon.FnvAdd(entityDigest, snapshot.RegisteredCells.Length);
+                ulong cellSum = 0;
+                for (int c = 0; c < snapshot.RegisteredCells.Length; c++)
+                {
+                    CellKey cell = snapshot.RegisteredCells[c];
+                    ulong cellHash = A22Canon.FnvStart();
+                    cellHash = A22Canon.FnvAdd(cellHash, (long)cell.Layer);
+                    cellHash = A22Canon.FnvAdd(cellHash, cell.X);
+                    cellHash = A22Canon.FnvAdd(cellHash, cell.Z);
+                    cellSum += cellHash;
+                }
+
+                coverageDigest = A22Canon.FnvAdd(coverageDigest, i);
+                coverageDigest = A22Canon.FnvAdd(coverageDigest, snapshot.RegisteredCells.Length);
+                coverageDigest = A22Canon.FnvAdd(coverageDigest, cellSum);
+                if (probePredictionState)
+                {
+                    if (world.TryGetCertificate(handles[i], out _))
+                    {
+                        certificatePresent++;
+                    }
+
+                    if (world.TryGetAppointment(handles[i], out _))
+                    {
+                        appointmentPresent++;
+                    }
+                }
             }
             else
             {
@@ -583,6 +640,8 @@ public static class BenchmarkWorldRunner
                 }
 
                 entityDigest = A22Canon.FnvAdd(entityDigest, 0L);
+                coverageDigest = A22Canon.FnvAdd(coverageDigest, i);
+                coverageDigest = A22Canon.FnvAdd(coverageDigest, 0L);
             }
         }
 
@@ -651,6 +710,9 @@ public static class BenchmarkWorldRunner
 
         sample.EntityDigest = entityDigest;
         sample.ObserverDigest = observerDigest;
+        sample.CoverageDigest = coverageDigest;
+        sample.CertificatePresentCount = certificatePresent;
+        sample.AppointmentPresentCount = appointmentPresent;
         sample.ExpectedPositionMismatches = positionMismatches;
         sample.ExpectedExistenceMismatches = existenceMismatches;
         sample.ExpectedShapeMismatches = shapeMismatches;
@@ -664,7 +726,8 @@ public static class BenchmarkWorldRunner
         frameDigest = A22Canon.FnvAdd(frameDigest, sample.CallbackChanges);
         frameDigest = A22Canon.FnvAdd(frameDigest, sample.CallbackChecksum);
         frameDigest = A22Canon.FnvAdd(frameDigest, sample.ProcessedDueDelta);
-        frameDigest = A22Canon.FnvAdd(frameDigest, plan.ExpectedDue);
+        frameDigest = A22Canon.FnvAdd(frameDigest, sample.ExpectedDue);
+        frameDigest = A22Canon.FnvAdd(frameDigest, sample.CoverageDigest);
         sample.FrameDigest = frameDigest;
     }
 
@@ -705,6 +768,7 @@ public static class BenchmarkWorldRunner
         b.Append(",\"inputOperations\":").Append(s.InputOperations);
         b.Append(",\"inputCreate\":").Append(s.InputCreate);
         b.Append(",\"inputSetMotion\":").Append(s.InputSetMotion);
+        b.Append(",\"inputSetMotionGuaranteedLinear\":").Append(s.InputSetMotionGuaranteedLinear);
         b.Append(",\"inputSetPosition\":").Append(s.InputSetPosition);
         b.Append(",\"inputRemove\":").Append(s.InputRemove);
         b.Append(",\"inputObserverRegister\":").Append(s.InputObserverRegister);
@@ -728,6 +792,8 @@ public static class BenchmarkWorldRunner
         b.Append(",\"processedDueDelta\":").Append(s.ProcessedDueDelta);
         b.Append(",\"rejectedDueDelta\":").Append(s.RejectedDueDelta);
         b.Append(",\"poseOnlyDelta\":").Append(s.PoseOnlyDelta);
+        b.Append(",\"certificatePresentCount\":").Append(s.CertificatePresentCount);
+        b.Append(",\"appointmentPresentCount\":").Append(s.AppointmentPresentCount);
         b.Append(",\"recheckSamplesDelta\":").Append(s.RecheckSamplesDelta);
         b.Append(",\"issuedCertificatesDelta\":").Append(s.IssuedCertificatesDelta);
         b.Append(",\"boundaryPredictionsDelta\":").Append(s.BoundaryPredictionsDelta);
@@ -755,6 +821,8 @@ public static class BenchmarkWorldRunner
         A22Canon.AppendQuoted(b, A22Canon.Hex(s.ObserverDigest));
         b.Append(",\"frameDigest\":");
         A22Canon.AppendQuoted(b, A22Canon.Hex(s.FrameDigest));
+        b.Append(",\"coverageDigest\":");
+        A22Canon.AppendQuoted(b, A22Canon.Hex(s.CoverageDigest));
         b.Append(",\"firstDifference\":");
         A22Canon.AppendQuoted(b, s.FirstDifference);
         b.Append('}');

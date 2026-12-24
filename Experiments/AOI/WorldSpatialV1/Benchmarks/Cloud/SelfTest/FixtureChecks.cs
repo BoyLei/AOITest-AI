@@ -173,6 +173,7 @@ internal static partial class Program
         }
 
         TestLog.Check(badScenario, "fixture.unknownScenarioRejected");
+        RunR0EvidenceChecks();
     }
 
     private static void RunArmAndOrderChecks()
@@ -180,11 +181,28 @@ internal static partial class Program
         BenchmarkArmSpec r0 = BenchmarkArmCatalog.Get(BenchmarkArmId.R0);
         BenchmarkArmSpec r1 = BenchmarkArmCatalog.Get(BenchmarkArmId.R1);
         BenchmarkArmSpec f1 = BenchmarkArmCatalog.Get(BenchmarkArmId.F1);
-        TestLog.Check(r0.IsBlocked && r0.BlockedCode == BenchmarkArmCatalog.R0GapCode, "arm.r0BlockedGap");
+        if (BenchmarkPredictionOption.IsAvailable)
+        {
+            TestLog.Check(!r0.IsBlocked && r0.BlockedCode.Length == 0 && r0.BlockedReason.Length == 0, "arm.r0EnabledByPublishedSwitch");
+        }
+        else
+        {
+            TestLog.Check(r0.IsBlocked && r0.BlockedCode == BenchmarkArmCatalog.R0GapCode, "arm.r0BlockedGap");
+        }
+
         TestLog.Check(!r0.PredictionEnabled && r0.ExpectedProviderId == "reference-deadline-m1", "arm.r0Config");
+        TestLog.Check(BenchmarkPredictionOption.DefaultEnabled, "arm.predictionDefaultOn");
+        TestLog.Check(BenchmarkPredictionOption.ValidateOnDefault(BenchmarkPredictionOption.DefaultEnabled).Length == 0, "arm.onDefaultValidator");
         TestLog.Check(!r1.IsBlocked && r1.PredictionEnabled && r1.ExpectedProviderId == "reference-deadline-m1", "arm.r1Config");
         TestLog.Check(!f1.IsBlocked && f1.PredictionEnabled && f1.ExpectedProviderId == "fishmmo-timerwheel-1155a0dee2f9", "arm.f1Config");
-        TestLog.Check(BenchmarkArmCatalog.R0CoverageDisclosure().Contains(BenchmarkArmCatalog.R0GapCode, StringComparison.Ordinal), "arm.r0Disclosure");
+        if (BenchmarkPredictionOption.IsAvailable)
+        {
+            TestLog.Check(BenchmarkArmCatalog.R0CoverageDisclosure().Contains("PredictionEnabled=false", StringComparison.Ordinal), "arm.r0Disclosure");
+        }
+        else
+        {
+            TestLog.Check(BenchmarkArmCatalog.R0CoverageDisclosure().Contains(BenchmarkArmCatalog.R0GapCode, StringComparison.Ordinal), "arm.r0Disclosure");
+        }
         BenchmarkArmId[] parsed = BenchmarkArmCatalog.ParseList("R1,F1");
         TestLog.Check(parsed.Length == 2 && parsed[0] == BenchmarkArmId.R1 && parsed[1] == BenchmarkArmId.F1, "arm.parseList");
 
@@ -251,5 +269,77 @@ internal static partial class Program
         }
 
         TestLog.Check(negativeRoundRejected, "order.negativeRoundRejected");
+    }
+
+    private static void RunR0EvidenceChecks()
+    {
+        FrameSample[] clean = CreateCleanR0Evidence();
+        TestLog.Check(BenchmarkR0EvidenceValidator.ValidateRun(false, clean).Length == 0, "r0.validatorAcceptsCleanEvidence");
+        TestLog.Check(ValidateMutated(1, (s) => s.InputSetMotionGuaranteedLinear = 0) == "not-guaranteed-linear", "r0.validatorLinearTrust");
+        TestLog.Check(ValidateMutated(2, (s) => s.PoseOnlyDelta = 1) == "off-pose-only", "r0.validatorPoseOnly");
+        TestLog.Check(ValidateMutated(2, (s) => s.BoundaryPredictionsDelta = 1) == "off-boundary-prediction", "r0.validatorBoundary");
+        TestLog.Check(ValidateMutated(2, (s) => s.IssuedCertificatesDelta = 1) == "off-issued-certificate", "r0.validatorIssued");
+        TestLog.Check(ValidateMutated(2, (s) => s.CertificatePresentCount = 1) == "off-certificate-present", "r0.validatorCertPresent");
+        TestLog.Check(ValidateMutated(2, (s) => s.AppointmentPresentCount = 1) == "off-prediction-appointment", "r0.validatorAppointment");
+        TestLog.Check(ValidateMutated(2, (s) => s.RecheckSamplesDelta = 0) == "off-sample-recheck-mismatch", "r0.validatorRecheckSamples");
+        TestLog.Check(ValidateMutated(2, (s) => s.RecheckCountDelta = 0) == "off-no-actual-recheck", "r0.validatorRecheckCount");
+        TestLog.Check(ValidateMutated(2, (s) => s.ProcessedDueDelta = 1) == "off-due-processed", "r0.validatorDue");
+    }
+
+    private static string ValidateMutated(int index, Action<FrameSample> mutate)
+    {
+        FrameSample[] samples = CreateCleanR0Evidence();
+        mutate(samples[index]);
+        return BenchmarkR0EvidenceValidator.ValidateRun(false, samples);
+    }
+
+    internal static FrameSample[] CreateCleanR0Evidence()
+    {
+        FrameSample[] samples = new FrameSample[3];
+        samples[0] = new FrameSample
+        {
+            FrameIndex = 0,
+            Tick = 0,
+            Segment = "First",
+            ExpectedDue = 0,
+            InputOperations = 4,
+            InputCreate = 4,
+            InputSetMotion = 0,
+            InputSetMotionGuaranteedLinear = 0,
+            InputSetPosition = 0,
+            PoseOnlyDelta = 0,
+            RecheckSamplesDelta = 0,
+            RecheckCountDelta = 0,
+            ProcessedDueDelta = 0
+        };
+        samples[1] = new FrameSample
+        {
+            FrameIndex = 1,
+            Tick = 20,
+            Segment = "Command",
+            ExpectedDue = 0,
+            InputOperations = 4,
+            InputSetMotion = 4,
+            InputSetMotionGuaranteedLinear = 4,
+            InputSetPosition = 0,
+            PoseOnlyDelta = 0,
+            RecheckSamplesDelta = 0,
+            RecheckCountDelta = 0,
+            ProcessedDueDelta = 0
+        };
+        samples[2] = new FrameSample
+        {
+            FrameIndex = 2,
+            Tick = 40,
+            Segment = "Normal",
+            ExpectedDue = 0,
+            InputOperations = 4,
+            InputSetPosition = 4,
+            PoseOnlyDelta = 0,
+            RecheckSamplesDelta = 4,
+            RecheckCountDelta = 4,
+            ProcessedDueDelta = 0
+        };
+        return samples;
     }
 }

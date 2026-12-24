@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
 
 namespace WorldSpatial.V1.Benchmarks.Cloud;
 
@@ -66,36 +68,44 @@ public static class BenchmarkArmCatalog
 {
     public const string R0GapCode = "P01-GAP-R0-PREDICTION-SWITCH";
 
-    private static readonly BenchmarkArmSpec[] arms =
+    private static readonly BenchmarkArmSpec[] arms = BuildArms();
+
+    private static BenchmarkArmSpec[] BuildArms()
     {
-        new BenchmarkArmSpec(
-            BenchmarkArmId.R0,
-            "R0",
-            false,
-            DeadlineProviderKind.Reference,
-            DeadlineProviders.ReferenceProviderId,
-            ArmAvailability.Blocked,
-            R0GapCode,
-            "Published DeadlineHostOptions/PublicAoiWorld always constructs A10 SafetyWindowBook and has no prediction-off switch; running with prediction on or downgrading MotionTrust would not be R0."),
-        new BenchmarkArmSpec(
-            BenchmarkArmId.R1,
-            "R1",
-            true,
-            DeadlineProviderKind.Reference,
-            DeadlineProviders.ReferenceProviderId,
-            ArmAvailability.Available,
-            "",
-            ""),
-        new BenchmarkArmSpec(
-            BenchmarkArmId.F1,
-            "F1",
-            true,
-            DeadlineProviderKind.FishMMO,
-            DeadlineProviders.FishMMOProviderId,
-            ArmAvailability.Available,
-            "",
-            "")
-    };
+        bool predictionSwitch = BenchmarkPredictionOption.IsAvailable;
+        return new BenchmarkArmSpec[]
+        {
+            new BenchmarkArmSpec(
+                BenchmarkArmId.R0,
+                "R0",
+                false,
+                DeadlineProviderKind.Reference,
+                DeadlineProviders.ReferenceProviderId,
+                predictionSwitch ? ArmAvailability.Available : ArmAvailability.Blocked,
+                predictionSwitch ? "" : R0GapCode,
+                predictionSwitch
+                    ? ""
+                    : "Published DeadlineHostOptions/PublicAoiWorld has no prediction-off switch; running with prediction on or downgrading MotionTrust is not R0."),
+            new BenchmarkArmSpec(
+                BenchmarkArmId.R1,
+                "R1",
+                true,
+                DeadlineProviderKind.Reference,
+                DeadlineProviders.ReferenceProviderId,
+                ArmAvailability.Available,
+                "",
+                ""),
+            new BenchmarkArmSpec(
+                BenchmarkArmId.F1,
+                "F1",
+                true,
+                DeadlineProviderKind.FishMMO,
+                DeadlineProviders.FishMMOProviderId,
+                ArmAvailability.Available,
+                "",
+                "")
+        };
+    }
 
     public static IReadOnlyList<BenchmarkArmSpec> All => arms;
 
@@ -168,6 +178,81 @@ public static class BenchmarkArmCatalog
 
     public static string R0CoverageDisclosure()
     {
+        if (BenchmarkPredictionOption.IsAvailable)
+        {
+            return "R0 uses published PredictionEnabled=false with real Reference; coverage/candidate differences versus R1 are disclosed separately and only policy-work net difference is claimed, not equivalent speedup.";
+        }
+
         return "R0 is BLOCKED by " + R0GapCode + ": no coverage/candidate difference measured; R1-R0 and F1-R0 are unavailable and are not reported as zeros.";
+    }
+}
+
+/// <summary>
+/// 发布宿主 PredictionEnabled 开关的反射适配与证据门：属性存在时真实写入并回读；不存在时 R1/F1 保持旧默认 On，
+/// R0 抛出缺口，禁止用 InstantaneousOnly 或改输入冒充关闭预测。
+/// </summary>
+public static class BenchmarkPredictionOption
+{
+    private const string PredictionPropertyName = "PredictionEnabled";
+    private static readonly PropertyInfo? propertyInfo = ResolveProperty();
+
+    public static bool IsAvailable => propertyInfo != null && propertyInfo.CanWrite && propertyInfo.PropertyType == typeof(bool);
+
+    public static bool DefaultEnabled
+    {
+        get
+        {
+            if (!IsAvailable)
+            {
+                return true;
+            }
+
+            return Read(new DeadlineHostOptions());
+        }
+    }
+
+    public static bool Read(DeadlineHostOptions options)
+    {
+        if (!IsAvailable)
+        {
+            return true;
+        }
+
+        object? value = propertyInfo!.GetValue(options);
+        if (value is bool enabled)
+        {
+            return enabled;
+        }
+
+        throw new InvalidOperationException("PredictionEnabled readback failed");
+    }
+
+    public static void Apply(DeadlineHostOptions options, bool enabled)
+    {
+        if (!IsAvailable)
+        {
+            if (!enabled)
+            {
+                throw new InvalidOperationException(BenchmarkArmCatalog.R0GapCode);
+            }
+
+            return;
+        }
+
+        propertyInfo!.SetValue(options, enabled);
+        if (Read(options) != enabled)
+        {
+            throw new InvalidOperationException("PredictionEnabled apply/readback mismatch");
+        }
+    }
+
+    public static string ValidateOnDefault(bool observedDefault)
+    {
+        return observedDefault ? "" : "on-default-not-true";
+    }
+
+    private static PropertyInfo? ResolveProperty()
+    {
+        return typeof(DeadlineHostOptions).GetProperty(PredictionPropertyName, BindingFlags.Public | BindingFlags.Instance);
     }
 }

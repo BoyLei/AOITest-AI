@@ -15,6 +15,42 @@ internal static partial class Program
     private static void RunFaultChecks(SelfTestContext context, string fault)
     {
         string sessionDir = context.MiniSessionDir;
+        if (fault == "on-default-changed")
+        {
+            string defaultError = BenchmarkPredictionOption.ValidateOnDefault(!BenchmarkPredictionOption.DefaultEnabled);
+            TestLog.Check(defaultError.Length == 0, "neg.on-default-changed");
+            return;
+        }
+
+        if (fault == "r0-fake-off-predicts" || fault == "r0-only-flag" ||
+            fault == "r0-instantaneous-only" || fault == "r0-off-no-recheck")
+        {
+            FrameSample[] evidence = CreateCleanR0Evidence();
+            if (fault == "r0-fake-off-predicts")
+            {
+                evidence[2].BoundaryPredictionsDelta = 1;
+                evidence[2].IssuedCertificatesDelta = 1;
+                evidence[2].CertificatePresentCount = 1;
+                evidence[2].AppointmentPresentCount = 1;
+            }
+            else if (fault == "r0-only-flag")
+            {
+                evidence[2].PoseOnlyDelta = 1;
+            }
+            else if (fault == "r0-instantaneous-only")
+            {
+                evidence[1].InputSetMotionGuaranteedLinear = evidence[1].InputSetMotion - 1;
+            }
+            else
+            {
+                evidence[2].RecheckCountDelta = 0;
+            }
+
+            string error = BenchmarkR0EvidenceValidator.ValidateRun(false, evidence);
+            TestLog.Check(error.Length == 0, "neg." + fault);
+            return;
+        }
+
         string faultDir = Path.Combine(context.Workspace, "fault-" + fault);
         CopyDirectory(sessionDir, faultDir);
         if (fault == "wrong-provider")

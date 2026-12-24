@@ -219,3 +219,74 @@ public static class TraceComparison
         return pair;
     }
 }
+
+/// <summary>
+/// R0 关预测证据门：确认输入仍为 GuaranteedLinear，Boundary/Issued/Certificate/PredictionAppointment 均为零，
+/// 且每个普通样本都触发实际重核（Recheck 计数）而不是 PoseOnly；返回固定失败码或空串。
+/// </summary>
+public static class BenchmarkR0EvidenceValidator
+{
+    public static string ValidateRun(bool predictionEnabled, IReadOnlyList<FrameSample> samples)
+    {
+        if (predictionEnabled)
+        {
+            return "";
+        }
+
+        if (samples == null || samples.Count == 0)
+        {
+            return "no-frames";
+        }
+
+        for (int i = 0; i < samples.Count; i++)
+        {
+            FrameSample frame = samples[i];
+            if (frame.InputSetMotionGuaranteedLinear != frame.InputSetMotion)
+            {
+                return "not-guaranteed-linear";
+            }
+
+            if (frame.PoseOnlyDelta != 0)
+            {
+                return "off-pose-only";
+            }
+
+            if (frame.BoundaryPredictionsDelta != 0)
+            {
+                return "off-boundary-prediction";
+            }
+
+            if (frame.IssuedCertificatesDelta != 0)
+            {
+                return "off-issued-certificate";
+            }
+
+            if (frame.CertificatePresentCount != 0)
+            {
+                return "off-certificate-present";
+            }
+
+            if (frame.AppointmentPresentCount != 0)
+            {
+                return "off-prediction-appointment";
+            }
+
+            if (frame.RecheckSamplesDelta != frame.InputSetPosition)
+            {
+                return "off-sample-recheck-mismatch";
+            }
+
+            if (frame.RecheckCountDelta < frame.InputSetPosition)
+            {
+                return "off-no-actual-recheck";
+            }
+
+            if (frame.ProcessedDueDelta != 0)
+            {
+                return "off-due-processed";
+            }
+        }
+
+        return "";
+    }
+}
