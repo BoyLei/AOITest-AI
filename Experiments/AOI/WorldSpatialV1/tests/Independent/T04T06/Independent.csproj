@@ -15,8 +15,10 @@
     <Compile Include="I02Case.cs" />
     <Compile Include="Program.I02.cs" />
     <Compile Include="Program.P01.cs" />
+    <Compile Include="Program.P03.cs" />
     <ProjectReference Include="../../../Deadline/Providers/WorldSpatial.A11.csproj" />
     <ProjectReference Include="../../../Storage/Handles/WorldSpatial.Handles.csproj" />
     <ProjectReference Include="../T04P01/Independent.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../T04P03/Independent.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
