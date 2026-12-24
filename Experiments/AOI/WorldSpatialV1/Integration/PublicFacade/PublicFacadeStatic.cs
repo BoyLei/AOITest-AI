@@ -220,7 +220,7 @@ public sealed partial class PublicAoiWorld
                     catch (Exception exception)
                     {
                         callbackFailures.Add(new CallbackFailure(batch.Observer, version,
-                            exception.GetType().Name + ": " + exception.Message));
+                            FormatCallbackFailure(exception)));
                     }
                 }
             }

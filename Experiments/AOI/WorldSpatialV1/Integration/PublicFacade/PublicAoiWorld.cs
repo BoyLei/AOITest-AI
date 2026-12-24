@@ -960,7 +960,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
                         callbackFailures.Add(new CallbackFailure(
                             batch.Observer,
                             batch.Version,
-                            exception.GetType().Name + ": " + exception.Message));
+                            FormatCallbackFailure(exception)));
                     }
                 }
             }
@@ -973,6 +973,22 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             lease.Release();
         }
+    }
+
+    /// <summary>订阅者异常的 Message 也可能抛错，此时只记录原异常类型。</summary>
+    private static string FormatCallbackFailure(Exception exception)
+    {
+        string typeName = exception.GetType().Name;
+        string message;
+        try
+        {
+            message = exception.Message;
+        }
+        catch (Exception)
+        {
+            return typeName;
+        }
+        return typeName + ": " + message;
     }
 
     private static bool IsFinite(Position position)
