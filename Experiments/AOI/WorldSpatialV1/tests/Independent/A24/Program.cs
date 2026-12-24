@@ -43,8 +43,8 @@ internal static class Program
         FaultState.Active = fault;
         bool normal = fault == "none";
         CheckLog log = new(normal);
-        DeadlineProviderKind provider = DeadlineProviderKind.FishMMO;
-        string prefix = "fish";
+        const DeadlineProviderKind Provider = DeadlineProviderKind.FishMMO;
+        const string Prefix = "fish";
         bool unhandled = false;
         try
         {
@@ -52,23 +52,23 @@ internal static class Program
             {
                 if (block == "layer")
                 {
-                    TestLayerCoverageAndBatches(provider, prefix, log);
+                    TestLayerCoverageAndBatches(Provider, Prefix, log);
                 }
                 else
                 {
-                    PublicFacadeSuite.RunBlock(block, provider, prefix, log);
+                    PublicFacadeSuite.RunBlock(block, Provider, Prefix, log);
                 }
             }
             else
             {
-                RunProvider(provider, prefix, log);
+                RunProvider(Provider, Prefix, log);
             }
         }
         catch (Exception error)
         {
             unhandled = true;
-            log.Expect(false, prefix + ".unhandled." + error.GetType().Name);
-            Console.Error.WriteLine(prefix + " " + error);
+            log.Expect(false, Prefix + ".unhandled." + error.GetType().Name);
+            Console.Error.WriteLine(Prefix + " " + error);
         }
         if (!normal)
         {
@@ -229,7 +229,7 @@ internal static class Program
     {
         TestProviderObserversAndMovement(provider, prefix, log);
         TestDeadlineSchedule(provider, prefix, log);
-        TestCancellationRestartFallback(provider, prefix, log);
+        TestCancellationRestartAndRearm(provider, prefix, log);
         TestLayerCoverageAndBatches(provider, prefix, log);
         TestPrecisionResponsibility(provider, prefix, log);
         TestStagedTransactions(provider, prefix, log);
@@ -458,7 +458,8 @@ internal static class Program
         log.Expect(host.ProviderKind == provider, prefix + ".provider.kind");
         if (provider == DeadlineProviderKind.FishMMO)
         {
-            log.Expect(host.ProviderId == DeadlineProviders.FishMMOProviderId && host.ProviderId != TestWorld.InvalidFallbackProviderId, prefix + ".provider.explicitFish");
+            log.Expect(host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId &&
+                host.ProviderId != TestWorld.InvalidFallbackProviderId, prefix + ".provider.explicitFish");
         }
         ObserverHandle west = host.RegisterObserver(View(0, 0, 1, 0));
         ObserverHandle east = host.RegisterObserver(View(1, 0, 0, 0));
@@ -685,7 +686,7 @@ internal static class Program
         }
     }
 
-    private static void TestCancellationRestartFallback(DeadlineProviderKind provider, string prefix, CheckLog log)
+    private static void TestCancellationRestartAndRearm(DeadlineProviderKind provider, string prefix, CheckLog log)
     {
         using (TestWorld host = CreateHost(provider))
         {
@@ -730,8 +731,8 @@ internal static class Program
             EntityHandle entity = host.Add(91, new Position(4, 0, 4), boxUnit);
             log.Expect(host.SetMotion(entity, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".fallback.plan");
             host.Tick(0);
-            bool beforeOk = host.TryGetAppointment(entity, out EntityAppointment before) && before.Ticket.IsIssued &&
-                before.MotionRevision == 1 && before.AppointmentRevision > 0 && before.DueTick == 200;
+            bool beforeOk = host.TryGetAppointment(entity, out EntityAppointment before) && before.HasProviderTicket &&
+                before.Entity == entity && before.MotionRevision == 1 && before.AppointmentRevision > 0 && before.DueTick == 200;
             log.Expect(beforeOk && TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 0, 1000, 200, 200) == 200,
                 prefix + ".fallback.before");
             long version = host.PublishedVersion;
@@ -745,6 +746,7 @@ internal static class Program
             log.Expect(abortKeepsOk, prefix + ".fallback.abortKeepsAppointment");
             long renewalDue = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 1, 200, 200, 200);
             WriteStatus renewalStatus = host.SetMotion(entity, Plan(2, 0, 200, 2));
+            log.Expect(renewalStatus == WriteStatus.Queued, prefix + ".rearm.queued");
             HostTickResult renewalTick = host.Tick(1);
             bool renewedOk = host.TryGetAppointment(entity, out EntityAppointment renewed) && renewed.Ticket.IsIssued &&
                 renewed.Ticket != before.Ticket && renewed.MotionRevision == 2 &&
@@ -758,6 +760,11 @@ internal static class Program
             log.Expect(renewedOk && renewed.DueTick == before.DueTick &&
                 renewed.Ticket != before.Ticket && renewed.AppointmentRevision > before.AppointmentRevision &&
                 renewed.MotionRevision == 2, prefix + ".fallback.renewalDuePreservedNewTicket");
+            log.Expect(host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId,
+                prefix + ".rearm.providerFish");
+            log.Expect(renewedOk && renewed.HasProviderTicket &&
+                renewed.Entity == entity && renewed.MotionRevision == 2 && renewed.DueTick == before.DueTick &&
+                renewed.Ticket != before.Ticket, prefix + ".fallback.duePreservedNewTicket");
             HostTickResult at199 = host.Tick(199);
             log.Expect(at199.ProcessedDue == 0 && host.NowTick == 199 && host.ProcessedDueCount == 0, prefix + ".fallback.notAt199");
             HostTickResult at200 = host.Tick(200);
