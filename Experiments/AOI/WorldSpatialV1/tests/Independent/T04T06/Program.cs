@@ -8,10 +8,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using AOITest.Research.Deadlines;
 using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Storage.Handles;
 
 namespace WorldSpatial.T04T06.Independent
 {
-    /// <summary>冻结原子事务卡的只读根门禁；P00仅核历史、身份和真实Fish工厂，不执行事务修复。</summary>
+    /// <summary>冻结原子事务卡的根门禁；P00只检查历史和Fish，I01只检查真实句柄存储。</summary>
     internal static class Program
     {
         private const string PlanSha = "efec2c41ddf460cf7039ecc19c8452fee5dcae55fa4578352bbf4bd7d01fa726";
@@ -63,7 +64,13 @@ namespace WorldSpatial.T04T06.Independent
                 string card = flags["--card"];
                 Require(catalog.Contains(card, StringComparer.Ordinal), "N-P00.UNKNOWN_CARD");
                 Require(card != "S00" && card != "S01", "N-P00.RETIRED_CARD");
-                Require(card == "P00", "N-P00.CARD_NOT_CONNECTED");
+                Require(card is "P00" or "I01", "N-P00.CARD_NOT_CONNECTED");
+                if (card == "I01")
+                {
+                    Require(flags["--mode"] == "positive" && !flags.ContainsKey("--probe"), "N-I01.NO_NEGATIVE_ROUTE");
+                    return RunI01(root);
+                }
+
                 if (flags["--mode"] == "negative")
                 {
                     Require(flags.TryGetValue("--probe", out string? probe), "N-P00.ARGUMENT");
@@ -99,6 +106,13 @@ namespace WorldSpatial.T04T06.Independent
                 Console.WriteLine("P00 GATE PASS assertions=" + assertions + " provider=" + FishId + " historicalT04=FAIL_UNRESOLVED");
                 return 0;
             }
+            catch (I01AssertionFailure error)
+            {
+                Write(new { kind = "summary", status = "FAIL", card = "I01", label = error.Message, assertions,
+                    actualProviderIds = Array.Empty<string>(), scope = "I01_HANDLE_ONLY", historicalT04 = "UNRESOLVED_FAIL", worldExecuted = false });
+                Console.Error.WriteLine("I01 FAIL " + error.Message);
+                return 1;
+            }
             catch (GateReject error)
             {
                 Write(new { kind = "summary", status = "REJECT", label = error.Message, assertions });
@@ -115,6 +129,37 @@ namespace WorldSpatial.T04T06.Independent
             {
                 output?.Dispose();
             }
+        }
+
+        /// <summary>I01只连接已独验的真实A01纯叶测试，不创建世界或调度器，不声称验证I02。</summary>
+        private static int RunI01(string root)
+        {
+            VerifyHash(Path.Combine(root, World, "tests/Independent/A11Growth/history/T04-atomic-v1.jsonl"),
+                OldHistorySha, "N-P00.HISTORY_SHA");
+            VerifyHash(Path.Combine(root, World, "tests/Independent/A11Growth/history/T04-atomic-v2.jsonl"),
+                NewHistorySha, "N-P00.HISTORY_SHA");
+            string actualDll = typeof(EntityHandleStore).Assembly.Location;
+            string builtDll = Path.Combine(root, World, "Storage/Handles/bin/Release/net10.0/WorldSpatial.Handles.dll");
+            string actualHash = HashFile(actualDll);
+            Require(actualHash == HashFile(builtDll), "N-I01.HANDLES_DLL");
+            Write(new { kind = "identity", actualProvider = "N/A", actualProviderIds = Array.Empty<string>(),
+                actualHandlesType = typeof(EntityHandleStore).FullName, actualHandlesDllSha = actualHash, worldExecuted = false });
+            var labels = new HashSet<string>(StringComparer.Ordinal);
+            I01Case.Run((label, condition, detail) =>
+            {
+                Require(labels.Add(label), "N-I01.DUPLICATE_ASSERTION");
+                assertions++;
+                Write(new { kind = "assertion", label, status = condition ? "PASS" : "FAIL", detail });
+                if (!condition)
+                {
+                    throw new I01AssertionFailure(label);
+                }
+            });
+            Require(assertions == 43 && labels.Count == 43, "N-I01.ASSERTION_INVENTORY");
+            Write(new { kind = "summary", status = "PASS", card = "I01", assertions,
+                actualProviderIds = Array.Empty<string>(), scope = "I01_HANDLE_ONLY", historicalT04 = "UNRESOLVED_FAIL", worldExecuted = false });
+            Console.WriteLine("I01 PASS assertions=" + assertions + " actualProvider=N/A historicalT04=FAIL_UNRESOLVED");
+            return 0;
         }
 
         private static bool HasAtomicTestSymbol()
@@ -315,6 +360,14 @@ namespace WorldSpatial.T04T06.Independent
             if (!condition)
             {
                 throw new GateReject(label);
+            }
+        }
+
+        /// <summary>实际I01断言红，不得归类为门禁拒绝或伪造负控通过。</summary>
+        private sealed class I01AssertionFailure : Exception
+        {
+            internal I01AssertionFailure(string label) : base(label)
+            {
             }
         }
 

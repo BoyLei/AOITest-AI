@@ -11,6 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="I01Case.cs" />
     <ProjectReference Include="../../../Deadline/Providers/WorldSpatial.A11.csproj" />
+    <ProjectReference Include="../../../Storage/Handles/WorldSpatial.Handles.csproj" />
   </ItemGroup>
 </Project>
