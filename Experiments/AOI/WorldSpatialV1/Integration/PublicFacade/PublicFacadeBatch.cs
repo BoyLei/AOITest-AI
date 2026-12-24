@@ -13,6 +13,7 @@ using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Safety;
 using WorldSpatial.V1.Publication;
 using WorldSpatial.V1.StaticIndex;
+using WorldSpatial.V1.StaticObservers;
 
 namespace WorldSpatial.V1.Integration.Deadline;
 
@@ -171,14 +172,15 @@ public sealed partial class DeadlineAoiHost
     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
-    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<StaticCommitStatus> beginStatic)
+    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<StaticCommitStatus> beginStatic,
+        StaticObserverTransaction staticObservers)
     {
         ThrowIfDisposed();
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick || !ValidateBatchGeometry(operations, out int acceptedCreateCount)
-            || !TryPrepareObserverBatch(operations, out PreparedObserverBatch observerBatch))
+            || !TryPrepareObserverBatch(operations, staticObservers, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
         }
@@ -729,7 +731,8 @@ public sealed partial class DeadlineAoiHost
     }
 
     /// <summary>按原最终视域规约顺序，先解析全部实际格；任一分类失败不能进入真实状态写阶段。</summary>
-    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations, out PreparedObserverBatch prepared)
+    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations,
+        StaticObserverTransaction staticObservers, out PreparedObserverBatch prepared)
     {
         prepared = null;
         if (!HasObserverOperation(operations))
@@ -782,9 +785,17 @@ public sealed partial class DeadlineAoiHost
                     break;
             }
         }
+        foreach (ObserverHandle observer in prepared.Removals)
+        {
+            if (!staticObservers.PrepareRemove(observer))
+            {
+                return false;
+            }
+        }
         foreach (ObserverHandle observer in prepared.UpdateOrder)
         {
-            if (!SubscriptionCellResolver.TryResolveView(updates[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells))
+            if (!SubscriptionCellResolver.TryResolveView(updates[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells)
+                || !staticObservers.PrepareUpdate(observer, updates[observer]))
             {
                 return false;
             }
@@ -792,7 +803,8 @@ public sealed partial class DeadlineAoiHost
         }
         foreach (ObserverHandle observer in prepared.NewOrder)
         {
-            if (!SubscriptionCellResolver.TryResolveView(newViews[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells))
+            if (!SubscriptionCellResolver.TryResolveView(newViews[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells)
+                || !staticObservers.PrepareRegister(observer, newViews[observer]))
             {
                 return false;
             }

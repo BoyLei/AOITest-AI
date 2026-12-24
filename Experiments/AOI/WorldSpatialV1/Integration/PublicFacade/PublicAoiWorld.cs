@@ -18,7 +18,7 @@ namespace WorldSpatial.V1.Integration.PublicFacade;
 /// A24 七个外部接入能力的真实公共宿主外观：内部持有 A23 DeadlineAoiHost 活世界与真实 FishMMO 调度接线，
 /// 以及 A04 静态场景索引；所有外部写先受理到待提交批，仅由一次有效 Tick 统一提交并发布单个可见版本。
 /// </summary>
-public sealed class PublicAoiWorld : IAoiWorld, IDisposable
+public sealed partial class PublicAoiWorld : IAoiWorld, IDisposable
 {
     private readonly DeadlineAoiHost host;
     private readonly StaticSpatialIndex staticIndex;
@@ -66,15 +66,19 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         try
         {
             staticIndex = new StaticSpatialIndex(owner, staticMaxBucketCells);
+            ticksPerSecond = effective.TicksPerSecond;
+            callbackPool = new ScratchBufferPool<ZoneChange>(4, 8);
+            staticObservers = new WorldSpatial.V1.StaticObservers.StaticObserverTransaction(owner, effective.CellWidth);
+            staticPrecision = new StaticPrecisionEvaluator(owner);
+            staticGeometry = new StaticGeometrySource(staticIndex, effective.CellWidth);
+            staticCallbackPool = new ScratchBufferPool<StaticZoneChange>(4, 8);
+            diagnostics = new PublicFacadeDiagnostics(this);
         }
         catch
         {
             host.Dispose();
             throw;
         }
-        ticksPerSecond = effective.TicksPerSecond;
-        callbackPool = new ScratchBufferPool<ZoneChange>(4, 8);
-        diagnostics = new PublicFacadeDiagnostics(this);
     }
 
     private readonly PublicFacadeDiagnostics diagnostics;
@@ -152,7 +156,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     internal int QueuedWriteCount => pending.Count;
 
-    internal int ActiveCallbackLeaseCount => callbackPool.ActiveLeaseCount;
+    internal int ActiveCallbackLeaseCount => callbackPool.ActiveLeaseCount + staticCallbackPool.ActiveLeaseCount;
 
     internal long CallbackBatchCount => callbackBatchCount;
 
@@ -572,10 +576,11 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
             externalReadDepth++;
             try
             {
-                result = host.PublicCommitTick(nowTick, pending, staticIndex.BeginStagedCommit);
+                staticObservers.Begin();
+                result = host.PublicCommitTick(nowTick, pending, BeginStaticDomain, staticObservers);
                 if (result.Succeeded)
                 {
-                    staticIndex.CompleteStagedCommit();
+                    CompleteStaticDomain();
                     staticCompleted = true;
                 }
             }
@@ -585,7 +590,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
                 {
                     if (!staticCompleted)
                     {
-                        staticIndex.RollbackStagedCommit();
+                        RollbackStaticDomain();
                     }
                 }
                 finally
@@ -878,16 +883,20 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     private void DispatchNewBatches()
     {
         IReadOnlyList<PublishedObserverBatch> batches = host.PublishedBatches;
+        dispatchDepth++;
         try
         {
             for (int i = 0; i < batches.Count; i++)
             {
                 DispatchBatch(batches[i]);
             }
+            DispatchStaticBatches(PublishedVersion);
         }
         finally
         {
+            dispatchDepth--;
             host.ClearPublishedBatches();
+            preparedStaticBatches.Clear();
         }
     }
 

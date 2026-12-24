@@ -17,6 +17,7 @@ namespace WorldSpatial.V1.Integration.StaticIngress
             World = new PublicAoiWorld(owner, DeadlineProviderKind.FishMMO, hostOptions);
             Owner = World.Owner;
             CellWidth = hostOptions.CellWidth;
+            Importer = new CheckedStaticSceneImporter(this);
         }
 
         /// <summary>由本上下文创建的真实世界；调用方负责该世界的使用和释放。</summary>
@@ -27,6 +28,9 @@ namespace WorldSpatial.V1.Integration.StaticIngress
 
         /// <summary>与真实宿主构造使用同一配置的粗格宽度。</summary>
         public double CellWidth { get; }
+
+        /// <summary>只使用本上下文创建的真实世界，不允许重新配对外部世界。</summary>
+        public CheckedStaticSceneImporter Importer { get; }
 
         /// <summary>
         /// 使用调用方明确提供的宿主配置创建 FishMMO 公共世界。

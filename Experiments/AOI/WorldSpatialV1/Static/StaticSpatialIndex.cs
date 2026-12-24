@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using WorldSpatial.V1.Contracts;
 
 [assembly: InternalsVisibleTo("WorldSpatial.A24")]
+[assembly: InternalsVisibleTo("WorldSpatial.StaticObservers")]
 #if AOI_STATIC_TEST
 [assembly: InternalsVisibleTo("WorldSpatial.T04.Static.Author")]
 #endif
@@ -38,6 +40,9 @@ public sealed class StaticSpatialIndex
     private (long Version, int Entities, long Epoch, long BucketAdds, long BucketRemoves,
         long LargeAdds, long LargeRemoves) metadataBefore;
     private bool commitActive;
+    // 工作与已提交成员差双缓冲：工作区仅当前活动批，成功后交换并清旧工作。
+    private List<StaticMembershipDelta> membershipWork = new();
+    private List<StaticMembershipDelta> membershipCommitted = new();
 #if AOI_STATIC_TEST
     // 独立真故障：只在真实成员写及计数已发生后调用；普通构建无此入口。
     internal Action? AfterStagedMembershipWrite { get; set; }
@@ -45,6 +50,12 @@ public sealed class StaticSpatialIndex
     internal long IssuedEpochForTest => IssuedEpoch;
     internal void SetVersionForTest(long version) => Version = version;
 #endif
+
+    /// <summary>当前活动批已真实写入的成员差；借用只读，仅在本批未结束前有效。</summary>
+    internal ReadOnlySpan<StaticMembershipDelta> PreparedMembershipChanges => CollectionsMarshal.AsSpan(membershipWork);
+
+    /// <summary>最近一次成功提交绑定的成员差，借用只读并有效至下次成功提交；拒绝、回滚和未变批不改变它。</summary>
+    internal ReadOnlySpan<StaticMembershipDelta> LastCommittedMembershipChanges => CollectionsMarshal.AsSpan(membershipCommitted);
 
     private readonly struct MembershipUndo
     {
@@ -196,6 +207,7 @@ public sealed class StaticSpatialIndex
         {
             return StaticCommitStatus.Rejected;
         }
+        membershipWork.Clear();
         if (stagedImports.Count == 0 && stagedUnloads.Count == 0)
         {
             return StaticCommitStatus.Unchanged;
@@ -234,6 +246,8 @@ public sealed class StaticSpatialIndex
         }
         ClearStaged();
         ClearCommitJournal();
+        (membershipWork, membershipCommitted) = (membershipCommitted, membershipWork);
+        membershipWork.Clear();
     }
 
     /// <summary>丢弃失败批，反序还原实际桶成员及原始场景引用，保持已发代次不可重用。</summary>
@@ -259,6 +273,7 @@ public sealed class StaticSpatialIndex
             (Version, EntityCount, nextEpoch, BucketAdds, BucketRemoves, LargeAdds, LargeRemoves) = metadataBefore;
             ClearCommitJournal();
         }
+        membershipWork.Clear();
         ClearStaged();
     }
 
@@ -353,6 +368,10 @@ public sealed class StaticSpatialIndex
             {
                 LargeRemoves = checked(LargeRemoves + 1);
             }
+            foreach (BakedCell cell in item.Cells)
+            {
+                membershipWork.Add(new StaticMembershipDelta(item.Key, cell, adding));
+            }
 #if AOI_STATIC_TEST
             AfterStagedMembershipWrite?.Invoke();
 #endif
@@ -392,6 +411,7 @@ public sealed class StaticSpatialIndex
                 }
                 BucketRemoves = checked(BucketRemoves + 1);
             }
+            membershipWork.Add(new StaticMembershipDelta(item.Key, cell, adding));
 #if AOI_STATIC_TEST
             AfterStagedMembershipWrite?.Invoke();
 #endif
@@ -578,6 +598,55 @@ public sealed class StaticSpatialIndex
                 }
             }
         }
+    }
+
+    /// <summary>只探查调用方传入的实际普通格；返回实际桶读取次数，不访问Large。</summary>
+    internal int QueryOrdinaryCells(ReadOnlySpan<BakedCell> cells, HashSet<StaticKey> destination)
+    {
+        PrepareQueryDestination(destination);
+        foreach (BakedCell cell in cells)
+        {
+            if (buckets.TryGetValue(cell, out var members))
+            {
+                destination.UnionWith(members);
+            }
+        }
+        return cells.Length;
+    }
+
+    /// <summary>整个变化格批次只扫描一次Large候选；根据冻结实际S去重返回，统计实际扫描数。</summary>
+    internal int QueryLargeCells(ReadOnlySpan<BakedCell> cells, HashSet<StaticKey> destination)
+    {
+        PrepareQueryDestination(destination);
+        if (cells.IsEmpty)
+        {
+            return 0;
+        }
+        int scanned = 0;
+        foreach (StaticKey key in large)
+        {
+            scanned++;
+            StaticObjectView item = scenes[key.SceneId][key.LocalId];
+            foreach (BakedCell cell in cells)
+            {
+                if (item.Occupies(cell))
+                {
+                    destination.Add(key);
+                    break;
+                }
+            }
+        }
+        return scanned;
+    }
+
+    private static void PrepareQueryDestination(HashSet<StaticKey> destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
+        {
+            throw new ArgumentException("The destination must use the default full static-key comparer.", nameof(destination));
+        }
+        destination.Clear();
     }
 
     private bool HasStagedImport(long sceneId)

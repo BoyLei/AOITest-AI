@@ -16,9 +16,11 @@
     <Compile Include="PublicFacadeHostExtensions.cs" />
     <Compile Include="PublicFacadeBatch.cs" />
     <Compile Include="PublicAoiWorld.cs" />
+    <Compile Include="PublicFacadeStatic.cs" />
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
     <ProjectReference Include="../../Storage/Rows/WorldSpatial.A02.csproj" />
     <ProjectReference Include="../../Static/WorldSpatial.Static.csproj" />
+    <ProjectReference Include="../../StaticObservers/WorldSpatial.StaticObservers.csproj" />
     <ProjectReference Include="../../MovementInput/WorldSpatial.A03.csproj" />
     <ProjectReference Include="../../DynamicBackend/FatRegion/WorldSpatial.A08.csproj" />
     <ProjectReference Include="../../Prediction/Safety/WorldSpatial.A10.csproj" />

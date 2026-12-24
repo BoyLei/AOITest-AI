@@ -908,8 +908,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return SyncRouterFromA08(entity);
         }
-        // 立即到期的逻辑票不可伪装成未来保证。先精确撤掉它，实际未来旧票仍由 Arm 原子改签保留。
-        if (hadAppointment && !original.HasProviderTicket)
+        // 到期票（立即逻辑票或真实轮已至READY的物理票）不能复用成未来保证。
+        // 同一刻有效新输入先撤旧到期票再签未来票；仍在未来的实际旧票保留原Arm改签合同。
+        if (hadAppointment && original.DueTick <= tick)
         {
             if (!CancelCurrentAppointment(entity))
             {

@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems><TreatWarningsAsErrors>true</TreatWarningsAsErrors><Deterministic>true</Deterministic></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj"/><Compile Include="StaticObjectView.cs"/><Compile Include="StaticSpatialIndex.cs"/><Compile Include="SceneLoader.cs"/></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj"/><Compile Include="StaticObjectView.cs"/><Compile Include="StaticSpatialIndex.cs"/><Compile Include="StaticMembershipDelta.cs"/><Compile Include="SceneLoader.cs"/></ItemGroup>
 </Project>
