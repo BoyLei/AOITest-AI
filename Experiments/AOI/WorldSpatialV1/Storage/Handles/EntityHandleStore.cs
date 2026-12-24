@@ -513,7 +513,9 @@ public sealed class EntityHandleStore
         {
             return oldSlot;
         }
-        for (int i = 0; i < allocated; i++)
+        // 本批每个活跃业务 ID 独占一个槽，数量等于已分配槽数时没有空槽可复用。
+        int scanStart = workingById.Count == allocated ? allocated : 0;
+        for (int i = scanStart; i < allocated; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.CreateSlot.A01", 1);

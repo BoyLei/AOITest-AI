@@ -43,6 +43,7 @@ namespace WorldSpatial.V1.MovementInput
         private bool transactionMode;
         private SnapshotPhase snapshotPhase;
         private bool mayHaveAdditions;
+        private bool isCommittingSample;
 
 #if C2_ATOMIC_TEST
         /// <summary>仅测试构建：在真实发布快照写入或移除后注入故障。</summary>
@@ -123,25 +124,25 @@ namespace WorldSpatial.V1.MovementInput
             }
 
             snapshotPhase = SnapshotPhase.Installing;
-            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            foreach (EntityHandle handle in backup.Keys)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.118", 1);
 #endif
-                if (stagedStates.TryGetValue(item.Key, out EntitySnapshot current))
+                if (stagedStates.TryGetValue(handle, out EntitySnapshot current))
                 {
-                    publishedStates[item.Key] = current;
+                    publishedStates[handle] = current;
 #if C2_ATOMIC_TEST
                     global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Copy.EntitySnapshot", 1);
 #endif
                 }
-                else if (!publishedStates.Remove(item.Key))
+                else if (!publishedStates.Remove(handle))
                 {
                     continue;
                 }
 
 #if C2_ATOMIC_TEST
-                AfterSnapshotInstallWrite?.Invoke(item.Key);
+                AfterSnapshotInstallWrite?.Invoke(handle);
 #endif
             }
 
@@ -345,24 +346,11 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>提交一个已合并的坐标段：真实写入一次，姿态版本保留每次有效受理的增量。</summary>
         internal WriteStatus SetPosition(EntityHandle handle, Position position, int acceptedWriteCount)
         {
-            if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
-                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+            if (!transactionMode && !handles.TryResolveWritable(handle, out _))
             {
                 return WriteStatus.InvalidHandle;
             }
-            if (acceptedWriteCount <= 0 || !IsFinite(position))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            Touch(handle, in previous);
-            EntitySnapshot state = previous with
-            {
-                Position = position,
-                PoseVersion = previous.PoseVersion + acceptedWriteCount
-            };
-            stagedStates[handle] = state;
-            RecordPending(handle, MaintenanceReason.Position, true, state);
-            return WriteStatus.Queued;
+            return WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: false);
         }
 
         /// <summary>只替换有限单位四元数朝向；固定位置也推进姿态版本，并保留原坐标、体型与运动计划。</summary>
@@ -471,25 +459,72 @@ namespace WorldSpatial.V1.MovementInput
                 return invalidated;
             }
 
-            if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+            return WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: true);
+        }
+
+        /// <summary>先保留完整句柄的首写前像，再写入末坐标。仅实际重核要求撤销计划时清除运动信息。</summary>
+        private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount, bool clearMotion)
+        {
+            EntitySnapshot state;
             {
-                return WriteStatus.InvalidHandle;
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                // 借用期间不增删 stagedStates，也不调用外部代码。Touch 只向独立的 backup 表记账。
+                ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
+                if (Unsafe.IsNullRef(ref previous))
+#else
+                if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+#endif
+                {
+                    return WriteStatus.InvalidHandle;
+                }
+                if (acceptedWriteCount <= 0 || !IsFinite(position))
+                {
+                    return WriteStatus.InvalidInput;
+                }
+                Touch(handle, in previous);
+                state = previous with
+                {
+                    Position = position,
+                    PoseVersion = previous.PoseVersion + acceptedWriteCount,
+                    HasMotionPlan = !clearMotion && previous.HasMotionPlan,
+                    MotionPlan = clearMotion ? default : previous.MotionPlan
+                };
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                previous = state;
+#else
+                stagedStates[handle] = state;
+#endif
             }
-            if (acceptedWriteCount <= 0 || !IsFinite(position))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            Touch(handle, in previous);
-            EntitySnapshot state = previous with
-            {
-                Position = position,
-                PoseVersion = previous.PoseVersion + acceptedWriteCount,
-                HasMotionPlan = false,
-                MotionPlan = default
-            };
-            stagedStates[handle] = state;
-            RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
+            RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
             return WriteStatus.Queued;
+        }
+
+        /// <summary>普通采样写入后立即局部提交，封闭事务中仅省去无人读取且无需扩容的单条登记。</summary>
+        internal WriteStatus WriteAndCommitSample(EntityHandle handle, Position position, int acceptedWriteCount,
+            bool keepMotion, bool hasWorkingSnapshot)
+        {
+            // 两个写入口在 Preparing 内均无回调，只登记一次。冷容器仍按原顺序首次分配。
+            isCommittingSample = hasWorkingSnapshot && transactionMode && snapshotPhase == SnapshotPhase.Preparing
+                && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0;
+            WriteStatus status;
+            try
+            {
+                status = keepMotion
+                    ? SetPosition(handle, position, acceptedWriteCount)
+                    : SetPositionAndInvalidateMotion(handle, position, acceptedWriteCount);
+            }
+            catch
+            {
+                // 在外层异常筛选器执行之前恢复普通登记。
+                isCommittingSample = false;
+                throw;
+            }
+            isCommittingSample = false;
+            if (status == WriteStatus.Queued)
+            {
+                Commit();
+            }
+            return status;
         }
 
         /// <summary>发布本批工作值并提交身份槽表；清空已被本批消费的待维护项，下一批写入从新边界重新登记。</summary>
@@ -608,6 +643,10 @@ namespace WorldSpatial.V1.MovementInput
 
         private void RecordPending(EntityHandle handle, MaintenanceReason reason, bool alive, EntitySnapshot state)
         {
+            if (isCommittingSample)
+            {
+                return;
+            }
             if (pendingIndex.Count != 0 && pendingIndex.TryGetValue(handle, out int index))
             {
                 PendingMaintenance previous = pending[index];

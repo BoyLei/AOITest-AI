@@ -237,12 +237,12 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
 
-        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        if (!backend.TryBorrowForPrediction(entity, out FatRegionBackend.PredictionRegion region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
         }
 
-        if (!ProofGeometryMatches(snapshot, region))
+        if (!ProofGeometryMatches(snapshot, in region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
@@ -260,7 +260,7 @@ public sealed class SafetyWindowBook
         {
             bool planExpired = snapshot.MotionPlan.ValidUntilTick <= nowTick;
             bool hasLayerCell = false;
-            for (int i = 0; i < region.RegisteredCells.Count; i++)
+            for (int i = 0; i < region.RegisteredCells.Length; i++)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.234", 1);
@@ -302,7 +302,7 @@ public sealed class SafetyWindowBook
         {
             cells.Clear();
         }
-        return AcceptPrediction(entity, snapshot, region, prediction, nowTick);
+        return AcceptPrediction(entity, snapshot, in region, prediction, nowTick);
     }
 
     /// <summary>
@@ -340,12 +340,12 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
 
-        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        if (!backend.TryBorrowForPrediction(entity, out FatRegionBackend.PredictionRegion region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
         }
 
-        if (!ProofGeometryMatches(snapshot, region))
+        if (!ProofGeometryMatches(snapshot, in region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
@@ -356,7 +356,7 @@ public sealed class SafetyWindowBook
         }
 
         bool hasLayerCell = false;
-        for (int i = 0; i < region.RegisteredCells.Count; i++)
+        for (int i = 0; i < region.RegisteredCells.Length; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.316", 1);
@@ -373,13 +373,13 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
         }
 
-        return AcceptPrediction(entity, snapshot, region, prediction, nowTick);
+        return AcceptPrediction(entity, snapshot, in region, prediction, nowTick);
     }
 
     private SafetyIssueResult AcceptPrediction(
         EntityHandle entity,
         EntitySnapshot snapshot,
-        FatRegionSnapshot region,
+        in FatRegionBackend.PredictionRegion region,
         BoundaryResult prediction,
         long nowTick)
     {
@@ -497,19 +497,23 @@ public sealed class SafetyWindowBook
     /// <summary>普通坐标段仅实际维护末值一次，保留原逻辑姿态版本增量。</summary>
     internal SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
     {
-        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default);
+        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default, false, out _);
     }
 
-    /// <summary>仅复用封闭事务中宿主刚按同一完整句柄读取的工作态，实际写入仍由 A03 重新取前像。</summary>
+    /// <summary>封闭事务内复用宿主按完整柄读取的工作态。仅在请求且进入重核时同步借出本次写前的登记格。</summary>
     internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
-        int acceptedWriteCount, in EntitySnapshot snapshot)
+        int acceptedWriteCount, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+        out ReadOnlySpan<CellKey> registeredBefore)
     {
-        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, certificateTransactionActive, in snapshot);
+        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, certificateTransactionActive,
+            in snapshot, captureRegisteredCells, out registeredBefore);
     }
 
     private SafetySampleResult ApplyOrdinarySampleCore(EntityHandle entity, Position position, long nowTick,
-        int acceptedWriteCount, bool hasSnapshot, in EntitySnapshot snapshot)
+        int acceptedWriteCount, bool hasSnapshot, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+        out ReadOnlySpan<CellKey> registeredBefore)
     {
+        registeredBefore = default;
         if (!IsOwned(entity))
         {
             return SampleResult(SafetySampleStatus.InvalidHandle);
@@ -520,6 +524,7 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidInput);
         }
 
+        bool keepMotion = false;
         if (TryGetCurrentEntry(entity, out CertificateEntry entry))
         {
             SafetyCertificate certificate = entry.Certificate;
@@ -544,10 +549,10 @@ public sealed class SafetyWindowBook
                     return SampleResult(SafetySampleStatus.Conflict);
                 }
 
-                WriteStatus write = movement.SetPosition(entity, position, acceptedWriteCount);
+                WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount,
+                    keepMotion: true, hasWorkingSnapshot: hasSnapshot);
                 if (write == WriteStatus.Queued)
                 {
-                    movement.Commit();
                     PoseOnlySampleCount++;
                     return new SafetySampleResult(
                         SafetySampleStatus.PoseOnly,
@@ -562,11 +567,15 @@ public sealed class SafetyWindowBook
                     : SafetySampleStatus.RecheckRejected);
             }
 
-            bool keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
-            return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot);
+            keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
         }
 
-        return RecheckAndPublish(entity, position, nowTick, false, acceptedWriteCount, hasSnapshot, in snapshot);
+        // PoseOnly 不消费登记格。重核前必须先借读，再撤证和写入可能替换格数组的 A08。
+        if (captureRegisteredCells)
+        {
+            registeredBefore = backend.ReadRegisteredCells(entity);
+        }
+        return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot);
     }
 
     /// <summary>
@@ -906,16 +915,13 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.RecheckRejected);
         }
 
-        WriteStatus write = keepMotion
-            ? movement.SetPosition(entity, position, acceptedWriteCount)
-            : movement.SetPositionAndInvalidateMotion(entity, position, acceptedWriteCount);
+        WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount, keepMotion, hasSnapshot);
         if (write != WriteStatus.Queued)
         {
             RejectedSampleCount++;
             return SampleResult(SafetySampleStatus.RecheckRejected);
         }
 
-        movement.Commit();
         RecheckSampleCount++;
         if (keepMotion)
         {
@@ -989,7 +995,7 @@ public sealed class SafetyWindowBook
             snapshot.PoseVersion >= certificate.PoseVersion;
     }
 
-    private static bool ProofGeometryMatches(EntitySnapshot snapshot, FatRegionSnapshot region)
+    private static bool ProofGeometryMatches(EntitySnapshot snapshot, in FatRegionBackend.PredictionRegion region)
     {
         if (snapshot.Orientation != region.Pose.Orientation ||
             snapshot.ShapeVersion != region.Pose.ShapeVersion ||
