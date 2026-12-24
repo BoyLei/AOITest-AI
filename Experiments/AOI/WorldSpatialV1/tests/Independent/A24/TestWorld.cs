@@ -15,6 +15,12 @@ namespace Independent.A24;
 /// <summary>独立测试侧真实公共宿主包装：只转发 PublicAoiWorld 公开契约，记录 Changed 净批次，不改产品与桶。</summary>
 internal sealed class TestWorld : IDisposable
 {
+    /// <summary>故障注入时对外返回的明显非法枚举哨兵，不是有效后端编号。</summary>
+    internal const int InvalidFallbackProviderKind = -1;
+
+    /// <summary>故障注入时对外返回的明显非法 ID 哨兵，不构造或别名为任何真实后端。</summary>
+    internal const string InvalidFallbackProviderId = "invalid-fallback-sentinel-provider-id";
+
     private readonly PublicAoiWorld world;
 
     public TestWorld(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options)
@@ -70,11 +76,11 @@ internal sealed class TestWorld : IDisposable
     public int PendingOperationCount => world.PendingStagedCount;
 
     public DeadlineProviderKind ProviderKind => FaultState.Has("silent-fallback") && world.ProviderKind == DeadlineProviderKind.FishMMO
-        ? DeadlineProviderKind.Reference
+        ? (DeadlineProviderKind)InvalidFallbackProviderKind
         : world.ProviderKind;
 
     public string ProviderId => FaultState.Has("silent-fallback") && world.ProviderKind == DeadlineProviderKind.FishMMO
-        ? DeadlineProviders.ReferenceProviderId
+        ? InvalidFallbackProviderId
         : world.ProviderId;
 
     public PublicFacadeDiagnostics Diagnostics => world.Diagnostics;
@@ -169,11 +175,6 @@ internal sealed class TestWorld : IDisposable
     public void AbortPending()
     {
         world.AbortPending();
-    }
-
-    public DueFallbackResult FallbackToReference()
-    {
-        return world.FallbackToReference();
     }
 
     public bool TryGetPublishedEntity(EntityHandle handle, out HostEntitySnapshot snapshot)

@@ -2,7 +2,7 @@ using WorldSpatial.V1.Deadline;
 
 namespace Independent.A24;
 
-/// <summary>A24 独立套件入口：按真实 provider 运行静态、身份、几何、观察者、通知、精判与回退用例。</summary>
+/// <summary>A24 独立套件入口：按真实 FishMMO 运行静态、身份、几何、观察者、通知、精判与同 Fish 续期用例。</summary>
 internal static partial class PublicFacadeSuite
 {
     /// <summary>独立分块定位；无选择参数时仍运行完整套件，不把单块绿误报作整套通过。</summary>
@@ -22,7 +22,7 @@ internal static partial class PublicFacadeSuite
             case "geometry":
                 TestOrientationShapeInvalidation(provider, prefix, log);
                 TestPrecisionLayerAlignment(provider, prefix, log);
-                TestExplicitFallback(provider, prefix, log);
+                TestFishRenewal(provider, prefix, log);
                 break;
             case "atomic":
                 TestBatchFailureAtomicity(provider, prefix, log);
@@ -50,7 +50,7 @@ internal static partial class PublicFacadeSuite
         TestObserverLifecycleAndReads(provider, prefix, log);
         TestNotificationsAndReentrancy(provider, prefix, log);
         TestPrecisionLayerAlignment(provider, prefix, log);
-        TestExplicitFallback(provider, prefix, log);
+        TestFishRenewal(provider, prefix, log);
         TestFix1CallbackLayerGuard(provider, prefix, log);
         TestFix1CallbackQueuedWrites(provider, prefix, log);
         TestFix1SameTickVersionOrder(provider, prefix, log);

@@ -49,7 +49,14 @@ internal static partial class PublicFacadeSuite
         WriteStatus stageRemove = WriteStatus.Conflict;
         HostBatchCommitResult commitInside = default;
         ObserverHandle registerDefault = default;
-        DueFallbackResult fallbackInside = default;
+        TickStatus nestedTickStatus = TickStatus.Unchanged;
+        long nestedClockBefore = -1;
+        long nestedClockAfter = -1;
+        long nestedVersionBefore = -1;
+        long nestedVersionAfter = -1;
+        int nestedQueueBefore = -1;
+        int nestedQueueAfter = -1;
+        bool nestedProviderFish = false;
         int queuedInside = -1;
         world.Changed += (obs, version, changes) =>
         {
@@ -83,7 +90,15 @@ internal static partial class PublicFacadeSuite
             stageRemove = world.StageRemove(entity);
             commitInside = world.CommitPending();
             registerDefault = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
-            fallbackInside = world.FallbackToReference();
+            nestedClockBefore = world.NowTick;
+            nestedVersionBefore = world.PublishedVersion;
+            nestedQueueBefore = world.Diagnostics.QueuedWriteCount;
+            nestedProviderFish = world.ProviderKind == DeadlineProviderKind.FishMMO &&
+                world.ProviderId == DeadlineProviders.FishMMOProviderId;
+            nestedTickStatus = world.Tick(nestedClockBefore + 1);
+            nestedClockAfter = world.NowTick;
+            nestedVersionAfter = world.PublishedVersion;
+            nestedQueueAfter = world.Diagnostics.QueuedWriteCount;
             queuedInside = world.Diagnostics.QueuedWriteCount;
         };
         long beforeCommit = world.PublishedVersion;
@@ -103,9 +118,12 @@ internal static partial class PublicFacadeSuite
         log.Expect(commitInside.Status == HostBatchStatus.Unchanged && commitInside.MembershipChanges == 0 &&
             commitInside.PublishedVersion == versionInside && registerDefault != default && world.ObserverCount == 1 &&
             world.GetState(registerDefault, entity) == Zone.NotFound, prefix + ".a24.fix1.callback.commitAndRegisterGuarded");
-        log.Expect(fallbackInside.Status == FallbackStatus.Failed && fallbackInside.ProviderId == world.ProviderId &&
-            fallbackInside.AppointmentCount == 0 && fallbackInside.TicketCount == 0 && fallbackInside.ImmediateCount == 0 &&
-            fallbackInside.NowTick == world.NowTick && world.ProviderKind == provider, prefix + ".a24.fix1.callback.fallbackRejected");
+        log.Expect(nestedTickStatus == TickStatus.Reentrant && nestedClockBefore == nestedClockAfter &&
+            nestedVersionBefore == nestedVersionAfter && nestedQueueBefore == nestedQueueAfter && queuedInside == 7 &&
+            nestedProviderFish && world.ProviderKind == DeadlineProviderKind.FishMMO &&
+            world.ProviderId == DeadlineProviders.FishMMOProviderId &&
+            DeadlineProviders.GetProviderId(world.ProviderKind) == world.ProviderId,
+            prefix + ".a24.fix1.callback.nestedTickReentrant");
         log.Expect(world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap) && snap.X == 4 &&
             world.GetState(observer, entity) == Zone.Visible && world.PublishedVersion == beforeCommit + 1,
             prefix + ".a24.fix1.callback.guardNoSideEffect");
@@ -211,10 +229,16 @@ internal static partial class PublicFacadeSuite
         ObserverHandle probeObserver = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
         log.Expect(probeObserver != default && world.ObserverCount == 2 && world.RemoveObserver(probeObserver) == WriteStatus.Queued,
             prefix + ".a24.fix1.queue.registerDeferred");
-        DueFallbackResult fallback = world.FallbackToReference();
-        log.Expect(fallback.Status == FallbackStatus.Failed && fallback.ProviderId == world.ProviderId &&
-            fallback.AppointmentCount == 0 && fallback.TicketCount == 0 && fallback.NowTick == world.NowTick,
-            prefix + ".a24.fix1.queue.fallbackRejected");
+        long clockBeforeSameTick = world.NowTick;
+        long versionBeforeSameTick = world.PublishedVersion;
+        int queuedBeforeSameTick = world.Diagnostics.QueuedWriteCount;
+        TickStatus sameTickStatus = world.Tick(clockBeforeSameTick);
+        log.Expect(sameTickStatus == TickStatus.Unchanged && world.NowTick == clockBeforeSameTick &&
+            world.PublishedVersion == versionBeforeSameTick && world.Diagnostics.QueuedWriteCount == queuedBeforeSameTick &&
+            queuedBeforeSameTick == 18 && world.ProviderKind == DeadlineProviderKind.FishMMO &&
+            world.ProviderId == DeadlineProviders.FishMMOProviderId &&
+            DeadlineProviders.GetProviderId(world.ProviderKind) == world.ProviderId,
+            prefix + ".a24.fix1.queue.sameTickUnchanged");
         log.Expect(world.Diagnostics.QueuedWriteCount == 18 && world.PublishedVersion == triggerVersion + 1,
             prefix + ".a24.fix1.queue.guardsLeaveQueue");
 
