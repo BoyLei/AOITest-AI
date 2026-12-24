@@ -462,12 +462,8 @@ public sealed class FatRegionBackend
         RecheckCount++;
         long priorRevision = region.ReservationRevision;
         WorldBounds priorFat = region.FatBounds;
-        bool actualCovered = FatCoverageRules.AreCellsCovered(region.Cells, tightBounds, settings.Layer, settings.CellWidth);
-        if (actualCovered)
+        if (TrySelectFatBoundsWithinCoverage(region, pose, tightBounds, out WorldBounds selected))
         {
-            RegistrationExtent extent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
-            WorldBounds candidate = extent.Bounds;
-            WorldBounds selected = SelectFatBoundsWithinCoverage(region, candidate, tightBounds);
             if (geometryChanged)
             {
                 region.Plan = null;
@@ -761,17 +757,35 @@ public sealed class FatRegionBackend
         return horizonSeconds > 0 && double.IsFinite(horizonSeconds);
     }
 
-    private WorldBounds SelectFatBoundsWithinCoverage(EntityRegion region, WorldBounds candidate, WorldBounds tightBounds)
+    /// <summary>紧盒未被实际登记格覆盖时交给重建路径；同层扩边前后闭格范围相同才复用逐格证明。</summary>
+    private bool TrySelectFatBoundsWithinCoverage(EntityRegion region, RealPose pose, WorldBounds tightBounds,
+        out WorldBounds selected)
     {
-        if (FatCoverageRules.AreCellsCovered(region.Cells, candidate, settings.Layer, settings.CellWidth))
+        selected = default;
+        if (!tightBounds.IsValid || region.Cells.Count == 0)
         {
-            return candidate;
+            return false;
         }
-        if (region.FatBounds.Contains(tightBounds))
+        FatCoverageRules.GetCellRange(tightBounds, settings.Layer, settings.CellWidth,
+            out int minX, out int maxX, out int minZ, out int maxZ);
+        if (!FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ))
         {
-            return region.FatBounds;
+            return false;
         }
-        return tightBounds;
+
+        WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin).Bounds;
+        FatCoverageRules.GetCellRange(candidate, settings.Layer, settings.CellWidth,
+            out int fatMinX, out int fatMaxX, out int fatMinZ, out int fatMaxZ);
+        bool sameRange = minX == fatMinX && maxX == fatMaxX && minZ == fatMinZ && maxZ == fatMaxZ;
+        if (sameRange || FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, fatMinX, fatMaxX, fatMinZ, fatMaxZ))
+        {
+            selected = candidate;
+        }
+        else
+        {
+            selected = region.FatBounds.Contains(tightBounds) ? region.FatBounds : tightBounds;
+        }
+        return true;
     }
 
     private WorldBounds TruncateToCovered(WorldBounds current, WorldBounds desired, HashSet<CellKey> covered)
