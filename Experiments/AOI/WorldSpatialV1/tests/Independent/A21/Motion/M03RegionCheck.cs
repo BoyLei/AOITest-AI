@@ -17,7 +17,7 @@ internal static class M03RegionCheck
     private static void AssertRegion(int worldId, long expected, long visible, long preload, long external, string tag)
     {
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(worldId, 1), "Reference", SupplementalSupport.Options(1000, visible, preload, external));
+            new WorldSession(worldId, 1), "FishMMO", SupplementalSupport.Options(1000, visible, preload, external));
         ObserverHandle observer = probe.World.RegisterObserver(ObserverView());
         Suite.True(observer != default(ObserverHandle), tag + ".OBSERVER", "observer registered");
         EntityHandle visibleEntity = probe.Create(1, SupplementalSupport.Pos(4, 0, 4), SupplementalSupport.Box(1));
@@ -43,7 +43,7 @@ internal static class M03RegionCheck
     private static void AssertEarliestRegion()
     {
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(911, 1), "Reference", SupplementalSupport.Options(1000, 100, 300, 500));
+            new WorldSession(911, 1), "FishMMO", SupplementalSupport.Options(1000, 100, 300, 500));
         ObserverHandle observer = probe.World.RegisterObserver(ObserverView());
         EntityHandle entity = probe.Create(4, SupplementalSupport.Pos(4, 0, 4), SupplementalSupport.Box(1));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(1, 0, 0, 4000, 1));

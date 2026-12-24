@@ -10,7 +10,7 @@ internal static class M04PlanStopCheck
     {
         string tag = "M04.STOP.";
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(911, 1), "Reference", SupplementalSupport.Options(200, 200, 300, 500));
+            new WorldSession(911, 1), "FishMMO", SupplementalSupport.Options(200, 200, 300, 500));
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(7, 0, 4), SupplementalSupport.Box(1));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(5, 0, 0, 45, 1));
         probe.Step(0);

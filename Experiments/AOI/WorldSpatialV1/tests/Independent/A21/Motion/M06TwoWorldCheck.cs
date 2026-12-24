@@ -9,8 +9,8 @@ internal static class M06TwoWorldCheck
     public static void Run()
     {
         DeadlineHostOptions options = SupplementalSupport.Options(1000, 1000, 1000, 1000);
-        using ProbeWorld first = new ProbeWorld(new WorldSession(941, 1), "Reference", options);
-        using ProbeWorld second = new ProbeWorld(new WorldSession(941, 2), "Reference", options);
+        using ProbeWorld first = new ProbeWorld(new WorldSession(941, 1), "FishMMO", options);
+        using ProbeWorld second = new ProbeWorld(new WorldSession(941, 2), "FishMMO", options);
         EntityHandle firstEntity = first.Create(1, SupplementalSupport.Pos(1, 0, 0), SupplementalSupport.Box(1));
         EntityHandle secondEntity = second.Create(1, SupplementalSupport.Pos(1, 0, 0), SupplementalSupport.Box(1));
         first.World.SetMotion(firstEntity, SupplementalSupport.Plan(5, 0, 0, 1000, 1));

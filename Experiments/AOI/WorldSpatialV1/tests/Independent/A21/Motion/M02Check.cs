@@ -10,7 +10,7 @@ internal static class M02Check
     {
         string tag = "M02.WINDOW.";
         DeadlineHostOptions options = SupplementalSupport.Options(200, 200, 300, 500);
-        using ProbeWorld probe = new ProbeWorld(new WorldSession(902, 1), "Reference", options);
+        using ProbeWorld probe = new ProbeWorld(new WorldSession(902, 1), "FishMMO", options);
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(4, 0, 4), SupplementalSupport.Box(1));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(1, 0, 0, 1000, 1));
         probe.Step(0);

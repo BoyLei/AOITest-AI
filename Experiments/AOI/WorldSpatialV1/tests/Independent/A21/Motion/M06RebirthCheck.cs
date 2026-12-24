@@ -10,7 +10,7 @@ internal static class M06RebirthCheck
     {
         string tag = "M06.REBIRTH.";
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(932, 1), "Reference", SupplementalSupport.Options(200, 200, 300, 500));
+            new WorldSession(932, 1), "FishMMO", SupplementalSupport.Options(200, 200, 300, 500));
         EntityHandle oldHandle = probe.Create(90, SupplementalSupport.Pos(4, 0, 12), SupplementalSupport.Box(1));
         probe.World.SetMotion(oldHandle, SupplementalSupport.Plan(1, 0, 0, 1000, 1));
         probe.Step(0);

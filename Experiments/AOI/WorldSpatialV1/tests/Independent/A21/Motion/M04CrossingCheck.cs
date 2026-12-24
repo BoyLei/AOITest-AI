@@ -10,7 +10,7 @@ internal static class M04CrossingCheck
     {
         string tag = "M04.CROSS.";
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(910, 1), "Reference", SupplementalSupport.Options(200, 200, 300, 500));
+            new WorldSession(910, 1), "FishMMO", SupplementalSupport.Options(200, 200, 300, 500));
         EntityHandle entity = probe.Create(1, SupplementalSupport.Pos(7, 0, 4), SupplementalSupport.Box(1));
         probe.World.SetMotion(entity, SupplementalSupport.Plan(5, 0, 0, 1000, 1));
         probe.Step(0);
