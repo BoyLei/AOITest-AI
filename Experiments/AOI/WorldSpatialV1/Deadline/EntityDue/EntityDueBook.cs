@@ -47,6 +47,12 @@ public sealed class EntityDueBook : IDisposable
 
         public IReadOnlyList<int> TouchedSlots => touched;
 
+        internal void EnsureCapacity(int count)
+        {
+            before.EnsureCapacity(count);
+            touched.EnsureCapacity(count);
+        }
+
         public void Record(int slot, Dictionary<int, T> source)
         {
             bool exists = source.TryGetValue(slot, out T value);
@@ -841,6 +847,17 @@ public sealed class EntityDueBook : IDisposable
             }
 
             scratchSlots.Add(slot);
+        }
+
+        if (transactionActive && appointmentCount > 0)
+        {
+            // 只按本轮立即票和已就绪物理票预留。旧缓冲不重复计入，跨轮新增键仍可按需增长。
+            int physicalReady = ((FishMMODeadlineScheduler)scheduler).ReadyTicketCount;
+            int incoming = (int)Math.Min(appointmentCount, (long)scratchSlots.Count + physicalReady);
+            if (incoming > 0)
+            {
+                pendingDueJournal.EnsureCapacity(incoming);
+            }
         }
 
         for (int i = 0; i < scratchSlots.Count; i++)

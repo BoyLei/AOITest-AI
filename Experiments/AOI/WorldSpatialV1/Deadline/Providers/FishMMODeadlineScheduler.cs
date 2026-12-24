@@ -147,6 +147,9 @@ namespace WorldSpatial.V1.Deadline
         /// <summary>当前已安装的实际预约槽容量，用于内部诊断。</summary>
         internal int ReservedCapacity => entries.Length;
 
+        /// <summary>当前就绪堆内的物理票数，仅供预约簿预留日志容量，实际交付仍逐票校验。</summary>
+        internal int ReadyTicketCount => readyCount;
+
         int IDeadlineCapacityReservation.ReservedCapacity
         {
             get
