@@ -325,7 +325,8 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>提交一个已合并的坐标段：真实写入一次，姿态版本保留每次有效受理的增量。</summary>
         internal WriteStatus SetPosition(EntityHandle handle, Position position, int acceptedWriteCount)
         {
-            if (!IsLive(handle))
+            if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
+                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
             {
                 return WriteStatus.InvalidHandle;
             }
@@ -333,8 +334,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            Touch(handle);
-            EntitySnapshot previous = stagedStates[handle];
+            Touch(handle, in previous);
             EntitySnapshot state = previous with
             {
                 Position = position,
@@ -518,6 +518,19 @@ namespace WorldSpatial.V1.MovementInput
             {
                 throw new InvalidOperationException("Snapshot installation has sealed the working batch.");
             }
+        }
+
+        /// <summary>复用已确认活体的工作快照，仅首写留前像，同批创建时保留原先的缺失记录。</summary>
+        private void Touch(EntityHandle handle, in EntitySnapshot previous)
+        {
+            EnsureSnapshotWritable();
+            if (!backup.TryAdd(handle, new BackupEntry(true, previous)))
+            {
+                return;
+            }
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Journal.PoseBackup", 1);
+#endif
         }
 
         private void Touch(EntityHandle handle)
