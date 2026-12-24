@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.StaticIndex;
 
 namespace WorldSpatial.V1.StaticObservers
 {
@@ -198,8 +200,15 @@ namespace WorldSpatial.V1.StaticObservers
         /// </summary>
         public ObserverHandle RegisterObserver(ViewSpec view)
         {
+            return RegisterObserver(view, changeBuffer);
+        }
+
+        /// <summary>注册并把该真实首订的净格差写入调用方复用列表。</summary>
+        public ObserverHandle RegisterObserver(ViewSpec view, List<StaticViewCellChange> changes)
+        {
+            ArgumentNullException.ThrowIfNull(changes);
             StaticSubscriptionBook book = new(cellWidth);
-            if (!book.TryUpdateView(view, changeBuffer))
+            if (!book.TryUpdateView(view, changes))
             {
                 return default;
             }
@@ -242,7 +251,7 @@ namespace WorldSpatial.V1.StaticObservers
             }
 
             observerCount++;
-            ApplyChanges(slot, changeBuffer);
+            ApplyChanges(slot, changes);
             return handle;
         }
 
@@ -253,18 +262,26 @@ namespace WorldSpatial.V1.StaticObservers
         /// </summary>
         public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view)
         {
+            return UpdateObserver(observer, view, changeBuffer);
+        }
+
+        /// <summary>更新视域并返回同一次真实关注差；无效/无变化时列表不残留旧变化。</summary>
+        public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view, List<StaticViewCellChange> changes)
+        {
+            ArgumentNullException.ThrowIfNull(changes);
+            changes.Clear();
             ObserverSlot? slot = FindAlive(observer);
             if (slot is null || slot.Book is null)
             {
                 return WriteStatus.InvalidHandle;
             }
 
-            if (!slot.Book.TryUpdateView(view, changeBuffer))
+            if (!slot.Book.TryUpdateView(view, changes))
             {
                 return WriteStatus.InvalidInput;
             }
 
-            ApplyChanges(slot, changeBuffer);
+            ApplyChanges(slot, changes);
             return WriteStatus.Queued;
         }
 
@@ -420,5 +437,101 @@ namespace WorldSpatial.V1.StaticObservers
             public bool Alive { get; set; }
             public HashSet<CellKey> Cells { get; } = new();
         }
+    }
+    /// <summary>本次真实普通桶探查、Large候选扫描和直接相关成员差量计数，三者均非候选数。</summary>
+    public readonly record struct StaticCandidateReadStats
+    {
+        public StaticCandidateReadStats(int ordinaryCellReads, int largeCandidateScans, int relevantMemberChanges)
+        {
+            OrdinaryCellReads = ordinaryCellReads;
+            LargeCandidateScans = largeCandidateScans;
+            RelevantMemberChanges = relevantMemberChanges;
+        }
+
+        public int OrdinaryCellReads { get; }
+        public int LargeCandidateScans { get; }
+        public int RelevantMemberChanges { get; }
+    }
+
+    /// <summary>只读实际变化关注格的成员；真实成员差直接筛相关完整键，不查未变桶或全世界。</summary>
+    public sealed class StaticAffectedMemberLookup
+    {
+        private readonly HashSet<BakedCell> changedSet = new();
+        private readonly List<BakedCell> changedCells = new();
+        private readonly HashSet<StaticKey> ordinary = new();
+        private readonly HashSet<StaticKey> large = new();
+
+        /// <summary>
+        /// 消费指定观察者本次真实视域净差和当前静态事务准备差；失败清输出，无视域变化不读取任何桶。
+        /// 候选是需要重算的完整键，包含已卸载旧键；计数和区带归约由后续职责处理。
+        /// </summary>
+        public bool TryCollect(StaticSpatialIndex index, StaticObserverCellDirectory directory,
+            ObserverHandle observer, ReadOnlySpan<StaticViewCellChange> viewChanges,
+            ReadOnlySpan<StaticMembershipDelta> memberChanges, HashSet<StaticKey> destination,
+            out StaticCandidateReadStats stats)
+        {
+            ArgumentNullException.ThrowIfNull(index);
+            ArgumentNullException.ThrowIfNull(directory);
+            ArgumentNullException.ThrowIfNull(destination);
+            if (!ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
+            {
+                throw new ArgumentException("The destination must use the default full static-key comparer.", nameof(destination));
+            }
+            destination.Clear();
+            stats = default;
+            changedSet.Clear();
+            changedCells.Clear();
+            if (index.Owner != directory.Owner || !directory.TryGetBand(observer, new CellKey(IndexLayer.Static, 0, 0), out _))
+            {
+                return false;
+            }
+
+            foreach (StaticViewCellChange change in viewChanges)
+            {
+                if (change.Cell.Layer != IndexLayer.Static || !IsBand(change.Old) || !IsBand(change.New) ||
+                    change.Old == change.New || !directory.TryGetBand(observer, change.Cell, out Zone current) ||
+                    current != change.New)
+                {
+                    return false;
+                }
+                BakedCell cell = new(change.Cell.X, change.Cell.Z);
+                if (changedSet.Add(cell))
+                {
+                    changedCells.Add(cell);
+                }
+            }
+
+            int relevant = 0;
+            foreach (StaticMembershipDelta change in memberChanges)
+            {
+                if (change.Key.Owner != index.Owner || change.Key.SceneEpoch <= 0)
+                {
+                    destination.Clear();
+                    return false;
+                }
+                CellKey cell = new(IndexLayer.Static, change.Cell.X, change.Cell.Z);
+                directory.TryGetBand(observer, cell, out Zone band);
+                if (changedSet.Contains(change.Cell) || band != Zone.Hidden)
+                {
+                    relevant++;
+                    destination.Add(change.Key);
+                }
+            }
+
+            int ordinaryReads = 0;
+            int largeScans = 0;
+            if (changedCells.Count != 0)
+            {
+                ReadOnlySpan<BakedCell> cells = CollectionsMarshal.AsSpan(changedCells);
+                ordinaryReads = index.QueryOrdinaryCells(cells, ordinary);
+                largeScans = index.QueryLargeCells(cells, large);
+                destination.UnionWith(ordinary);
+                destination.UnionWith(large);
+            }
+            stats = new StaticCandidateReadStats(ordinaryReads, largeScans, relevant);
+            return true;
+        }
+
+        private static bool IsBand(Zone zone) => zone is Zone.Visible or Zone.Preload or Zone.Hidden;
     }
 }

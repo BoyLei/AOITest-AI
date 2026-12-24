@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using WorldSpatial.V1.Contracts;
 
 [assembly: InternalsVisibleTo("WorldSpatial.A24")]
+[assembly: InternalsVisibleTo("WorldSpatial.StaticObservers")]
 #if AOI_STATIC_TEST
 [assembly: InternalsVisibleTo("WorldSpatial.T04.Static.Author")]
 #endif
@@ -597,6 +598,55 @@ public sealed class StaticSpatialIndex
                 }
             }
         }
+    }
+
+    /// <summary>只探查调用方传入的实际普通格；返回实际桶读取次数，不访问Large。</summary>
+    internal int QueryOrdinaryCells(ReadOnlySpan<BakedCell> cells, HashSet<StaticKey> destination)
+    {
+        PrepareQueryDestination(destination);
+        foreach (BakedCell cell in cells)
+        {
+            if (buckets.TryGetValue(cell, out var members))
+            {
+                destination.UnionWith(members);
+            }
+        }
+        return cells.Length;
+    }
+
+    /// <summary>整个变化格批次只扫描一次Large候选；根据冻结实际S去重返回，统计实际扫描数。</summary>
+    internal int QueryLargeCells(ReadOnlySpan<BakedCell> cells, HashSet<StaticKey> destination)
+    {
+        PrepareQueryDestination(destination);
+        if (cells.IsEmpty)
+        {
+            return 0;
+        }
+        int scanned = 0;
+        foreach (StaticKey key in large)
+        {
+            scanned++;
+            StaticObjectView item = scenes[key.SceneId][key.LocalId];
+            foreach (BakedCell cell in cells)
+            {
+                if (item.Occupies(cell))
+                {
+                    destination.Add(key);
+                    break;
+                }
+            }
+        }
+        return scanned;
+    }
+
+    private static void PrepareQueryDestination(HashSet<StaticKey> destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
+        {
+            throw new ArgumentException("The destination must use the default full static-key comparer.", nameof(destination));
+        }
+        destination.Clear();
     }
 
     private bool HasStagedImport(long sceneId)

@@ -9,7 +9,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../Static/WorldSpatial.Static.csproj" />
     <Compile Include="StaticCellResolver.cs" />
     <Compile Include="StaticSubscriptionBook.cs" />
+    <Compile Include="StaticContributionReducer.cs" />
+    <Compile Include="StaticObserverReadStore.cs" />
   </ItemGroup>
 </Project>
