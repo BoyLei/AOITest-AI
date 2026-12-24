@@ -214,8 +214,9 @@ public sealed partial class DeadlineAoiHost
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
-        if (oldVersion == long.MaxValue || nowTick < oldTick || !ValidateBatchGeometry(operations, out int acceptedCreateCount)
-            || !TryPrepareObserverBatch(operations, staticObservers, out PreparedObserverBatch observerBatch))
+        if (oldVersion == long.MaxValue || nowTick < oldTick
+            || !ValidateBatchGeometry(operations, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
         }
@@ -235,7 +236,7 @@ public sealed partial class DeadlineAoiHost
             {
                 dueBook.AdvanceTo(nowTick);
             }
-            if (!ApplyEntityOperations(operations, ref applied, out bool entityChanged))
+            if (!ApplyEntityOperations(operations, hasLayerCoverage, ref applied, out bool entityChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -294,9 +295,12 @@ public sealed partial class DeadlineAoiHost
         public Position Position;
     }
 
-    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, out int acceptedCreateCount)
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, out int acceptedCreateCount,
+        out bool hasLayerCoverage, out bool hasObserverOperations)
     {
         acceptedCreateCount = 0;
+        hasLayerCoverage = false;
+        hasObserverOperations = false;
         Dictionary<EntityHandle, SimulatedTransform> transforms = new Dictionary<EntityHandle, SimulatedTransform>();
         HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
@@ -394,6 +398,12 @@ public sealed partial class DeadlineAoiHost
                     {
                         return false;
                     }
+                    hasLayerCoverage |= op.Kind == PublicBatchKind.LayerCoverage;
+                    break;
+                case PublicBatchKind.RegisterObserver:
+                case PublicBatchKind.UpdateObserver:
+                case PublicBatchKind.RemoveObserver:
+                    hasObserverOperations = true;
                     break;
                 default:
                     break;
@@ -428,12 +438,14 @@ public sealed partial class DeadlineAoiHost
         return false;
     }
 
-    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchOperation> operations, ref int applied, out bool stateChanged)
+    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchOperation> operations, bool hasLayerCoverage,
+        ref int applied, out bool stateChanged)
     {
         stateChanged = false;
-        Dictionary<EntityHandle, LayerSnapshot> coverageBefore = new Dictionary<EntityHandle, LayerSnapshot>();
-        List<EntityHandle> coverageEntities = new List<EntityHandle>();
-        for (int i = 0; i < operations.Count; i++)
+        // 预检已确认有显式覆盖时，仍须在任何实体写入前捕获首触前像。
+        Dictionary<EntityHandle, LayerSnapshot> coverageBefore = hasLayerCoverage ? new Dictionary<EntityHandle, LayerSnapshot>() : null;
+        List<EntityHandle> coverageEntities = hasLayerCoverage ? new List<EntityHandle>() : null;
+        for (int i = 0; hasLayerCoverage && i < operations.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.392", 1);
@@ -526,7 +538,7 @@ public sealed partial class DeadlineAoiHost
                     break;
             }
         }
-        for (int i = 0; i < coverageEntities.Count; i++)
+        for (int i = 0; hasLayerCoverage && i < coverageEntities.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.476", 1);
@@ -815,23 +827,6 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
-    private static bool HasObserverOperation(IReadOnlyList<PublicBatchOperation> operations)
-    {
-        for (int i = 0; i < operations.Count; i++)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.712", 1);
-#endif
-            PublicBatchKind kind = operations[i].Kind;
-            if (kind == PublicBatchKind.RegisterObserver || kind == PublicBatchKind.UpdateObserver ||
-                kind == PublicBatchKind.RemoveObserver)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /// <summary>本次Tick局部冻结的最终观察者格及既有处理顺序；不会持有外部分类器或已发布成员副本。</summary>
     private sealed class PreparedObserverBatch
     {
@@ -842,11 +837,11 @@ public sealed partial class DeadlineAoiHost
     }
 
     /// <summary>按原最终视域规约顺序，先解析全部实际格；任一分类失败不能进入真实状态写阶段。</summary>
-    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations,
+    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations, bool hasObserverOperations,
         StaticObserverTransaction staticObservers, out PreparedObserverBatch prepared)
     {
         prepared = null;
-        if (!HasObserverOperation(operations))
+        if (!hasObserverOperations)
         {
             return true;
         }
