@@ -24,10 +24,13 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly StaticSpatialIndex staticIndex;
     private readonly ScratchBufferPool<ZoneChange> callbackPool;
     private const int MaxCachedPositionOperations = 4096;
+    private const int MaxCachedMotionOperations = 4096;
     private readonly List<PublicBatchOperation> pending = new();
     private readonly List<PublicBatchOperation> positionOperations = new();
     private int usedPositionOperations;
     private int mergedPositionWriteCount;
+    private readonly List<PublicBatchOperation> motionOperations = new();
+    private int usedMotionOperations;
     private readonly Dictionary<EntityHandle, PendingTransform> validationTransforms = new();
     private readonly List<ObserverHandle> reservedObservers = new();
     private readonly HashSet<ObserverHandle> pendingObservers = new();
@@ -441,12 +444,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidInput;
         }
-        pending.Add(new PublicBatchOperation
-        {
-            Kind = PublicBatchKind.SetMotion,
-            Entity = handle,
-            Plan = plan
-        });
+        QueueMotionOperation(handle, plan);
         transform.MotionRevision = plan.Revision;
         transform.PositionOperation = null;
         validationTransforms[handle] = transform;
@@ -651,6 +649,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
         usedPositionOperations = 0;
+        usedMotionOperations = 0;
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
@@ -897,6 +896,34 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         return operation;
     }
 
+    /// <summary>每次换计划独占一条命令直至清批，保留同一实体的全部修订顺序，超出缓存上限的命令只入队。</summary>
+    private void QueueMotionOperation(EntityHandle handle, MotionPlan plan)
+    {
+        PublicBatchOperation operation;
+        if (usedMotionOperations < motionOperations.Count)
+        {
+            operation = motionOperations[usedMotionOperations];
+        }
+        else
+        {
+            operation = new PublicBatchOperation
+            {
+                Kind = PublicBatchKind.SetMotion
+            };
+            if (motionOperations.Count < MaxCachedMotionOperations)
+            {
+                motionOperations.Add(operation);
+            }
+        }
+
+        operation.ResetMotion(handle, plan);
+        pending.Add(operation);
+        if (usedMotionOperations < motionOperations.Count)
+        {
+            usedMotionOperations++;
+        }
+    }
+
     /// <summary>在任何新增真实待受理操作的副作用前，检查原 int 逻辑受理数仍能表示下一项。</summary>
     private void CheckPendingWriteCapacity()
     {
@@ -972,6 +999,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
         usedPositionOperations = 0;
+        usedMotionOperations = 0;
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
@@ -1187,6 +1215,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         validationTransforms.Clear();
         usedPositionOperations = 0;
         positionOperations.Clear();
+        usedMotionOperations = 0;
+        motionOperations.Clear();
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)

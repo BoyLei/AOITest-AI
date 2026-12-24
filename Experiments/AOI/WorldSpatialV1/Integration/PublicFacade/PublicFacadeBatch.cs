@@ -74,7 +74,21 @@ internal sealed class PublicBatchOperation
         PositionWriteCount = count;
     }
 
-    public MotionPlan Plan { get; init; }
+    private MotionPlan plan;
+
+    public MotionPlan Plan
+    {
+        get => plan;
+        init => plan = value;
+    }
+
+    /// <summary>仅供尚未入队的换计划命令使用，完整覆盖含代次的句柄与运动计划。</summary>
+    internal void ResetMotion(EntityHandle handle, MotionPlan newPlan)
+    {
+        entity = handle;
+        plan = newPlan;
+    }
+
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
     public BakedCell[] Coverage { get; init; }
