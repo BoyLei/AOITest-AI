@@ -75,7 +75,7 @@ internal static partial class CustomTests
             ExternalTicks = 500,
             Layer = IndexLayer.Coarse
         };
-        return new PublicAoiWorld(new WorldSession(ownerId, 1), DeadlineProviderKind.Reference, options, 32);
+        return new PublicAoiWorld(new WorldSession(ownerId, 1), DeadlineProviderKind.FishMMO, options, 32);
     }
 
     private static ShapeConfig Box(double sizeX, double sizeY, double sizeZ)

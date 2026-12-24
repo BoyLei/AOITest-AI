@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 namespace Independent.A21.Observer;
 
-/// <summary>joint 固定 campaign 的独立模拟真值：三相机、Large 覆盖、批提交、死亡重生、静态卸载与回退。</summary>
+/// <summary>joint 固定 campaign 的独立模拟真值：三相机、Large 覆盖、批提交、死亡重生、静态卸载与同一 FishMMO 连续运行。</summary>
 internal static partial class OracleCampaign
 {
-    public static List<FrameData> JointCampaign(bool fish)
+    public static List<FrameData> JointCampaign()
     {
-        string providerKind = fish ? Oracle.FishProviderKind : Oracle.ReferenceProviderKind;
-        string providerId = fish ? Oracle.FishProviderId : Oracle.ReferenceProviderId;
+        string providerKind = Oracle.FishProviderKind;
+        string providerId = Oracle.FishProviderId;
         int scenes = 2;
         int entities = (int)FixtureCountSum("scene-core", "scene-dup");
         Sim sim = new Sim();
@@ -32,7 +32,7 @@ internal static partial class OracleCampaign
         Probe(f0, sim, "camB", "actor", true, "Coarse", sim.Version, false, new[] { "Coarse:0:0" }, true, "Visible", "ExactGeometry", false, true);
         Finish(sim, f0, providerKind, providerId, scenes, entities, 1);
         frames.Add(f0);
-        string[] kinds = { "joint-initial", "sample", "sample", "sample", "sample", "large-move", "turn", "sample", "shape-change", "sample", "due-actor", "sample-after-due-abort", "replan-apply-aborted", "batch", "large-death-rebirth", "static-unload", "fallback-reference", "joint-final" };
+        string[] kinds = { "joint-initial", "sample", "sample", "sample", "sample", "large-move", "turn", "sample", "shape-change", "sample", "due-actor", "sample-after-due-abort", "replan-apply-aborted", "batch", "large-death-rebirth", "static-unload", "same-fish-continuity", "joint-final" };
         for (int i = 1; i <= 17; i++)
         {
             FrameData frame = Start(sim, i, i * 20, kinds[i]);
@@ -76,9 +76,7 @@ internal static partial class OracleCampaign
             int staticScenes = i >= 15 ? 1 : 2;
             int staticEntities = i >= 15 ? FixtureCount("scene-core") : (int)FixtureCountSum("scene-core", "scene-dup");
             long staticVersion = i >= 15 ? 2 : 1;
-            string frameProviderKind = fish && i >= 16 ? Oracle.ReferenceProviderKind : providerKind;
-            string frameProviderId = fish && i >= 16 ? Oracle.ReferenceProviderId : providerId;
-            Finish(sim, frame, frameProviderKind, frameProviderId, staticScenes, staticEntities, staticVersion);
+            Finish(sim, frame, providerKind, providerId, staticScenes, staticEntities, staticVersion);
             frames.Add(frame);
         }
         return frames;

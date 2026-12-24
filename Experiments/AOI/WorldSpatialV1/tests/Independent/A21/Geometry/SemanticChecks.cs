@@ -197,6 +197,47 @@ internal static partial class SemanticChecks
         Check.SetEqual(f100.Precision[0].CoverageCells, new[] { "Coarse:0:0", "Coarse:-2:0" }, "geom.A16.explicitCoverageNotRepresentative");
     }
 
+    /// <summary>旧退役切换场景在同一 Fish 内连续推进，旧预约和证书不能被无故重签或提前处理。</summary>
+    public static void SameFishContinuity(WorldFrameDriver driver)
+    {
+        WorldFrameReadout before = FrameAt(driver, 300);
+        WorldFrameReadout current = FrameAt(driver, 320);
+        WorldFrameReadout final = FrameAt(driver, 340);
+        WorldEntityReadout first = Entity(before, "actor");
+        WorldEntityReadout middle = Entity(current, "actor");
+        WorldEntityReadout last = Entity(final, "actor");
+        Check.Equal(current.Kind, "same-fish-continuity", "joint.continuity.kind");
+        Check.Equal(current.Operations.Length, 1, "joint.continuity.operationCount");
+        Check.Equal(current.Operations[0].Kind, "SetPosition", "joint.continuity.operation");
+        Check.Ok(first.Present && middle.Present && last.Present, "joint.continuity.actorPresent");
+        Check.Near(first.X, 4.34, "joint.continuity.position300");
+        Check.Near(middle.X, 4.38, "joint.continuity.position320");
+        Check.Near(last.X, 4.38, "joint.continuity.position340");
+        Check.Ok(first.HasPlan && middle.HasPlan && last.HasPlan, "joint.continuity.plan");
+        Check.Ok(first.HasCertificate && middle.HasCertificate && last.HasCertificate, "joint.continuity.certificate");
+        Check.Ok(first.HasAppointment && middle.HasAppointment && last.HasAppointment, "joint.continuity.appointment");
+        Check.Equal(first.AppointmentMotionRevision, 2, "joint.continuity.revision300");
+        Check.Equal(middle.AppointmentMotionRevision, 2, "joint.continuity.revision320");
+        Check.Equal(last.AppointmentMotionRevision, 2, "joint.continuity.revision340");
+        Check.Equal(first.AppointmentDueTick, 440, "joint.continuity.due300");
+        Check.Equal(middle.AppointmentDueTick, 440, "joint.continuity.due320");
+        Check.Equal(last.AppointmentDueTick, 440, "joint.continuity.due340");
+        Check.Equal(middle.AppointmentRevision, first.AppointmentRevision, "joint.continuity.oldAppointment320");
+        Check.Equal(last.AppointmentRevision, first.AppointmentRevision, "joint.continuity.oldAppointment340");
+        Check.Ok(middle.Certificate == first.Certificate && last.Certificate == first.Certificate, "joint.continuity.oldCertificate");
+        Check.Equal(current.Diagnostics.ProcessedDueCount, before.Diagnostics.ProcessedDueCount, "joint.continuity.noExtraDue320");
+        Check.Equal(final.Diagnostics.ProcessedDueCount, before.Diagnostics.ProcessedDueCount, "joint.continuity.noExtraDue340");
+        Check.Equal(current.Diagnostics.IssuedCertificateCount, before.Diagnostics.IssuedCertificateCount, "joint.continuity.noReissue320");
+        Check.Equal(final.Diagnostics.IssuedCertificateCount, before.Diagnostics.IssuedCertificateCount, "joint.continuity.noReissue340");
+        Check.Equal(current.Diagnostics.RejectedDue, before.Diagnostics.RejectedDue, "joint.continuity.noReject320");
+        Check.Equal(final.Diagnostics.RejectedDue, before.Diagnostics.RejectedDue, "joint.continuity.noReject340");
+        foreach (WorldFrameReadout frame in driver.Frames)
+        {
+            Check.Equal(frame.Diagnostics.ProviderKind, "FishMMO", "joint.continuity.provider." + frame.Tick);
+            Check.Equal(frame.Diagnostics.ProviderId, "fishmmo-timerwheel-1155a0dee2f9", "joint.continuity.providerId." + frame.Tick);
+        }
+    }
+
     private static WorldEntityReadout Entity(WorldFrameReadout frame, string key)
     {
         if (!frame.TryGetEntity(key, out WorldEntityReadout entity))

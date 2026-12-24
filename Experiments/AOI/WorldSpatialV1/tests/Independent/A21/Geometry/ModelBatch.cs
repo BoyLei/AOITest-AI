@@ -106,11 +106,6 @@ internal sealed partial class CampaignEngine
         reserved.Clear();
     }
 
-    public void FallbackToReference()
-    {
-        AppendOp("FallbackToReference", "", "Rebuilt", "", 0, version);
-    }
-
     private Dictionary<string, ModelEntity> CloneEntities()
     {
         Dictionary<string, ModelEntity> copy = new Dictionary<string, ModelEntity>();

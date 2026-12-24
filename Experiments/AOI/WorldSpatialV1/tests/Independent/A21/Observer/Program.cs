@@ -8,7 +8,7 @@ using WorldSpatial.V1.Integration.PublicFacade;
 
 namespace Independent.A21.Observer;
 
-/// <summary>A21 Observer 独立验收入口：固定 campaign 双 provider、双世界、公开接口补充真值与测试侧负控。</summary>
+/// <summary>A21 Observer 独立验收入口：固定 campaign 单一真实 FishMMO、双世界、公开接口补充真值与测试侧负控。</summary>
 internal static class Program
 {
     private static int framesRun;
@@ -78,38 +78,62 @@ internal static class Program
 
     private static void RunCampaigns(string fault)
     {
-        foreach (bool fish in new[] { false, true })
-        {
-            string tag = fish ? "FishMMO" : "Reference";
-            using WorldFrameDriver driver = WorldFrameDriver.Create("observer", fish ? DeadlineProviderKind.FishMMO : DeadlineProviderKind.Reference);
-            driver.Run();
-            framesRun += driver.Frames.Count;
-            Check.Equal(driver.CampaignId, "observer", tag + ".campaignId");
-            Check.Equal(driver.FixtureHash, Oracle.FixtureHash, tag + ".observer.fixtureHash");
-            Check.Equal(driver.Frames.Count, 7, tag + ".observer.frameCount");
-            List<FrameData> expected = OracleCampaign.ObserverCampaign(fish);
-            List<FrameData> actual = ExtractFrames(driver, fault);
-            Compare.Campaign(expected, actual);
-            ExpectCallbackIntegrity("observer." + tag, actual);
-            Check.Equal(driver.CampaignHash, Oracle.ObserverCampaignHash, tag + ".observer.campaignHash");
-            Check.Equal(driver.FramesHash, fish ? Oracle.ObserverFishFramesHash : Oracle.ObserverReferenceFramesHash, tag + ".observer.framesHash");
-        }
-        foreach (bool fish in new[] { false, true })
-        {
-            string tag = fish ? "FishMMO" : "Reference";
-            using WorldFrameDriver driver = WorldFrameDriver.Create("joint", fish ? DeadlineProviderKind.FishMMO : DeadlineProviderKind.Reference);
-            driver.Run();
-            framesRun += driver.Frames.Count;
-            Check.Equal(driver.CampaignId, "joint", tag + ".campaignId");
-            Check.Equal(driver.FixtureHash, Oracle.FixtureHash, tag + ".joint.fixtureHash");
-            Check.Equal(driver.Frames.Count, 18, tag + ".joint.frameCount");
-            List<FrameData> expected = OracleCampaign.JointCampaign(fish);
-            List<FrameData> actual = ExtractFrames(driver, fault);
-            Compare.Campaign(expected, actual);
-            ExpectCallbackIntegrity("joint." + tag, actual);
-            Check.Equal(driver.CampaignHash, Oracle.JointCampaignHash, tag + ".joint.campaignHash");
-            Check.Equal(driver.FramesHash, fish ? Oracle.JointFishFramesHash : Oracle.JointReferenceFramesHash, tag + ".joint.framesHash");
-        }
+        RunObserverCampaign(fault);
+        RunJointCampaign(fault);
+    }
+
+    private static void RunObserverCampaign(string fault)
+    {
+        const string tag = "FishMMO";
+        using WorldFrameDriver driver = WorldFrameDriver.Create("observer", DeadlineProviderKind.FishMMO);
+        driver.Run();
+        framesRun += driver.Frames.Count;
+        Check.Equal(driver.CampaignId, "observer", tag + ".campaignId");
+        Check.Equal(driver.FixtureHash, Oracle.FixtureHash, tag + ".observer.fixtureHash");
+        Check.Equal(driver.Frames.Count, 7, tag + ".observer.frameCount");
+        List<FrameData> expected = OracleCampaign.ObserverCampaign();
+        List<FrameData> actual = ExtractFrames(driver, fault);
+        Compare.Campaign(expected, actual);
+        ExpectCallbackIntegrity("observer." + tag, actual);
+        Check.Equal(driver.CampaignHash, Oracle.ObserverCampaignHash, tag + ".observer.campaignHash");
+        Check.Equal(driver.FramesHash, Oracle.ObserverFishFramesHash, tag + ".observer.framesHash");
+    }
+
+    private static void RunJointCampaign(string fault)
+    {
+        const string tag = "FishMMO";
+        using WorldFrameDriver driver = WorldFrameDriver.Create("joint", DeadlineProviderKind.FishMMO);
+        driver.Run();
+        framesRun += driver.Frames.Count;
+        Check.Equal(driver.CampaignId, "joint", tag + ".campaignId");
+        Check.Equal(driver.FixtureHash, Oracle.FixtureHash, tag + ".joint.fixtureHash");
+        Check.Equal(driver.Frames.Count, 18, tag + ".joint.frameCount");
+        List<FrameData> expected = OracleCampaign.JointCampaign();
+        List<FrameData> actual = ExtractFrames(driver, fault);
+        Compare.Campaign(expected, actual);
+        ExpectCallbackIntegrity("joint." + tag, actual);
+        Check.Equal(driver.CampaignHash, Oracle.JointCampaignHash, tag + ".joint.campaignHash");
+        Check.Equal(driver.FramesHash, Oracle.JointFishFramesHash, tag + ".joint.framesHash");
+        WorldFrameReadout before = driver.Frames[15];
+        WorldFrameReadout continuity = driver.Frames[16];
+        WorldFrameReadout final = driver.Frames[17];
+        Check.Equal(before.Tick, 300L, tag + ".joint.continuity.beforeTick");
+        Check.Equal(continuity.Tick, 320L, tag + ".joint.continuity.tick");
+        Check.Equal(final.Tick, 340L, tag + ".joint.continuity.finalTick");
+        Check.Equal(continuity.Kind, "same-fish-continuity", tag + ".joint.continuity.kind");
+        WorldEntityReadout oldActor = before.Entities.Single(x => x.Key == "actor");
+        WorldEntityReadout newActor = continuity.Entities.Single(x => x.Key == "actor");
+        WorldEntityReadout finalActor = final.Entities.Single(x => x.Key == "actor");
+        Check.True(oldActor.HasAppointment && newActor.HasAppointment && finalActor.HasAppointment, tag + ".joint.continuity.active");
+        Check.Equal(oldActor.AppointmentDueTick, 440L, tag + ".joint.continuity.oldDue");
+        Check.Equal(newActor.AppointmentDueTick, 440L, tag + ".joint.continuity.newDue");
+        Check.Equal(finalActor.AppointmentDueTick, 440L, tag + ".joint.continuity.finalDue");
+        Check.Equal(newActor.AppointmentRevision, oldActor.AppointmentRevision, tag + ".joint.continuity.originalAppointment");
+        Check.Equal(finalActor.AppointmentRevision, oldActor.AppointmentRevision, tag + ".joint.continuity.finalAppointment");
+        Check.True(oldActor.HasCertificate && newActor.HasCertificate && finalActor.HasCertificate, tag + ".joint.continuity.certificate");
+        Check.True(newActor.Certificate == oldActor.Certificate && finalActor.Certificate == oldActor.Certificate, tag + ".joint.continuity.originalCertificate");
+        Check.Equal(continuity.Diagnostics.ProcessedDueCount, before.Diagnostics.ProcessedDueCount, tag + ".joint.continuity.noPrematureDue");
+        Check.Equal(final.Diagnostics.ProcessedDueCount, before.Diagnostics.ProcessedDueCount, tag + ".joint.continuity.noFinalDue");
     }
 
     private static List<FrameData> ExtractFrames(WorldFrameDriver driver, string fault)
@@ -151,27 +175,27 @@ internal static class Program
 
     private static void RunDoubleWorldIsolation()
     {
-        using WorldFrameDriver first = WorldFrameDriver.Create("observer", DeadlineProviderKind.Reference, new WorldSession(901, 1));
-        using WorldFrameDriver second = WorldFrameDriver.Create("observer", DeadlineProviderKind.Reference, new WorldSession(902, 2));
+        using WorldFrameDriver first = WorldFrameDriver.Create("observer", DeadlineProviderKind.FishMMO, new WorldSession(901, 1));
+        using WorldFrameDriver second = WorldFrameDriver.Create("observer", DeadlineProviderKind.FishMMO, new WorldSession(902, 2));
         first.Run();
         second.Run();
         framesRun += first.Frames.Count + second.Frames.Count;
-        Check.Equal(first.FramesHash, Oracle.ObserverReferenceFramesHash, "doubleWorld.observer.first.hash");
-        Check.Equal(second.FramesHash, Oracle.ObserverReferenceFramesHash, "doubleWorld.observer.second.hash");
+        Check.Equal(first.FramesHash, Oracle.ObserverFishFramesHash, "doubleWorld.observer.first.hash");
+        Check.Equal(second.FramesHash, Oracle.ObserverFishFramesHash, "doubleWorld.observer.second.hash");
         List<FrameData> firstFrames = ExtractFrames(first, "");
         List<FrameData> secondFrames = ExtractFrames(second, "");
-        Compare.Campaign(OracleCampaign.ObserverCampaign(false), firstFrames);
-        Compare.Campaign(OracleCampaign.ObserverCampaign(false), secondFrames);
-        using WorldFrameDriver third = WorldFrameDriver.Create("joint", DeadlineProviderKind.Reference, new WorldSession(903, 3));
-        using WorldFrameDriver fourth = WorldFrameDriver.Create("joint", DeadlineProviderKind.Reference, new WorldSession(904, 4));
+        Compare.Campaign(OracleCampaign.ObserverCampaign(), firstFrames);
+        Compare.Campaign(OracleCampaign.ObserverCampaign(), secondFrames);
+        using WorldFrameDriver third = WorldFrameDriver.Create("joint", DeadlineProviderKind.FishMMO, new WorldSession(903, 3));
+        using WorldFrameDriver fourth = WorldFrameDriver.Create("joint", DeadlineProviderKind.FishMMO, new WorldSession(904, 4));
         third.Run();
         fourth.Run();
         framesRun += third.Frames.Count + fourth.Frames.Count;
-        Check.Equal(third.FramesHash, Oracle.JointReferenceFramesHash, "doubleWorld.joint.third.hash");
-        Check.Equal(fourth.FramesHash, Oracle.JointReferenceFramesHash, "doubleWorld.joint.fourth.hash");
+        Check.Equal(third.FramesHash, Oracle.JointFishFramesHash, "doubleWorld.joint.third.hash");
+        Check.Equal(fourth.FramesHash, Oracle.JointFishFramesHash, "doubleWorld.joint.fourth.hash");
         List<FrameData> thirdFrames = ExtractFrames(third, "");
         List<FrameData> fourthFrames = ExtractFrames(fourth, "");
-        Compare.Campaign(OracleCampaign.JointCampaign(false), thirdFrames);
-        Compare.Campaign(OracleCampaign.JointCampaign(false), fourthFrames);
+        Compare.Campaign(OracleCampaign.JointCampaign(), thirdFrames);
+        Compare.Campaign(OracleCampaign.JointCampaign(), fourthFrames);
     }
 }
