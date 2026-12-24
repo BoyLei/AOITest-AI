@@ -30,6 +30,29 @@ public sealed class EntityHandleStore
         public long LastIssued;
     }
 
+    /// <summary>单个实际触碰槽的已提交旧绑定及本批终态，不含不可回拨的发号水位。</summary>
+    private struct CommitBindingChange
+    {
+        public int Slot;
+        public Binding Previous;
+        public Binding Next;
+    }
+
+    /// <summary>单个实际触碰业务键的旧/新归属；-1 表示不存在映射。</summary>
+    private struct CommitMappingChange
+    {
+        public int PreviousSlot;
+        public int NextSlot;
+    }
+
+    private readonly List<CommitBindingChange> commitBindings = new();
+    private readonly Dictionary<long, CommitMappingChange> commitMappings = new();
+
+#if C2_ATOMIC_TEST
+    /// <summary>仅供测试在真实映射或槽已经写入后注入中段失败；生产构建没有此入口。</summary>
+    internal Action<string>? AfterCommitWrite { get; set; }
+#endif
+
     private readonly WorldSession owner;
     private readonly long generationLimit;
     private readonly Dictionary<long, int> committedById;
@@ -245,31 +268,187 @@ public sealed class EntityHandleStore
         return TryResolveCommitted(handle, out row);
     }
 
-    /// <summary>单写者提交：把所有工作层生命周期变更一次发布到已提交映射，不发回调。</summary>
+    /// <summary>单写者安装已受理的本批身份映射；中段失败恢复旧槽与业务映射并丢弃本批，不回拨发号水位。</summary>
     public void Commit()
     {
+        if (touchedSlots.Count == 0)
+        {
+            ClearWorking();
+            return;
+        }
+        bool installing = false;
+        try
+        {
+            PrepareCommit();
+            installing = true;
+            InstallCommit();
+        }
+        catch
+        {
+            if (installing)
+            {
+                RestoreCommit();
+            }
+            throw;
+        }
+        finally
+        {
+            ClearWorking();
+            commitBindings.Clear();
+            commitMappings.Clear();
+        }
+    }
+
+    private void PrepareCommit()
+    {
+        commitBindings.EnsureCapacity(touchedSlots.Count);
         foreach (int slot in touchedSlots)
         {
+            if ((uint)slot >= (uint)allocated || !working.TryGetValue(slot, out WorkingBinding current))
+            {
+                throw new InvalidOperationException("Missing working identity binding.");
+            }
             Binding previous = slots[slot].Committed;
-            working.TryGetValue(slot, out WorkingBinding current);
-            Binding next = current.Handle == default
-                ? default
-                : new Binding { Key = current.Key, Generation = current.Handle.Generation, Row = current.Row };
-            if (previous.Generation != 0 &&
-                (next.Generation == 0 || previous.Key != next.Key || previous.Generation != next.Generation))
+            if (previous.Generation != 0)
             {
-                if (committedById.TryGetValue(previous.Key, out int mapped) && mapped == slot)
+                if (!committedById.TryGetValue(previous.Key, out int mapped) || mapped != slot)
                 {
-                    committedById.Remove(previous.Key);
+                    throw new InvalidOperationException("Committed business identity does not match its slot.");
                 }
+                CaptureMapping(previous.Key);
             }
-            if (next.Generation != 0)
+            Binding next = default;
+            if (current.Handle != default)
             {
-                committedById[next.Key] = slot;
+                if (!IsWellFormed(current.Handle) || current.Handle.Slot != slot ||
+                    current.Handle.Generation > slots[slot].LastIssued || current.Row < 0)
+                {
+                    throw new InvalidOperationException("Invalid working identity binding.");
+                }
+                next = new Binding { Key = current.Key, Generation = current.Handle.Generation, Row = current.Row };
+                CaptureMapping(next.Key);
             }
-            slots[slot].Committed = next;
+            commitBindings.Add(new CommitBindingChange { Slot = slot, Previous = previous, Next = next });
         }
-        ClearWorking();
+        foreach (CommitBindingChange binding in commitBindings)
+        {
+            if (binding.Next.Generation == 0)
+            {
+                continue;
+            }
+            CommitMappingChange mapping = commitMappings[binding.Next.Key];
+            if (mapping.NextSlot >= 0 ||
+                (mapping.PreviousSlot >= 0 && !touchedSlots.Contains(mapping.PreviousSlot)))
+            {
+                throw new InvalidOperationException("Conflicting final business identity mapping.");
+            }
+            mapping.NextSlot = binding.Slot;
+            commitMappings[binding.Next.Key] = mapping;
+        }
+
+        int removals = 0;
+        int additions = 0;
+        foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
+        {
+            CommitMappingChange mapping = entry.Value;
+            if (mapping.PreviousSlot == mapping.NextSlot)
+            {
+                continue;
+            }
+            if (mapping.PreviousSlot >= 0)
+            {
+                removals++;
+            }
+            if (mapping.NextSlot >= 0)
+            {
+                additions++;
+            }
+        }
+        // 先移除全部真正变化的旧映射，再添加新映射；只预留最终必要数量。
+        // 原字典的容量足以恢复旧映射，不必复制整个世界。
+        if (additions > 0)
+        {
+            committedById.EnsureCapacity(checked(committedById.Count - removals + additions));
+        }
+    }
+
+    private void CaptureMapping(long key)
+    {
+        if (commitMappings.ContainsKey(key))
+        {
+            return;
+        }
+        int previousSlot = -1;
+        if (committedById.TryGetValue(key, out int mapped))
+        {
+            if ((uint)mapped >= (uint)allocated ||
+                slots[mapped].Committed.Generation == 0 || slots[mapped].Committed.Key != key)
+            {
+                throw new InvalidOperationException("Invalid committed business identity mapping.");
+            }
+            previousSlot = mapped;
+        }
+        commitMappings.Add(key, new CommitMappingChange { PreviousSlot = previousSlot, NextSlot = -1 });
+    }
+
+    private void InstallCommit()
+    {
+        foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
+        {
+            CommitMappingChange mapping = entry.Value;
+            if (mapping.PreviousSlot >= 0 && mapping.PreviousSlot != mapping.NextSlot)
+            {
+                if (!committedById.Remove(entry.Key, out int removed) || removed != mapping.PreviousSlot)
+                {
+                    throw new InvalidOperationException("Committed business identity removal conflict.");
+                }
+#if C2_ATOMIC_TEST
+                AfterCommitWrite?.Invoke("mapping-remove");
+#endif
+            }
+        }
+        foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
+        {
+            CommitMappingChange mapping = entry.Value;
+            if (mapping.NextSlot >= 0 && mapping.PreviousSlot != mapping.NextSlot)
+            {
+                if (!committedById.TryAdd(entry.Key, mapping.NextSlot))
+                {
+                    throw new InvalidOperationException("Committed business identity insertion conflict.");
+                }
+#if C2_ATOMIC_TEST
+                AfterCommitWrite?.Invoke("mapping-add");
+#endif
+            }
+        }
+        foreach (CommitBindingChange binding in commitBindings)
+        {
+            slots[binding.Slot].Committed = binding.Next;
+#if C2_ATOMIC_TEST
+            AfterCommitWrite?.Invoke("slot-install");
+#endif
+        }
+    }
+
+    private void RestoreCommit()
+    {
+        // 已触碰的键先全部移除，再按原存在位和原槽恢复，避免跨槽同ID互相覆盖。
+        // 只恢复 Committed，不覆盖 Slot.LastIssued：已发出的失败候选永久作废。
+        foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
+        {
+            committedById.Remove(entry.Key);
+        }
+        foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
+        {
+            if (entry.Value.PreviousSlot >= 0)
+            {
+                committedById.Add(entry.Key, entry.Value.PreviousSlot);
+            }
+        }
+        foreach (CommitBindingChange binding in commitBindings)
+        {
+            slots[binding.Slot].Committed = binding.Previous;
+        }
     }
 
     /// <summary>丢弃本批工作层改动；已对调用方发出的待提交世代永不回绕复用。</summary>
