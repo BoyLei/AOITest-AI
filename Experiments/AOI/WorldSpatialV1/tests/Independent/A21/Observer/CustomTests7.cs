@@ -26,6 +26,7 @@ internal static partial class CustomTests
             entNames[handle] = "e" + i;
             handles.Add(handle);
         }
+        Check.Equal(world.Tick(0), TickStatus.Published, "publish.0");
         EntityHandle[] buffer = new EntityHandle[16];
         ReadCount before = world.GetVisible(observer, buffer);
         Check.Equal(before.Status, ReadStatus.Complete, "A20.before.status");
@@ -37,9 +38,12 @@ internal static partial class CustomTests
         }
         long versionBefore = world.PublishedVersion;
         HostBatchCommitResult commit = world.CommitPending();
-        Check.Equal(commit.Status, HostBatchStatus.Committed, "A20.commitStatus");
+        Check.Equal(commit.Status, HostBatchStatus.Unchanged, "A20.commitStatus");
+        Check.Equal(recorder.Batches.Count, 0, "A20.beforeCommit.noNotify");
+        Check.Equal(world.GetVisible(observer, buffer).Written, 12, "A20.beforeCommit.noRemoval");
+        Check.Equal(world.Tick(1), TickStatus.Published, "publish.1");
         Check.True(world.PublishedVersion > versionBefore, "A20.versionAdvance");
-        Check.Equal(commit.PublishedVersion, world.PublishedVersion, "A20.commitVersion");
+        Check.Equal(commit.PublishedVersion + 1, world.PublishedVersion, "A20.commitVersion");
         Check.Equal(recorder.Batches.Count, 1, "A20.singleBatch");
         BatchData batch = recorder.Batches[0];
         Check.Equal(batch.Observer, "A", "A20.batchObserver");

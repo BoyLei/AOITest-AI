@@ -217,6 +217,7 @@ internal static partial class OracleCampaign
         int staticEntities, long staticVersion)
     {
         frame.VersionAfter = sim.Version;
+        frame.TickStatus = frame.VersionBefore == sim.Version ? "Unchanged" : "Published";
         foreach (string key in sim.ObserverOrder)
         {
             frame.Observers.Add(key, BuildObserver(sim, key));

@@ -246,7 +246,7 @@ internal static class FaultInjector
     {
         if (fault == "miss-jump-callback" && frame.Index == 1 && frame.Observers.ContainsKey("obsA"))
         {
-            frame.Callbacks.RemoveAll(x => x.Observer == "obsA" && x.Version == 4);
+            frame.Callbacks.RemoveAll(x => x.Observer == "obsA" && x.Version == frame.VersionAfter);
             return;
         }
         if (fault == "wrong-zone-band" && frame.Index == 1 &&

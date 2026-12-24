@@ -11,7 +11,6 @@ internal static partial class CustomTests
     private static void CallbackIsolationAndReentry()
     {
         using PublicAoiWorld world = CreateWorld(74);
-        world.Tick(0);
         ObserverHandle observer = world.RegisterObserver(new ViewSpec(Oracle.ViewRectCell(0, 0), Oracle.ViewRectCell(0, 1)));
         Check.True(observer != default, "E06.register");
         bool thrown = false;
@@ -46,7 +45,7 @@ internal static partial class CustomTests
                 firstChange = text;
                 zoneInside = world.GetState(observer, changes[0].Entity);
                 queued = world.SetPosition(changes[0].Entity, new Position(12, 0, 4));
-                nestedTick = world.Tick(1);
+                nestedTick = world.Tick(2);
                 versionAfterQueue = world.PublishedVersion;
                 zoneAfterQueue = world.GetState(observer, changes[0].Entity);
             }
@@ -55,8 +54,11 @@ internal static partial class CustomTests
                 secondChange = text;
             }
         };
+        Check.Equal(world.Tick(0), TickStatus.Published, "baseline.register");
         EntityHandle entity = world.Create(701, new Position(4, 0, 4), Box(1, 1, 1));
         Check.True(entity != default, "E06.create");
+        Check.Equal(calls, 0, "E06.beforeFirstPublish");
+        Check.Equal(world.Tick(1), TickStatus.Published, "publish.1");
         Check.Equal(calls, 1, "E06.firstBatch.calls");
         Check.True(observerMatched, "E06.firstBatch.observer");
         Check.Equal(firstChange, "Hidden>Visible", "E06.firstBatch.change");
@@ -74,7 +76,7 @@ internal static partial class CustomTests
         Check.Equal(zoneAfterQueue, Zone.Visible, "E06.reentry.noImmediateState");
         Check.Equal(world.Diagnostics.QueuedWriteCount, 1, "E06.reentry.pendingWrite");
         long versionBeforeTick = world.PublishedVersion;
-        TickStatus advanced = world.Tick(1);
+        TickStatus advanced = world.Tick(2);
         Check.Equal(advanced, TickStatus.Published, "E06.nextTick.published");
         Check.True(world.PublishedVersion > versionBeforeTick, "E06.nextTick.version");
         Check.Equal(calls, 2, "E06.nextTick.secondBatch");

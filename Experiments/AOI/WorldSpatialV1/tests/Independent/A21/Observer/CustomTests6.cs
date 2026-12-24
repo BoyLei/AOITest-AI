@@ -15,6 +15,7 @@ internal static partial class CustomTests
         EntityHandle e1 = world.Create(801, new Position(4, 0, 4), Box(1, 1, 1));
         EntityHandle e2 = world.Create(802, new Position(12, 0, 4), Box(1, 1, 1));
         Check.True(e1 != default && e2 != default, "O04.capacity.create");
+        Check.Equal(world.Tick(0), TickStatus.Published, "publish.0");
         EntityHandle sentinel = new EntityHandle(new WorldSession(999, 1), 9, 9);
         ReadCount empty = world.GetVisible(observer, Span<EntityHandle>.Empty);
         Check.Equal(empty.Status, ReadStatus.InsufficientCapacity, "O04.capacity.emptyStatus");
@@ -43,6 +44,8 @@ internal static partial class CustomTests
         Check.Equal(invalid.Written, 0, "O04.invalid.defaultWritten");
         Check.Equal(invalid.Version, world.PublishedVersion, "O04.invalid.defaultVersion");
         Check.Equal(world.RemoveObserver(observer), WriteStatus.Queued, "O04.remove.status");
+        Check.Equal(world.GetState(observer, e1), Zone.Visible, "O04.remove.beforePublish");
+        Check.Equal(world.Tick(1), TickStatus.Published, "publish.1");
         ReadCount stale = world.GetVisible(observer, two);
         Check.Equal(stale.Status, ReadStatus.InvalidObserver, "O04.invalid.staleStatus");
         Check.Equal(stale.Required, 0, "O04.invalid.staleRequired");

@@ -10,11 +10,11 @@ internal static class Oracle
 {
     public const string FixtureHash = "1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3";
     public const string ObserverCampaignHash = "65f3407701164cae0a364b97b786e041b9b9250b7c78003486bf7a08ba49da5b";
-    public const string JointCampaignHash = "e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10";
-    public const string ObserverReferenceFramesHash = "89768e84df6914a0a121873fa5c6640db6cd986404e2db4df65c398567dffc0c";
-    public const string ObserverFishFramesHash = "6cfc091db7d8e44168ef2c61de38c6c6448a1ef089be49c7a88a741eed27f47a";
-    public const string JointReferenceFramesHash = "f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0";
-    public const string JointFishFramesHash = "b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56";
+    public const string JointCampaignHash = "65943b0b4457a279d0fbcba15745b19ae4c75f182d1602b1bb5734799cd2fd1f";
+    public const string ObserverReferenceFramesHash = "7ff3b136982a3df6282e0b201e654120853f10f37cc2bd6b6f7e811dc0ba7a57";
+    public const string ObserverFishFramesHash = "9ac398004fffdf0c6286184e54340136b7b8fb1ff5ef4e84e25e897adc1a75e5";
+    public const string JointReferenceFramesHash = "47b515f302787f99ecc0bc23b2b6e471354a9cf5c2e6fc995cd68fb81d582e65";
+    public const string JointFishFramesHash = "6219e004ed55a6da2ef7de163144253374310cb4df2f28e91478a56e1b4e0b99";
     public const string ReferenceProviderKind = "Reference";
     public const string FishProviderKind = "FishMMO";
     public const string ReferenceProviderId = "reference-deadline-m1";

@@ -24,6 +24,7 @@ internal static partial class CustomTests
         EntityHandle entity = world.Create(901, new Position(12, 0, 12), Box(1, 1, 1));
         entNames[entity] = "target";
         Check.True(entity != default, "O03.create");
+        Check.Equal(world.Tick(0), TickStatus.Published, "publish.0");
         Check.Equal(world.GetState(observer, entity), Zone.Visible, "O03.coarse.before");
         ExpectCells(world, entity, "O03.coarse.cells", (1, 1));
         Check.True(world.TryBuildPrecisionCoverage(entity, true, out PrecisionCoverage coverage), "O03.coverage.built");

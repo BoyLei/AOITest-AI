@@ -20,20 +20,26 @@ internal static class Program
         {
             fault = args[1];
         }
-        else if (args.Length != 0)
+        else if (args.Length != 0 && !(args.Length == 1 && args[0] == "--custom"))
         {
-            Console.Error.WriteLine("Usage: Independent [--fault <miss-jump-callback|wrong-zone-band|wrong-precision-layer>]");
+            Console.Error.WriteLine("Usage: Independent [--custom | --fault <miss-jump-callback|wrong-zone-band|wrong-precision-layer>]");
             return 2;
         }
         try
         {
+            if (args.Length == 1 && args[0] == "--custom")
+            {
+                CustomTests.RunAll();
+                Console.WriteLine("A21 OBSERVER CUSTOM PASS checks=" + Check.Count);
+                return 0;
+            }
             RunCampaigns(fault);
             RunDoubleWorldIsolation();
             CustomTests.RunAll();
             if (fault.Length > 0)
             {
                 Console.Error.WriteLine("A21 OBSERVER NEGATIVE " + fault + " HIT FAIL NOT_TRIGGERED");
-                return 1;
+                return 4;
             }
             Console.WriteLine("A21 OBSERVER PASS checks=" + Check.Count + " frames=" + framesRun + " fault=none");
             return 0;
@@ -42,6 +48,19 @@ internal static class Program
         {
             if (fault.Length > 0)
             {
+                string expected = fault switch
+                {
+                    "miss-jump-callback" => "obs.frame1.callbacks",
+                    "wrong-zone-band" => "obs.frame1.obsA.zones",
+                    "wrong-precision-layer" => "obs.frame0.precision[0].layer",
+                    _ => ""
+                };
+                string label = error.Message.Split(" expected=", StringSplitOptions.None)[0];
+                if (expected.Length == 0 || label != expected)
+                {
+                    Console.Error.WriteLine("A21 OBSERVER NEGATIVE MISMATCH " + fault + ": " + error.Message);
+                    return 5;
+                }
                 Console.Error.WriteLine("A21 OBSERVER NEGATIVE " + fault + " HIT FAIL " + error.Message);
             }
             else
@@ -66,14 +85,14 @@ internal static class Program
             driver.Run();
             framesRun += driver.Frames.Count;
             Check.Equal(driver.CampaignId, "observer", tag + ".campaignId");
-            Check.Equal(driver.CampaignHash, Oracle.ObserverCampaignHash, tag + ".observer.campaignHash");
             Check.Equal(driver.FixtureHash, Oracle.FixtureHash, tag + ".observer.fixtureHash");
-            Check.Equal(driver.FramesHash, fish ? Oracle.ObserverFishFramesHash : Oracle.ObserverReferenceFramesHash, tag + ".observer.framesHash");
             Check.Equal(driver.Frames.Count, 7, tag + ".observer.frameCount");
             List<FrameData> expected = OracleCampaign.ObserverCampaign(fish);
             List<FrameData> actual = ExtractFrames(driver, fault);
             Compare.Campaign(expected, actual);
             ExpectCallbackIntegrity("observer." + tag, actual);
+            Check.Equal(driver.CampaignHash, Oracle.ObserverCampaignHash, tag + ".observer.campaignHash");
+            Check.Equal(driver.FramesHash, fish ? Oracle.ObserverFishFramesHash : Oracle.ObserverReferenceFramesHash, tag + ".observer.framesHash");
         }
         foreach (bool fish in new[] { false, true })
         {
@@ -82,14 +101,14 @@ internal static class Program
             driver.Run();
             framesRun += driver.Frames.Count;
             Check.Equal(driver.CampaignId, "joint", tag + ".campaignId");
-            Check.Equal(driver.CampaignHash, Oracle.JointCampaignHash, tag + ".joint.campaignHash");
             Check.Equal(driver.FixtureHash, Oracle.FixtureHash, tag + ".joint.fixtureHash");
-            Check.Equal(driver.FramesHash, fish ? Oracle.JointFishFramesHash : Oracle.JointReferenceFramesHash, tag + ".joint.framesHash");
             Check.Equal(driver.Frames.Count, 18, tag + ".joint.frameCount");
             List<FrameData> expected = OracleCampaign.JointCampaign(fish);
             List<FrameData> actual = ExtractFrames(driver, fault);
             Compare.Campaign(expected, actual);
             ExpectCallbackIntegrity("joint." + tag, actual);
+            Check.Equal(driver.CampaignHash, Oracle.JointCampaignHash, tag + ".joint.campaignHash");
+            Check.Equal(driver.FramesHash, fish ? Oracle.JointFishFramesHash : Oracle.JointReferenceFramesHash, tag + ".joint.framesHash");
         }
     }
 

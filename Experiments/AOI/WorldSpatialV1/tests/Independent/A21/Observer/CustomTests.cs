@@ -150,9 +150,12 @@ internal static partial class CustomTests
         Check.True(jia != default && yi != default, "O01.register");
         (HashSet<CellKey> jiaV, HashSet<CellKey> jiaU) = Oracle.ResolveView(jiaView);
         (HashSet<CellKey> yiV, HashSet<CellKey> yiU) = Oracle.ResolveView(yiView);
+        Check.Equal(world.Tick(0), TickStatus.Published, "baseline.register");
         EntityHandle boss = world.Create(501, new Position(16, 0, 4), Box(15, 1, 1));
         entNames[boss] = "boss";
         Check.True(boss != default, "O01.create");
+        Check.Equal(world.GetState(jia, boss), Zone.NotFound, "O01.beforeTick.invisible");
+        Check.Equal(world.Tick(1), TickStatus.Published, "publish.1");
         ExpectCells(world, boss, "O01.g12", (1, 0), (2, 0));
         Check.Equal(Oracle.ZoneOf(new HashSet<CellKey> { new(IndexLayer.Coarse, 1, 0), new(IndexLayer.Coarse, 2, 0) }, jiaV, jiaU), world.GetState(jia, boss).ToString(), "O01.init.jia.zone");
         Check.Equal(Oracle.ZoneOf(new HashSet<CellKey> { new(IndexLayer.Coarse, 1, 0), new(IndexLayer.Coarse, 2, 0) }, yiV, yiU), world.GetState(yi, boss).ToString(), "O01.init.yi.zone");
@@ -165,12 +168,14 @@ internal static partial class CustomTests
         Check.True(initYi.Changes.Count == 1 && initYi.Changes[0].OldZone == "Hidden" && initYi.Changes[0].NewZone == "Preload", "O01.init.yi.change");
         recorder.Clear();
         Check.Equal(world.SetPosition(boss, new Position(24, 0, 4)), WriteStatus.Queued, "O01.move1.status");
+        Check.Equal(world.Tick(2), TickStatus.Published, "publish.2");
         ExpectCells(world, boss, "O01.g23", (2, 0), (3, 0));
         Check.Equal(recorder.Batches.Count, 0, "O01.move1.noEvent");
         Check.Equal(world.GetState(jia, boss), Zone.Visible, "O01.move1.jia");
         Check.Equal(world.GetState(yi, boss), Zone.Preload, "O01.move1.yi");
         long versionBefore = world.PublishedVersion;
         Check.Equal(world.SetPosition(boss, new Position(32, 0, 4)), WriteStatus.Queued, "O01.move2.status");
+        Check.Equal(world.Tick(3), TickStatus.Published, "publish.3");
         ExpectCells(world, boss, "O01.g34", (3, 0), (4, 0));
         Check.Equal(world.GetState(jia, boss), Zone.Preload, "O01.move2.jia");
         Check.Equal(world.GetState(yi, boss), Zone.Visible, "O01.move2.yi");
