@@ -5,7 +5,7 @@ using System.Text;
 
 namespace WorldSpatial.V1.Benchmarks.Cloud;
 
-/// <summary>会话运行前后钩子事件：供编排器在真实世界测量块之外采样 Mac 环境与运行清单，不改变帧计时。</summary>
+/// <summary>会话运行前后钩子事件：供编排器在真实世界测量块之外采样环境与运行清单，不改变帧计时。</summary>
 public sealed class BenchmarkRunBoundary
 {
     public BenchmarkRunBoundary(string runId, string arm, bool warmup, int round, string phase, RunReceipt? receipt)
@@ -383,7 +383,9 @@ public sealed class BenchmarkOrchestrationPlan
 public static class BenchmarkFullP01
 {
     public const string PlanName = "A22-P01-full-v2";
-    public const string EnvironmentClass = "local-mac-not-cloud";
+    public static string EnvironmentClass { get; } = OperatingSystem.IsLinux()
+        ? (Environment.GetEnvironmentVariable("A22_ENVIRONMENT_CLASS") == "cloud-linux" ? "cloud-linux" : "linux")
+        : OperatingSystem.IsMacOS() ? "local-mac-not-cloud" : "other";
     public const int ScenarioCount = 48;
     public const int RunsPerScenario = 8;
     public const int TotalRuns = 384;

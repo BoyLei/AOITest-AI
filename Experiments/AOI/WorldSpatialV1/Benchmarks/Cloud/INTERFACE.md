@@ -75,12 +75,12 @@ dotnet "$cloud/Recompute/bin/Release/net10.0/Recompute.dll" --session A22-smoke
 
 ## 5.1 全量 P01 编排与可校验续跑
 
-[固定计划 `BenchmarkFullP01.Plan`](BenchmarkOrchestrationPlan.cs#L382-L409) `A22-P01-full-v2` 按目录顺序执行 48 个场景。每场景两臂各 1 轮预热、3 轮测量，共 8 次。全量为 **384 次**（96 次预热、288 次测量）。`plan-manifest.json`（`A22-P01-Manifest-v2`）绑定清单、顺序、配置和夹具哈希。当前环境标识为 `local-mac-not-cloud`。
+[固定计划 `BenchmarkFullP01.Plan`](BenchmarkOrchestrationPlan.cs#L382-L411) `A22-P01-full-v2` 按目录顺序执行 48 个场景。每场景两臂各 1 轮预热、3 轮测量，共 8 次。全量为 **384 次**（96 次预热、288 次测量）。`plan-manifest.json`（`A22-P01-Manifest-v2`）绑定清单、顺序、配置和夹具哈希。Linux 默认标识为 `linux`，云端 Linux 在计划与运行时均设置 `A22_ENVIRONMENT_CLASS=cloud-linux`。macOS 沿用 `local-mac-not-cloud`，其他系统标为 `other`。环境标识参与清单哈希，不同环境使用独立证据目录。
 
 - CLI：`BenchmarkRunner --orchestrate --plan --out <目录> [--source-root <路径>]` 只读预检，逐场景输出 `skip/run/rerun/blocked` 与原因，不创建/修改任何文件；`BenchmarkRunner --orchestrate --run --out <目录> ...` 串行执行并支持断点续跑。若任一请求臂 Blocked 且存在待运行场景，run 在创建任何世界/写入前以 exit3 拒绝。
 - 每个场景独立目录 `<out>/<scenarioId>/`：`session.json`、每运行 `receipt.json/trace.jsonl/run.log`、`recomputed.json/txt/sha256`、`environment-samples.jsonl` 与 `scenario-manifest.json`。场景 manifest 绑定 plan/manifestHash、源树哈希、fixture/script、预期/实际运行 ID 与 provider ID/顺序、全部证据文件哈希、环境采样哈希与计时分离。根目录 `progress.json` 原子写入（temp+move）记录固定场景状态、完成列表、当前/下一场景、开始/结束/耗时、实际运行清单（每场景+全局扁平）、环境采样引用与校验结果；`orchestration-audit.jsonl` 追加审计事件。
 - [续跑校验](BenchmarkOrchestrator.cs#L355-L584) 重新核对计划、源树、夹具、脚本、双臂顺序、回执中的开关和实际后端、文件及环境采样哈希、计时与进度，并独立复算比对已存的三份输出。证据完整且一致才跳过。缺失进度时可采纳校验通过的场景。执行模式将不完整或损坏的场景目录移入 `quarantine/` 后重跑。[全局清单或进度配置不匹配](BenchmarkOrchestrator.cs#L1386-L1430) 时返回 `Invalid`（退出码 4），不覆盖原目录。
-- 环境与开销分离：`BenchmarkEnvironmentSampler` 在场景前/后与每次运行前/后记录 loadavg、活跃进程数/前三个进程工作集名、可观测 `pmset -g therm`（不杀进程、不抢占），运行中后台低开销轮询 loadavg；采样自身毫秒开销单列。场景 manifest `timings` 分离 `fixturePreparationSeconds`、`buildFirstFrameMs`（First 建场帧）、`measurementWarmupMs`/`measurementFormalMs`（非首帧测量）、`traceAlgorithmMs`（trace 帧时长合计，保持原测量口径）、`sessionWallSeconds`、`verificationSeconds`（复算/哈希/manifest/校验）、`environmentSamplingOverheadMs`、`totalScenarioWallSeconds` 与 `orchestrationOutsideTraceSeconds`；验证/日志/采样不进入帧计时，首帧仍留在 trace 且另列，不宣称稳定加速。
+- 环境与开销分离：`BenchmarkEnvironmentSampler` 在场景前/后与每次运行前/后记录 loadavg、活跃进程数/前三个进程工作集名、macOS 上可观测的 `pmset -g therm`（不杀进程、不抢占），运行中后台低开销轮询 loadavg；采样自身毫秒开销单列。场景 manifest `timings` 分离 `fixturePreparationSeconds`、`buildFirstFrameMs`（First 建场帧）、`measurementWarmupMs`/`measurementFormalMs`（非首帧测量）、`traceAlgorithmMs`（trace 帧时长合计，保持原测量口径）、`sessionWallSeconds`、`verificationSeconds`（复算/哈希/manifest/校验）、`environmentSamplingOverheadMs`、`totalScenarioWallSeconds` 与 `orchestrationOutsideTraceSeconds`；验证/日志/采样不进入帧计时，首帧仍留在 trace 且另列，不宣称稳定加速。
 
 ## 6. 验收状态
 
