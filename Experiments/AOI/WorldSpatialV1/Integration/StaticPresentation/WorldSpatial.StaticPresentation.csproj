@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../../PresentationBoundary/WorldSpatial.A17.csproj" />
+    <Compile Include="DualStreamObserverBinding.cs" />
+  </ItemGroup>
+</Project>

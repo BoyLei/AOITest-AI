@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.StaticIndex;
 
@@ -8,6 +9,7 @@ namespace WorldSpatial.V1.Presentation
     public sealed class StaticZonePresentationBoundary
     {
         private readonly IStaticZoneTransitionConsumer consumer;
+        private readonly Dictionary<ObserverHandle, long> lastVersions = new();
 
         public StaticZonePresentationBoundary(IStaticZoneTransitionConsumer consumer)
         {
@@ -18,7 +20,8 @@ namespace WorldSpatial.V1.Presentation
         /// 接收一批已发布变化，先验证整个批次，再按输入顺序交付非同区的独立值副本。
         /// 输入跨度在同步调用期间借用，调用方须保持它不变；消费者可以保留输出值。
         /// 非法输入整批拒绝；消费者自身异常原样传播，不回滚已交付项。
-        /// 本卡仅处理 typed 批次的验证和交付，不承担水位、版本去重或双流组合。
+        /// 每观察者的本流水位独立，重复或更旧的版本整批忽略；完成校验后先记水位，
+        /// 再交付各值。消费者异常不回拨水位，不补发。
         /// </summary>
         public void OnZoneBatch(ObserverHandle observer, long version, ReadOnlySpan<StaticZoneChange> changes)
         {
@@ -30,6 +33,11 @@ namespace WorldSpatial.V1.Presentation
             if (version < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(version));
+            }
+
+            if (lastVersions.TryGetValue(observer, out long last) && version <= last)
+            {
+                return;
             }
 
             for (int i = 0; i < changes.Length; i++)
@@ -46,6 +54,7 @@ namespace WorldSpatial.V1.Presentation
                 }
             }
 
+            lastVersions[observer] = version;
             for (int i = 0; i < changes.Length; i++)
             {
                 StaticZoneChange change = changes[i];
