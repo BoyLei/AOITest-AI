@@ -121,14 +121,14 @@ public sealed partial class DeadlineAoiHost
             {
                 InvalidateExplicitCoverage(entity);
                 return RearmFromCertificate(entity, result.Certificate)
-                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
+                    && PublishMotionCellChanges(entity, before)
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.AppliedNoWindow:
             {
                 InvalidateExplicitCoverage(entity);
                 return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
-                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
+                    && PublishMotionCellChanges(entity, before)
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.InvalidInput:
@@ -139,6 +139,13 @@ public sealed partial class DeadlineAoiHost
             default:
                 return WriteStatus.Conflict;
         }
+    }
+
+    /// <summary>换计划并同步路由后，只有同一起点且等长的只读格跨度才直接视为空差量。</summary>
+    private bool PublishMotionCellChanges(EntityHandle entity, ReadOnlySpan<CellKey> before)
+    {
+        ReadOnlySpan<CellKey> after = ReadObserverCells(entity);
+        return before == after || PublishMembershipChanges(DiffCells(entity, before, after));
     }
 
     /// <summary>真实运动失效：经 A10 撤旧证、作废旧预约并以当前实际值保守重核，清旧计划并发布实际差量，无向前窗口。</summary>
