@@ -335,7 +335,7 @@ public sealed partial class DeadlineAoiHost
                     break;
                 case PublicBatchKind.SetPosition:
                 {
-                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
                     {
                         return false;
                     }
@@ -349,7 +349,7 @@ public sealed partial class DeadlineAoiHost
                 }
                 case PublicBatchKind.SetShape:
                 {
-                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
                     {
                         return false;
                     }
@@ -364,7 +364,7 @@ public sealed partial class DeadlineAoiHost
                 }
                 case PublicBatchKind.SetOrientation:
                 {
-                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform))
+                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
                     {
                         return false;
                     }
@@ -403,7 +403,7 @@ public sealed partial class DeadlineAoiHost
     }
 
     private bool ResolveSimulated(EntityHandle entity, Dictionary<EntityHandle, SimulatedTransform> transforms,
-        out SimulatedTransform transform)
+        out SimulatedTransform transform, bool cacheOnRead = true)
     {
         if (transforms.TryGetValue(entity, out transform))
         {
@@ -417,7 +417,11 @@ public sealed partial class DeadlineAoiHost
                 Rotation = state.Orientation,
                 Position = state.Position
             };
-            transforms[entity] = transform;
+            // 变换命令在校验成功后写入新值，避免在同一键上先写旧值。
+            if (cacheOnRead)
+            {
+                transforms[entity] = transform;
+            }
             return true;
         }
         transform = new SimulatedTransform { Rotation = Rotation.Identity };
