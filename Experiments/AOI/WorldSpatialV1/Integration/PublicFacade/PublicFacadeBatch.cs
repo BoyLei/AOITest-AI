@@ -238,7 +238,7 @@ public sealed partial class DeadlineAoiHost
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
-            bool observerChanged = HasEffectiveObserverChange(operations);
+            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
             bool versionChanged = false;
             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
