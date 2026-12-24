@@ -361,7 +361,8 @@ public sealed class FatRegionBackend
     }
 
     /// <summary>
-    /// 更新有效运动计划并按有效运动/期限生成扫掠 P：P 全在 A 内保留 A/G；合并整盒全格都在 G 内才扩 A；
+    /// 按有效运动计划和期限生成扫掠 P。仅预测越出格域时，保留计划和实际覆盖，复查预约立即到期。
+    /// P 全在 A 内保留 A/G；合并整盒全格都在 G 内才扩 A；
     /// 否则只截断扩到可证 G 边界并预约最早边界复查。整个过程绝不写正式桶。相同计划重复提交为无变化幂等。
     /// </summary>
     public FatRegionResult ApplyMotion(EntityHandle entity, MotionPlan plan, long nowTick)
@@ -670,7 +671,9 @@ public sealed class FatRegionBackend
             return false;
         }
         WorldBounds sweep = SweepBounds(region.TightBounds, plan.VelocityPerSecond, horizonSeconds);
-        if (!sweep.IsValid)
+        if (!sweep.IsValid ||
+            !IsPointCellRepresentable(sweep.MinX) || !IsPointCellRepresentable(sweep.MaxX) ||
+            !IsPointCellRepresentable(sweep.MinZ) || !IsPointCellRepresentable(sweep.MaxZ))
         {
             region.NextCheckTick = nowTick;
             dueTick = nowTick;
@@ -727,6 +730,14 @@ public sealed class FatRegionBackend
         region.NextCheckTick = due;
         dueTick = due;
         return true;
+    }
+
+    // 与 WorldConventions.PointCell 保持相同的向下取整和负数下溢规则，转型前检查范围。
+    private bool IsPointCellRepresentable(double value)
+    {
+        double quotient = value / settings.CellWidth;
+        double cell = quotient == 0 && value < 0 ? -1 : Math.Floor(quotient);
+        return cell >= int.MinValue && cell <= int.MaxValue;
     }
 
     private bool TryGetHorizonSeconds(MotionPlan plan, long nowTick, out long horizonTicks, out double horizonSeconds)

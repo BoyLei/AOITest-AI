@@ -63,18 +63,18 @@ public sealed partial class DeadlineAoiHost : IDisposable
     /// </summary>
     private sealed class SafetyGate
     {
-        private readonly WorldSession owner;
+        private readonly EntityDueBook dueBook;
         private readonly MovementInputStore movement;
         private readonly FatRegionBackend backend;
         private readonly SafetyWindowBook inner;
         private readonly bool predictionEnabled;
 
-        public SafetyGate(WorldSession owner, MovementInputStore movement, FatRegionBackend backend, RegionLimits regions, bool predictionEnabled)
+        public SafetyGate(EntityDueBook dueBook, MovementInputStore movement, FatRegionBackend backend, SafetyWindowBook inner, bool predictionEnabled)
         {
-            this.owner = owner;
+            this.dueBook = dueBook;
             this.movement = movement;
             this.backend = backend;
-            this.inner = new SafetyWindowBook(owner, movement, backend, regions);
+            this.inner = inner;
             this.predictionEnabled = predictionEnabled;
         }
 
@@ -136,7 +136,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return inner.TryGetCertificate(entity, out certificate);
         }
 
-        internal void BeginCertificateTransaction() => inner.BeginCertificateTransaction();
+        internal long TickBeforeTransaction { get; private set; }
+
+        internal void BeginCertificateTransaction()
+        {
+            // 提交中 A10 公开读仍返回旧证，判证时刻也要停在本批推进时间轮之前。
+            TickBeforeTransaction = dueBook.NowTick;
+            inner.BeginCertificateTransaction();
+        }
 
         internal void CompleteCertificateTransaction() => inner.CompleteCertificateTransaction();
 
@@ -144,7 +151,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
         private SafetyOperationResult ApplyMotionChangeWithoutPrediction(EntityHandle entity, MotionPlan plan, long nowTick)
         {
-            if (entity.Owner != owner || entity.Slot < 0 || entity.Generation <= 0)
+            if (entity.Owner != dueBook.Owner || entity.Slot < 0 || entity.Generation <= 0)
             {
                 return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
             }
@@ -265,8 +272,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         backend = new FatRegionBackend(owner, membership, geometry, settings);
         movement = new MovementInputStore(owner, this.options.Capacity);
         denseRows = new DenseHandleRows(movement.Handles, this.options.Capacity);
-        safety = new SafetyGate(owner, movement, backend, regions, this.options.PredictionEnabled);
+        var safetyWindows = new SafetyWindowBook(owner, movement, backend, regions);
         dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes);
+        safety = new SafetyGate(dueBook, movement, backend, safetyWindows, this.options.PredictionEnabled);
         publication = SpatialPublication.Create(owner, journalCapacity);
         memberSource = new PublicationMemberSource(publication);
         subscriptions = new ObserverSubscriptionRegistry(owner, this.options.CellWidth, memberSource, IsLiveEntity, this.options.Layer);
@@ -461,6 +469,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         movement.Commit();
         precision.InvalidateEntity(entity);
+        // 观察者注销可能已移除所有精判结果，实体退役时仍须释放其独立缓存的 Body。
+        precision.Geometry.Invalidate(entity);
         RemoveLiveEntity(entity);
         return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
     }
@@ -734,11 +744,24 @@ public sealed partial class DeadlineAoiHost : IDisposable
         return dueBook.TryGetAppointment(entity, out appointment);
     }
 
-    /// <summary>查询当前有效安全证书；无有效证书返回 false。</summary>
+    /// <summary>按已提交时钟查询安全证书，含签发刻、不含到期刻。失败返回 false 和默认值，保留快照存证。</summary>
     public bool TryGetCertificate(EntityHandle entity, out SafetyCertificate certificate)
     {
         ThrowIfDisposed();
-        return safety.TryGetCertificate(entity, out certificate);
+        certificate = default;
+        if (!safety.TryGetCertificate(entity, out SafetyCertificate stored) || stored.Entity != entity)
+        {
+            return false;
+        }
+        long tick = atomicHostActive && (atomicDomains & AtomicDomain.Safety) != AtomicDomain.None
+            ? safety.TickBeforeTransaction
+            : dueBook.NowTick;
+        if (tick < stored.IssuedTick || tick >= stored.ExpiresTick)
+        {
+            return false;
+        }
+        certificate = stored;
+        return true;
     }
 
     /// <summary>查询独立观察者对实体当前已归约粗区带；无效观察者或非活体/旧代实体返回 false。</summary>

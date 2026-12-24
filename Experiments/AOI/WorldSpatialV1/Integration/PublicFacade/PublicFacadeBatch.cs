@@ -608,21 +608,30 @@ public sealed partial class DeadlineAoiHost
         }
         if (!movement.TryGetLatest(op.Entity, out EntitySnapshot staged))
         {
-            movement.AbortPending();
+            if (!atomicHostActive)
+            {
+                movement.AbortPending();
+            }
             return false;
         }
         RealPose pose = ToRealPose(op.Entity, staged);
         FatRegionResult registered = backend.Register(op.Entity, pose, op.Shape, null, dueBook.NowTick);
         if (registered.Outcome != FatRegionOutcome.Registered)
         {
-            movement.AbortPending();
+            if (!atomicHostActive)
+            {
+                movement.AbortPending();
+            }
             return false;
         }
         int row = denseRows.Count;
         if (!movement.Handles.StageRemap(op.Entity, row))
         {
-            backend.Remove(op.Entity);
-            movement.AbortPending();
+            if (!atomicHostActive)
+            {
+                backend.Remove(op.Entity);
+                movement.AbortPending();
+            }
             return false;
         }
         movement.Commit();
