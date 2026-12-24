@@ -22,7 +22,7 @@ internal static class ScenariosOff
         RunOffMotion(provider, tag);
         RunOffOrdinary(provider, tag);
         RunOffStagedLifecycle(provider, tag);
-        RunOffReuseFallback(provider, tag);
+        RunOffReuseFish(provider, tag);
     }
 
     private static DeadlineAoiHost NewHost(DeadlineProviderKind provider, int scenario, DeadlineHostOptions options)
@@ -437,7 +437,7 @@ internal static class ScenariosOff
             "disposedTick=" + disposedTick + ";disposedAdd=" + disposedAdd);
     }
 
-    public static void RunOffReuseFallback(DeadlineProviderKind provider, string tag)
+    public static void RunOffReuseFish(DeadlineProviderKind provider, string tag)
     {
         using DeadlineAoiHost host = NewHost(provider, 33, Fixture.OffOptions());
         EntityHandle oldHandle = host.Add(601, new Position(7.0, 0.0, 4.0), box);
@@ -459,22 +459,44 @@ internal static class ScenariosOff
         AssertNoResidue(host, newHandle, "off." + tag + ".residue.afterReuse");
 
         WriteStatus motion = host.SetMotion(newHandle, Fixture.PlanForOffApply(Fixture.Plan1()));
-        DueFallbackResult fallback = host.FallbackToReference();
+        long nowAt100 = host.NowTick;
+        bool fishAt100 = host.ProviderKind == provider && host.ProviderKind == DeadlineProviderKind.FishMMO
+            && host.ProviderId == DeadlineProviders.GetProviderId(provider) && nowAt100 == 100;
+        bool snapAt100 = host.TryGetPublishedEntity(newHandle, out HostEntitySnapshot snapMotion);
+        bool planAt100 = snapAt100 && snapMotion.HasPlan && Oracle.SamePlan(snapMotion.Plan, Fixture.Plan1())
+            && snapMotion.Plan.Trust == MotionTrust.GuaranteedLinear && snapMotion.ReservationDueTick == 300;
+        bool noPredictionAt100 = host.BoundaryPredictionCount == 0 && host.IssuedCertificateCount == 0 && host.CertificateCount == 0
+            && !host.TryGetCertificate(newHandle, out _) && !host.TryGetAppointment(newHandle, out _)
+            && host.ProcessedDueCount == 0 && host.PoseOnlySampleCount == 0 && host.RejectedDue == 0;
+        long versionBeforeTick = host.PublishedVersion;
         HostTickResult tick300 = host.Tick(300);
-        bool newSnap = host.TryGetPublishedEntity(newHandle, out HostEntitySnapshot snapAfter) && snapAfter.HasPlan
+        bool snapAt300 = host.TryGetPublishedEntity(newHandle, out HostEntitySnapshot snapAfter);
+        bool planAt300 = snapAt300 && snapAfter.HasPlan && Oracle.SamePlan(snapAfter.Plan, Fixture.Plan1())
             && snapAfter.Plan.Trust == MotionTrust.GuaranteedLinear && snapAfter.ReservationDueTick == 300;
-        Check.Assert(motion == WriteStatus.Queued && fallback.Status == FallbackStatus.Rebuilt
-            && fallback.ProviderId == DeadlineProviders.ReferenceProviderId && fallback.AppointmentCount == 0
-            && fallback.TicketCount == 0 && fallback.ImmediateCount == 0 && fallback.NowTick == 100
-            && host.ProviderKind == DeadlineProviderKind.Reference && tick300.Status == HostTickStatus.Advanced
-            && tick300.ProcessedDue == 0 && host.ProcessedDueCount == 0 && newSnap,
-            "off." + tag + ".fallback.noAppointmentsZeroAndStaysOff",
-            "motion=" + motion + ";fallback=" + fallback.Status + ":" + fallback.ProviderId
-            + ";appts=" + fallback.AppointmentCount.ToString(CultureInfo.InvariantCulture)
-            + ";tickets=" + fallback.TicketCount.ToString(CultureInfo.InvariantCulture)
-            + ";nowTick=" + fallback.NowTick.ToString(CultureInfo.InvariantCulture)
-            + ";resDue=" + (newSnap ? snapAfter.ReservationDueTick.ToString(CultureInfo.InvariantCulture) : "missing"));
-        AssertNoResidue(host, newHandle, "off." + tag + ".residue.afterFallback");
+        bool fishAt300 = host.ProviderKind == provider && host.ProviderKind == DeadlineProviderKind.FishMMO
+            && host.ProviderId == DeadlineProviders.GetProviderId(provider) && host.NowTick == 300;
+        Check.Assert(motion == WriteStatus.Queued && fishAt100 && planAt100 && noPredictionAt100
+            && tick300.Status == HostTickStatus.Advanced && tick300.ProcessedDue == 0 && fishAt300 && planAt300
+            && host.ProcessedDueCount == 0 && host.PublishedVersion == versionBeforeTick
+            && host.BoundaryPredictionCount == 0 && host.IssuedCertificateCount == 0 && host.CertificateCount == 0
+            && !host.TryGetCertificate(newHandle, out _) && !host.TryGetAppointment(newHandle, out _),
+            "off." + tag + ".fishContinue.planKeptFishNoPredictionNoAppointment",
+            "motion=" + motion + ";fish100=" + fishAt100 + ";now100=" + nowAt100.ToString(CultureInfo.InvariantCulture)
+            + ";hasPlan=" + planAt100
+            + ";plan=" + (snapAt100 && snapMotion.HasPlan ? Format.PlanText(snapMotion.Plan) : "missing")
+            + ";resDue=" + (snapAt100 ? snapMotion.ReservationDueTick.ToString(CultureInfo.InvariantCulture) : "missing")
+            + ";noPrediction=" + noPredictionAt100
+            + ";tick300=" + tick300.Status + ":" + tick300.ProcessedDue.ToString(CultureInfo.InvariantCulture)
+            + ";now300=" + host.NowTick.ToString(CultureInfo.InvariantCulture)
+            + ";fish300=" + fishAt300 + ";provider=" + host.ProviderKind + ":" + host.ProviderId
+            + ";planKept=" + planAt300
+            + ";resDue300=" + (snapAt300 ? snapAfter.ReservationDueTick.ToString(CultureInfo.InvariantCulture) : "missing")
+            + ";version=" + host.PublishedVersion.ToString(CultureInfo.InvariantCulture)
+            + ";processed=" + host.ProcessedDueCount.ToString(CultureInfo.InvariantCulture)
+            + ";pred=" + host.BoundaryPredictionCount.ToString(CultureInfo.InvariantCulture)
+            + ";issued=" + host.IssuedCertificateCount.ToString(CultureInfo.InvariantCulture)
+            + ";cert=" + host.CertificateCount.ToString(CultureInfo.InvariantCulture));
+        AssertNoResidue(host, newHandle, "off." + tag + ".fishContinue.residue.afterTick300");
     }
 
     private static string ZoneText(DeadlineAoiHost host, ObserverHandle observer, EntityHandle entity)

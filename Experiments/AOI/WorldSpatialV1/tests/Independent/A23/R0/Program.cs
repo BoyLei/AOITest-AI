@@ -4,7 +4,7 @@ using WorldSpatial.V1.Deadline;
 
 namespace A23R0Independent;
 
-/// <summary>A23 R0 独立测试入口：固定输入双 provider 正控、On/Off 同脚本对照、A24/A21 公开入口与测试侧负控。</summary>
+/// <summary>A23 R0 独立测试入口：固定输入真实 FishMMO 正控、On/Off 同脚本对照、A24/A21 公开入口与测试侧负控。</summary>
 internal static class Program
 {
     private static int Main(string[] args)
@@ -50,7 +50,6 @@ internal static class Program
         Check.Note("FIXED_INPUT cellWidth=8 margin=0.25 ticksPerSecond=1000 predictionLimit=200 visible=200 preload=300 external=500 plan=v5 GuaranteedLinear validUntil=5000 rev=1 shape=Box1 positions=7.0+t*0.005->7.5->18.0 clock=FakeClock explicitTickOnly");
         DeadlineProviderKind[] providers = new[]
         {
-            DeadlineProviderKind.Reference,
             DeadlineProviderKind.FishMMO
         };
         try
@@ -61,7 +60,7 @@ internal static class Program
                 Check.BeginProvider(provider.ToString());
                 string providerId = DeadlineProviders.GetProviderId(provider);
                 Check.Note("PROVIDER_BEGIN kind=" + provider + " id=" + providerId + " version="
-                    + (provider == DeadlineProviderKind.FishMMO ? DeadlineProviders.FishMMOUpstreamCommit : Fixture.BaselineSha));
+                    + DeadlineProviders.FishMMOUpstreamCommit);
                 ScenariosOn.RunForProvider(provider);
                 ScriptComparison.RunForProvider(provider);
                 ScenariosOff.RunForProvider(provider);
@@ -69,7 +68,8 @@ internal static class Program
                 Check.Note("PROVIDER_RESULT kind=" + provider + " id=" + providerId + " assertions="
                     + Check.ProviderAssertions.ToString(CultureInfo.InvariantCulture));
             }
-            Check.Note("R0 PASS window=" + Fixture.WindowId + " product=" + Fixture.ProductSha + " providers=2 assertions="
+            Check.Note("R0 PASS window=" + Fixture.WindowId + " product=" + Fixture.ProductSha + " providers="
+                + providers.Length.ToString(CultureInfo.InvariantCulture) + " assertions="
                 + Check.AssertionCount.ToString(CultureInfo.InvariantCulture));
             Check.WriteReceipt("PASS", "");
             return 0;
