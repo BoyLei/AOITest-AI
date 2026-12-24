@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
 
-// 授权 A16 精判读账与 A23/A24 真实宿主的外层几何事务；不新增公开接口。
+// A08 复用本次重核的紧盒，A16 使用精判读账，A23/A24 管理外层几何事务。
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A08")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A16")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
@@ -57,6 +58,12 @@ public sealed class OnDemandGeometry
             throw new ArgumentOutOfRangeException(nameof(margin));
         }
         WorldBounds bounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+        return FinishRegistrationExtent(pose, bounds, margin);
+    }
+
+    /// <summary>调用方已校验姿态、形状与余量，并用同一姿态和形状计算了紧盒。扩展成功后才记一次登记。</summary>
+    internal RegistrationExtent FinishRegistrationExtent(RealPose pose, WorldBounds bounds, double margin)
+    {
         if (margin > 0)
         {
             bounds = bounds.Expand(margin);
