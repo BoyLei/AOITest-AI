@@ -14,6 +14,8 @@
     <Compile Include="I01Case.cs" />
     <Compile Include="I02Case.cs" />
     <Compile Include="I03Case.cs" />
+    <Compile Include="I04Case.cs" />
+    <Compile Include="Program.I04.cs" />
     <Compile Include="Program.I03.cs" />
     <Compile Include="Program.I02.cs" />
     <Compile Include="Program.P01.cs" />
@@ -22,6 +24,7 @@
     <ProjectReference Include="../../../Deadline/Providers/WorldSpatial.A11.csproj" />
     <ProjectReference Include="../../../Storage/Handles/WorldSpatial.Handles.csproj" />
     <ProjectReference Include="../../../Storage/Rows/WorldSpatial.A02.csproj" />
+    <ProjectReference Include="../../../MovementInput/WorldSpatial.A03.csproj" />
     <ProjectReference Include="../T04P01/Independent.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../T04P03/Independent.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../T04P04/Independent.csproj" ReferenceOutputAssembly="false" />
