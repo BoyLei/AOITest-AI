@@ -12,7 +12,7 @@ using WorldSpatial.V1.Storage.Handles;
 
 namespace WorldSpatial.T04T06.Independent
 {
-    /// <summary>冻结原子事务卡的根门禁；P00历史和Fish、I01/I02句柄、I03密集行、I04动作快照、P01真实前置校验、P03分类预物化、P04普通重入守卫。</summary>
+    /// <summary>冻结原子事务卡的根门禁；P00历史和Fish、I01/I02句柄、I03密集行、I04动作快照、P01真实前置校验、P03分类预物化、P04普通重入守卫、P05特殊控制重入守卫。</summary>
     internal static partial class Program
     {
         private const string PlanSha = "efec2c41ddf460cf7039ecc19c8452fee5dcae55fa4578352bbf4bd7d01fa726";
@@ -56,6 +56,8 @@ namespace WorldSpatial.T04T06.Independent
                         .Select(path => "../T04P03/Access/" + Path.GetFileName(path)))
                     .Concat(Directory.EnumerateFiles(Path.Combine(suiteRoot, "../T04P04"), "*", SearchOption.TopDirectoryOnly)
                         .Select(path => "../T04P04/" + Path.GetFileName(path)))
+                    .Concat(Directory.EnumerateFiles(Path.Combine(suiteRoot, "../T04P05"), "*", SearchOption.TopDirectoryOnly)
+                        .Select(path => "../T04P05/" + Path.GetFileName(path)))
                     .OrderBy(path => path, StringComparer.Ordinal).ToArray();
                 VerifyLeaves(root, Path.Combine(suiteRoot, "PRODUCT.sha256"), productPaths, "PRODUCT");
                 VerifyLeaves(suiteRoot, Path.Combine(suiteRoot, "SUITE.sha256"), suitePaths, "SUITE");
@@ -72,7 +74,13 @@ namespace WorldSpatial.T04T06.Independent
                 string card = flags["--card"];
                 Require(catalog.Contains(card, StringComparer.Ordinal), "N-P00.UNKNOWN_CARD");
                 Require(card != "S00" && card != "S01", "N-P00.RETIRED_CARD");
-                Require(card is "P00" or "I01" or "P01" or "I02" or "P03" or "I03" or "P04" or "I04", "N-P00.CARD_NOT_CONNECTED");
+                Require(card is "P00" or "I01" or "P01" or "I02" or "P03" or "I03" or "P04" or "I04" or "P05", "N-P00.CARD_NOT_CONNECTED");
+                if (card == "P05")
+                {
+                    Require(flags["--mode"] == "positive" && !flags.ContainsKey("--probe"), "N-P05.NO_ALTERNATE_ROUTE");
+                    return RunP05(root);
+                }
+
                 if (card == "I04")
                 {
                     Require(flags["--mode"] == "positive" && !flags.ContainsKey("--probe"), "N-I04.NO_NEGATIVE_ROUTE");
