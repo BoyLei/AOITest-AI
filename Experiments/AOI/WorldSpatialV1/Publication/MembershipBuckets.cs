@@ -72,12 +72,30 @@ public sealed class MembershipBuckets : ICellMembershipStore
 
     public int Count(CellKey cell)
     {
+        return FindMembers(cell)?.Count ?? 0;
+    }
+
+    /// <summary>单写者在同一次查桶中取得所需容量并完整复制。短缓冲不写入，版本由发布方提供。</summary>
+    internal ReadCount ReadCompleteCell(CellKey cell, Span<EntityHandle> destination, long version)
+    {
+        HashSet<EntityHandle>? members = FindMembers(cell);
+        int required = members?.Count ?? 0;
+        if (destination.Length < required)
+        {
+            return new ReadCount(ReadStatus.InsufficientCapacity, required, 0, version);
+        }
+        int written = members is null ? 0 : CopyFromBucket(cell, members, destination);
+        return new ReadCount(ReadStatus.Complete, required, written, version);
+    }
+
+    private HashSet<EntityHandle>? FindMembers(CellKey cell)
+    {
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A18", 1);
         CountLayer(cell.Layer, "Layer.A18.Read.Count.Fine", "Layer.A18.Read.Count.Coarse",
             "Layer.A18.Read.Count.Large", "Layer.A18.Read.Count.Static", "Layer.A18.Read.Count.Other");
 #endif
-        return buckets.TryGetValue(cell, out HashSet<EntityHandle>? members) ? members.Count : 0;
+        return buckets.TryGetValue(cell, out HashSet<EntityHandle>? members) ? members : null;
     }
 
     public int CopyMembers(CellKey cell, Span<EntityHandle> destination)
@@ -91,6 +109,11 @@ public sealed class MembershipBuckets : ICellMembershipStore
         {
             return 0;
         }
+        return CopyFromBucket(cell, members, destination);
+    }
+
+    private static int CopyFromBucket(CellKey cell, HashSet<EntityHandle> members, Span<EntityHandle> destination)
+    {
         int written = 0;
         foreach (EntityHandle entity in members)
         {
