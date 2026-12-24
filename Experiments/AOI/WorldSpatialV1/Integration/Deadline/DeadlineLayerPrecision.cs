@@ -69,6 +69,8 @@ public sealed partial class DeadlineAoiHost
     private readonly Dictionary<EntityHandle, LayerCoverageState> layerStates = new();
     private readonly HashSet<EntityHandle> liveEntities = new();
     private readonly List<PendingOperation> pendingOps = new();
+    // 仅本批已受理的运动修订，不是生命周期水位；避免逐条回扫全部暂存命令。
+    private readonly Dictionary<EntityHandle, long> pendingMotionRevisions = new();
     private long layerCoverageApplies;
     private long largeObserverDiffs;
     private bool batchApplying;
@@ -159,16 +161,25 @@ public sealed partial class DeadlineAoiHost
     public WriteStatus StageSetMotion(EntityHandle entity, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (!liveEntities.Contains(entity) || !movement.TryGetPublished(entity, out _))
+        if (!liveEntities.Contains(entity) || !movement.TryGetPublished(entity, out EntitySnapshot current))
         {
             return WriteStatus.InvalidHandle;
         }
-        if (!IsValidMotionPlan(plan))
+        if (!IsValidMotionPlan(plan) ||
+            IsOlderMotionRevision(current.HasMotionPlan ? current.MotionPlan.Revision : null, plan) ||
+            (pendingMotionRevisions.TryGetValue(entity, out long accepted) && IsOlderMotionRevision(accepted, plan)))
         {
             return WriteStatus.InvalidInput;
         }
         pendingOps.Add(new PendingOperation { Kind = PendingKind.SetMotion, Entity = entity, Plan = plan });
+        pendingMotionRevisions[entity] = plan.Revision;
         return WriteStatus.Queued;
+    }
+
+    private void ClearHostPendingOperations()
+    {
+        pendingOps.Clear();
+        pendingMotionRevisions.Clear();
     }
 
     /// <summary>暂存实体注销，不立即清理成员/面票。</summary>
@@ -230,6 +241,39 @@ public sealed partial class DeadlineAoiHost
         {
             return new HostBatchCommitResult(validation, 0, publication.PublishedVersion);
         }
+        long oldVersion = publication.PublishedVersion;
+        bool committed = false;
+        try
+        {
+            BeginHostCommitScope();
+            HostBatchCommitResult result = ApplyPendingBatch();
+            if (result.Status != HostBatchStatus.Committed)
+            {
+                return new HostBatchCommitResult(result.Status, 0, oldVersion);
+            }
+            InstallHostIdentity();
+            committed = true;
+            CompleteHostCommitScope();
+            return result;
+        }
+        finally
+        {
+            if (!committed)
+            {
+                try
+                {
+                    RollbackHostCommitScope();
+                }
+                finally
+                {
+                    ClearHostPendingOperations();
+                }
+            }
+        }
+    }
+
+    private HostBatchCommitResult ApplyPendingBatch()
+    {
         Dictionary<EntityHandle, CellKey[]> before = new();
         List<EntityHandle> affected = new();
         for (int i = 0; i < pendingOps.Count; i++)
@@ -323,7 +367,7 @@ public sealed partial class DeadlineAoiHost
         }
         if (applied != HostBatchStatus.Committed)
         {
-            pendingOps.Clear();
+            ClearHostPendingOperations();
             return new HostBatchCommitResult(applied, 0, publication.PublishedVersion);
         }
         List<CellDelta> changes = new();
@@ -335,7 +379,7 @@ public sealed partial class DeadlineAoiHost
             EntityHandle entity = affected[i];
             changes.AddRange(DiffCells(entity, before[entity], GetObserverCells(entity)));
         }
-        pendingOps.Clear();
+        ClearHostPendingOperations();
         bool published = PublishBatchAtomic(changes, updates, out int changeCount);
         if (!published)
         {
@@ -662,6 +706,7 @@ public sealed partial class DeadlineAoiHost
         Dictionary<EntityHandle, ShapeConfig> shapes = new();
         Dictionary<EntityHandle, Rotation> rotations = new();
         Dictionary<EntityHandle, Position> positions = new();
+        Dictionary<EntityHandle, long> motionRevisions = null;
         for (int i = 0; i < pendingOps.Count; i++)
         {
 #if C2_ATOMIC_TEST
@@ -677,7 +722,8 @@ public sealed partial class DeadlineAoiHost
                 }
                 continue;
             }
-            if (!liveEntities.Contains(op.Entity) || removed.Contains(op.Entity) || !movement.TryGetPublished(op.Entity, out _))
+            if (!liveEntities.Contains(op.Entity) || removed.Contains(op.Entity) ||
+                !movement.TryGetPublished(op.Entity, out EntitySnapshot published))
             {
                 return HostBatchStatus.InvalidHandle;
             }
@@ -702,10 +748,15 @@ public sealed partial class DeadlineAoiHost
                     break;
                 }
                 case PendingKind.SetMotion:
-                    if (!IsValidMotionPlan(op.Plan))
+                    // 如直接调用在暂存后已成功换了计划，仍按当前正式值与本批顺序预检，不能写到一半才拒绝。
+                    motionRevisions ??= new Dictionary<EntityHandle, long>();
+                    if (!IsValidMotionPlan(op.Plan) ||
+                        IsOlderMotionRevision(published.HasMotionPlan ? published.MotionPlan.Revision : null, op.Plan) ||
+                        (motionRevisions.TryGetValue(op.Entity, out long accepted) && IsOlderMotionRevision(accepted, op.Plan)))
                     {
                         return HostBatchStatus.InvalidInput;
                     }
+                    motionRevisions[op.Entity] = op.Plan.Revision;
                     break;
                 case PendingKind.Remove:
                     removed.Add(op.Entity);
@@ -789,6 +840,12 @@ public sealed partial class DeadlineAoiHost
     private static bool IsFinite(Position position)
     {
         return double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z);
+    }
+
+    /// <summary>仅拒低于当前有效或本批已受理修订的命令；相等、无当前计划仍遵循既有运动合同。</summary>
+    internal static bool IsOlderMotionRevision(long? currentRevision, MotionPlan plan)
+    {
+        return currentRevision.HasValue && plan.Revision < currentRevision.Value;
     }
 
     private static bool IsValidMotionPlan(MotionPlan plan)
