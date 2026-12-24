@@ -142,5 +142,41 @@ namespace WorldSpatial.V1.StaticObservers
 
             return true;
         }
+
+        /// <summary>
+        /// 解析同一静态观察者的可见格 V 及预载独占格 U：分别按真实视域分类后，以 V 优先去除重叠格。
+        /// 两个目标集合必须是调用方独占、互不相同的工作集合，使用完整 CellKey 值等价；
+        /// 不得传入已提交状态。任一视域无效或分类异常时清空两工作集合，不交付部分结果。
+        /// </summary>
+        public static bool TryResolveView(ViewSpec view, double cellWidth, HashSet<CellKey> visibleCells,
+            HashSet<CellKey> preloadOnlyCells)
+        {
+            ArgumentNullException.ThrowIfNull(visibleCells);
+            ArgumentNullException.ThrowIfNull(preloadOnlyCells);
+            if (ReferenceEquals(visibleCells, preloadOnlyCells))
+            {
+                throw new ArgumentException("可见与预载工作集合必须独立。", nameof(preloadOnlyCells));
+            }
+
+            try
+            {
+                if (!TryResolveRegion(view.Visible, view.VisibleFootprint, cellWidth, visibleCells) ||
+                    !TryResolveRegion(view.Preload, view.PreloadFootprint, cellWidth, preloadOnlyCells))
+                {
+                    visibleCells.Clear();
+                    preloadOnlyCells.Clear();
+                    return false;
+                }
+
+                preloadOnlyCells.ExceptWith(visibleCells);
+                return true;
+            }
+            catch
+            {
+                visibleCells.Clear();
+                preloadOnlyCells.Clear();
+                throw;
+            }
+        }
     }
 }
