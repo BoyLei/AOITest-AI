@@ -316,18 +316,22 @@ public sealed partial class DeadlineAoiHost
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
-        // 纯位置批与纯换计划批均不改变身份、体型或朝向。混批仍从第一项开始模拟。
+        // 这三类命令不改变实体身份、体型或朝向。若含其他操作，整批仍从第一项开始模拟。
+        static bool CanUsePublishedGeometry(PublicBatchKind? kind)
+        {
+            return kind is PublicBatchKind.SetPosition or PublicBatchKind.SetMotion or PublicBatchKind.UpdateObserver;
+        }
+
         bool publishedOnly = false;
         if (operations is List<PublicBatchOperation> batch && batch.Count > 0)
         {
-            PublicBatchKind? kind = batch[0]?.Kind;
-            publishedOnly = kind == PublicBatchKind.SetPosition || kind == PublicBatchKind.SetMotion;
+            publishedOnly = CanUsePublishedGeometry(batch[0]?.Kind);
             for (int i = batch.Count - 1; publishedOnly && i > 0; i--)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.BatchKind", 1);
 #endif
-                publishedOnly = batch[i]?.Kind == kind;
+                publishedOnly = CanUsePublishedGeometry(batch[i]?.Kind);
             }
         }
         // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
@@ -343,9 +347,23 @@ public sealed partial class DeadlineAoiHost
             PublicBatchOperation op = operations[i];
             if (publishedOnly)
             {
-                // 换计划在此只核存在性，执行时仍按命令顺序复核工作态修订。
+                // 观察者更新没有实体目标，视域与静态域仍由后续步骤准备。
+                if (op.Kind == PublicBatchKind.UpdateObserver)
+                {
+                    hasObserverOperations = true;
+                    continue;
+                }
+                if (op.Kind == PublicBatchKind.SetMotion)
+                {
+                    // 换计划在此只核发布态存在性，执行时仍按命令顺序复核工作态修订。
+                    if (!movement.ContainsEntity(op.Entity, latest: false))
+                    {
+                        return false;
+                    }
+                    continue;
+                }
                 if (!movement.TryGetPublished(op.Entity, out EntitySnapshot state)
-                    || (op.Kind == PublicBatchKind.SetPosition && !PublicCanPlace(op.Position, state.Shape, state.Orientation)))
+                    || !PublicCanPlace(op.Position, state.Shape, state.Orientation))
                 {
                     return false;
                 }
