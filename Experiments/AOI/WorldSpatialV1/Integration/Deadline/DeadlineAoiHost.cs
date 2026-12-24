@@ -1304,6 +1304,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private static List<CellDelta> DiffCells(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)
     {
         List<CellDelta> changes = new();
+        AppendCellChanges(entity, before, after, changes);
+        return changes;
+    }
+
+    /// <summary>将一个实体的有序格差量追加到调用方列表，保留已有实体的顺序。</summary>
+    private static void AppendCellChanges(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after, List<CellDelta> changes)
+    {
         // 两侧均按层、X、Z 排序且唯一；归并时只报告真正离开或进入的格。
         int i = 0;
         int j = 0;
@@ -1327,7 +1334,6 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 j++;
             }
         }
-        return changes;
     }
 
     private static RealPose ToRealPose(EntityHandle entity, EntitySnapshot state)

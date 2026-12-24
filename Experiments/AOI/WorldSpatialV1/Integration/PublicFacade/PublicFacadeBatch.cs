@@ -741,7 +741,7 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        // 显式观察格和 A08 登记格均已排序。仅首触前像需要跨越重核，末态由 DiffCells 同步借读。
+        // 显式观察格和 A08 登记格均已排序。仅首触前像需要跨越重核，末态由 AppendCellChanges 同步借读。
         ReadOnlySpan<CellKey> ReadDueCells(EntityHandle entity)
         {
             return layerStates.TryGetValue(entity, out LayerCoverageState coverage)
@@ -805,7 +805,7 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
 #endif
             EntityHandle entity = touched[i];
-            batchChanges.AddRange(DiffCells(entity, beforeByEntity[entity], ReadDueCells(entity)));
+            AppendCellChanges(entity, beforeByEntity[entity], ReadDueCells(entity), batchChanges);
         }
         if (batchChanges.Count > 0)
         {
