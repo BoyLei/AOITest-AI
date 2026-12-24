@@ -9,6 +9,10 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WorldSpatial.A12" />
+    <InternalsVisibleTo Include="WorldSpatial.A11Growth.C01.Independent" Condition="$([System.String]::Copy('$(DefineConstants)').Contains('AOI_GROWTH_TEST'))" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="DeadlineProviderKind.cs" />
     <Compile Include="DeadlineProviders.cs" />
     <Compile Include="FishMMODeadlineScheduler.cs" />

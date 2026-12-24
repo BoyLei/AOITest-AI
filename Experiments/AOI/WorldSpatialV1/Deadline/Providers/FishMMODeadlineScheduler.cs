@@ -45,6 +45,9 @@ namespace WorldSpatial.V1.Deadline
         private bool disposed;
         private bool exhausted;
 
+        /// <summary>当前实际分配的预约槽数量；C01 仅提供只读容量，不声明已能增长。</summary>
+        internal int ReservedCapacity => entries.Length;
+
         /// <summary>当前调度器时钟的绝对刻度。</summary>
         public override long NowTick
         {
@@ -62,7 +65,7 @@ namespace WorldSpatial.V1.Deadline
         /// <param name="spokes">时间轮槽数，必须为 1 到 65536，向上取整为 2 的幂。</param>
         public FishMMODeadlineScheduler(int capacity, long startTick = 0, int spokes = 256)
         {
-            if (capacity <= 0)
+            if (capacity <= 0 || capacity > DeadlineProviders.MaximumSafeCapacity)
             {
                 throw new ArgumentOutOfRangeException(nameof(capacity));
             }
