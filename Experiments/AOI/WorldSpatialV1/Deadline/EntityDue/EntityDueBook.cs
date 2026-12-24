@@ -9,7 +9,7 @@ namespace WorldSpatial.V1.Deadline.EntityDue;
 /// <summary>
 /// 单世界会话的逐实体预约与到期批协调器：以实体句柄、运动版本和逻辑预约版本管理真实 A11 调度票据，
 /// 处理撤签重签、同槽重生、跨会话旧句柄、静止停放与可靠唤醒；支持同刻峰值完整取走、
-/// 容量不足不截断以及用全新参考后端按原到期集合无损重建且不延后安全边界。
+/// 容量不足时完整保留待取到期项；调度后端随世界会话构造固定，不在运行中切换。
 /// 不发布观察者事件、不执行空间更新，也不自启时钟或线程。
 /// </summary>
 public sealed class EntityDueBook : IDisposable
@@ -21,8 +21,8 @@ public sealed class EntityDueBook : IDisposable
     private readonly List<EntityDue> readyDue = new();
     private readonly List<int> scratchSlots = new();
     private readonly DeadlineDue[] deliveryScratch = new DeadlineDue[32];
-    private IAoiDeadlineScheduler scheduler;
-    private DeadlineProviderKind providerKind;
+    private readonly IAoiDeadlineScheduler scheduler;
+    private readonly DeadlineProviderKind providerKind;
     private long appointmentSequence;
     private long rejectedDue;
     private bool disposed;
@@ -62,7 +62,7 @@ public sealed class EntityDueBook : IDisposable
     /// <summary>本到期簿校验实体句柄所属的世界会话。</summary>
     public WorldSession Owner => owner;
 
-    /// <summary>当前使用的调度后端种类；参考回退后固定为 Reference。</summary>
+    /// <summary>本世界会话构造时确定的调度后端种类。</summary>
     public DeadlineProviderKind ProviderKind => providerKind;
 
     /// <summary>当前调度后端的稳定标识。</summary>
@@ -331,99 +331,6 @@ public sealed class EntityDueBook : IDisposable
             0,
             nowTick,
             rejectedDue);
-    }
-
-    /// <summary>
-    /// 以全新参考后端按当前有效预约的原到期集合重建票据并停止旧调度器；不延后任何到期时刻，
-    /// 已到期未取项转入立即到期批并由本次或后续 DrainDue 取走，原有容量不足保留项也不丢失。
-    /// 新后端构建失败时原子保留旧调度器、预约和待取项；成功后 ProviderKind 固定为 Reference。
-    /// </summary>
-    public DueFallbackResult FallbackToReference()
-    {
-        ThrowIfDisposed();
-        long nowTick = scheduler.NowTick;
-        string oldProviderId = DeadlineProviders.GetProviderId(providerKind);
-        IAoiDeadlineScheduler replacement = DeadlineProviders.CreateReference(capacity, nowTick);
-        List<SlotAppointment> scheduled = new List<SlotAppointment>();
-        List<SlotAppointment> immediate = new List<SlotAppointment>();
-        bool failed = false;
-        foreach (KeyValuePair<int, SlotAppointment> pair in appointments)
-        {
-            SlotAppointment old = pair.Value;
-            long revision = appointmentSequence + 1;
-            if (appointmentSequence == long.MaxValue)
-            {
-                failed = true;
-                break;
-            }
-
-            appointmentSequence = revision;
-            if (old.DueTick <= nowTick)
-            {
-                immediate.Add(new SlotAppointment(
-                    old.Entity,
-                    old.MotionRevision,
-                    revision,
-                    old.DueTick,
-                    default));
-                continue;
-            }
-
-            DeadlineOwner deadlineOwner = new DeadlineOwner(old.Entity.Slot, old.Entity.Generation);
-            if (!replacement.TrySchedule(deadlineOwner, old.DueTick, out DeadlineTicket ticket) || !ticket.IsIssued)
-            {
-                failed = true;
-                break;
-            }
-
-            scheduled.Add(new SlotAppointment(
-                old.Entity,
-                old.MotionRevision,
-                revision,
-                old.DueTick,
-                ticket));
-        }
-
-        if (failed)
-        {
-            replacement.Dispose();
-            return new DueFallbackResult(
-                FallbackStatus.Failed,
-                oldProviderId,
-                appointments.Count,
-                0,
-                0,
-                nowTick);
-        }
-
-        IAoiDeadlineScheduler oldScheduler = scheduler;
-        scheduler = replacement;
-        providerKind = DeadlineProviderKind.Reference;
-        oldScheduler.Dispose();
-        for (int i = 0; i < scheduled.Count; i++)
-        {
-            SlotAppointment item = scheduled[i];
-            appointments[item.Entity.Slot] = item;
-        }
-
-        for (int i = 0; i < immediate.Count; i++)
-        {
-            SlotAppointment item = immediate[i];
-            appointments.Remove(item.Entity.Slot);
-            readyDue.Add(new EntityDue(
-                item.Entity,
-                item.MotionRevision,
-                item.AppointmentRevision,
-                item.DueTick));
-        }
-
-        return new DueFallbackResult(
-            FallbackStatus.Rebuilt,
-            DeadlineProviders.GetProviderId(providerKind),
-            scheduled.Count + immediate.Count,
-            scheduled.Count,
-            immediate.Count,
-            nowTick);
     }
 
     /// <summary>释放底层调度器并清空本地簿状态；重复释放安全。</summary>

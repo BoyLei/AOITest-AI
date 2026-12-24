@@ -585,13 +585,6 @@ public sealed partial class DeadlineAoiHost : IDisposable
         return new HostTickResult(status, totalProcessed, totalChanges, publication.PublishedVersion);
     }
 
-    /// <summary>在事务边界以全新参考调度器按当前有效预约原到期集合重建（A12 FallbackToReference），旧票失效且不延后。</summary>
-    public DueFallbackResult FallbackToReference()
-    {
-        ThrowIfDisposed();
-        return dueBook.FallbackToReference();
-    }
-
     /// <summary>丢弃尚未提交到发布容器的候选成员/发布写入；已提交版本、已发布观察者结果不回拨。</summary>
     public void AbortPending()
     {

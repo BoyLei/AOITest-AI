@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <D02Reference Condition="'$(D02Probe)' == 'A23' Or '$(D02Probe)' == 'LegacyHost'">../../../Integration/Deadline/WorldSpatial.A23.csproj</D02Reference>
+    <D02Reference Condition="'$(D02Probe)' == 'A24' Or '$(D02Probe)' == 'LegacyFacade'">../../../Integration/PublicFacade/WorldSpatial.A24.csproj</D02Reference>
+    <D02Reference Condition="'$(D02Probe)' == 'LegacyBook' Or '$(D02Probe)' == 'LegacyResult' Or '$(D02Probe)' == 'LegacyStatus'">../../../Deadline/EntityDue/WorldSpatial.A12.csproj</D02Reference>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(D02Reference)" />
+    <Compile Include="$(D02Probe).cs" />
+    <Compile Include="Common.cs" Condition="'$(D02Probe)' == 'A23' Or '$(D02Probe)' == 'A24'" />
+  </ItemGroup>
+  <Target Name="ValidateProbe" BeforeTargets="PrepareForBuild" Condition="'$(D02Reference)' == ''">
+    <Error Text="D02 unknown probe"/>
+  </Target>
+</Project>

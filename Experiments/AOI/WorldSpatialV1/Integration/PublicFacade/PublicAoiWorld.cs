@@ -85,10 +85,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     public long TicksPerSecond => ticksPerSecond;
 
-    /// <summary>当前真实调度后端种类；显式 FallbackToReference 后固定为 Reference。</summary>
+    /// <summary>本世界会话构造时确定的调度后端种类。</summary>
     public DeadlineProviderKind ProviderKind => host.ProviderKind;
 
-    /// <summary>当前真实 provider 标识，用于负控核对未静默回退。</summary>
+    /// <summary>当前真实 provider 标识，构造后不切换。</summary>
     public string ProviderId => host.ProviderId;
 
     public long NowTick => host.NowTick;
@@ -521,19 +521,6 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     {
         ThrowIfDisposed();
         ClearPendingState();
-    }
-
-    /// <summary>
-    /// 在事务边界以真实参考调度器重建当前有效预约；存在待提交写或回调期间拒绝且不改变状态。
-    /// </summary>
-    public DueFallbackResult FallbackToReference()
-    {
-        ThrowIfDisposed();
-        if (dispatchDepth > 0 || pending.Count > 0)
-        {
-            return new DueFallbackResult(FallbackStatus.Failed, host.ProviderId, 0, 0, 0, host.NowTick);
-        }
-        return host.FallbackToReference();
     }
 
     /// <summary>读取已提交实体的姿态/形状/实际 G/计划与证书快照，用于外部核对真实空间；旧代或未登记返回 false。</summary>

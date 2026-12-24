@@ -33,7 +33,7 @@
 | `StageLayerCoverage(entity, coverage)` / `UpdateLayerCoverage(entity, coverage)` | 逻辑活体句柄、非空且无重复格；`Stage*返回 Queued`；`UpdateLayerCoverage` 返回 `LayerDecision(Version=当前路由版本, Status=Unchanged, Route=当前路由或 None, 其余 0)`，非法返回 `InvalidHandle/InvalidInput` 决策。 | 是；按受理顺序参与批内最终格与路由计算。 | 路由/观察者/发布版本不变。 | `Tick` 后实际应用 A07 覆盖并发布净差；同批往返回到原覆盖/路由时无净版本与通知（净状态未变）。`AbortPending` 不泄漏。 |
 | `CommitPending()` | 保持签名，仅作兼容无副作用检查，不发布、不提交；总是返回 `HostBatchStatus.Unchanged, MembershipChanges=0, PublishedVersion=当前已发布版本`。 | 无（不消费待提交批）。 | 不变。 | 无撤销效果；真正提交归 `Tick`。 |
 | `AbortPending()` | 丢弃全部未发布输入、身份预留、观察者预留、静态暂存与 A23 未提交候选；不改变已发布版本/时间/观察者。 | 后续对已撤销预留柄的写被拒绝。 | 旧版本保持不变。 | 保留此前已提交世界；回调内调用只清回调中受理的下一批待提交写，不影响当前已发布版本、借用 span 或其他订阅者。 |
-| `FallbackToReference()` | 仅在无待提交写且非回调期可执行，成功返回真实 `Rebuilt` 并固定 Reference；否则 `Failed` 且 provider/预约/版本不变。 | — | 不变。 | 原位重建当前有效预约，不回拨 AOI 发布版本。 |
+| 原 `FallbackToReference()`（已移除，D02） | 不存在运行时切换入口或备用调度返回类型；调度后端随世界会话构造固定。 | — | — | 不影响普通预约、取消、重约、Tick 或通知合同。旧脚本与活动调用迁移由 D03 完成。 |
 
 ### 2.2 读取、诊断与回调
 

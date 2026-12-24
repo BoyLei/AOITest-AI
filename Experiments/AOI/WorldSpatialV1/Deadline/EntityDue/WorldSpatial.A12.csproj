@@ -17,8 +17,6 @@
     <Compile Include="EntityDue.cs" />
     <Compile Include="DueCollectStatus.cs" />
     <Compile Include="DueCollectResult.cs" />
-    <Compile Include="FallbackStatus.cs" />
-    <Compile Include="DueFallbackResult.cs" />
     <Compile Include="EntityDueBook.cs" />
   </ItemGroup>
 </Project>
