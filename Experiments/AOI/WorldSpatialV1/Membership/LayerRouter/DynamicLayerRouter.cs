@@ -186,6 +186,16 @@ public sealed class DynamicLayerRouter
             return FailureDecision(LayerRouteStatus.InvalidInput, entity);
         }
 
+        // 单格不会重复，映射到粗层后仍恰好一格。只在 Fine 可用时省去两套临时集。
+        if (coverage.Length == 1 && policy.FineCellLimit > 0)
+        {
+            BakedCell cell = coverage[0];
+            scratchKeys.Clear();
+            scratchKeys.Add(new CellKey(IndexLayer.Fine, cell.X, cell.Z));
+            RouteEntry single = new RouteEntry(DynamicRoute.Fine, cell.X, cell.X, cell.Z, cell.Z);
+            return CommitCoverage(entity, single, 1, 1);
+        }
+
         scratchFine.Clear();
         int minX = int.MaxValue;
         int maxX = int.MinValue;
@@ -253,6 +263,12 @@ public sealed class DynamicLayerRouter
             scratchKeys.Add(largeCell);
         }
 
+        return CommitCoverage(entity, new RouteEntry(route, minX, maxX, minZ, maxZ), fineCount, coarseCount);
+    }
+
+    /// <summary>按已选路线提交暂存格键，成员写入成功后才记录路线前像并更新迁移次数。</summary>
+    private LayerDecision CommitCoverage(EntityHandle entity, RouteEntry next, int fineCount, int coarseCount)
+    {
         MembershipUpdate update = membership.SetMembership(entity, CollectionsMarshal.AsSpan(scratchKeys));
         LayerRouteStatus status = MapStatus(update.Status);
         if (status != LayerRouteStatus.Applied && status != LayerRouteStatus.Unchanged)
@@ -263,17 +279,17 @@ public sealed class DynamicLayerRouter
 
         bool hadRoute = routes.TryGetValue(entity, out RouteEntry previous);
         RememberRoute(entity, hadRoute, previous);
-        bool routeChanged = hadRoute && previous.Route != route;
+        bool routeChanged = hadRoute && previous.Route != next.Route;
         if (routeChanged)
         {
             routeMigrations++;
         }
 
-        routes[entity] = new RouteEntry(route, minX, maxX, minZ, maxZ);
+        routes[entity] = next;
         return new LayerDecision(
             update.Version,
             status,
-            route,
+            next.Route,
             routeChanged,
             fineCount,
             coarseCount,

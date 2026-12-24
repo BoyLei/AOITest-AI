@@ -350,6 +350,12 @@ namespace WorldSpatial.V1.Deadline
         {
             if (transactionActive && slot < transactionStart.Capacity)
             {
+                // 事务起点无就绪票时，当前 Ready 槽必已在 Wheel 或 Far 转入前留过前像。
+                // 若起点有旧票，仍由首写日志判重，不能跳过旧票首次移堆、撤销或改签。
+                if (transactionStart.ReadyCount == 0 && entries[slot].Location == EntryLocation.Ready)
+                {
+                    return;
+                }
                 entryJournal.Record(slot, entries[slot]);
             }
         }
@@ -791,9 +797,19 @@ namespace WorldSpatial.V1.Deadline
                     continue;
                 }
                 RememberEntry(slot);
+                RememberHeap(readyHeap, readyCount);
                 entries[slot].Location = EntryLocation.Ready;
-                entries[slot].HeapIndex = -1;
-                PushHeap(readyHeap, ref readyCount, slot);
+                entries[slot].HeapIndex = readyCount;
+                readyHeap[readyCount++] = slot;
+            }
+
+            // AdvanceTo 已保证就绪堆为空。按原比较规则自底向上建堆，避免同刻逆序票逐个上浮。
+            for (int index = readyCount / 2 - 1; index >= 0; index--)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.FishMMODeadlineScheduler.Heapify", 1);
+#endif
+                DownHeap(readyHeap, readyCount, index);
             }
         }
 

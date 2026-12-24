@@ -586,21 +586,42 @@ public static class BoundaryPredictor
         {
             return true;
         }
+        // 保持 X、Z 升序。重叠列只查旧矩形以外的两个闭区间，端点用 long 避免极值溢出。
+        long lowerEnd = Math.Min(current.Z1, before.Z0 - 1);
+        long upperStart = Math.Max(current.Z0, before.Z1 + 1);
         for (long x = current.X0; x <= current.X1; x++)
         {
-            for (long z = current.Z0; z <= current.Z1; z++)
+            if (x < before.X0 || x > before.X1)
             {
-                if (x >= before.X0 && x <= before.X1 && z >= before.Z0 && z <= before.Z1)
-                {
-                    continue;
-                }
-                if (!registered.Contains(new BakedCell((int)x, (int)z)))
+                if (!HasColumnCoverage(registered, x, current.Z0, current.Z1))
                 {
                     return false;
                 }
             }
+            else if (current.Z0 >= before.Z0 && current.Z1 <= before.Z1)
+            {
+                // 整个相交区都没有新增格，下一轮从第一列新增格继续。
+                x = Math.Min(current.X1, before.X1);
+            }
+            else if (!HasColumnCoverage(registered, x, current.Z0, lowerEnd) ||
+                !HasColumnCoverage(registered, x, upperStart, current.Z1))
+            {
+                return false;
+            }
         }
         return true;
+
+        static bool HasColumnCoverage(IReadOnlySet<BakedCell> cells, long column, long start, long end)
+        {
+            for (long z = start; z <= end; z++)
+            {
+                if (!cells.Contains(new BakedCell((int)column, (int)z)))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     /// <summary>非负有限二进制数的精确整数有效位与指数；此处只服务边界判等和整数下界。</summary>

@@ -194,7 +194,7 @@ public sealed partial class DeadlineAoiHost
     internal ReadCount PublicGetVisible(ObserverHandle observer, Span<EntityHandle> destination)
     {
         ThrowIfDisposed();
-        ReadCount count = subscriptions.GetVisible(observer, destination);
+        ReadCount count = subscriptions.ReadZone(observer, destination, Zone.Visible, stableLiveness: true);
         return new ReadCount(count.Status, count.Required, count.Written, publication.PublishedVersion);
     }
 
@@ -202,7 +202,7 @@ public sealed partial class DeadlineAoiHost
     internal ReadCount PublicGetPreload(ObserverHandle observer, Span<EntityHandle> destination)
     {
         ThrowIfDisposed();
-        ReadCount count = subscriptions.GetPreload(observer, destination);
+        ReadCount count = subscriptions.ReadZone(observer, destination, Zone.Preload, stableLiveness: true);
         return new ReadCount(count.Status, count.Required, count.Written, publication.PublishedVersion);
     }
 
@@ -213,45 +213,23 @@ public sealed partial class DeadlineAoiHost
     internal bool PublicTryBuildPrecisionCoverage(EntityHandle entity, bool coverageProved, out PrecisionCoverage coverage)
     {
         ThrowIfDisposed();
+        return TryReadPrecisionCoverage(entity, coverageProved, out _, out coverage);
+    }
+
+    /// <summary>一次读取发布姿态并检查真实登记。两种格源均使用宿主层，精判覆盖构造器保存独立副本。</summary>
+    private bool TryReadPrecisionCoverage(EntityHandle entity, bool coverageProved,
+        out EntitySnapshot current, out PrecisionCoverage coverage)
+    {
         coverage = null;
-        if (!movement.TryGetPublished(entity, out EntitySnapshot current) || !backend.TryGetSnapshot(entity, out _))
+        if (!movement.TryGetPublished(entity, out current) || !backend.TryGetReservation(entity, out _))
         {
             return false;
         }
-        IndexLayer layer = options.Layer;
-        CellKey[] cells;
-        bool complete = coverageProved;
-        if (layerStates.TryGetValue(entity, out LayerCoverageState state))
-        {
-            if (state.Matches(current))
-            {
-                cells = new CellKey[state.Coverage.Length];
-                for (int i = 0; i < cells.Length; i++)
-                {
-                    cells[i] = new CellKey(layer, state.Coverage[i].X, state.Coverage[i].Z);
-                }
-            }
-            else
-            {
-                CellKey[] g = GetCells(entity);
-                cells = new CellKey[g.Length];
-                for (int i = 0; i < g.Length; i++)
-                {
-                    cells[i] = new CellKey(layer, g[i].X, g[i].Z);
-                }
-                complete = false;
-            }
-        }
-        else
-        {
-            CellKey[] g = GetCells(entity);
-            cells = new CellKey[g.Length];
-            for (int i = 0; i < g.Length; i++)
-            {
-                cells[i] = new CellKey(layer, g[i].X, g[i].Z);
-            }
-        }
-        coverage = new PrecisionCoverage(layer, publication.PublishedVersion, complete, cells);
+        bool hasExplicit = layerStates.TryGetValue(entity, out LayerCoverageState state);
+        bool matches = hasExplicit && state.Matches(current);
+        ReadOnlySpan<CellKey> cells = matches ? state.ObserverCells : backend.ReadRegisteredCells(entity);
+        bool complete = coverageProved && (!hasExplicit || matches);
+        coverage = new PrecisionCoverage(options.Layer, publication.PublishedVersion, complete, cells);
         return true;
     }
 
@@ -269,15 +247,11 @@ public sealed partial class DeadlineAoiHost
     {
         ThrowIfDisposed();
         result = default;
-        if (view == null || view.Version < 0 || !subscriptions.TryGetSubscription(observer, out _))
+        if (view == null || view.Version < 0 || !subscriptions.IsAlive(observer))
         {
             return false;
         }
-        if (!movement.TryGetPublished(entity, out EntitySnapshot state) || !backend.TryGetSnapshot(entity, out _))
-        {
-            return false;
-        }
-        if (!PublicTryBuildPrecisionCoverage(entity, coverageProved, out PrecisionCoverage coverage))
+        if (!TryReadPrecisionCoverage(entity, coverageProved, out EntitySnapshot state, out PrecisionCoverage coverage))
         {
             return false;
         }

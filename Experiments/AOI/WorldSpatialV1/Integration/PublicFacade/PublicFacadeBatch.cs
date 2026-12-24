@@ -39,7 +39,14 @@ internal enum PublicBatchKind
 internal sealed class PublicBatchOperation
 {
     public PublicBatchKind Kind { get; init; }
-    public EntityHandle Entity { get; init; }
+    private EntityHandle entity;
+
+    public EntityHandle Entity
+    {
+        get => entity;
+        init => entity = value;
+    }
+
     public long EntityId { get; init; }
     private Position position;
 
@@ -50,6 +57,14 @@ internal sealed class PublicBatchOperation
     }
 
     public int PositionWriteCount { get; private set; } = 1;
+
+    /// <summary>仅在上一批已释放位置命令后复用，恢复新坐标段的完整身份、坐标和逻辑次数。</summary>
+    internal void ResetPosition(EntityHandle handle, Position initialPosition)
+    {
+        entity = handle;
+        position = initialPosition;
+        PositionWriteCount = 1;
+    }
 
     /// <summary>受理阶段覆盖同一坐标命令末值，并保留实际受理次数。</summary>
     public void MergePosition(Position latest)
@@ -238,7 +253,7 @@ public sealed partial class DeadlineAoiHost
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
-            bool observerChanged = HasEffectiveObserverChange(operations);
+            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
             bool versionChanged = false;
             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
@@ -702,6 +717,11 @@ public sealed partial class DeadlineAoiHost
             {
                 EnsureDueScratchCapacity(collected.Required);
                 continue;
+            }
+            // 两次领取共用本批列表，只为本轮实际追加的到期项预留容量。
+            if (collected.Written > 0)
+            {
+                destination.EnsureCapacity(checked(destination.Count + collected.Written));
             }
             for (int i = 0; i < collected.Written; i++)
             {

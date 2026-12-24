@@ -29,6 +29,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private sealed class PublicationMemberSource : ICellMemberSource, ICellSnapshotSource
     {
         private readonly SpatialPublication publication;
+        private EntityHandle[] buffer;
 
         public PublicationMemberSource(SpatialPublication publication)
         {
@@ -40,7 +41,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
         public void ReadCell(CellKey cell, List<EntityHandle> destination)
         {
             destination.Clear();
-            EntityHandle[] buffer = new EntityHandle[16];
+            // 单写者同步读取，仅复制本次写入的值，A13/A14 不持有此临时数组。
+            buffer ??= new EntityHandle[16];
             ReadCount count = publication.ReadCell(cell, buffer);
             if (count.Status == ReadStatus.InsufficientCapacity)
             {
@@ -164,7 +166,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
             }
             if (!movement.TryGetLatest(entity, out EntitySnapshot snapshot) ||
-                !backend.TryGetSnapshot(entity, out _))
+                !backend.TryGetReservation(entity, out _))
             {
                 return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
             }
@@ -1154,15 +1156,16 @@ public sealed partial class DeadlineAoiHost : IDisposable
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1045", 1);
 #endif
             CellKey cell = order[i];
-            EntityHandle[] addSpan = added.TryGetValue(cell, out List<EntityHandle> a) ? a.ToArray() : Array.Empty<EntityHandle>();
+            // 分组已完成，列表在构造期间不再改动。由 CellMemberDelta 同步复制一次。
+            ReadOnlySpan<EntityHandle> addSpan = added.TryGetValue(cell, out List<EntityHandle> a)
+                ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(a) : ReadOnlySpan<EntityHandle>.Empty;
+            ReadOnlySpan<EntityHandle> removeSpan = removed.TryGetValue(cell, out List<EntityHandle> r)
+                ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(r) : ReadOnlySpan<EntityHandle>.Empty;
+            deltas[i] = new CellMemberDelta(cell, addSpan, removeSpan);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberAdds", addSpan.Length);
-#endif
-            EntityHandle[] removeSpan = removed.TryGetValue(cell, out List<EntityHandle> r) ? r.ToArray() : Array.Empty<EntityHandle>();
-#if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberRemoves", removeSpan.Length);
 #endif
-            deltas[i] = new CellMemberDelta(cell, addSpan, removeSpan);
         }
         return deltas;
     }
@@ -1230,35 +1233,30 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     private void ReduceCurrentBatch(long version)
     {
-        ZoneBatchResult batch = reducer.PublishBatch();
-        if (batch.Changes.Length == 0)
+        // A15 已按完整观察者身份、实体身份排序，每个连续段独占一个通知数组。
+        ReadOnlySpan<ObserverZoneChange> changes = reducer.PublishChanges();
+        int start = 0;
+        while (start < changes.Length)
         {
-            return;
-        }
-        Dictionary<ObserverHandle, List<ZoneChange>> grouped = new();
-        List<ObserverHandle> order = new();
-        for (int i = 0; i < batch.Changes.Length; i++)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1113", 1);
-#endif
-            ObserverZoneChange item = batch.Changes[i];
-            if (!grouped.TryGetValue(item.Observer, out List<ZoneChange> list))
+            ObserverHandle observer = changes[start].Observer;
+            int end = start + 1;
+            while (end < changes.Length && CompareObservers(observer, changes[end].Observer) == 0)
             {
-                list = new List<ZoneChange>();
-                grouped.Add(item.Observer, list);
-                order.Add(item.Observer);
+                end++;
             }
-            list.Add(item.Change);
-        }
-        order.Sort(CompareObservers);
-        for (int i = 0; i < order.Count; i++)
-        {
+            ZoneChange[] batch = new ZoneChange[end - start];
+            for (int i = start; i < end; i++)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1113", 1);
+#endif
+                batch[i - start] = changes[i].Change;
+            }
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1125", 1);
 #endif
-            ObserverHandle observer = order[i];
-            AddPreparedBatch(new PublishedObserverBatch(observer, version, grouped[observer].ToArray()));
+            AddPreparedBatch(new PublishedObserverBatch(observer, version, batch));
+            start = end;
         }
     }
 

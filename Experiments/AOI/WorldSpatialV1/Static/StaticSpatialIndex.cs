@@ -701,7 +701,8 @@ public sealed class StaticSpatialIndex
     }
 
     /// <summary>整个变化格批次只扫描一次Large候选；根据冻结实际S去重返回，统计实际扫描数。</summary>
-    internal int QueryLargeCells(ReadOnlySpan<BakedCell> cells, HashSet<StaticKey> destination)
+    internal int QueryLargeCells(ReadOnlySpan<BakedCell> cells, HashSet<BakedCell> changedSet,
+        HashSet<StaticKey> destination)
     {
         PrepareQueryDestination(destination);
         if (cells.IsEmpty)
@@ -716,12 +717,15 @@ public sealed class StaticSpatialIndex
 #endif
             scanned++;
             StaticObjectView item = scenes[key.SceneId][key.LocalId];
-            foreach (BakedCell cell in cells)
+            // cells 与 changedSet 是同一批唯一变化格。遍历较短一侧，始终按实际占格求交。
+            bool scanOccupied = changedSet.Count >= item.CellCount;
+            ReadOnlySpan<BakedCell> probes = scanOccupied ? item.Cells : cells;
+            foreach (BakedCell cell in probes)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSpatialIndex.633", 1);
 #endif
-                if (item.Occupies(cell))
+                if (scanOccupied ? changedSet.Contains(cell) : item.Occupies(cell))
                 {
                     destination.Add(key);
                     break;

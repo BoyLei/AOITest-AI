@@ -23,7 +23,10 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly DeadlineAoiHost host;
     private readonly StaticSpatialIndex staticIndex;
     private readonly ScratchBufferPool<ZoneChange> callbackPool;
+    private const int MaxCachedPositionOperations = 4096;
     private readonly List<PublicBatchOperation> pending = new();
+    private readonly List<PublicBatchOperation> positionOperations = new();
+    private int usedPositionOperations;
     private int mergedPositionWriteCount;
     private readonly Dictionary<EntityHandle, PendingTransform> validationTransforms = new();
     private readonly List<ObserverHandle> reservedObservers = new();
@@ -343,14 +346,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         if (transform.PositionOperation == null)
         {
-            PublicBatchOperation operation = new PublicBatchOperation
-            {
-                Kind = PublicBatchKind.SetPosition,
-                Entity = handle,
-                Position = position
-            };
-            pending.Add(operation);
-            transform.PositionOperation = operation;
+            transform.PositionOperation = QueuePositionOperation(handle, position);
         }
         else
         {
@@ -654,6 +650,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pending.Clear();
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
+        usedPositionOperations = 0;
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
@@ -869,6 +866,37 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         return host.PublicTryGetDenseHandle(denseIndex, out handle);
     }
 
+    /// <summary>每个坐标段独占一条命令直至整批清空。缓存只接收本方法创建的位置命令，超额按原路径分配。</summary>
+    private PublicBatchOperation QueuePositionOperation(EntityHandle handle, Position position)
+    {
+        PublicBatchOperation operation;
+        if (usedPositionOperations < positionOperations.Count)
+        {
+            operation = positionOperations[usedPositionOperations];
+            operation.ResetPosition(handle, position);
+        }
+        else
+        {
+            operation = new PublicBatchOperation
+            {
+                Kind = PublicBatchKind.SetPosition,
+                Entity = handle,
+                Position = position
+            };
+            if (positionOperations.Count < MaxCachedPositionOperations)
+            {
+                positionOperations.Add(operation);
+            }
+        }
+
+        pending.Add(operation);
+        if (usedPositionOperations < positionOperations.Count)
+        {
+            usedPositionOperations++;
+        }
+        return operation;
+    }
+
     /// <summary>在任何新增真实待受理操作的副作用前，检查原 int 逻辑受理数仍能表示下一项。</summary>
     private void CheckPendingWriteCapacity()
     {
@@ -902,7 +930,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             {
                 Position = position, Shape = shape, Orientation = orientation, MotionRevision = motionRevision
             };
-            validationTransforms[handle] = transform;
+            // 在命令入队前预留新键，校验通过后由受理入口只写一次末态。
+            validationTransforms.EnsureCapacity(checked(validationTransforms.Count + 1));
             return true;
         }
         transform = default(PendingTransform);
@@ -942,6 +971,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pending.Clear();
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
+        usedPositionOperations = 0;
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
@@ -1155,6 +1185,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pending.Clear();
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
+        usedPositionOperations = 0;
+        positionOperations.Clear();
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)

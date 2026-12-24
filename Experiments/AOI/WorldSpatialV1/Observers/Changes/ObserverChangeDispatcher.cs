@@ -1112,14 +1112,34 @@ public sealed class ObserverChangeDispatcher
         {
             return false;
         }
-        foreach (KeyValuePair<CellKey, SubscriptionCellChange> pair in transitions)
+        // A13 的差量按格排序。等长且逐项匹配时，严格递增即可证明没有重复或漏项。
+        IReadOnlyList<SubscriptionCellDelta> changes = diff.Changes;
+        bool ordered = true;
+        for (int i = 0; i < changes.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.931", 1);
 #endif
-            if (!diff.Contains(pair.Key, pair.Value))
+            SubscriptionCellDelta delta = changes[i];
+            if (!transitions.TryGetValue(delta.Cell, out SubscriptionCellChange expected) || expected != delta.Change)
             {
                 return false;
+            }
+            if (i > 0 && CompareCells(changes[i - 1].Cell, delta.Cell) >= 0)
+            {
+                ordered = false;
+            }
+        }
+        if (!ordered)
+        {
+            // 保留乱序等价输入的集合语义，同版订阅更新还要使用原 transitions。
+            HashSet<CellKey> seen = new(changes.Count);
+            for (int i = 0; i < changes.Count; i++)
+            {
+                if (!seen.Add(changes[i].Cell))
+                {
+                    return false;
+                }
             }
         }
         return true;

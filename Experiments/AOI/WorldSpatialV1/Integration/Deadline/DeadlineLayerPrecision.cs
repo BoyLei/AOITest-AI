@@ -592,20 +592,16 @@ public sealed partial class DeadlineAoiHost
 
     private CellKey[] ObserverCellsForCoverage(BakedCell[] coverage)
     {
-        HashSet<CellKey> unique = new();
+        // A07 已拒绝重复的 XZ，统一映射到发布层保持唯一性。Large 也保留真实占格。
+        CellKey[] result = new CellKey[coverage.Length];
         for (int i = 0; i < coverage.Length; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.525", 1);
 #endif
             BakedCell cell = coverage[i];
-            unique.Add(new CellKey(options.Layer, cell.X, cell.Z));
+            result[i] = new CellKey(options.Layer, cell.X, cell.Z);
         }
-        CellKey[] result = new CellKey[unique.Count];
-        unique.CopyTo(result);
-#if C2_ATOMIC_TEST
-        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.LayerCellSet", result.Length);
-#endif
         Array.Sort(result, CompareCells);
         return result;
     }

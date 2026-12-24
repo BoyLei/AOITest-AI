@@ -42,6 +42,7 @@ namespace WorldSpatial.V1.MovementInput
         private readonly List<PendingMaintenance> pending;
         private bool transactionMode;
         private SnapshotPhase snapshotPhase;
+        private bool mayHaveAdditions;
 
 #if C2_ATOMIC_TEST
         /// <summary>仅测试构建：在真实发布快照写入或移除后注入故障。</summary>
@@ -100,22 +101,25 @@ namespace WorldSpatial.V1.MovementInput
                 throw new InvalidOperationException("Snapshot transaction is not ready to install.");
             }
 
-            int additions = 0;
-            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            if (mayHaveAdditions)
             {
-#if C2_ATOMIC_TEST
-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.103", 1);
-#endif
-                if (!item.Value.HadValue && stagedStates.ContainsKey(item.Key))
+                int additions = 0;
+                foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
                 {
-                    additions++;
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.103", 1);
+#endif
+                    if (!item.Value.HadValue && stagedStates.ContainsKey(item.Key))
+                    {
+                        additions++;
+                    }
                 }
-            }
 
-            // 仅预留本次实际新增的键，整个写集安装期间无需扩大已发布容器。
-            if (additions != 0)
-            {
-                publishedStates.EnsureCapacity(checked(publishedStates.Count + additions));
+                // 仅预留本次实际新增的键，整个写集安装期间无需扩大已发布容器。
+                if (additions != 0)
+                {
+                    publishedStates.EnsureCapacity(checked(publishedStates.Count + additions));
+                }
             }
 
             snapshotPhase = SnapshotPhase.Installing;
@@ -184,6 +188,7 @@ namespace WorldSpatial.V1.MovementInput
                 return WriteStatus.Conflict;
             }
             Touch(handle);
+            mayHaveAdditions = true;
             EntitySnapshot state = new EntitySnapshot(
                 initialPosition,
                 Rotation.Identity,
@@ -284,6 +289,7 @@ namespace WorldSpatial.V1.MovementInput
                 return default;
             }
             Touch(handle);
+            mayHaveAdditions = true;
             EntitySnapshot state = new EntitySnapshot(
                 initialPosition,
                 Rotation.Identity,
@@ -325,7 +331,8 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>提交一个已合并的坐标段：真实写入一次，姿态版本保留每次有效受理的增量。</summary>
         internal WriteStatus SetPosition(EntityHandle handle, Position position, int acceptedWriteCount)
         {
-            if (!IsLive(handle))
+            if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
+                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
             {
                 return WriteStatus.InvalidHandle;
             }
@@ -333,8 +340,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            Touch(handle);
-            EntitySnapshot previous = stagedStates[handle];
+            Touch(handle, in previous);
             EntitySnapshot state = previous with
             {
                 Position = position,
@@ -433,6 +439,45 @@ namespace WorldSpatial.V1.MovementInput
             return WriteStatus.Queued;
         }
 
+        /// <summary>实际重核后写入末坐标并清除旧计划。仅在封闭快照事务中合并两次暂存写。</summary>
+        internal WriteStatus SetPositionAndInvalidateMotion(EntityHandle handle, Position position, int acceptedWriteCount)
+        {
+            if (!transactionMode || snapshotPhase != SnapshotPhase.Preparing)
+            {
+                WriteStatus written = SetPosition(handle, position, acceptedWriteCount);
+                if (written != WriteStatus.Queued)
+                {
+                    return written;
+                }
+                WriteStatus invalidated = InvalidateMotion(handle);
+                if (invalidated != WriteStatus.Queued)
+                {
+                    AbortPending();
+                }
+                return invalidated;
+            }
+
+            if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (acceptedWriteCount <= 0 || !IsFinite(position))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            Touch(handle);
+            EntitySnapshot state = previous with
+            {
+                Position = position,
+                PoseVersion = previous.PoseVersion + acceptedWriteCount,
+                HasMotionPlan = false,
+                MotionPlan = default
+            };
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
+            return WriteStatus.Queued;
+        }
+
         /// <summary>发布本批工作值并提交身份槽表；清空已被本批消费的待维护项，下一批写入从新边界重新登记。</summary>
         public void Commit()
         {
@@ -520,6 +565,19 @@ namespace WorldSpatial.V1.MovementInput
             }
         }
 
+        /// <summary>复用已确认活体的工作快照，仅首写留前像，同批创建时保留原先的缺失记录。</summary>
+        private void Touch(EntityHandle handle, in EntitySnapshot previous)
+        {
+            EnsureSnapshotWritable();
+            if (!backup.TryAdd(handle, new BackupEntry(true, previous)))
+            {
+                return;
+            }
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Journal.PoseBackup", 1);
+#endif
+        }
+
         private void Touch(EntityHandle handle)
         {
             EnsureSnapshotWritable();
@@ -550,6 +608,7 @@ namespace WorldSpatial.V1.MovementInput
         private void ClearBatch()
         {
             backup.Clear();
+            mayHaveAdditions = false;
             ClearPending();
         }
 

@@ -253,6 +253,8 @@ public sealed class SafetyWindowBook
         BoundaryResult prediction;
         try
         {
+            bool planExpired = snapshot.MotionPlan.ValidUntilTick <= nowTick;
+            bool hasLayerCell = false;
             for (int i = 0; i < region.RegisteredCells.Count; i++)
             {
 #if C2_ATOMIC_TEST
@@ -261,11 +263,17 @@ public sealed class SafetyWindowBook
                 CellKey cell = region.RegisteredCells[i];
                 if (cell.Layer == settings.Layer)
                 {
+                    hasLayerCell = true;
+                    // 过期计划在 A09 读取格集前即被拒绝。仍核同层非空并交由真实预测器裁决。
+                    if (planExpired)
+                    {
+                        break;
+                    }
                     cells.Add(new BakedCell(cell.X, cell.Z));
                 }
             }
 
-            if (cells.Count == 0)
+            if (!hasLayerCell)
             {
                 return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
             }
@@ -622,7 +630,7 @@ public sealed class SafetyWindowBook
             return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
         }
 
-        if (!backend.TryGetSnapshot(entity, out _))
+        if (!backend.TryGetReservation(entity, out _))
         {
             return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
         }
@@ -871,22 +879,13 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.RecheckRejected);
         }
 
-        WriteStatus write = movement.SetPosition(entity, position, acceptedWriteCount);
+        WriteStatus write = keepMotion
+            ? movement.SetPosition(entity, position, acceptedWriteCount)
+            : movement.SetPositionAndInvalidateMotion(entity, position, acceptedWriteCount);
         if (write != WriteStatus.Queued)
         {
             RejectedSampleCount++;
             return SampleResult(SafetySampleStatus.RecheckRejected);
-        }
-
-        if (!keepMotion)
-        {
-            WriteStatus invalid = movement.InvalidateMotion(entity);
-            if (invalid != WriteStatus.Queued)
-            {
-                movement.AbortPending();
-                RejectedSampleCount++;
-                return SampleResult(SafetySampleStatus.RecheckRejected);
-            }
         }
 
         movement.Commit();

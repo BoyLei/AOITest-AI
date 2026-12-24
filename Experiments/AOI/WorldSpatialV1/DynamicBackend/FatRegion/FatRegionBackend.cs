@@ -465,7 +465,7 @@ public sealed class FatRegionBackend
         bool actualCovered = FatCoverageRules.AreCellsCovered(region.Cells, tightBounds, settings.Layer, settings.CellWidth);
         if (actualCovered)
         {
-            RegistrationExtent extent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
+            RegistrationExtent extent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
             WorldBounds candidate = extent.Bounds;
             WorldBounds selected = SelectFatBoundsWithinCoverage(region, candidate, tightBounds);
             if (geometryChanged)
@@ -494,7 +494,7 @@ public sealed class FatRegionBackend
                 0,
                 0);
         }
-        RegistrationExtent rebuiltExtent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
+        RegistrationExtent rebuiltExtent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
         WorldBounds rebuiltBounds = rebuiltExtent.Bounds;
         CellKey[] targetCells = FatCoverageRules.CellsForBox(rebuiltBounds, settings.Layer, settings.CellWidth);
         MembershipUpdate update = membership.SetMembership(entity, targetCells);
@@ -707,7 +707,10 @@ public sealed class FatRegionBackend
                 }
             }
         }
-        double edgeSeconds = EarliestUncoveredSeconds(region.TightBounds, plan.VelocityPerSecond, region.Cells, horizonSeconds);
+        // 原抗抖盒的闭格已全部登记，扩展时也已逐格验证并集。仅这两种情况能证明整个扫掠盒无缺格。
+        double edgeSeconds = expansion is ExpansionKind.Contained or ExpansionKind.Expanded
+            ? double.PositiveInfinity
+            : EarliestUncoveredSeconds(region.TightBounds, plan.VelocityPerSecond, region.Cells, horizonSeconds);
         long due = nowTick + horizonTicks;
         if (edgeSeconds < horizonSeconds)
         {
