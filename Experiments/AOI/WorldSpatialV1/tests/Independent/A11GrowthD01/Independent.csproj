@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <D01Reference Condition="'$(D01Probe)' == 'A11' Or '$(D01Probe)' == 'LegacyFactory' Or '$(D01Probe)' == 'LegacyEnum' Or '$(D01Probe)' == 'LegacyId' Or '$(D01Probe)' == 'LegacyType'">../../../Deadline/Providers/WorldSpatial.A11.csproj</D01Reference>
+    <D01Reference Condition="'$(D01Probe)' == 'Consumers'">../../../Integration/PublicFacade/WorldSpatial.A24.csproj</D01Reference>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(D01Reference)" />
+    <Compile Include="$(D01Probe).cs" />
+    <Compile Include="Check.cs" Condition="'$(D01Probe)' == 'A11' Or '$(D01Probe)' == 'Consumers'" />
+  </ItemGroup>
+  <Target Name="ValidateProbe" BeforeTargets="PrepareForBuild" Condition="'$(D01Reference)' == ''"><Error Text="D01 unknown probe"/></Target>
+</Project>

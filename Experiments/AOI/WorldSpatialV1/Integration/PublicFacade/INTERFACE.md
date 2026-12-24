@@ -4,14 +4,14 @@
 
 ## 1. 复用 A23 活世界与工程边界
 
-- `WorldSpatial.A24.csproj` 以源链接（Link）方式编译同一份 `../Deadline/DeadlineHostTypes.cs`、`DeadlineAoiHost.cs`、`DeadlineLayerPrecision.cs`，并加入 A24 专属 `PublicFacadeBatch.cs`；因此公共外观与 A23 是同一个 `DeadlineAoiHost` 活世界、同一真实 A03/A08/A10/A11/A12/A13/A14/A15/A18 流水线与同一 Reference/FishMMO provider 接线，不另建简化门面、影子真值或绕过内部桶。
+- `WorldSpatial.A24.csproj` 以源链接（Link）方式编译同一份 `../Deadline/DeadlineHostTypes.cs`、`DeadlineAoiHost.cs`、`DeadlineLayerPrecision.cs`，并加入 A24 专属 `PublicFacadeBatch.cs`；因此公共外观与 A23 是同一个 `DeadlineAoiHost` 活世界、同一真实 A03/A08/A10/A11/A12/A13/A14/A15/A18 流水线与同一真实 FishMMO provider 接线，不另建简化门面、影子真值或绕过内部桶。
 - A24 只在同程序集内用 `partial class DeadlineAoiHost` 扩展文件补齐外部能力（批事务、预留句柄/观察者、密集行、业务 ID 反查、朝向/体型/失效、观察者移除与批量读、统一层标签精判覆盖）；A23 工程保留低层模块即时入口（`Add/Remove/SetPosition/SetMotion/Tick` 等）供 A23 自测与独立测试使用，其中 `Tick` 的时钟驱动发布已收敛为至多一次。
 - A24 引用真实 Contracts、A02、A04 Static、A03、A07、A08、A10、A11、A12、A13、A14、A15、A16、A18、A20；无第三方新依赖。
 - 共享底层模块补充（不改变模块即时 API 语义）：A01 `EntityHandleStore` 支持批内多次创建/移除/行重映射的工作层与代次退休；A03 `MovementInputStore` 支持事务模式下的数据提交/预留创建；A04 `StaticSpatialIndex` 增加暂存导入/卸载与一次提交；A13 增加预留观察者句柄；A18 `SpatialPublication` 增加空版本发布与最近净差。
 
 ## 2. 公共入口与 A00 延迟发布（本次定案）
 
-`PublicAoiWorld(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions hostOptions = null, int staticMaxBucketCells = 32)` 实现 `IAoiWorld` 与 `IDisposable`。**所有外部写先进入待提交批，读只看到最近完整已发布版本，只有有效 `Tick` 才把本批输入、静态暂存与到期处理合并提交为一个完整版本（版本增量 0 或 1）。**
+`PublicAoiWorld(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions hostOptions = null, int staticMaxBucketCells = 32)` 实现 `IAoiWorld` 与 `IDisposable`。D01：当前实际 provider 仅支持 `FishMMO = 1`，旧编号0及未知值明确拒绝；不再链接自研参考调度源码。历史 M1 研究源码和旧测试证据保留，现行驱动及研究口径迁移由 D03 单独完成。**所有外部写先进入待提交批，读只看到最近完整已发布版本，只有有效 `Tick` 才把本批输入、静态暂存与到期处理合并提交为一个完整版本（版本增量 0 或 1）。**
 
 ### 2.1 写入 API 受理与可见性清单
 

@@ -233,7 +233,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(owner));
         }
-        if (provider != DeadlineProviderKind.Reference && provider != DeadlineProviderKind.FishMMO)
+        if (provider != DeadlineProviderKind.FishMMO)
         {
             throw new ArgumentOutOfRangeException(nameof(provider));
         }
@@ -267,7 +267,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     /// <summary>本宿主世界会话。</summary>
     public WorldSession Owner => owner;
 
-    /// <summary>当前真实调度后端种类；回退参考后固定为 Reference。</summary>
+    /// <summary>本世界会话的真实调度后端种类，构造后固定。</summary>
     public DeadlineProviderKind ProviderKind => dueBook.ProviderKind;
 
     /// <summary>当前真实 provider 标识。</summary>

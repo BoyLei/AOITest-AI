@@ -28,7 +28,7 @@ public sealed class EntityDueBook : IDisposable
     private bool disposed;
 
     /// <summary>
-    /// 创建指定世界会话的逐实体到期簿；容量必须为正，后端为 A11 的真实参考或 FishMMO 提供方。
+    /// 创建指定世界会话的逐实体到期簿；容量必须为正，当前后端为 A11 的真实 FishMMO。
     /// startTick 为初始非负绝对时刻，Fish spokes 具体校验委托给 A11。
     /// </summary>
     public EntityDueBook(
@@ -48,7 +48,7 @@ public sealed class EntityDueBook : IDisposable
             throw new ArgumentOutOfRangeException(nameof(capacity));
         }
 
-        if (provider != DeadlineProviderKind.Reference && provider != DeadlineProviderKind.FishMMO)
+        if (provider != DeadlineProviderKind.FishMMO)
         {
             throw new ArgumentOutOfRangeException(nameof(provider));
         }

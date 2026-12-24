@@ -15,7 +15,7 @@ using WorldSpatial.V1.StaticIndex;
 namespace WorldSpatial.V1.Integration.PublicFacade;
 
 /// <summary>
-/// A24 七个外部接入能力的真实公共宿主外观：内部持有 A23 DeadlineAoiHost 活世界与真实 Reference/FishMMO 调度接线，
+/// A24 七个外部接入能力的真实公共宿主外观：内部持有 A23 DeadlineAoiHost 活世界与真实 FishMMO 调度接线，
 /// 以及 A04 静态场景索引；所有外部写先受理到待提交批，仅由一次有效 Tick 统一提交并发布单个可见版本。
 /// </summary>
 public sealed class PublicAoiWorld : IAoiWorld, IDisposable
@@ -46,7 +46,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     }
 
     /// <summary>
-    /// 创建真实公共宿主：校验并装配 A23 真实调度后端（Reference 或 FishMMO）、A03/A08/A10/A12/A13/A14/A15/A18 流水线
+    /// 创建真实公共宿主：校验并装配 A23 真实 FishMMO 调度后端、A03/A08/A10/A12/A13/A14/A15/A18 流水线
     /// 与 A04 静态索引；非法世界、provider、配置或静态阈值立即抛出参数异常，不建立半成品。
     /// </summary>
     public PublicAoiWorld(

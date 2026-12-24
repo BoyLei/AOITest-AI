@@ -13,7 +13,6 @@
     <Compile Include="DeadlineProviders.cs" />
     <Compile Include="FishMMODeadlineScheduler.cs" />
     <Compile Include="../../../GenericDeadlines-M1/Runtime/DeadlineContract.cs" Link="M1/DeadlineContract.cs" />
-    <Compile Include="../../../GenericDeadlines-M1/Reference/ReferenceDeadlineScheduler.cs" Link="M1/ReferenceDeadlineScheduler.cs" />
     <Compile Include="../../../OpenSourceDeadlineWheels/upstream/FishMMO/TimerWheel.cs" Link="FishMMO/TimerWheel.cs" />
   </ItemGroup>
 </Project>
