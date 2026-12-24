@@ -12,7 +12,7 @@ using WorldSpatial.V1.Prediction.Safety;
 
 namespace Independent.A23;
 
-/// <summary>A23 非作者独立黑盒测试：真实 Reference/FishMMO 两臂、真实 A03/A07/A08/A10/A11/A12/A13/A14/A15/A16/A18 依赖、公开宿主入口、独立集合/时间/格映射真值与可撤故障负控。</summary>
+/// <summary>A23 非作者独立黑盒测试：真实 FishMMO 单臂、真实 A03/A07/A08/A10/A11/A12/A13/A14/A15/A16/A18 依赖、公开宿主入口、独立集合/时间/格映射真值与可撤故障负控。</summary>
 internal static class Program
 {
     private static readonly ShapeConfig boxUnit = new(ShapeKind.Box, default, new Position(1, 1, 1), 0, 0);
@@ -20,26 +20,36 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length > 1 || (args.Length == 1 && args[0] != "none" && ExpectedFaultRed(args[0]).Count == 0))
+        {
+            Console.Error.WriteLine("Expected no arguments, none, or one known A23 fault name.");
+            return 2;
+        }
         FaultState.Active = args.Length > 0 ? args[0] : "none";
         bool normal = FaultState.Active == "none";
         CheckLog log = new(normal);
-        foreach (DeadlineProviderKind provider in new[] { DeadlineProviderKind.Reference, DeadlineProviderKind.FishMMO })
+        const DeadlineProviderKind Provider = DeadlineProviderKind.FishMMO;
+        try
         {
-            string prefix = provider == DeadlineProviderKind.Reference ? "ref" : "fish";
-            try
-            {
-                RunProvider(provider, prefix, log);
-            }
-            catch (Exception error)
-            {
-                log.Expect(false, prefix + ".unhandled." + error.GetType().Name);
-                Console.Error.WriteLine(prefix + " " + error);
-            }
+            RunProvider(Provider, "fish", log);
+        }
+        catch (Exception error)
+        {
+            log.Expect(false, "fish.unhandled." + error.GetType().Name);
+            Console.Error.WriteLine("fish " + error);
         }
         if (!normal)
         {
             List<string> expected = ExpectedFaultRed(FaultState.Active);
-            bool hit = expected.Count > 0;
+            bool unhandled = false;
+            foreach (string id in log.RedIds)
+            {
+                if (id.Contains(".unhandled."))
+                {
+                    unhandled = true;
+                }
+            }
+            bool hit = expected.Count > 0 && !unhandled;
             foreach (string id in expected)
             {
                 if (!log.RedIds.Contains(id))
@@ -66,7 +76,7 @@ internal static class Program
             checks = log.Checks,
             failures = log.Failures,
             firstError = log.FirstError,
-            providers = 2,
+            providers = 1,
             result = log.Failures == 0 ? "PASS" : "FAIL"
         }));
         return log.Failures == 0 ? 0 : 1;
@@ -81,47 +91,38 @@ internal static class Program
         }
         else if (fault == "noop-motion")
         {
-            ids.Add("ref.observer.targetPosition");
             ids.Add("fish.observer.targetPosition");
         }
         else if (fault == "bucket-bypass")
         {
-            ids.Add("ref.observer.publishedCells");
             ids.Add("fish.observer.publishedCells");
         }
         else if (fault == "early-notify")
         {
-            ids.Add("ref.observer.batchVersion");
             ids.Add("fish.observer.batchVersion");
         }
         else if (fault == "missing-endpoint")
         {
-            ids.Add("ref.precision.endpointFallback");
             ids.Add("fish.precision.endpointFallback");
         }
         else if (fault == "large-representative")
         {
-            ids.Add("ref.precision.largeFullCoverage");
             ids.Add("fish.precision.largeFullCoverage");
         }
         else if (fault == "ignore-incomplete")
         {
-            ids.Add("ref.precision.incompleteFallback");
             ids.Add("fish.precision.incompleteFallback");
         }
         else if (fault == "wrong-coverage-scale")
         {
-            ids.Add("ref.p1_1.ratio2Zones");
             ids.Add("fish.p1_1.ratio2Zones");
         }
         else if (fault == "stale-explicit-coverage")
         {
-            ids.Add("ref.p1_2.positionZones");
             ids.Add("fish.p1_2.positionZones");
         }
         else if (fault == "due-recheck-stale-coverage")
         {
-            ids.Add("ref.p1_2.dueVersion");
             ids.Add("fish.p1_2.dueVersion");
         }
         return ids;
@@ -131,7 +132,7 @@ internal static class Program
     {
         TestProviderObserversAndMovement(provider, prefix, log);
         TestDeadlineSchedule(provider, prefix, log);
-        TestCancellationRestartFallback(provider, prefix, log);
+        TestCancellationRestartContinuity(provider, prefix, log);
         TestLayerCoverageAndBatches(provider, prefix, log);
         TestPrecisionResponsibility(provider, prefix, log);
         TestStagedTransactions(provider, prefix, log);
@@ -272,7 +273,7 @@ internal static class Program
     {
         if (FaultState.Has("wrong-fish") && provider == DeadlineProviderKind.FishMMO)
         {
-            return DeadlineProviders.ReferenceProviderId;
+            return "invalid-test-provider-id";
         }
         return host.ProviderId;
     }
@@ -355,10 +356,10 @@ internal static class Program
         using DeadlineAoiHost host = CreateHost(provider);
         log.Expect(ObservedProviderId(provider, host) == DeadlineProviders.GetProviderId(provider), prefix + ".provider.id");
         log.Expect(host.ProviderKind == provider, prefix + ".provider.kind");
-        if (provider == DeadlineProviderKind.FishMMO)
-        {
-            log.Expect(host.ProviderId == DeadlineProviders.FishMMOProviderId && host.ProviderId != DeadlineProviders.ReferenceProviderId, prefix + ".provider.explicitFish");
-        }
+        log.Expect(host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId &&
+            host.ProviderId == DeadlineProviders.GetProviderId(host.ProviderKind) &&
+            host.ProviderId.EndsWith(DeadlineProviders.FishMMOUpstreamCommit.Substring(0, 12), StringComparison.Ordinal),
+            prefix + ".provider.explicitFish");
         ObserverHandle west = host.RegisterObserver(View(0, 0, 1, 0));
         ObserverHandle east = host.RegisterObserver(View(1, 0, 0, 0));
         ObserverHandle far = host.RegisterObserver(View(5, 5, 6, 5));
@@ -567,7 +568,7 @@ internal static class Program
         }
     }
 
-    private static void TestCancellationRestartFallback(DeadlineProviderKind provider, string prefix, CheckLog log)
+    private static void TestCancellationRestartContinuity(DeadlineProviderKind provider, string prefix, CheckLog log)
     {
         using (DeadlineAoiHost host = CreateHost(provider))
         {
@@ -606,18 +607,31 @@ internal static class Program
         {
             EntityHandle entity = host.Add(91, new Position(4, 0, 4), boxUnit);
             log.Expect(host.SetMotion(entity, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".fallback.plan");
-            log.Expect(host.TryGetAppointment(entity, out EntityAppointment before) && before.DueTick == 200, prefix + ".fallback.before");
+            log.Expect(host.TryGetAppointment(entity, out EntityAppointment before) && before.Entity == entity &&
+                before.Ticket.IsIssued && before.HasProviderTicket && before.DueTick == 200 && before.MotionRevision == 1,
+                prefix + ".fallback.before");
             long version = host.PublishedVersion;
             host.AbortPending();
             log.Expect(host.PendingOperationCount == 0 && host.PublishedVersion == version && PublishedPosition(host, entity) == new Position(4, 0, 4), prefix + ".fallback.abortIntact");
-            log.Expect(host.TryGetAppointment(entity, out EntityAppointment still) && still.DueTick == 200, prefix + ".fallback.abortKeepsAppointment");
-            DueFallbackResult fallback = host.FallbackToReference();
-            log.Expect(fallback.Status == FallbackStatus.Rebuilt && fallback.ProviderId == DeadlineProviders.ReferenceProviderId, prefix + ".fallback.result");
-            log.Expect(host.ProviderKind == DeadlineProviderKind.Reference && host.ProviderId == DeadlineProviders.ReferenceProviderId, prefix + ".fallback.providerReference");
-            log.Expect(host.TryGetAppointment(entity, out EntityAppointment after) && after.DueTick == before.DueTick &&
-                after.Ticket != before.Ticket, prefix + ".fallback.duePreservedNewTicket");
-            log.Expect(host.Tick(199).ProcessedDue == 0, prefix + ".fallback.notAt199");
-            log.Expect(host.Tick(200).ProcessedDue == 1 && host.ProcessedDueCount == 1, prefix + ".fallback.dueAt200");
+            log.Expect(host.TryGetAppointment(entity, out EntityAppointment still) && still == before &&
+                still.Ticket.IsIssued && still.HasProviderTicket && still.DueTick == 200 && still.MotionRevision == 1,
+                prefix + ".fallback.abortKeepsAppointment");
+            log.Expect(host.NowTick == 0 && host.PublishedVersion == version && PublishedPosition(host, entity) == new Position(4, 0, 4) &&
+                host.TryGetAppointment(entity, out EntityAppointment retained) && retained == before &&
+                retained.Ticket == before.Ticket && retained.Ticket.IsIssued, prefix + ".continuity.abortKeepsOldTicket");
+            log.Expect(host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId &&
+                host.ProviderId == DeadlineProviders.GetProviderId(host.ProviderKind), prefix + ".continuity.fishRemainsSelected");
+            log.Expect(host.SetMotion(entity, Plan(2, 0, 1000, 2)) == WriteStatus.Queued &&
+                host.TryGetPublishedEntity(entity, out HostEntitySnapshot rearmed) && rearmed.HasPlan &&
+                rearmed.Plan == Plan(2, 0, 1000, 2), prefix + ".continuity.ordinaryRearmAccepted");
+            log.Expect(host.TryGetAppointment(entity, out EntityAppointment after) && after.Entity == entity &&
+                after.Ticket.IsIssued && after.HasProviderTicket && after.Ticket != before.Ticket &&
+                after.AppointmentRevision > before.AppointmentRevision && after.MotionRevision == 2 && after.DueTick == 200 &&
+                host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId,
+                prefix + ".continuity.rearmSameDueNewTicket");
+            log.Expect(host.Tick(199).ProcessedDue == 0 && host.ProcessedDueCount == 0, prefix + ".fallback.notAt199");
+            log.Expect(host.Tick(200).ProcessedDue == 1 && host.ProcessedDueCount == 1 &&
+                host.Tick(200).ProcessedDue == 0 && host.ProcessedDueCount == 1, prefix + ".fallback.dueAt200");
         }
     }
 
