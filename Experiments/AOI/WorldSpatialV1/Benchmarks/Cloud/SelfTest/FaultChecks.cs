@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using WorldSpatial.V1.Benchmarks.Cloud;
+using WorldSpatial.V1.Benchmarks.Cloud.Recompute;
+
+namespace A22SelfTest;
+
+/// <summary>可撤负控：在自测临时副本上注入单一症状，验证对应断言确实判红并输出指定 neg.* 标签。</summary>
+internal static partial class Program
+{
+    private static void RunFaultChecks(SelfTestContext context, string fault)
+    {
+        string sessionDir = context.MiniSessionDir;
+        string faultDir = Path.Combine(context.Workspace, "fault-" + fault);
+        CopyDirectory(sessionDir, faultDir);
+        if (fault == "wrong-provider")
+        {
+            MutateReceipt(Path.Combine(faultDir, "round-0-F1", "receipt.json"), receipt =>
+            {
+                receipt["actualProviderId"] = "reference-deadline-m1";
+            });
+            string error = TryRecomputeError(faultDir);
+            TestLog.Check(error.Length == 0, "neg.wrong-provider");
+            return;
+        }
+
+        if (fault == "absolute-path")
+        {
+            string injected = "/" + "Users" + "/" + "example" + "/secret";
+            MutateReceipt(Path.Combine(faultDir, "round-0-R1", "receipt.json"), receipt =>
+            {
+                receipt["note"] = injected;
+            });
+            string error = TryRecomputeError(faultDir);
+            TestLog.Check(error.Length == 0, "neg.absolute-path");
+            return;
+        }
+
+        if (fault == "missing-due")
+        {
+            string tracePath = Path.Combine(faultDir, "round-0-R1", "trace.jsonl");
+            string traceText = TampTrace(tracePath, 4, frame =>
+            {
+                frame["processedDueDelta"] = 0;
+            });
+            MutateReceipt(Path.Combine(faultDir, "round-0-R1", "receipt.json"), receipt =>
+            {
+                receipt["traceSha256"] = Sha256(traceText);
+            });
+            string error = TryRecomputeError(faultDir);
+            TestLog.Check(error.Length == 0, "neg.missing-due");
+            return;
+        }
+
+        if (fault == "wrong-order")
+        {
+            string sessionPath = Path.Combine(faultDir, "session.json");
+            string sessionText = File.ReadAllText(sessionPath);
+            sessionText = sessionText.Replace("warmup-0-R1", "warmup-0-F1", StringComparison.Ordinal);
+            File.WriteAllText(sessionPath, sessionText, new UTF8Encoding(false));
+            string error = TryRecomputeError(faultDir);
+            TestLog.Check(error.Length == 0, "neg.wrong-order");
+            return;
+        }
+
+        if (fault == "noncomparable")
+        {
+            string tracePath = Path.Combine(faultDir, "round-0-F1", "trace.jsonl");
+            string traceText = TampTrace(tracePath, 4, frame =>
+            {
+                frame["frameDigest"] = "0000000000000000";
+            });
+            string framesHash = FramesHashOfTrace(traceText);
+            MutateReceipt(Path.Combine(faultDir, "round-0-F1", "receipt.json"), receipt =>
+            {
+                receipt["traceSha256"] = Sha256(traceText);
+                receipt["framesHash"] = framesHash;
+            });
+            bool comparable = false;
+            try
+            {
+                RecomputeReport report = RecomputeEngine.Recompute(faultDir);
+                comparable = report.Comparability.R1F1Comparable;
+            }
+            catch (InvalidDataException)
+            {
+                comparable = false;
+            }
+
+            TestLog.Check(comparable, "neg.noncomparable");
+            return;
+        }
+
+        if (fault == "bad-percentile")
+        {
+            RecomputeReport baseline = RecomputeEngine.Recompute(sessionDir);
+            double baselineMean = ArmSegmentMean(baseline, "R1", "First");
+            string tracePath = Path.Combine(faultDir, "round-0-R1", "trace.jsonl");
+            string traceText = TampTrace(tracePath, 0, frame =>
+            {
+                long oldValue = frame["durationTicks"]!.GetValue<long>();
+                frame["durationTicks"] = oldValue + 5000000L;
+            });
+            MutateReceipt(Path.Combine(faultDir, "round-0-R1", "receipt.json"), receipt =>
+            {
+                receipt["traceSha256"] = Sha256(traceText);
+            });
+            RecomputeReport tampered = RecomputeEngine.Recompute(faultDir);
+            double tamperedMean = ArmSegmentMean(tampered, "R1", "First");
+            TestLog.Check(Close(tamperedMean, baselineMean), "neg.bad-percentile");
+            return;
+        }
+
+        throw new ArgumentException("unknown fault " + fault);
+    }
+
+    private static string TryRecomputeError(string sessionDirectory)
+    {
+        try
+        {
+            RecomputeEngine.Recompute(sessionDirectory);
+            return "";
+        }
+        catch (Exception exception)
+        {
+            return exception.GetType().Name + ":" + exception.Message;
+        }
+    }
+
+    private static void MutateReceipt(string path, Action<JsonObject> mutate)
+    {
+        JsonObject receipt = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        mutate(receipt);
+        File.WriteAllText(path, receipt.ToJsonString(), new UTF8Encoding(false));
+    }
+
+    private static string TampTrace(string path, int lineIndex, Action<JsonObject> mutate)
+    {
+        string[] lines = File.ReadAllLines(path);
+        int target = -1;
+        int seen = 0;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].Length == 0)
+            {
+                continue;
+            }
+
+            if (seen == lineIndex)
+            {
+                target = i;
+                break;
+            }
+
+            seen++;
+        }
+
+        JsonObject frame = JsonNode.Parse(lines[target])!.AsObject();
+        mutate(frame);
+        lines[target] = frame.ToJsonString();
+        StringBuilder builder = new();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].Length == 0)
+            {
+                continue;
+            }
+
+            builder.Append(lines[i]).Append('\n');
+        }
+
+        string text = builder.ToString();
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return text;
+    }
+
+    private static string FramesHashOfTrace(string traceText)
+    {
+        string[] lines = traceText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        StringBuilder builder = new();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            using JsonDocument doc = JsonDocument.Parse(lines[i]);
+            JsonElement root = doc.RootElement;
+            builder.Append(root.GetProperty("frameIndex").GetInt32()).Append(':')
+                .Append(root.GetProperty("tick").GetInt64()).Append(':')
+                .Append(root.GetProperty("frameDigest").GetString()).Append('\n');
+        }
+
+        return Sha256(builder.ToString());
+    }
+
+    private static double ArmSegmentMean(RecomputeReport report, string arm, string segment)
+    {
+        for (int i = 0; i < report.ArmSegments.Count; i++)
+        {
+            if (report.ArmSegments[i].Arm == arm && report.ArmSegments[i].Segment == segment)
+            {
+                return report.ArmSegments[i].DurationMs.Mean;
+            }
+        }
+
+        throw new InvalidDataException("missing arm segment " + arm + "/" + segment);
+    }
+}

@@ -1,0 +1,52 @@
+A22-LOCAL schema=A22-Fixture-v1 scenarios=48 p01EntityCount=17689 seed=20261224
+scenario=p01-move0-obs0-sparse-simultaneous movement=0 observers=0 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=8624720a728627e3a628b838a07c45a99cf8cf101745401cc5c0817b6b39eb8f
+scenario=p01-move0-obs0-sparse-dispersed movement=0 observers=0 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=f67591a3ea74ac437618271a864110a2ec46d67345536a2f109cc9ef5568f3e0
+scenario=p01-move0-obs0-dense-simultaneous movement=0 observers=0 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=dac678ba0acbd94c62c093bf55b8f9c0424d226ef608e733ef456c55105d1d9a
+scenario=p01-move0-obs0-dense-dispersed movement=0 observers=0 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=cd4308f87f781ae616a3ec479e4f5a4ebebff2fa03883154061e7e104417c0fe
+scenario=p01-move0-obs1-sparse-simultaneous movement=0 observers=1 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=c6e2b9c9067b3943431e1651c632151615fbabc0583d05d4244f3500a2d01be4
+scenario=p01-move0-obs1-sparse-dispersed movement=0 observers=1 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=8285815909f47ed69b43b3c3d4df447a107ba2db0b2e6231bf8220860702e951
+scenario=p01-move0-obs1-dense-simultaneous movement=0 observers=1 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=0cc3481bd664adcee91b598ad33276cde89d380e6d9252aeb543abc6d24bc63a
+scenario=p01-move0-obs1-dense-dispersed movement=0 observers=1 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=40c8f2fa15d22d05508aed5313e3b3dccf92505a3af47228667fa54419119979
+scenario=p01-move0-obs2-sparse-simultaneous movement=0 observers=2 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=6b04e4f82db5b776efd0e27761b0948cfbce7e32c4d001f1bf9c94a75335cca7
+scenario=p01-move0-obs2-sparse-dispersed movement=0 observers=2 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=e59ee40bd14454ab344f95811230e62f4ece2ad9387c5c478a338eb42264738f
+scenario=p01-move0-obs2-dense-simultaneous movement=0 observers=2 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=940465506d5965bc8fa97eebceaa227d43b99aff3831cf761fd94137ca5114ea
+scenario=p01-move0-obs2-dense-dispersed movement=0 observers=2 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=563e858e7e0d1f7647314b0d99a967420b4e987e2b6125e66d464f740d6ee83a
+scenario=p01-move0-obs3-sparse-simultaneous movement=0 observers=3 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=eae9ff123fbfb09335531df3496e16c551eef58737476c112432caa37b76343e
+scenario=p01-move0-obs3-sparse-dispersed movement=0 observers=3 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=0dbe2fe3aeb7ec98a7b09c1f54f8875a9d8657be2d8b6a4b5ae8f07d2e543aaf
+scenario=p01-move0-obs3-dense-simultaneous movement=0 observers=3 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=a36033665f5448abc37a3b63551aec98a24893827071ac2522c39c753ded38ee
+scenario=p01-move0-obs3-dense-dispersed movement=0 observers=3 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=4c0cdf3d9219e60227ea19d1f2f278c9eb0c6902ba82799e7098e993ba4abd4c
+scenario=p01-move10-obs0-sparse-simultaneous movement=10 observers=0 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=093424a2f2e1af50badda1138f868e3b0897cf04b62df6bb0cd1a2294c5dd152
+scenario=p01-move10-obs0-sparse-dispersed movement=10 observers=0 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=8c0963d74a0947e03f1c5c6f5193b215179ad28f85f7988ef022827b80a639e6
+scenario=p01-move10-obs0-dense-simultaneous movement=10 observers=0 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=50938840f2681207581ea5e453150f4685956eb9050689e3e4e7d249954ebe5c
+scenario=p01-move10-obs0-dense-dispersed movement=10 observers=0 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=dd323a14de51cb899cec79ba3a86a96dc7030201f11399907edd427c8e1d0e1f
+scenario=p01-move10-obs1-sparse-simultaneous movement=10 observers=1 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=462eb92d8ab2c9bd07563adb69c333c6a904921e923f78459ba932dea4eef04a
+scenario=p01-move10-obs1-sparse-dispersed movement=10 observers=1 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=f4b2dfff6dc57f9b3877b9eaef43784d07200898d545dfae0c46cdc56f07374f
+scenario=p01-move10-obs1-dense-simultaneous movement=10 observers=1 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=9b106864eadc632a1df321eeb1084c17ece48a8afc9a9c0cf82f95d3b8ef9883
+scenario=p01-move10-obs1-dense-dispersed movement=10 observers=1 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=252d1a6db8787b115100eb07d354df3416a8323ec14a28a1ca89ecdd52cf9a73
+scenario=p01-move10-obs2-sparse-simultaneous movement=10 observers=2 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=323c4a1fe6589cd2da8429ab596b9c3303fe73ec1078cbbd832bfd48e24b43f2
+scenario=p01-move10-obs2-sparse-dispersed movement=10 observers=2 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=07d180c5c38ce2fe97e193172da2d2961ed5b75e963750e8c45bd1fdcd49f8fa
+scenario=p01-move10-obs2-dense-simultaneous movement=10 observers=2 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=d9928287f3211205c01ecf52efbb006d4f373d0507c6894555f27c7bcff3d7a6
+scenario=p01-move10-obs2-dense-dispersed movement=10 observers=2 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=be19e07a81ddaa5d2f10957ea67b15cd29c7a6004d3d4961567fa2660db4e5ae
+scenario=p01-move10-obs3-sparse-simultaneous movement=10 observers=3 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=7664ae06028043a0dee835eaf44f966e68c50f87b516de77404a215c93e4389e
+scenario=p01-move10-obs3-sparse-dispersed movement=10 observers=3 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=7c0c792c7e75f64f3b975342efacb415118e57d38e21fd11d5e6a0e166ce6458
+scenario=p01-move10-obs3-dense-simultaneous movement=10 observers=3 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=d8befccae8650cd082debc97222a565842068665a7680547ab3f5d2e653d7b6e
+scenario=p01-move10-obs3-dense-dispersed movement=10 observers=3 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=2b46d51588707df63eace3e168491aef3fd24bd0435df0f1d76c76556284b56c
+scenario=p01-move100-obs0-sparse-simultaneous movement=100 observers=0 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=2d67c83df9591605ad6120c0b29bc2574fda00552d07972a7210132af1dcc9ce
+scenario=p01-move100-obs0-sparse-dispersed movement=100 observers=0 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=ee09b20fb2000946a6e7bbc8cfb12464cb2e2586aadded5f8beb04fe3e150f6d
+scenario=p01-move100-obs0-dense-simultaneous movement=100 observers=0 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=1f5db847a1cd139edc618430ca35fafd72c3bf2d9d6887eb65d97eb3c9d20cc1
+scenario=p01-move100-obs0-dense-dispersed movement=100 observers=0 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=3098f1cf7d2df2105d199c5ab9bc538bcbe1c54c56e75c9466da79f6a88deb57
+scenario=p01-move100-obs1-sparse-simultaneous movement=100 observers=1 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=b3d0a0961717cf7e8190d16f18338f1b530458ed3f52344a333432584b340244
+scenario=p01-move100-obs1-sparse-dispersed movement=100 observers=1 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=0b3e09318d8fb31885c2ed4b4ad45fdfdae52fe44483888bd9752cb01a0e1f72
+scenario=p01-move100-obs1-dense-simultaneous movement=100 observers=1 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=8fb3659c17faeb85aebe34e3f99492ba103b2098aec511c3246de68e9fc9163b
+scenario=p01-move100-obs1-dense-dispersed movement=100 observers=1 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=acc8519c38fc9a7ba97e116a868de3cbf985ac9be9e755c7066c4af96434a931
+scenario=p01-move100-obs2-sparse-simultaneous movement=100 observers=2 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=83b46c661b170f0c3b2958cfb3834d5b21cc45e329670de7251f6095212925c0
+scenario=p01-move100-obs2-sparse-dispersed movement=100 observers=2 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=142a98f51e33d7d21034d1088f68d7ce87ddc631c74a0b8da62b931b6f672f64
+scenario=p01-move100-obs2-dense-simultaneous movement=100 observers=2 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=59c8bdf1a40addaaf3336328837397092219309b58c575063a8fa0a0abe29df3
+scenario=p01-move100-obs2-dense-dispersed movement=100 observers=2 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=4df8abb10a0de54ad2c1097d580e594c414c3a9bb0c4c5c63271513b16d0bcd5
+scenario=p01-move100-obs3-sparse-simultaneous movement=100 observers=3 density=Sparse due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=9c0c61b11aebbac1da4f0b5384e83c2fce5d0e0b90208c2365c28cf971df60de
+scenario=p01-move100-obs3-sparse-dispersed movement=100 observers=3 density=Sparse due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=ff20e2908ad56036849051cc7e30a3e87a3aa68499846fbfccc0b8879c7b67a8
+scenario=p01-move100-obs3-dense-simultaneous movement=100 observers=3 density=Dense due=Simultaneous entityCount=17689 deathBirth=64 fixtureHash=ad2e8a3db438ba3682a4766a3f18778555efee92c4a6eccd031866e7a1034d8a
+scenario=p01-move100-obs3-dense-dispersed movement=100 observers=3 density=Dense due=Dispersed entityCount=17689 deathBirth=64 fixtureHash=ec47404f37f73bee1df8f06d5b85d14c33ef06fa5dec88e56b9f4efcf8f9681d
+arm=R0 predictionEnabled=false requestedProvider=Reference expectedProviderId=reference-deadline-m1 availability=Blocked blockedCode=P01-GAP-R0-PREDICTION-SWITCH
+arm=R1 predictionEnabled=true requestedProvider=Reference expectedProviderId=reference-deadline-m1 availability=Available blockedCode=
+arm=F1 predictionEnabled=true requestedProvider=FishMMO expectedProviderId=fishmmo-timerwheel-1155a0dee2f9 availability=Available blockedCode=

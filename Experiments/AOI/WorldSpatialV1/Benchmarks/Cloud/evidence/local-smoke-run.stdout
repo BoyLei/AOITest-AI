@@ -1,0 +1,2 @@
+A22-SESSION status=CompletedLocal scenario=local-smoke-p01-move100-obs2-dense-dispersed-e256 fixtureHash=f697d0e78ac7af7abff6ccafc880f2aec16817609602d3c06b711495cb3fa4b4 scriptSha256=992c29880b2b1cd657d1954fa2654b8e4882141e8baab24b662d7fa871911450 sourceTreeSha256=f451b67519ff0123af8a6b155911f12ed7afc5f25846af64dabe8ea20abad01e localSmoke=true p01Eligible=false r1f1Comparable=true runs=6 session=session.json
+A22-COMPARABILITY R1/F1 comparable across 2 round(s): same fixture, script, source, prediction on, different real providers and equal per-frame semantic digests
