@@ -31,6 +31,8 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     private readonly List<CallbackFailure> callbackFailures = new();
     private readonly long ticksPerSecond;
     private int dispatchDepth;
+    // 外部视域受理及封闭提交期间拒绝普通写；与正式通知深度独立。
+    private int externalReadDepth;
     private long callbackBatchCount;
     private long callbackChangeCount;
     private bool disposed;
@@ -172,6 +174,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus ImportStatic(IStaticSceneData package)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (package == null)
         {
             return WriteStatus.InvalidInput;
@@ -188,6 +194,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus UnloadStatic(long sceneId)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         WriteStatus status = staticIndex.StageUnload(sceneId);
         if (status == WriteStatus.Queued)
         {
@@ -224,6 +234,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public EntityHandle Create(long entityId, Position initialPosition, ShapeConfig shape)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return default;
+        }
         if (!IsFinite(initialPosition) || !IsValidShape(shape) ||
             !host.PublicCanPlace(initialPosition, shape, Rotation.Identity))
         {
@@ -256,6 +270,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus Remove(EntityHandle handle)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -273,6 +291,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus SetPosition(EntityHandle handle, Position position)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -298,6 +320,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus SetOrientation(EntityHandle handle, Rotation orientation)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -323,6 +349,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus SetShape(EntityHandle handle, ShapeConfig shape)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -348,6 +378,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -369,6 +403,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus InvalidateMotion(EntityHandle handle)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -391,7 +429,11 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public ObserverHandle RegisterObserver(ViewSpec view)
     {
         ThrowIfDisposed();
-        if (!host.PublicIsValidView(view))
+        if (externalReadDepth > 0)
+        {
+            return default;
+        }
+        if (!ValidateExternalView(view))
         {
             return default(ObserverHandle);
         }
@@ -415,11 +457,15 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!IsObserverWritable(observer) || pendingRemovedObservers.Contains(observer))
         {
             return WriteStatus.InvalidHandle;
         }
-        if (!host.PublicIsValidView(view))
+        if (!ValidateExternalView(view))
         {
             return WriteStatus.InvalidInput;
         }
@@ -436,6 +482,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus RemoveObserver(ObserverHandle observer)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!IsObserverWritable(observer) || pendingRemovedObservers.Contains(observer))
         {
             return WriteStatus.InvalidHandle;
@@ -489,7 +539,16 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         {
             return TickStatus.Unchanged;
         }
-        PublicBatchTickResult result = host.PublicCommitTick(nowTick, pending, staticIndex.CommitStaged);
+        PublicBatchTickResult result;
+        externalReadDepth++;
+        try
+        {
+            result = host.PublicCommitTick(nowTick, pending, staticIndex.CommitStaged);
+        }
+        finally
+        {
+            externalReadDepth--;
+        }
         if (!result.Succeeded)
         {
             ClearPendingState();
@@ -569,6 +628,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WriteStatus StageLayerCoverage(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
         ThrowIfDisposed();
+        if (externalReadDepth > 0)
+        {
+            return WriteStatus.Conflict;
+        }
         if (!host.PublicIsWritableEntity(entity))
         {
             return WriteStatus.InvalidHandle;
@@ -627,6 +690,10 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         DynamicRoute currentRoute = default(DynamicRoute);
         bool hasRoute = host.TryGetDynamicRoute(entity, out currentRoute);
         DynamicRoute routeForDecision = hasRoute ? currentRoute : DynamicRoute.None;
+        if (externalReadDepth > 0)
+        {
+            return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.Conflict, routeForDecision, false, 0, 0, 0, 0);
+        }
         if (!host.PublicIsWritableEntity(entity))
         {
             return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.InvalidHandle, DynamicRoute.None, false, 0, 0, 0, 0);
@@ -693,6 +760,20 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         }
         transform = default(PendingTransform);
         return false;
+    }
+
+    /// <summary>真实外部视域分类仅受理读取；异常或拒绝都退出普通写守卫。</summary>
+    private bool ValidateExternalView(ViewSpec view)
+    {
+        externalReadDepth++;
+        try
+        {
+            return host.PublicIsValidView(view);
+        }
+        finally
+        {
+            externalReadDepth--;
+        }
     }
 
     private bool IsObserverWritable(ObserverHandle observer)
