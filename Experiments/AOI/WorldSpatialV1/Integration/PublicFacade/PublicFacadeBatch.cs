@@ -105,18 +105,21 @@ public sealed partial class DeadlineAoiHost
     }
 
     /// <summary>读取已提交实体的权威姿态/体型用于待提交批的输入校验，不泄漏未提交预留状态。</summary>
-    internal bool PublicTryGetPublishedTransform(EntityHandle entity, out Position position, out ShapeConfig shape, out Rotation orientation)
+    internal bool PublicTryGetPublishedTransform(EntityHandle entity, out Position position, out ShapeConfig shape,
+        out Rotation orientation, out long? motionRevision)
     {
         if (movement.TryGetPublished(entity, out EntitySnapshot state))
         {
             position = state.Position;
             shape = state.Shape;
             orientation = state.Orientation;
+            motionRevision = state.HasMotionPlan ? state.MotionPlan.Revision : null;
             return true;
         }
         position = default(Position);
         shape = default(ShapeConfig);
         orientation = Rotation.Identity;
+        motionRevision = null;
         return false;
     }
 
@@ -439,7 +442,10 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetMotion:
-                    if (PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
+                    // 受理已核同批修订；防止真实工作值与验收时状态不一致时半途改写旧票。
+                    if (!TryGetMaintenanceEntity(op.Entity, out EntitySnapshot currentMotion) ||
+                        IsOlderMotionRevision(currentMotion.HasMotionPlan ? currentMotion.MotionPlan.Revision : null, op.Plan) ||
+                        PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
                     {
                         return false;
                     }

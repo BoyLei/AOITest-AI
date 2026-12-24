@@ -509,10 +509,46 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public WriteStatus SetMotion(EntityHandle entity, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot current))
         {
             return WriteStatus.InvalidHandle;
         }
+        if (!IsValidMotionPlan(plan) ||
+            IsOlderMotionRevision(current.HasMotionPlan ? current.MotionPlan.Revision : null, plan))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        if (atomicHostActive)
+        {
+            return ApplyMotionCore(entity, plan);
+        }
+
+        // 低层直接调用也使用与A24相同的真实局部撤销账；后验票/路由/发布拒绝不留下半套计划。
+        bool committed = false;
+        try
+        {
+            BeginHostCommitScope();
+            WriteStatus result = ApplyMotionCore(entity, plan);
+            if (result != WriteStatus.Queued)
+            {
+                return result;
+            }
+            InstallHostIdentity();
+            committed = true;
+            CompleteHostCommitScope();
+            return result;
+        }
+        finally
+        {
+            if (!committed)
+            {
+                RollbackHostCommitScope();
+            }
+        }
+    }
+
+    private WriteStatus ApplyMotionCore(EntityHandle entity, MotionPlan plan)
+    {
         CellKey[] before = GetObserverCells(entity);
         SafetyOperationResult result = safety.ApplyMotionChange(entity, plan, dueBook.NowTick);
         switch (result.Status)
@@ -646,7 +682,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public void AbortPending()
     {
         ThrowIfDisposed();
-        pendingOps.Clear();
+        ClearHostPendingOperations();
         publication.AbortPending();
         movement.AbortPending();
     }
@@ -739,6 +775,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         disposed = true;
         dispatcher.PreparedMemberFlow -= OnMemberFlow;
+        ClearHostPendingOperations();
         publishedBatches.Clear();
         dueBook.Dispose();
     }

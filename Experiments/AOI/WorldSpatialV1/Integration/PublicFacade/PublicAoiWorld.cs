@@ -49,6 +49,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         public Position Position;
         public ShapeConfig Shape;
         public Rotation Orientation;
+        public long? MotionRevision;
     }
 
     /// <summary>
@@ -370,6 +371,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         });
         PendingTransform updated = transform;
         updated.Orientation = orientation;
+        updated.MotionRevision = null;
         validationTransforms[handle] = updated;
         return WriteStatus.Queued;
     }
@@ -399,6 +401,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         });
         PendingTransform updated = transform;
         updated.Shape = shape;
+        updated.MotionRevision = null;
         validationTransforms[handle] = updated;
         return WriteStatus.Queued;
     }
@@ -415,7 +418,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidHandle;
         }
-        if (!IsValidMotionPlan(plan))
+        if (!IsValidMotionPlan(plan) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
+            DeadlineAoiHost.IsOlderMotionRevision(transform.MotionRevision, plan))
         {
             return WriteStatus.InvalidInput;
         }
@@ -425,6 +429,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             Entity = handle,
             Plan = plan
         });
+        transform.MotionRevision = plan.Revision;
+        validationTransforms[handle] = transform;
         return WriteStatus.Queued;
     }
 
@@ -440,7 +446,13 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidHandle;
         }
+        if (!TryGetValidationTransform(handle, out PendingTransform transform))
+        {
+            return WriteStatus.InvalidHandle;
+        }
         pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.InvalidateMotion, Entity = handle });
+        transform.MotionRevision = null;
+        validationTransforms[handle] = transform;
         return WriteStatus.Queued;
     }
 
@@ -830,9 +842,13 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return true;
         }
-        if (host.PublicTryGetPublishedTransform(handle, out Position position, out ShapeConfig shape, out Rotation orientation))
+        if (host.PublicTryGetPublishedTransform(handle, out Position position, out ShapeConfig shape,
+            out Rotation orientation, out long? motionRevision))
         {
-            transform = new PendingTransform { Position = position, Shape = shape, Orientation = orientation };
+            transform = new PendingTransform
+            {
+                Position = position, Shape = shape, Orientation = orientation, MotionRevision = motionRevision
+            };
             validationTransforms[handle] = transform;
             return true;
         }
