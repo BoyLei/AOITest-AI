@@ -544,10 +544,10 @@ public sealed class SafetyWindowBook
                     return SampleResult(SafetySampleStatus.Conflict);
                 }
 
-                WriteStatus write = movement.SetPosition(entity, position, acceptedWriteCount);
+                WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount,
+                    keepMotion: true, hasWorkingSnapshot: hasSnapshot);
                 if (write == WriteStatus.Queued)
                 {
-                    movement.Commit();
                     PoseOnlySampleCount++;
                     return new SafetySampleResult(
                         SafetySampleStatus.PoseOnly,
@@ -906,16 +906,13 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.RecheckRejected);
         }
 
-        WriteStatus write = keepMotion
-            ? movement.SetPosition(entity, position, acceptedWriteCount)
-            : movement.SetPositionAndInvalidateMotion(entity, position, acceptedWriteCount);
+        WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount, keepMotion, hasSnapshot);
         if (write != WriteStatus.Queued)
         {
             RejectedSampleCount++;
             return SampleResult(SafetySampleStatus.RecheckRejected);
         }
 
-        movement.Commit();
         RecheckSampleCount++;
         if (keepMotion)
         {

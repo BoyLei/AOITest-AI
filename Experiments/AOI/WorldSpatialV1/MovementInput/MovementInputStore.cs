@@ -43,6 +43,7 @@ namespace WorldSpatial.V1.MovementInput
         private bool transactionMode;
         private SnapshotPhase snapshotPhase;
         private bool mayHaveAdditions;
+        private bool isCommittingSample;
 
 #if C2_ATOMIC_TEST
         /// <summary>仅测试构建：在真实发布快照写入或移除后注入故障。</summary>
@@ -492,6 +493,34 @@ namespace WorldSpatial.V1.MovementInput
             return WriteStatus.Queued;
         }
 
+        /// <summary>普通采样写入后立即局部提交，封闭事务中仅省去无人读取且无需扩容的单条登记。</summary>
+        internal WriteStatus WriteAndCommitSample(EntityHandle handle, Position position, int acceptedWriteCount,
+            bool keepMotion, bool hasWorkingSnapshot)
+        {
+            // 两个写入口在 Preparing 内均无回调，只登记一次。冷容器仍按原顺序首次分配。
+            isCommittingSample = hasWorkingSnapshot && transactionMode && snapshotPhase == SnapshotPhase.Preparing
+                && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0;
+            WriteStatus status;
+            try
+            {
+                status = keepMotion
+                    ? SetPosition(handle, position, acceptedWriteCount)
+                    : SetPositionAndInvalidateMotion(handle, position, acceptedWriteCount);
+            }
+            catch
+            {
+                // 在外层异常筛选器执行之前恢复普通登记。
+                isCommittingSample = false;
+                throw;
+            }
+            isCommittingSample = false;
+            if (status == WriteStatus.Queued)
+            {
+                Commit();
+            }
+            return status;
+        }
+
         /// <summary>发布本批工作值并提交身份槽表；清空已被本批消费的待维护项，下一批写入从新边界重新登记。</summary>
         public void Commit()
         {
@@ -608,6 +637,10 @@ namespace WorldSpatial.V1.MovementInput
 
         private void RecordPending(EntityHandle handle, MaintenanceReason reason, bool alive, EntitySnapshot state)
         {
+            if (isCommittingSample)
+            {
+                return;
+            }
             if (pendingIndex.Count != 0 && pendingIndex.TryGetValue(handle, out int index))
             {
                 PendingMaintenance previous = pending[index];
