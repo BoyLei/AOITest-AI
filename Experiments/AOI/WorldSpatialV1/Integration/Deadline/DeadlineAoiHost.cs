@@ -1198,7 +1198,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.DeadlineAoiHost.1075", 1);
 #endif
-                if (reducer.Establish(observer, pair.Key, pair.Value.ToArray()) != ZoneHitApplyStatus.Applied)
+                // 分组已完成，Establish 同步读取命中并建立自己的基线，不保留列表引用。
+                ReadOnlySpan<CellHit> hits = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pair.Value);
+                if (reducer.Establish(observer, pair.Key, hits) != ZoneHitApplyStatus.Applied)
                 {
                     throw new InvalidOperationException("Observer snapshot could not establish its actual relation.");
                 }
