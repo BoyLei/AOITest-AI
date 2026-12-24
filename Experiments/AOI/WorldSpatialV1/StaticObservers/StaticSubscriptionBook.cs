@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.StaticIndex;
 
 namespace WorldSpatial.V1.StaticObservers
 {
@@ -67,8 +69,21 @@ namespace WorldSpatial.V1.StaticObservers
         /// </summary>
         public bool TryUpdateView(ViewSpec view, List<StaticViewCellChange> changes)
         {
+            if (!TryPrepareView(view, changes, out PreparedView prepared))
+            {
+                return false;
+            }
+
+            InstallPreparedView(prepared);
+            return true;
+        }
+
+        // Prepare uses only reusable next sets; every public read still sees the old book.
+        internal bool TryPrepareView(ViewSpec view, List<StaticViewCellChange> changes, out PreparedView prepared)
+        {
             ArgumentNullException.ThrowIfNull(changes);
             changes.Clear();
+            prepared = default;
 
             long visibleVersion = view.VisibleFootprint?.Version ?? 0;
             long preloadVersion = view.PreloadFootprint?.Version ?? 0;
@@ -102,15 +117,50 @@ namespace WorldSpatial.V1.StaticObservers
                 throw;
             }
 
-            (visibleCells, nextVisibleCells) = (nextVisibleCells, visibleCells);
-            (preloadOnlyCells, nextPreloadOnlyCells) = (nextPreloadOnlyCells, preloadOnlyCells);
-            currentView = view;
-            visibleFootprintVersion = visibleVersion;
-            preloadFootprintVersion = preloadVersion;
-            hasView = true;
-            ViewRevision = revision;
+            prepared = new PreparedView(true, hasView, currentView, visibleFootprintVersion,
+                preloadFootprintVersion, ViewRevision, view, visibleVersion, preloadVersion, revision);
             return true;
         }
+
+        internal void InstallPreparedView(PreparedView prepared)
+        {
+            if (!prepared.Changed)
+            {
+                return;
+            }
+
+            SwapViewSets();
+            currentView = prepared.Next;
+            visibleFootprintVersion = prepared.NextVisibleVersion;
+            preloadFootprintVersion = prepared.NextPreloadVersion;
+            hasView = true;
+            ViewRevision = prepared.NextRevision;
+        }
+
+        internal void RestorePreparedView(PreparedView prepared)
+        {
+            if (!prepared.Changed)
+            {
+                return;
+            }
+
+            SwapViewSets();
+            currentView = prepared.Previous;
+            visibleFootprintVersion = prepared.PreviousVisibleVersion;
+            preloadFootprintVersion = prepared.PreviousPreloadVersion;
+            hasView = prepared.HadView;
+            ViewRevision = prepared.PreviousRevision;
+        }
+
+        private void SwapViewSets()
+        {
+            (visibleCells, nextVisibleCells) = (nextVisibleCells, visibleCells);
+            (preloadOnlyCells, nextPreloadOnlyCells) = (nextPreloadOnlyCells, preloadOnlyCells);
+        }
+
+        internal readonly record struct PreparedView(bool Changed, bool HadView, ViewSpec Previous,
+            long PreviousVisibleVersion, long PreviousPreloadVersion, long PreviousRevision, ViewSpec Next,
+            long NextVisibleVersion, long NextPreloadVersion, long NextRevision);
 
         private void AppendExistingChanges(HashSet<CellKey> oldCells, Zone oldBand, List<StaticViewCellChange> changes)
         {
@@ -159,12 +209,19 @@ namespace WorldSpatial.V1.StaticObservers
         private readonly List<int> freeSlots = new();
         private readonly Dictionary<CellKey, HashSet<ObserverHandle>> cellObservers = new();
         private readonly List<StaticViewCellChange> changeBuffer = new();
+        private readonly bool hostIdentity;
+        private readonly Dictionary<int, ObserverSlot> hostSlots = new();
+        private readonly HashSet<CellKey> emptyHostCells = new();
         private int observerCount;
         private int reverseCellCount;
         private int reverseEntryCount;
 
         /// <summary>绑定本世界会话与正有限格宽；无效构造参数立即拒绝。</summary>
-        public StaticObserverCellDirectory(WorldSession owner, double cellWidth)
+        public StaticObserverCellDirectory(WorldSession owner, double cellWidth) : this(owner, cellWidth, false)
+        {
+        }
+
+        internal StaticObserverCellDirectory(WorldSession owner, double cellWidth, bool hostIdentity)
         {
             if (owner.WorldId <= 0 || owner.SessionId <= 0)
             {
@@ -178,6 +235,7 @@ namespace WorldSpatial.V1.StaticObservers
 
             this.owner = owner;
             this.cellWidth = cellWidth;
+            this.hostIdentity = hostIdentity;
         }
 
         public WorldSession Owner => owner;
@@ -198,8 +256,19 @@ namespace WorldSpatial.V1.StaticObservers
         /// </summary>
         public ObserverHandle RegisterObserver(ViewSpec view)
         {
+            return RegisterObserver(view, changeBuffer);
+        }
+
+        /// <summary>注册并把该真实首订的净格差写入调用方复用列表。</summary>
+        public ObserverHandle RegisterObserver(ViewSpec view, List<StaticViewCellChange> changes)
+        {
+            if (hostIdentity)
+            {
+                throw new InvalidOperationException("The host supplies the exact observer identity through its transaction.");
+            }
+            ArgumentNullException.ThrowIfNull(changes);
             StaticSubscriptionBook book = new(cellWidth);
-            if (!book.TryUpdateView(view, changeBuffer))
+            if (!book.TryUpdateView(view, changes))
             {
                 return default;
             }
@@ -242,7 +311,7 @@ namespace WorldSpatial.V1.StaticObservers
             }
 
             observerCount++;
-            ApplyChanges(slot, changeBuffer);
+            ApplyChanges(slot, changes);
             return handle;
         }
 
@@ -253,18 +322,30 @@ namespace WorldSpatial.V1.StaticObservers
         /// </summary>
         public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view)
         {
+            return UpdateObserver(observer, view, changeBuffer);
+        }
+
+        /// <summary>更新视域并返回同一次真实关注差；无效/无变化时列表不残留旧变化。</summary>
+        public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view, List<StaticViewCellChange> changes)
+        {
+            if (hostIdentity)
+            {
+                throw new InvalidOperationException("Host observer writes require a transaction.");
+            }
+            ArgumentNullException.ThrowIfNull(changes);
+            changes.Clear();
             ObserverSlot? slot = FindAlive(observer);
             if (slot is null || slot.Book is null)
             {
                 return WriteStatus.InvalidHandle;
             }
 
-            if (!slot.Book.TryUpdateView(view, changeBuffer))
+            if (!slot.Book.TryUpdateView(view, changes))
             {
                 return WriteStatus.InvalidInput;
             }
 
-            ApplyChanges(slot, changeBuffer);
+            ApplyChanges(slot, changes);
             return WriteStatus.Queued;
         }
 
@@ -274,6 +355,10 @@ namespace WorldSpatial.V1.StaticObservers
         /// </summary>
         public WriteStatus UnregisterObserver(ObserverHandle observer)
         {
+            if (hostIdentity)
+            {
+                throw new InvalidOperationException("Host observer writes require a transaction.");
+            }
             ObserverSlot? slot = FindAlive(observer);
             if (slot is null)
             {
@@ -324,9 +409,243 @@ namespace WorldSpatial.V1.StaticObservers
             return observers.Count;
         }
 
+        internal bool HasObserver(ObserverHandle observer) => FindAlive(observer) is not null;
+
+        // Exactly one final host observer mutation per handle is prepared by the enclosing transaction.
+        internal bool TryPrepareHostMutation(ObserverHandle observer, HostMutationKind kind, ViewSpec view,
+            List<StaticViewCellChange> changes, out PreparedHostMutation prepared)
+        {
+            prepared = default;
+            changes.Clear();
+            if (!hostIdentity || observer.Owner != owner || observer.Slot < 0 || observer.Generation <= 0)
+            {
+                return false;
+            }
+
+            ObserverSlot? slot;
+            if (kind == HostMutationKind.Register)
+            {
+                if (hostSlots.ContainsKey(observer.Slot))
+                {
+                    return false;
+                }
+
+                slot = new ObserverSlot(observer, observer.Generation, new StaticSubscriptionBook(cellWidth));
+            }
+            else
+            {
+                slot = FindAlive(observer);
+                if (slot is null || slot.Book is null)
+                {
+                    return false;
+                }
+            }
+
+            StaticSubscriptionBook.PreparedView book = default;
+            if (kind == HostMutationKind.Remove)
+            {
+                foreach (CellKey cell in slot.Cells)
+                {
+                    changes.Add(new StaticViewCellChange(cell, slot.Book!.GetBand(cell), Zone.Hidden));
+                }
+            }
+            else if (!slot.Book!.TryPrepareView(view, changes, out book))
+            {
+                return false;
+            }
+
+            prepared = new PreparedHostMutation(slot, kind, book);
+            return true;
+        }
+
+        // No external footprint/getter is invoked after the enclosing host's preparation phase.
+        internal void InstallHostMutation(ref PreparedHostMutation prepared, List<StaticViewCellChange> changes)
+        {
+            ObserverSlot slot = prepared.Slot;
+            if (prepared.Kind == HostMutationKind.Register)
+            {
+                hostSlots.Add(slot.Handle.Slot, slot);
+                slot.Alive = true;
+                observerCount++;
+                prepared.EntryInstalled = true;
+            }
+
+            if (prepared.Kind != HostMutationKind.Remove)
+            {
+                slot.Book!.InstallPreparedView(prepared.Book);
+                prepared.BookInstalled = true;
+            }
+
+            for (int i = 0; i < changes.Count; i++)
+            {
+                ApplyHostReverseChange(slot, changes[i].Cell, changes[i].Old, changes[i].New);
+                prepared.AppliedChanges++;
+            }
+
+            if (prepared.Kind == HostMutationKind.Remove)
+            {
+                if (!hostSlots.Remove(slot.Handle.Slot))
+                {
+                    throw new InvalidOperationException("Host observer slot disappeared during install.");
+                }
+
+                slot.Alive = false;
+                observerCount--;
+                prepared.EntryInstalled = true;
+            }
+        }
+
+        internal void RestoreHostMutation(ref PreparedHostMutation prepared, List<StaticViewCellChange> changes)
+        {
+            ObserverSlot slot = prepared.Slot;
+            if (prepared.Kind == HostMutationKind.Remove && prepared.EntryInstalled)
+            {
+                hostSlots.Add(slot.Handle.Slot, slot);
+                slot.Alive = true;
+                observerCount++;
+            }
+
+            for (int i = prepared.AppliedChanges - 1; i >= 0; i--)
+            {
+                ApplyHostReverseChange(slot, changes[i].Cell, changes[i].New, changes[i].Old);
+            }
+
+            if (prepared.BookInstalled)
+            {
+                slot.Book!.RestorePreparedView(prepared.Book);
+            }
+
+            if (prepared.Kind == HostMutationKind.Register && prepared.EntryInstalled)
+            {
+                hostSlots.Remove(slot.Handle.Slot);
+                slot.Alive = false;
+                observerCount--;
+            }
+
+            prepared = default;
+        }
+
+        // Empty reverse buckets stay available only until the current transaction seals or rolls back.
+        // This allows inverse writes to reuse their exact local bucket without allocating a replacement.
+        internal void FinishHostMutations()
+        {
+            foreach (CellKey cell in emptyHostCells)
+            {
+                if (cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers) && observers.Count == 0)
+                {
+                    cellObservers.Remove(cell);
+                }
+            }
+            emptyHostCells.Clear();
+        }
+
+        private void ApplyHostReverseChange(ObserverSlot slot, CellKey cell, Zone before, Zone after)
+        {
+            bool oldWatched = before != Zone.Hidden;
+            bool newWatched = after != Zone.Hidden;
+            if (oldWatched == newWatched)
+            {
+                return;
+            }
+
+            if (newWatched)
+            {
+                if (slot.Cells.Contains(cell))
+                {
+                    throw new InvalidOperationException("Duplicate host forward membership.");
+                }
+
+                bool created = !cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers);
+                if (created)
+                {
+                    observers = new HashSet<ObserverHandle>();
+                }
+                if (observers!.Contains(slot.Handle))
+                {
+                    throw new InvalidOperationException("Duplicate host reverse membership.");
+                }
+
+                bool wasEmpty = observers.Count == 0;
+                slot.Cells.Add(cell);
+                bool reverseAdded = false;
+                try
+                {
+                    observers.Add(slot.Handle);
+                    reverseAdded = true;
+                    if (created)
+                    {
+                        // Prepare cleanup tracking before inserting a new map entry.
+                        emptyHostCells.Add(cell);
+                        cellObservers.Add(cell, observers);
+                    }
+                }
+                catch
+                {
+                    slot.Cells.Remove(cell);
+                    if (reverseAdded)
+                    {
+                        observers.Remove(slot.Handle);
+                    }
+                    throw;
+                }
+
+                reverseEntryCount++;
+                if (wasEmpty)
+                {
+                    reverseCellCount++;
+                }
+                return;
+            }
+
+            if (!slot.Cells.Contains(cell) || !cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? existing) ||
+                !existing.Contains(slot.Handle))
+            {
+                throw new InvalidOperationException("Missing host forward/reverse membership.");
+            }
+
+            if (existing.Count == 1)
+            {
+                emptyHostCells.Add(cell);
+                reverseCellCount--;
+            }
+
+            existing.Remove(slot.Handle);
+            slot.Cells.Remove(cell);
+            reverseEntryCount--;
+        }
+
+        internal enum HostMutationKind { Register, Update, Remove }
+
+        internal struct PreparedHostMutation
+        {
+            internal PreparedHostMutation(ObserverSlot slot, HostMutationKind kind, StaticSubscriptionBook.PreparedView book)
+            {
+                Slot = slot;
+                Kind = kind;
+                Book = book;
+            }
+
+            internal ObserverSlot Slot;
+            internal HostMutationKind Kind;
+            internal StaticSubscriptionBook.PreparedView Book;
+            internal int AppliedChanges;
+            internal bool EntryInstalled;
+            internal bool BookInstalled;
+        }
+
         private ObserverSlot? FindAlive(ObserverHandle observer)
         {
-            if (observer.Owner != owner || observer.Slot < 0 || observer.Slot >= slots.Count || observer.Generation <= 0)
+            if (observer.Owner != owner || observer.Slot < 0 || observer.Generation <= 0)
+            {
+                return null;
+            }
+
+            if (hostIdentity)
+            {
+                return hostSlots.TryGetValue(observer.Slot, out ObserverSlot? bound) && bound.Alive &&
+                    bound.Handle == observer ? bound : null;
+            }
+            if (observer.Slot >= slots.Count)
             {
                 return null;
             }
@@ -405,7 +724,7 @@ namespace WorldSpatial.V1.StaticObservers
         }
 
         /// <summary>单个观察者槽位：完整句柄、代次、真实 V02 关注簿与本观察者当前关注格正向记录。</summary>
-        private sealed class ObserverSlot
+        internal sealed class ObserverSlot
         {
             public ObserverSlot(ObserverHandle handle, long generation, StaticSubscriptionBook book)
             {
@@ -420,5 +739,101 @@ namespace WorldSpatial.V1.StaticObservers
             public bool Alive { get; set; }
             public HashSet<CellKey> Cells { get; } = new();
         }
+    }
+    /// <summary>本次真实普通桶探查、Large候选扫描和直接相关成员差量计数，三者均非候选数。</summary>
+    public readonly record struct StaticCandidateReadStats
+    {
+        public StaticCandidateReadStats(int ordinaryCellReads, int largeCandidateScans, int relevantMemberChanges)
+        {
+            OrdinaryCellReads = ordinaryCellReads;
+            LargeCandidateScans = largeCandidateScans;
+            RelevantMemberChanges = relevantMemberChanges;
+        }
+
+        public int OrdinaryCellReads { get; }
+        public int LargeCandidateScans { get; }
+        public int RelevantMemberChanges { get; }
+    }
+
+    /// <summary>只读实际变化关注格的成员；真实成员差直接筛相关完整键，不查未变桶或全世界。</summary>
+    public sealed class StaticAffectedMemberLookup
+    {
+        private readonly HashSet<BakedCell> changedSet = new();
+        private readonly List<BakedCell> changedCells = new();
+        private readonly HashSet<StaticKey> ordinary = new();
+        private readonly HashSet<StaticKey> large = new();
+
+        /// <summary>
+        /// 消费指定观察者本次真实视域净差和当前静态事务准备差；失败清输出，无视域变化不读取任何桶。
+        /// 候选是需要重算的完整键，包含已卸载旧键；计数和区带归约由后续职责处理。
+        /// </summary>
+        public bool TryCollect(StaticSpatialIndex index, StaticObserverCellDirectory directory,
+            ObserverHandle observer, ReadOnlySpan<StaticViewCellChange> viewChanges,
+            ReadOnlySpan<StaticMembershipDelta> memberChanges, HashSet<StaticKey> destination,
+            out StaticCandidateReadStats stats)
+        {
+            ArgumentNullException.ThrowIfNull(index);
+            ArgumentNullException.ThrowIfNull(directory);
+            ArgumentNullException.ThrowIfNull(destination);
+            if (!ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
+            {
+                throw new ArgumentException("The destination must use the default full static-key comparer.", nameof(destination));
+            }
+            destination.Clear();
+            stats = default;
+            changedSet.Clear();
+            changedCells.Clear();
+            if (index.Owner != directory.Owner || !directory.TryGetBand(observer, new CellKey(IndexLayer.Static, 0, 0), out _))
+            {
+                return false;
+            }
+
+            foreach (StaticViewCellChange change in viewChanges)
+            {
+                if (change.Cell.Layer != IndexLayer.Static || !IsBand(change.Old) || !IsBand(change.New) ||
+                    change.Old == change.New || !directory.TryGetBand(observer, change.Cell, out Zone current) ||
+                    current != change.New)
+                {
+                    return false;
+                }
+                BakedCell cell = new(change.Cell.X, change.Cell.Z);
+                if (changedSet.Add(cell))
+                {
+                    changedCells.Add(cell);
+                }
+            }
+
+            int relevant = 0;
+            foreach (StaticMembershipDelta change in memberChanges)
+            {
+                if (change.Key.Owner != index.Owner || change.Key.SceneEpoch <= 0)
+                {
+                    destination.Clear();
+                    return false;
+                }
+                CellKey cell = new(IndexLayer.Static, change.Cell.X, change.Cell.Z);
+                directory.TryGetBand(observer, cell, out Zone band);
+                if (changedSet.Contains(change.Cell) || band != Zone.Hidden)
+                {
+                    relevant++;
+                    destination.Add(change.Key);
+                }
+            }
+
+            int ordinaryReads = 0;
+            int largeScans = 0;
+            if (changedCells.Count != 0)
+            {
+                ReadOnlySpan<BakedCell> cells = CollectionsMarshal.AsSpan(changedCells);
+                ordinaryReads = index.QueryOrdinaryCells(cells, ordinary);
+                largeScans = index.QueryLargeCells(cells, large);
+                destination.UnionWith(ordinary);
+                destination.UnionWith(large);
+            }
+            stats = new StaticCandidateReadStats(ordinaryReads, largeScans, relevant);
+            return true;
+        }
+
+        private static bool IsBand(Zone zone) => zone is Zone.Visible or Zone.Preload or Zone.Hidden;
     }
 }

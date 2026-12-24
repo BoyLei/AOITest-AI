@@ -10,9 +10,13 @@
   <ItemGroup>
     <ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj"/>
     <ProjectReference Include="../Geometry/WorldSpatial.A05.csproj"/>
+    <ProjectReference Include="../Static/WorldSpatial.Static.csproj"/>
+    <ProjectReference Include="../StaticObservers/WorldSpatial.StaticObservers.csproj"/>
     <Compile Include="PrecisionTypes.cs"/>
     <Compile Include="BoxPrecisionView.cs"/>
     <Compile Include="LocalPrecisionEvaluator.cs"/>
+    <Compile Include="StaticGeometrySource.cs"/>
+    <Compile Include="StaticPrecisionCache.cs"/>
     <Compile Include="StaticPrecisionEvaluator.cs"/>
   </ItemGroup>
 </Project>
