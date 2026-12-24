@@ -1,4 +1,6 @@
 using System;
+using System.Reflection;
+using FishMMO.Core;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Deadline;
 using WorldSpatial.V1.Deadline.EntityDue;
@@ -18,32 +20,36 @@ internal sealed class Subject : IDisposable
     private const string RebirthIgnoresGenerationFault = "rebirth-ignores-generation";
     private const string ParkKeepsDueFault = "park-keeps-due";
     private const string DrainTruncatesFault = "drain-truncates";
-    private const string FallbackDelaysDueFault = "fallback-delays-due";
-    private const string FallbackDropsOverdueFault = "fallback-drops-overdue";
-    private const string FallbackWrongProviderFault = "fallback-wrong-provider";
+    private const string DelayFutureFault = "growth-delays-due";
+    private const string DropOutstandingFault = "rearm-drops-overdue";
+    private const string ReissueFault = "growth-reissues-ticket";
 
     private readonly EntityDueBook book;
     private readonly string fault;
-    private readonly EntityHandle delayTarget;
-    private readonly long delayTicks;
     private int motion41Calls;
 
-    public Subject(
-        WorldSession owner,
-        DeadlineProviderKind provider,
-        int capacity,
-        long startTick,
-        string fault,
-        EntityHandle delayTarget = default,
-        long delayTicks = 0)
+    public Subject(WorldSession owner, int capacity, long startTick, string fault)
     {
         this.fault = fault;
-        this.delayTarget = delayTarget;
-        this.delayTicks = delayTicks;
-        book = new EntityDueBook(owner, provider, capacity, startTick);
+        book = new EntityDueBook(owner, DeadlineProviderKind.FishMMO, capacity, startTick);
     }
 
-    public WorldSession Owner => book.Owner;
+    public static bool IsKnownFault(string name)
+    {
+        return name is "none" or DropDueFault or DropSameTick200Fault or IgnoreCancelFault
+            or DelaySameMotionFault or DropImmediateFault or AcceptForeignFault
+            or RebirthIgnoresGenerationFault or ParkKeepsDueFault or DrainTruncatesFault
+            or DelayFutureFault or DropOutstandingFault or ReissueFault;
+    }
+
+    // 仅在测试侧读取实际对象，不能用不变的枚举值或容量提示代替实例与物理槽证据。
+    public FishMMODeadlineScheduler Scheduler =>
+        (FishMMODeadlineScheduler)typeof(EntityDueBook)
+            .GetField("scheduler", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(book)!;
+
+    public TimerWheel Wheel =>
+        (TimerWheel)typeof(FishMMODeadlineScheduler)
+            .GetField("wheel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Scheduler)!;
 
     public DeadlineProviderKind ProviderKind => book.ProviderKind;
 
@@ -55,10 +61,25 @@ internal sealed class Subject : IDisposable
 
     public int AppointmentCount => book.AppointmentCount;
 
-    public long RejectedDue => book.RejectedDue;
-
     public DueUpdateResult Arm(EntityHandle entity, long motionRevision, long dueTick)
     {
+        // 仅干扰待取批仍在时的第二次 Arm。错签、弃领也走实际 Fish 调用。
+        if (motionRevision == 83 && book.NowTick == 100)
+        {
+            if (fault == DelayFutureFault)
+            {
+                return book.Arm(entity, motionRevision + 1, dueTick + 50);
+            }
+            if (fault == ReissueFault)
+            {
+                book.Cancel(entity);
+            }
+        }
+        if (fault == DropOutstandingFault
+            && ((motionRevision == 83 && book.NowTick == 100) || (motionRevision == 92 && book.NowTick == 150)))
+        {
+            book.DrainDue(new EntityDue[2]);
+        }
         if (fault == AcceptForeignFault && entity.Owner != book.Owner && entity != default)
         {
             EntityHandle mapped = new EntityHandle(book.Owner, entity.Slot, entity.Generation);
@@ -174,35 +195,6 @@ internal sealed class Subject : IDisposable
                     result.NowTick,
                     result.RejectedDue);
             }
-        }
-        return result;
-    }
-
-    public DueFallbackResult FallbackToReference()
-    {
-        if (fault == FallbackWrongProviderFault)
-        {
-            return new DueFallbackResult(
-                FallbackStatus.Rebuilt,
-                ProviderId,
-                AppointmentCount,
-                AppointmentCount,
-                0,
-                NowTick);
-        }
-        if (fault == FallbackDelaysDueFault && delayTarget != default && delayTicks > 0)
-        {
-            EntityAppointment appointment;
-            if (book.TryGetAppointment(delayTarget, out appointment))
-            {
-                book.Arm(delayTarget, appointment.MotionRevision + 1, appointment.DueTick + delayTicks);
-            }
-        }
-        DueFallbackResult result = book.FallbackToReference();
-        if (fault == FallbackDropsOverdueFault)
-        {
-            EntityDue[] discarded = new EntityDue[64];
-            book.DrainDue(discarded);
         }
         return result;
     }
