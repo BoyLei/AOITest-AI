@@ -465,7 +465,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            Touch(handle);
+            Touch(handle, in previous);
             EntitySnapshot state = previous with
             {
                 Position = position,
