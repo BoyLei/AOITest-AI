@@ -38,6 +38,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     private bool disposed;
     private bool disposeRequested;
     private bool hasTicked;
+    private event NetZoneBatch changed;
 
     /// <summary>受理批内用于输入校验的临时位姿/体型工作副本；不作为已发布或第二套权威状态。</summary>
     private struct PendingTransform
@@ -158,7 +159,19 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public IReadOnlyList<CallbackFailure> CallbackFailures => callbackFailures;
 
     /// <summary>提交后按观察者交付的净区带批次；借用 span 仅在本次回调期间有效，需保留请自行复制。</summary>
-    public event NetZoneBatch Changed;
+    public event NetZoneBatch Changed
+    {
+        add
+        {
+            RejectExternalControl();
+            changed += value;
+        }
+        remove
+        {
+            RejectExternalControl();
+            changed -= value;
+        }
+    }
 
     public long StaticVersion => staticIndex.Version;
 
@@ -526,7 +539,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public TickStatus Tick(long nowTick)
     {
         ThrowIfDisposed();
-        if (dispatchDepth > 0)
+        if (externalReadDepth > 0 || dispatchDepth > 0)
         {
             return TickStatus.Reentrant;
         }
@@ -579,6 +592,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     /// </summary>
     public void AbortPending()
     {
+        RejectExternalControl();
         ThrowIfDisposed();
         ClearPendingState();
     }
@@ -777,6 +791,15 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         }
     }
 
+    /// <summary>外部分类不得清空封闭批、释放世界或改变通知订阅。</summary>
+    private void RejectExternalControl()
+    {
+        if (externalReadDepth > 0)
+        {
+            throw new InvalidOperationException("External classification cannot change world control state.");
+        }
+    }
+
     private bool IsObserverWritable(ObserverHandle observer)
     {
         return pendingObservers.Contains(observer) || host.PublicIsValidObserver(observer);
@@ -815,7 +838,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     private void DispatchBatch(PublishedObserverBatch batch)
     {
-        NetZoneBatch handler = Changed;
+        NetZoneBatch handler = changed;
         if (handler == null || batch.Changes.Length == 0)
         {
             return;
@@ -942,6 +965,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     /// </summary>
     public void Dispose()
     {
+        RejectExternalControl();
         if (disposed)
         {
             return;
