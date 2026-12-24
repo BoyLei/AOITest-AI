@@ -135,6 +135,9 @@ public sealed class ObserverZoneReducer
         // 移除本次新增的格，再恢复原格，避免撤回阶段因恢复顺序而不必要地扩容。
         foreach (KeyValuePair<HitUndoKey, ZoneHitKind?> change in undoHits)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverZoneReducer.136", 1);
+#endif
             if (!change.Value.HasValue)
             {
                 undoPairs[change.Key.Pair].Record!.Hits.Remove(change.Key.Cell);
@@ -142,6 +145,9 @@ public sealed class ObserverZoneReducer
         }
         foreach (KeyValuePair<HitUndoKey, ZoneHitKind?> change in undoHits)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverZoneReducer.143", 1);
+#endif
             if (change.Value.HasValue)
             {
                 undoPairs[change.Key.Pair].Record!.Hits[change.Key.Cell] = change.Value.Value;
@@ -151,6 +157,9 @@ public sealed class ObserverZoneReducer
         // 恢复原观察者局部表内容及记录引用；本事务新建的记录没有旧值。
         foreach (KeyValuePair<ObserverEntityKey, PairUndo> pair in undoPairs)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverZoneReducer.152", 1);
+#endif
             if (pair.Value.Record == null)
             {
                 undoObservers[pair.Key.Observer]?.Remove(pair.Key.Entity);
@@ -162,6 +171,9 @@ public sealed class ObserverZoneReducer
         }
         foreach (KeyValuePair<ObserverEntityKey, PairUndo> pair in undoPairs)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverZoneReducer.163", 1);
+#endif
             PairUndo previous = pair.Value;
             EntityRecord? record = previous.Record;
             if (record != null)
@@ -180,6 +192,9 @@ public sealed class ObserverZoneReducer
         // 观察者可能在同批清除后又建立，原局部表引用必须回到主映射。
         foreach (KeyValuePair<ObserverHandle, Dictionary<EntityHandle, EntityRecord>?> previous in undoObservers)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverZoneReducer.181", 1);
+#endif
             if (previous.Value == null)
             {
                 observers.Remove(previous.Key);
@@ -187,6 +202,9 @@ public sealed class ObserverZoneReducer
         }
         foreach (KeyValuePair<ObserverHandle, Dictionary<EntityHandle, EntityRecord>?> previous in undoObservers)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverZoneReducer.188", 1);
+#endif
             if (previous.Value != null)
             {
                 observers[previous.Key] = previous.Value;
@@ -209,6 +227,9 @@ public sealed class ObserverZoneReducer
         {
             observers.TryGetValue(observer, out Dictionary<EntityHandle, EntityRecord>? previous);
             undoObservers.Add(observer, previous);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ReducerObserver", 1);
+#endif
         }
     }
 
@@ -226,6 +247,9 @@ public sealed class ObserverZoneReducer
         }
         previous = new PairUndo(record, touched.Contains(key));
         undoPairs.Add(key, previous);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ReducerPair", 1);
+#endif
         return previous;
     }
 
@@ -234,7 +258,14 @@ public sealed class ObserverZoneReducer
         PairUndo previous = RememberPair(key);
         if (ReferenceEquals(previous.Record, entry))
         {
+#if C2_ATOMIC_TEST
+            if (undoHits.TryAdd(new HitUndoKey(key, cell), kind))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ReducerHit", 1);
+            }
+#else
             undoHits.TryAdd(new HitUndoKey(key, cell), kind);
+#endif
         }
     }
 
@@ -248,6 +279,9 @@ public sealed class ObserverZoneReducer
         var unique = new Dictionary<CellKey, ZoneHitKind>(hits.Length);
         for (int i = 0; i < hits.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverZoneReducer.249", 1);
+#endif
             CellHit hit = hits[i];
             if (!IsValidCell(hit.Cell) || !IsValidKind(hit.Kind))
             {
@@ -289,6 +323,9 @@ public sealed class ObserverZoneReducer
         var entry = new EntityRecord();
         foreach (KeyValuePair<CellKey, ZoneHitKind> pair in unique)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverZoneReducer.290", 1);
+#endif
             entry.Hits.Add(pair.Key, pair.Value);
             Increment(entry, pair.Value);
         }
@@ -398,6 +435,9 @@ public sealed class ObserverZoneReducer
             RememberObserver(observer);
             foreach (EntityHandle entity in records.Keys)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.ObserverZoneReducer.399", 1);
+#endif
                 RememberPair(new ObserverEntityKey(observer, entity));
             }
         }
@@ -433,6 +473,9 @@ public sealed class ObserverZoneReducer
         var changes = new List<ObserverZoneChange>(touched.Count);
         foreach (ObserverEntityKey key in touched)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.ObserverZoneReducer.434", 1);
+#endif
             if (scopeActive)
             {
                 // 结算消耗所有本次 touched，即使当前关系已被 ClearObserver 清除。
@@ -462,7 +505,13 @@ public sealed class ObserverZoneReducer
         }
         touched.Clear();
         ObserverZoneState[] orderedStates = states.ToArray();
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Copy.ReducerStates", orderedStates.Length);
+#endif
         ObserverZoneChange[] orderedChanges = changes.ToArray();
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Copy.ReducerChanges", orderedChanges.Length);
+#endif
         Array.Sort(orderedStates, CompareState);
         Array.Sort(orderedChanges, CompareChange);
         return new ZoneBatchResult(orderedStates, orderedChanges);

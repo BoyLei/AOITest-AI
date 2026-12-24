@@ -106,6 +106,9 @@ namespace WorldSpatial.V1.Precision
                 HashSet<StaticKey>? visited = null;
                 foreach (StaticMembershipDelta change in changes)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticPrecisionCache.107", 1);
+#endif
                     if (change.Added || !byKey.TryGetValue(change.Key, out var observers))
                     {
                         continue;
@@ -118,16 +121,25 @@ namespace WorldSpatial.V1.Precision
 
                     foreach (ObserverHandle observer in observers)
                     {
+#if C2_ATOMIC_TEST
+                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.StaticPrecisionCache.119", 1);
+#endif
                         Remove(new Pair(observer, change.Key));
                     }
                 }
 
                 foreach (ObserverHandle observer in retiredObservers)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.StaticPrecisionCache.125", 1);
+#endif
                     if (byObserver.TryGetValue(observer, out var keys))
                     {
                         foreach (StaticKey key in keys)
                         {
+#if C2_ATOMIC_TEST
+                            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticPrecisionCache.129", 1);
+#endif
                             Remove(new Pair(observer, key));
                         }
                     }
@@ -154,6 +166,9 @@ namespace WorldSpatial.V1.Precision
         {
             foreach (var old in removed)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticPrecisionCache.155", 1);
+#endif
                 Pair pair = old.Key;
                 Unlink(byKey, pair.Key, pair.Observer);
                 Unlink(byObserver, pair.Observer, pair.Key);
@@ -168,6 +183,9 @@ namespace WorldSpatial.V1.Precision
             // 安装期只有删除，原字典容量足够，反查不需要重建。
             foreach (var old in removed)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticPrecisionCache.169", 1);
+#endif
                 entries.Add(old.Key, old.Value);
             }
             removed.Clear();

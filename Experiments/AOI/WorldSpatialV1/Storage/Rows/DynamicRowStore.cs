@@ -340,6 +340,9 @@ public sealed class DenseHandleRows
         RequireRowTransaction();
         for (int i = rowUndo.Count - 1; i >= 0; i--)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.DynamicRowStore.341", 1);
+#endif
             RowUndo previous = rowUndo[i];
             if (previous.Row == previous.Count)
             {
@@ -379,9 +382,15 @@ public sealed class DenseHandleRows
             rowUndo.EnsureCapacity(checked(rowUndo.Count + 1));
         }
         rows.Add(handle);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.DenseRow", 1);
+#endif
         if (rowTransactionActive)
         {
             rowUndo.Add(new RowUndo(count, count, default, default));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.DenseRow", 1);
+#endif
 #if C2_ATOMIC_TEST
             AfterRowWrite?.Invoke("append");
 #endif
@@ -408,13 +417,22 @@ public sealed class DenseHandleRows
         if (rowTransactionActive)
         {
             rowUndo.Add(new RowUndo(rows.Count, row, handle, tail));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.DenseRow", 1);
+#endif
         }
         if (row != last)
         {
             rows[row] = tail;
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.DenseRow", 1);
+#endif
             TailSwaps++;
         }
         rows.RemoveAt(last);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.DenseRow", 1);
+#endif
 #if C2_ATOMIC_TEST
         if (rowTransactionActive)
         {

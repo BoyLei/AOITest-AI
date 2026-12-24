@@ -54,6 +54,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             foreach (StaticKey key in reduced.Keys)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverReadStore.55", 1);
+#endif
                 if (key.Owner != owner || key.SceneEpoch <= 0)
                 {
                     return false;
@@ -79,6 +82,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             foreach (StaticKey key in before.Keys)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverReadStore.80", 1);
+#endif
                 if (key.Owner != owner || key.SceneEpoch <= 0)
                 {
                     throw new ArgumentException("Invalid rollback static identity.", nameof(before));
@@ -93,6 +99,9 @@ namespace WorldSpatial.V1.StaticObservers
             rows.TryGetValue(observer, out ObserverRow? row);
             foreach (KeyValuePair<StaticKey, StaticContributionCounts> entry in reduced)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverReadStore.94", 1);
+#endif
                 Zone state = entry.Value.State;
                 if (state == Zone.Hidden)
                 {

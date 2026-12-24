@@ -166,6 +166,9 @@ namespace WorldSpatial.V1.StaticObservers
         {
             foreach (CellKey cell in oldCells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSubscriptionBook.167", 1);
+#endif
                 Zone newBand = GetBand(cell, nextVisibleCells, nextPreloadOnlyCells);
                 if (newBand != oldBand)
                 {
@@ -178,6 +181,9 @@ namespace WorldSpatial.V1.StaticObservers
         {
             foreach (CellKey cell in newCells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSubscriptionBook.179", 1);
+#endif
                 if (GetBand(cell, visibleCells, preloadOnlyCells) == Zone.Hidden)
                 {
                     changes.Add(new StaticViewCellChange(cell, Zone.Hidden, newBand));
@@ -368,6 +374,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             foreach (CellKey cell in slot.Cells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Slot.StaticSubscriptionBook.369", 1);
+#endif
                 DetachReverse(observer, cell);
             }
 
@@ -404,6 +413,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             foreach (ObserverHandle observer in observers)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.StaticSubscriptionBook.405", 1);
+#endif
                 destination.Add(observer);
             }
 
@@ -447,6 +459,9 @@ namespace WorldSpatial.V1.StaticObservers
             {
                 foreach (CellKey cell in slot.Cells)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Slot.StaticSubscriptionBook.448", 1);
+#endif
                     changes.Add(new StaticViewCellChange(cell, slot.Book!.GetBand(cell), Zone.Hidden));
                 }
             }
@@ -479,6 +494,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             for (int i = 0; i < changes.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSubscriptionBook.480", 1);
+#endif
                 ApplyHostReverseChange(slot, changes[i].Cell, changes[i].Old, changes[i].New);
                 prepared.AppliedChanges++;
             }
@@ -508,6 +526,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             for (int i = prepared.AppliedChanges - 1; i >= 0; i--)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSubscriptionBook.509", 1);
+#endif
                 ApplyHostReverseChange(slot, changes[i].Cell, changes[i].New, changes[i].Old);
             }
 
@@ -532,6 +553,9 @@ namespace WorldSpatial.V1.StaticObservers
         {
             foreach (CellKey cell in emptyHostCells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSubscriptionBook.533", 1);
+#endif
                 if (cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers) && observers.Count == 0)
                 {
                     cellObservers.Remove(cell);
@@ -673,6 +697,9 @@ namespace WorldSpatial.V1.StaticObservers
         {
             foreach (StaticViewCellChange change in changes)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSubscriptionBook.674", 1);
+#endif
                 bool wasWatched = change.Old != Zone.Hidden;
                 bool isWatched = change.New != Zone.Hidden;
                 if (wasWatched == isWatched)
@@ -805,6 +832,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             foreach (StaticViewCellChange change in viewChanges)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSubscriptionBook.806", 1);
+#endif
                 if (change.Cell.Layer != IndexLayer.Static || !IsBand(change.Old) || !IsBand(change.New) ||
                     change.Old == change.New || !directory.TryGetBand(observer, change.Cell, out Zone current) ||
                     current != change.New)
@@ -821,6 +851,9 @@ namespace WorldSpatial.V1.StaticObservers
             int relevant = 0;
             foreach (StaticMembershipDelta change in memberChanges)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSubscriptionBook.822", 1);
+#endif
                 if (change.Key.Owner != index.Owner || change.Key.SceneEpoch <= 0)
                 {
                     destination.Clear();
@@ -844,10 +877,16 @@ namespace WorldSpatial.V1.StaticObservers
                 largeScans = index.QueryLargeCells(cells, large);
                 foreach (StaticKey key in ordinary)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSubscriptionBook.845", 1);
+#endif
                     destination.Add(key);
                 }
                 foreach (StaticKey key in large)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSubscriptionBook.849", 1);
+#endif
                     destination.Add(key);
                 }
             }

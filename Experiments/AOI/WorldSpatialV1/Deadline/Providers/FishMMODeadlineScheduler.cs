@@ -64,6 +64,9 @@ namespace WorldSpatial.V1.Deadline
                 try
                 {
                     touched.Add(key);
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.FishFirstTouch", 1);
+#endif
                 }
                 catch
                 {
@@ -77,6 +80,9 @@ namespace WorldSpatial.V1.Deadline
             {
                 for (int i = 0; i < touched.Count; i++)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.FishMMODeadlineScheduler.78", 1);
+#endif
                     TKey key = touched[i];
                     restore(key, before[key]);
                 }
@@ -86,6 +92,9 @@ namespace WorldSpatial.V1.Deadline
             {
                 for (int i = 0; i < touched.Count; i++)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.FishMMODeadlineScheduler.87", 1);
+#endif
                     before.Remove(touched[i]);
                 }
                 touched.Clear();
@@ -269,11 +278,20 @@ namespace WorldSpatial.V1.Deadline
                     Array.Clear(entries, transactionStart.Capacity, addedCapacity);
                     for (int i = transactionStart.Capacity; i < entries.Length; i++)
                     {
+#if C2_ATOMIC_TEST
+                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Failure.Visit.FishAddedSlots", 1);
+#endif
                         entries[i].HeapIndex = -1;
                     }
                     Array.Copy(free, 0, free, addedCapacity, freeCount);
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Failure.Copy.FishFree", freeCount);
+#endif
                     for (int i = 0; i < addedCapacity; i++)
                     {
+#if C2_ATOMIC_TEST
+                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Failure.Visit.FishAddedSlots", 1);
+#endif
                         free[i] = entries.Length - 1 - i;
                     }
                     freeCount += addedCapacity;
@@ -284,11 +302,20 @@ namespace WorldSpatial.V1.Deadline
                 wheel.Clear(unchecked((uint)now));
                 for (int slot = 0; slot < entries.Length; slot++)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Failure.Scan.FishCapacity", 1);
+#endif
                     if (entries[slot].Location == EntryLocation.Wheel &&
                         !wheel.Schedule(slot, unchecked((uint)entries[slot].Due)))
                     {
                         throw new InvalidOperationException("Unable to restore the original FishMMO wheel entry.");
                     }
+#if C2_ATOMIC_TEST
+                    if (entries[slot].Location == EntryLocation.Wheel)
+                    {
+                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Failure.FishReplay", 1);
+                    }
+#endif
                 }
                 ClearTransaction();
             }
@@ -381,12 +408,27 @@ namespace WorldSpatial.V1.Deadline
                 int[] expandedReadyHeap = new int[target];
                 int[] expandedFree = new int[target];
                 Array.Copy(entries, expandedEntries, previousCapacity);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Cold.Copy.FishEntries", previousCapacity);
+#endif
                 Array.Copy(farHeap, expandedFarHeap, farCount);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Cold.Copy.FishFar", farCount);
+#endif
                 Array.Copy(readyHeap, expandedReadyHeap, readyCount);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Cold.Copy.FishReady", readyCount);
+#endif
                 Array.Copy(free, expandedFree, freeCount);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Cold.Copy.FishFree", freeCount);
+#endif
                 int expandedFreeCount = freeCount + target - previousCapacity;
                 for (int i = 0; i < target - previousCapacity; i++)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.FishMMODeadlineScheduler.388", 1);
+#endif
                     expandedFree[freeCount + i] = target - 1 - i;
                     expandedEntries[previousCapacity + i].HeapIndex = -1;
                 }
@@ -423,6 +465,9 @@ namespace WorldSpatial.V1.Deadline
             Array.Clear(entries, 0, entries.Length);
             for (int i = 0; i < free.Length; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FishMMODeadlineScheduler.424", 1);
+#endif
                 free[i] = free.Length - 1 - i;
             }
             freeCount = free.Length;
@@ -638,6 +683,9 @@ namespace WorldSpatial.V1.Deadline
             now = nowTick;
             while (farCount > 0 && entries[farHeap[0]].Due <= now)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.FishMMODeadlineScheduler.639", 1);
+#endif
                 int slot = PopHeap(farHeap, ref farCount);
                 RememberEntry(slot);
                 entries[slot].Location = EntryLocation.Ready;
@@ -660,6 +708,9 @@ namespace WorldSpatial.V1.Deadline
             int n = 0;
             while (n < length && readyCount > 0)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FishMMODeadlineScheduler.661", 1);
+#endif
                 int slot = PopHeap(readyHeap, ref readyCount);
                 Entry entry = entries[slot];
                 DeadlineDue due = Delivery(entry.Owner, Receipt(slot), entry.Due);
@@ -731,6 +782,9 @@ namespace WorldSpatial.V1.Deadline
             wheel.Advance(unchecked((uint)tick), fired);
             for (int i = 0; i < fired.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FishMMODeadlineScheduler.732", 1);
+#endif
                 int slot = fired[i];
                 if (entries[slot].Location != EntryLocation.Wheel)
                 {
@@ -820,6 +874,9 @@ namespace WorldSpatial.V1.Deadline
             entries[slot].HeapIndex = index;
             while (index > 0)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FishMMODeadlineScheduler.821", 1);
+#endif
                 int parent = (index - 1) / 2;
                 if (!Less(heap[index], heap[parent]))
                 {
@@ -853,6 +910,9 @@ namespace WorldSpatial.V1.Deadline
             int slot = heap[index];
             while (true)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FishMMODeadlineScheduler.854", 1);
+#endif
                 int left = index * 2 + 1;
                 if (left >= count)
                 {
@@ -895,6 +955,9 @@ namespace WorldSpatial.V1.Deadline
             {
                 while (index > 0)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FishMMODeadlineScheduler.896", 1);
+#endif
                     int parent = (index - 1) / 2;
                     if (!Less(heap[index], heap[parent]))
                     {

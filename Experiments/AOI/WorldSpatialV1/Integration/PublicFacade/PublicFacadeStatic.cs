@@ -95,6 +95,9 @@ public sealed partial class PublicAoiWorld
         }
         for (int i = 0; i < required; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeStatic.96", 1);
+#endif
             destination[i] = staticReadScratch[i];
         }
         staticReadScratch.Clear();
@@ -185,6 +188,9 @@ public sealed partial class PublicAoiWorld
     {
         foreach (StaticObserverChangeBatch batch in preparedStaticBatches)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.PublicFacadeStatic.186", 1);
+#endif
             Delegate[] callbacks = staticChangedCallbacks;
             if (callbacks.Length == 0 || batch.Changes.Length == 0)
             {
@@ -201,6 +207,9 @@ public sealed partial class PublicAoiWorld
                 staticCallbackChangeCount += batch.Changes.Length;
                 foreach (Delegate callback in callbacks)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeStatic.202", 1);
+#endif
                     try
                     {
                         ((StaticZoneBatch)callback)(batch.Observer, version, span);

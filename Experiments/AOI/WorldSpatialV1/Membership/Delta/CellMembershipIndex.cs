@@ -142,10 +142,16 @@ public sealed class CellMembershipIndex
         }
         for (int i = transactionUndo.Count - 1; i >= 0; i--)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.CellMembershipIndex.143", 1);
+#endif
             UndoMembershipWrite(transactionUndo[i]);
         }
         foreach (KeyValuePair<int, WatermarkBackup> item in watermarkBackups)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.CellMembershipIndex.147", 1);
+#endif
             if (item.Value.Existed)
             {
                 generationWatermarks[item.Key] = item.Value.Generation;
@@ -193,6 +199,9 @@ public sealed class CellMembershipIndex
         }
         for (int i = 0; i < scratchRemoved.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.194", 1);
+#endif
             if (!TryRemoveBucketMember(entity, scratchRemoved[i]))
             {
                 return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
@@ -200,6 +209,9 @@ public sealed class CellMembershipIndex
         }
         for (int i = 0; i < scratchAdded.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.201", 1);
+#endif
             if (!TryAddBucketMember(entity, scratchAdded[i]))
             {
                 return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
@@ -208,12 +220,18 @@ public sealed class CellMembershipIndex
         HashSet<CellKey> current = hadMembership && oldCells is not null ? oldCells : new HashSet<CellKey>();
         for (int i = 0; i < scratchRemoved.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.209", 1);
+#endif
             CellKey cell = scratchRemoved[i];
             current.Remove(cell);
             RecordUndo(MembershipUndoKind.ForwardCellRemoved, entity, cell, null, current);
         }
         for (int i = 0; i < scratchAdded.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.215", 1);
+#endif
             CellKey cell = scratchAdded[i];
             current.Add(cell);
             RecordUndo(MembershipUndoKind.ForwardCellAdded, entity, cell, null, current);
@@ -260,6 +278,9 @@ public sealed class CellMembershipIndex
         int removedCount = existing.Count;
         foreach (CellKey cell in existing)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.CellMembershipIndex.261", 1);
+#endif
             if (!TryRemoveBucketMember(entity, cell))
             {
                 return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
@@ -284,6 +305,12 @@ public sealed class CellMembershipIndex
             return new CellReadResult(CellReadStatus.InvalidCell, 0, 0, Version);
         }
         BucketVisits++;
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06", 1);
+#endif
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06WriteOrQueryLookup", 1);
+#endif
         if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? bucket))
         {
             return new CellReadResult(CellReadStatus.Complete, 0, 0, Version);
@@ -296,8 +323,14 @@ public sealed class CellMembershipIndex
         int written = 0;
         foreach (EntityHandle entity in bucket)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.CellMembershipIndex.297", 1);
+#endif
             destination[written] = entity;
             written++;
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Copy.BucketMember.A06", 1);
+#endif
         }
         return new CellReadResult(CellReadStatus.Complete, required, written, Version);
     }
@@ -312,15 +345,24 @@ public sealed class CellMembershipIndex
         }
 #endif
         HashSet<EntityHandle> bucket = buckets[cell];
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06WriteLookup", 1);
+#endif
         if (!bucket.Remove(entity))
         {
             throw new InvalidOperationException("当前正式成员与反向桶不一致。");
         }
         RecordUndo(MembershipUndoKind.BucketMemberRemoved, entity, cell, bucket, null);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
+#endif
         if (bucket.Count == 0)
         {
             buckets.Remove(cell);
             RecordUndo(MembershipUndoKind.BucketRemoved, entity, cell, bucket, null);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06Structure", 1);
+#endif
         }
         return true;
     }
@@ -334,17 +376,26 @@ public sealed class CellMembershipIndex
             return false;
         }
 #endif
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06WriteOrQueryLookup", 1);
+#endif
         if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? bucket))
         {
             bucket = new HashSet<EntityHandle>();
             buckets.Add(cell, bucket);
             RecordUndo(MembershipUndoKind.BucketCreated, entity, cell, bucket, null);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06Structure", 1);
+#endif
         }
         if (!bucket.Add(entity))
         {
             throw new InvalidOperationException("当前正式成员与反向桶不一致。");
         }
         RecordUndo(MembershipUndoKind.BucketMemberAdded, entity, cell, bucket, null);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
+#endif
         return true;
     }
 
@@ -364,6 +415,9 @@ public sealed class CellMembershipIndex
             Bucket = bucket,
             Forward = forward
         });
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Membership", 1);
+#endif
     }
 
     /// <summary>写入槽世代水位；事务中首次触及该槽时保存原存在性与原世代。</summary>
@@ -377,6 +431,9 @@ public sealed class CellMembershipIndex
                 Existed = existed,
                 Generation = generation
             });
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.MembershipWatermark", 1);
+#endif
         }
         generationWatermarks[entity.Slot] = entity.Generation;
     }

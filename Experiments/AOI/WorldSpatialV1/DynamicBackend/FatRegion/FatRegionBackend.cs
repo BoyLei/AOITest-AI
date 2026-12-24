@@ -231,6 +231,9 @@ public sealed class FatRegionBackend
         // 先移除本批新纪录，随后恢复既有纪录，避免恢复期间额外扩大正式字典。
         foreach (KeyValuePair<EntityHandle, RegionBefore> item in regionBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.FatRegionBackend.232", 1);
+#endif
             if (!item.Value.HadRegion)
             {
                 regions.Remove(item.Key);
@@ -239,6 +242,9 @@ public sealed class FatRegionBackend
 
         foreach (KeyValuePair<EntityHandle, RegionBefore> item in regionBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.FatRegionBackend.240", 1);
+#endif
             if (item.Value.HadRegion)
             {
                 regions[item.Key] = item.Value.Restore();
@@ -263,6 +269,9 @@ public sealed class FatRegionBackend
         if (regionTransactionActive && !regionBefore.ContainsKey(entity))
         {
             regionBefore.Add(entity, new RegionBefore(region));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Region", 1);
+#endif
         }
     }
 
@@ -611,6 +620,9 @@ public sealed class FatRegionBackend
         }
         CellKey[] cells = new CellKey[region.Cells.Count];
         region.Cells.CopyTo(cells);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.RegionCell", region.Cells.Count);
+#endif
         Array.Sort(cells, CompareCell);
         snapshot = new FatRegionSnapshot(
             entity,
@@ -779,6 +791,9 @@ public sealed class FatRegionBackend
         int high = minX;
         while (low < high)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.780", 1);
+#endif
             int mid = low + (int)(((long)high - low) / 2);
             if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, mid, maxX, minZ, maxZ))
             {
@@ -823,6 +838,9 @@ public sealed class FatRegionBackend
         int high = targetMax;
         while (low < high)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.824", 1);
+#endif
             int mid = low + (int)(((long)high - low + 1) / 2);
             if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, minX, mid, minZ, maxZ))
             {
@@ -867,6 +885,9 @@ public sealed class FatRegionBackend
         int high = minZ;
         while (low < high)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.868", 1);
+#endif
             int mid = low + (int)(((long)high - low) / 2);
             if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, minX, maxX, mid, maxZ))
             {
@@ -911,6 +932,9 @@ public sealed class FatRegionBackend
         int high = targetMax;
         while (low < high)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.912", 1);
+#endif
             int mid = low + (int)(((long)high - low + 1) / 2);
             if (FatCoverageRules.IsCellRangeCovered(covered, settings.Layer, minX, maxX, minZ, mid))
             {
@@ -950,8 +974,14 @@ public sealed class FatRegionBackend
         double tolerance = 1e-12 * Math.Max(1.0, horizonSeconds);
         for (long x = minX; x <= maxX; x++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.951", 1);
+#endif
             for (long z = minZ; z <= maxZ; z++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.953", 1);
+#endif
                 CellKey cell = new CellKey(settings.Layer, (int)x, (int)z);
                 if (covered.Contains(cell))
                 {
@@ -1061,10 +1091,16 @@ public sealed class FatRegionBackend
         double value = cellIndex * cellWidth;
         while (WorldConventions.PointCell(value, cellWidth) < cellIndex)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1062", 1);
+#endif
             value = Math.BitIncrement(value);
         }
         while (WorldConventions.PointCell(value, cellWidth) > cellIndex)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1066", 1);
+#endif
             value = Math.BitDecrement(value);
         }
         return value;
@@ -1075,10 +1111,16 @@ public sealed class FatRegionBackend
         double value = Math.BitDecrement((cellIndex + 1.0) * cellWidth);
         while (WorldConventions.PointCell(value, cellWidth) > cellIndex)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1076", 1);
+#endif
             value = Math.BitDecrement(value);
         }
         while (WorldConventions.PointCell(value, cellWidth) < cellIndex)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1080", 1);
+#endif
             value = Math.BitIncrement(value);
         }
         return value;

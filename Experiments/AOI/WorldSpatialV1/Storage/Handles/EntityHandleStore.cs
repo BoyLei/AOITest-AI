@@ -304,6 +304,9 @@ public sealed class EntityHandleStore
         commitBindings.EnsureCapacity(touchedSlots.Count);
         foreach (int slot in touchedSlots)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Slot.EntityHandleStore.305", 1);
+#endif
             if ((uint)slot >= (uint)allocated || !working.TryGetValue(slot, out WorkingBinding current))
             {
                 throw new InvalidOperationException("Missing working identity binding.");
@@ -329,9 +332,15 @@ public sealed class EntityHandleStore
                 CaptureMapping(next.Key);
             }
             commitBindings.Add(new CommitBindingChange { Slot = slot, Previous = previous, Next = next });
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.HandleBinding", 1);
+#endif
         }
         foreach (CommitBindingChange binding in commitBindings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.333", 1);
+#endif
             if (binding.Next.Generation == 0)
             {
                 continue;
@@ -350,6 +359,9 @@ public sealed class EntityHandleStore
         int additions = 0;
         foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.351", 1);
+#endif
             CommitMappingChange mapping = entry.Value;
             if (mapping.PreviousSlot == mapping.NextSlot)
             {
@@ -389,12 +401,18 @@ public sealed class EntityHandleStore
             previousSlot = mapped;
         }
         commitMappings.Add(key, new CommitMappingChange { PreviousSlot = previousSlot, NextSlot = -1 });
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.HandleMapping", 1);
+#endif
     }
 
     private void InstallCommit()
     {
         foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.396", 1);
+#endif
             CommitMappingChange mapping = entry.Value;
             if (mapping.PreviousSlot >= 0 && mapping.PreviousSlot != mapping.NextSlot)
             {
@@ -409,6 +427,9 @@ public sealed class EntityHandleStore
         }
         foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.410", 1);
+#endif
             CommitMappingChange mapping = entry.Value;
             if (mapping.NextSlot >= 0 && mapping.PreviousSlot != mapping.NextSlot)
             {
@@ -417,13 +438,22 @@ public sealed class EntityHandleStore
                     throw new InvalidOperationException("Committed business identity insertion conflict.");
                 }
 #if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.HandleMapping", 1);
+#endif
+#if C2_ATOMIC_TEST
                 AfterCommitWrite?.Invoke("mapping-add");
 #endif
             }
         }
         foreach (CommitBindingChange binding in commitBindings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.424", 1);
+#endif
             slots[binding.Slot].Committed = binding.Next;
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.HandleSlot", 1);
+#endif
 #if C2_ATOMIC_TEST
             AfterCommitWrite?.Invoke("slot-install");
 #endif
@@ -436,10 +466,16 @@ public sealed class EntityHandleStore
         // 只恢复 Committed，不覆盖 Slot.LastIssued：已发出的失败候选永久作废。
         foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.437", 1);
+#endif
             committedById.Remove(entry.Key);
         }
         foreach (KeyValuePair<long, CommitMappingChange> entry in commitMappings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.441", 1);
+#endif
             if (entry.Value.PreviousSlot >= 0)
             {
                 committedById.Add(entry.Key, entry.Value.PreviousSlot);
@@ -447,6 +483,9 @@ public sealed class EntityHandleStore
         }
         foreach (CommitBindingChange binding in commitBindings)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityHandleStore.448", 1);
+#endif
             slots[binding.Slot].Committed = binding.Previous;
         }
     }
@@ -476,6 +515,9 @@ public sealed class EntityHandleStore
         }
         for (int i = 0; i < allocated; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.CreateSlot.A01", 1);
+#endif
             if (CurrentHandle(i) == default && slots[i].LastIssued < generationLimit &&
                 slots[i].LastIssued < long.MaxValue)
             {

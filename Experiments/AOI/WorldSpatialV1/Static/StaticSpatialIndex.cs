@@ -257,10 +257,16 @@ public sealed class StaticSpatialIndex
         {
             for (int i = membershipBefore.Count - 1; i >= 0; i--)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.258", 1);
+#endif
                 RestoreMembership(membershipBefore[i]);
             }
             foreach (var entry in sceneBefore)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.262", 1);
+#endif
                 if (entry.Value is null)
                 {
                     scenes.Remove(entry.Key);
@@ -286,6 +292,9 @@ public sealed class StaticSpatialIndex
         long entityCount = EntityCount;
         foreach (long sceneId in stagedUnloads)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.StaticSpatialIndex.287", 1);
+#endif
             if (!scenes.TryGetValue(sceneId, out var scene))
             {
                 return false;
@@ -294,6 +303,9 @@ public sealed class StaticSpatialIndex
         }
         foreach (StagedImport pending in stagedImports)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.295", 1);
+#endif
             if (scenes.ContainsKey(pending.SceneId) && !stagedUnloads.Contains(pending.SceneId))
             {
                 return false;
@@ -307,17 +319,30 @@ public sealed class StaticSpatialIndex
     {
         foreach (long sceneId in stagedUnloads)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.308", 1);
+#endif
             if (!scenes.TryGetValue(sceneId, out var scene))
             {
                 return false;
             }
+#if C2_ATOMIC_TEST
+            if (sceneBefore.TryAdd(sceneId, scene))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.StaticScene", 1);
+            }
+#else
             sceneBefore.TryAdd(sceneId, scene);
+#endif
             if (!scenes.Remove(sceneId))
             {
                 return false;
             }
             foreach (StaticObjectView item in scene.Values)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.319", 1);
+#endif
                 if (!TryWriteStagedMembership(item, adding: false))
                 {
                     return false;
@@ -327,14 +352,27 @@ public sealed class StaticSpatialIndex
         }
         foreach (StagedImport pending in stagedImports)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.328", 1);
+#endif
             // 重载同场景时原引用已由卸载记录，不能用新值覆盖首写账。
+#if C2_ATOMIC_TEST
+            if (sceneBefore.TryAdd(pending.SceneId, null))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.StaticScene", 1);
+            }
+#else
             sceneBefore.TryAdd(pending.SceneId, null);
+#endif
             if (!scenes.TryAdd(pending.SceneId, pending.Records))
             {
                 return false;
             }
             foreach (StaticObjectView item in pending.Records.Values)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.StaticSpatialIndex.336", 1);
+#endif
                 if (!TryWriteStagedMembership(item, adding: true))
                 {
                     return false;
@@ -356,6 +394,9 @@ public sealed class StaticSpatialIndex
                 return false;
             }
             membershipBefore.Add(new MembershipUndo(item.Key, default, null, present, true));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.StaticMembership", 1);
+#endif
             if (adding ? !large.Add(item.Key) : !large.Remove(item.Key))
             {
                 return false;
@@ -363,13 +404,22 @@ public sealed class StaticSpatialIndex
             if (adding)
             {
                 LargeAdds = checked(LargeAdds + 1);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.StaticLarge", 1);
+#endif
             }
             else
             {
                 LargeRemoves = checked(LargeRemoves + 1);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.StaticLarge", 1);
+#endif
             }
             foreach (BakedCell cell in item.Cells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSpatialIndex.371", 1);
+#endif
                 membershipWork.Add(new StaticMembershipDelta(item.Key, cell, adding));
             }
 #if AOI_STATIC_TEST
@@ -379,6 +429,9 @@ public sealed class StaticSpatialIndex
         }
         foreach (BakedCell cell in item.Cells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSpatialIndex.380", 1);
+#endif
             buckets.TryGetValue(cell, out var members);
             bool present = members?.Contains(item.Key) ?? false;
             if (present == adding)
@@ -386,6 +439,9 @@ public sealed class StaticSpatialIndex
                 return false;
             }
             membershipBefore.Add(new MembershipUndo(item.Key, cell, members, present, false));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.StaticMembership", 1);
+#endif
             if (adding)
             {
                 if (members is null)
@@ -398,6 +454,9 @@ public sealed class StaticSpatialIndex
                     return false;
                 }
                 BucketAdds = checked(BucketAdds + 1);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.Static", 1);
+#endif
             }
             else
             {
@@ -410,6 +469,9 @@ public sealed class StaticSpatialIndex
                     buckets.Remove(cell);
                 }
                 BucketRemoves = checked(BucketRemoves + 1);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.Static", 1);
+#endif
             }
             membershipWork.Add(new StaticMembershipDelta(item.Key, cell, adding));
 #if AOI_STATIC_TEST
@@ -493,6 +555,9 @@ public sealed class StaticSpatialIndex
             scenes.Add(sceneId, records);
             foreach (StaticObjectView item in records.Values)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.StaticSpatialIndex.494", 1);
+#endif
                 AddMembership(item);
             }
             EntityCount += records.Count;
@@ -559,6 +624,9 @@ public sealed class StaticSpatialIndex
         }
         foreach (StaticObjectView item in scene.Values)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.StaticSpatialIndex.560", 1);
+#endif
             RemoveMembership(item);
         }
         EntityCount -= scene.Count;
@@ -581,6 +649,9 @@ public sealed class StaticSpatialIndex
         }
         foreach (BakedCell cell in cells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.StaticSpatialIndex.582", 1);
+#endif
             if (buckets.TryGetValue(cell, out var members))
             {
                 destination.UnionWith(members);
@@ -588,9 +659,15 @@ public sealed class StaticSpatialIndex
         }
         foreach (StaticKey key in large)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.StaticSpatialIndex.589", 1);
+#endif
             StaticObjectView item = scenes[key.SceneId][key.LocalId];
             foreach (BakedCell cell in cells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.StaticSpatialIndex.592", 1);
+#endif
                 if (item.Occupies(cell))
                 {
                     destination.Add(key);
@@ -606,10 +683,16 @@ public sealed class StaticSpatialIndex
         PrepareQueryDestination(destination);
         foreach (BakedCell cell in cells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSpatialIndex.607", 1);
+#endif
             if (buckets.TryGetValue(cell, out var members))
             {
                 foreach (StaticKey key in members)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.611", 1);
+#endif
                     destination.Add(key);
                 }
             }
@@ -628,10 +711,16 @@ public sealed class StaticSpatialIndex
         int scanned = 0;
         foreach (StaticKey key in large)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSpatialIndex.629", 1);
+#endif
             scanned++;
             StaticObjectView item = scenes[key.SceneId][key.LocalId];
             foreach (BakedCell cell in cells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticSpatialIndex.633", 1);
+#endif
                 if (item.Occupies(cell))
                 {
                     destination.Add(key);
@@ -661,6 +750,9 @@ public sealed class StaticSpatialIndex
     {
         for (int i = 0; i < stagedImports.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.StaticSpatialIndex.662", 1);
+#endif
             if (stagedImports[i].SceneId == sceneId)
             {
                 return i;
@@ -679,6 +771,9 @@ public sealed class StaticSpatialIndex
         }
         foreach (BakedCell cell in item.Cells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.StaticSpatialIndex.680", 1);
+#endif
             if (!buckets.TryGetValue(cell, out var members))
             {
                 members = new HashSet<StaticKey>();
@@ -699,6 +794,9 @@ public sealed class StaticSpatialIndex
         }
         foreach (BakedCell cell in item.Cells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.StaticSpatialIndex.700", 1);
+#endif
             var members = buckets[cell];
             members.Remove(item.Key);
             BucketRemoves++;

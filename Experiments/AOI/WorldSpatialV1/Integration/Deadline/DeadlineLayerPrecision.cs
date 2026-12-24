@@ -234,6 +234,9 @@ public sealed partial class DeadlineAoiHost
         List<EntityHandle> affected = new();
         for (int i = 0; i < pendingOps.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.235", 1);
+#endif
             PendingOperation op = pendingOps[i];
             if (op.Kind == PendingKind.ObserverUpdate)
             {
@@ -252,6 +255,9 @@ public sealed partial class DeadlineAoiHost
         {
             for (int i = 0; i < pendingOps.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.253", 1);
+#endif
                 PendingOperation op = pendingOps[i];
                 switch (op.Kind)
                 {
@@ -323,6 +329,9 @@ public sealed partial class DeadlineAoiHost
         List<CellDelta> changes = new();
         for (int i = 0; i < affected.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.324", 1);
+#endif
             EntityHandle entity = affected[i];
             changes.AddRange(DiffCells(entity, before[entity], GetObserverCells(entity)));
         }
@@ -373,6 +382,9 @@ public sealed partial class DeadlineAoiHost
                 cells = new CellKey[g.Length];
                 for (int i = 0; i < g.Length; i++)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.374", 1);
+#endif
                     cells[i] = new CellKey(layer, g[i].X, g[i].Z);
                 }
                 complete = false;
@@ -388,6 +400,9 @@ public sealed partial class DeadlineAoiHost
             cells = new CellKey[g.Length];
             for (int i = 0; i < g.Length; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.389", 1);
+#endif
                 cells[i] = new CellKey(layer, g[i].X, g[i].Z);
             }
         }
@@ -463,6 +478,9 @@ public sealed partial class DeadlineAoiHost
         }
         for (int i = 0; i < left.CellCount; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DeadlineLayerPrecision.464", 1);
+#endif
             if (left.Cells[i] != right.Cells[i])
             {
                 return false;
@@ -485,6 +503,9 @@ public sealed partial class DeadlineAoiHost
         BakedCell[] coverage = new BakedCell[snapshot.RegisteredCells.Count];
         for (int i = 0; i < coverage.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.486", 1);
+#endif
             coverage[i] = new BakedCell(snapshot.RegisteredCells[i].X, snapshot.RegisteredCells[i].Z);
         }
         LayerDecision decision = layerRouter.ApplyCoverage(entity, coverage);
@@ -498,6 +519,9 @@ public sealed partial class DeadlineAoiHost
             return new LayerDecision(layerRouter.Version, LayerRouteStatus.InvalidHandle, DynamicRoute.None, false, 0, 0, 0, 0);
         }
         BakedCell[] copy = coverage.ToArray();
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Coverage", copy.Length);
+#endif
         LayerDecision decision = layerRouter.ApplyCoverage(entity, copy);
         if (decision.Status == LayerRouteStatus.Applied || decision.Status == LayerRouteStatus.Unchanged)
         {
@@ -514,6 +538,9 @@ public sealed partial class DeadlineAoiHost
         {
             CellKey[] copy = new CellKey[state.ObserverCells.Length];
             Array.Copy(state.ObserverCells, copy, copy.Length);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.LayerCells", copy.Length);
+#endif
             return copy;
         }
         return GetCells(entity);
@@ -524,11 +551,17 @@ public sealed partial class DeadlineAoiHost
         HashSet<CellKey> unique = new();
         for (int i = 0; i < coverage.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.525", 1);
+#endif
             BakedCell cell = coverage[i];
             unique.Add(new CellKey(options.Layer, cell.X, cell.Z));
         }
         CellKey[] result = new CellKey[unique.Count];
         unique.CopyTo(result);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.LayerCellSet", result.Length);
+#endif
         Array.Sort(result, CompareCells);
         return result;
     }
@@ -539,10 +572,16 @@ public sealed partial class DeadlineAoiHost
         HashSet<CellKey> unique = new();
         for (int i = 0; i < coverage.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.540", 1);
+#endif
             unique.Add(new CellKey(layer, coverage[i].X, coverage[i].Z));
         }
         CellKey[] result = new CellKey[unique.Count];
         unique.CopyTo(result);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.LayerCellSet", result.Length);
+#endif
         Array.Sort(result, CompareCells);
         return result;
     }
@@ -576,6 +615,9 @@ public sealed partial class DeadlineAoiHost
         {
             for (int i = 0; i < changes.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.577", 1);
+#endif
                 if (publication.Stage(changes[i]) != WriteStatus.Queued)
                 {
                     return false;
@@ -597,6 +639,9 @@ public sealed partial class DeadlineAoiHost
         }
         for (int i = 0; i < updates.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.598", 1);
+#endif
             ObserverSubscriptionUpdate update = updates[i];
             MemberDispatchStatus status = dispatcher.UpdateSubscription(update.Observer, publication.PublishedVersion, update.Cells, update.Diff);
             if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
@@ -619,6 +664,9 @@ public sealed partial class DeadlineAoiHost
         Dictionary<EntityHandle, Position> positions = new();
         for (int i = 0; i < pendingOps.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.620", 1);
+#endif
             PendingOperation op = pendingOps[i];
             if (op.Kind == PendingKind.ObserverUpdate)
             {
@@ -727,6 +775,9 @@ public sealed partial class DeadlineAoiHost
         HashSet<BakedCell> unique = new();
         for (int i = 0; i < coverage.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineLayerPrecision.728", 1);
+#endif
             if (!unique.Add(coverage[i]))
             {
                 return false;

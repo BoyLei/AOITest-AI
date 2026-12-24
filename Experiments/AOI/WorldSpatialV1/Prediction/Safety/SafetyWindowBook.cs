@@ -118,6 +118,9 @@ public sealed class SafetyWindowBook
         RequireCertificateTransaction();
         foreach (KeyValuePair<EntityHandle, CertificateBefore> item in certificateBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.SafetyWindowBook.119", 1);
+#endif
             if (!item.Value.HadValue)
             {
                 certificates.Remove(item.Key);
@@ -126,6 +129,9 @@ public sealed class SafetyWindowBook
 
         foreach (KeyValuePair<EntityHandle, CertificateBefore> item in certificateBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.SafetyWindowBook.127", 1);
+#endif
             if (item.Value.HadValue)
             {
                 certificates[item.Key] = item.Value.Value;
@@ -151,6 +157,9 @@ public sealed class SafetyWindowBook
         {
             bool hadValue = certificates.TryGetValue(entity, out SafetyCertificate previous);
             certificateBefore.Add(entity, new CertificateBefore(hadValue, previous));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Certificate", 1);
+#endif
         }
     }
 
@@ -233,6 +242,9 @@ public sealed class SafetyWindowBook
         HashSet<BakedCell> cells = new HashSet<BakedCell>();
         for (int i = 0; i < region.RegisteredCells.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.234", 1);
+#endif
             CellKey cell = region.RegisteredCells[i];
             if (cell.Layer == settings.Layer)
             {
@@ -315,6 +327,9 @@ public sealed class SafetyWindowBook
         bool hasLayerCell = false;
         for (int i = 0; i < region.RegisteredCells.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.316", 1);
+#endif
             if (region.RegisteredCells[i].Layer == settings.Layer)
             {
                 hasLayerCell = true;
@@ -954,6 +969,9 @@ public sealed class SafetyWindowBook
             certificates.TryGetValue(entity, out SafetyCertificate previous))
         {
             certificateBefore.Add(entity, new CertificateBefore(true, previous));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Certificate", 1);
+#endif
         }
 
         if (certificates.Remove(entity))
@@ -976,6 +994,9 @@ public sealed class SafetyWindowBook
         scratchKeys.Clear();
         foreach (EntityHandle key in certificates.Keys)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.Certificate.A10", 1);
+#endif
             if (key.Slot == slot && key != keep)
             {
                 scratchKeys.Add(key);
@@ -984,6 +1005,9 @@ public sealed class SafetyWindowBook
 
         for (int i = 0; i < scratchKeys.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.SafetyWindowBook.985", 1);
+#endif
             RemoveCertificate(scratchKeys[i]);
         }
     }

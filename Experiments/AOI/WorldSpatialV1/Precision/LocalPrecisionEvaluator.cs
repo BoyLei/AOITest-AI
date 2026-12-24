@@ -334,6 +334,9 @@ public sealed class LocalPrecisionEvaluator
         ReadOnlySpan<CellKey> cells = coverage.Cells;
         for (int i = 0; i < cells.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.LocalPrecisionEvaluator.335", 1);
+#endif
             CellKey cell = cells[i];
             if (cell.Layer != coverage.Layer)
             {
@@ -386,6 +389,9 @@ public sealed class LocalPrecisionEvaluator
         List<(ObserverHandle Observer, EntityHandle Entity)>? removed = null;
         foreach (KeyValuePair<(ObserverHandle Observer, EntityHandle Entity), CacheEntry> pair in cache)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.PrecisionCache.A16", 1);
+#endif
             if (predicate(pair.Key, pair.Value))
             {
                 removed ??= new List<(ObserverHandle Observer, EntityHandle Entity)>();
@@ -398,6 +404,9 @@ public sealed class LocalPrecisionEvaluator
         }
         foreach ((ObserverHandle Observer, EntityHandle Entity) key in removed)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.LocalPrecisionEvaluator.399", 1);
+#endif
             RecordCacheBefore(key);
             if (cache.Remove(key))
             {
@@ -505,6 +514,9 @@ public sealed class LocalPrecisionEvaluator
         {
             foreach (KeyValuePair<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?> pair in cacheBefore)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.LocalPrecisionEvaluator.506", 1);
+#endif
                 if (pair.Value is null)
                 {
                     cache.Remove(pair.Key);
@@ -545,6 +557,9 @@ public sealed class LocalPrecisionEvaluator
         {
             cache.TryGetValue(key, out CacheEntry? existing);
             before.Add(key, existing);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.PrecisionCache", 1);
+#endif
         }
     }
 
@@ -583,6 +598,9 @@ public sealed class LocalPrecisionEvaluator
         if (!before.ContainsKey(slot))
         {
             before.Add(slot, current.TryGetValue(slot, out long generation) ? generation : null);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.PrecisionGeneration", 1);
+#endif
         }
     }
 
@@ -594,6 +612,9 @@ public sealed class LocalPrecisionEvaluator
         }
         foreach (KeyValuePair<int, long?> pair in before)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.LocalPrecisionEvaluator.595", 1);
+#endif
             if (pair.Value.HasValue)
             {
                 current[pair.Key] = pair.Value.Value;

@@ -49,6 +49,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             }
             for (int i = 0; i < count.Written; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.50", 1);
+#endif
                 destination.Add(buffer[i]);
             }
         }
@@ -615,6 +618,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     List<CellDelta> netChanges = new List<CellDelta>(net.Length);
                     for (int i = 0; i < net.Length; i++)
                     {
+#if C2_ATOMIC_TEST
+                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.616", 1);
+#endif
                         netChanges.Add(net[i]);
                     }
                     if (!SyncObservers(publication.PublishedVersion, netChanges, null))
@@ -658,6 +664,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         CellKey[] cells = new CellKey[region.RegisteredCells.Count];
         for (int i = 0; i < cells.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DeadlineAoiHost.659", 1);
+#endif
             cells[i] = region.RegisteredCells[i];
         }
         bool hasCertificate = safety.TryGetCertificate(entity, out SafetyCertificate certificate);
@@ -775,6 +784,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         int processed = 0;
         for (int guard = 0; guard < 1024; guard++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.776", 1);
+#endif
             DueCollectResult collected = dueBook.DrainDueForDecision(dueScratch);
             if (collected.Status == DueCollectStatus.InsufficientCapacity)
             {
@@ -787,6 +799,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             }
             for (int i = 0; i < collected.Written; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.788", 1);
+#endif
                 EntityDue due = dueScratch[i];
                 if (!dueBook.TryConsumePendingDue(due) || !movement.Handles.TryResolveWritable(due.Entity, out _))
                 {
@@ -824,6 +839,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         List<CellDelta> batchChanges = new();
         for (int i = 0; i < touched.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.825", 1);
+#endif
             EntityHandle entity = touched[i];
             CellKey[] before = beforeByEntity[entity];
             CellKey[] after = GetObserverCells(entity);
@@ -965,6 +983,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             }
             for (int i = 0; i < changes.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.966", 1);
+#endif
                 if (publication.Stage(changes[i]) != WriteStatus.Queued)
                 {
                     return false;
@@ -982,6 +1003,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         for (int i = 0; i < changes.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.983", 1);
+#endif
             if (publication.Stage(changes[i]) != WriteStatus.Queued)
             {
                 return false;
@@ -1001,6 +1025,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
         for (int i = 0; i < changes.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1002", 1);
+#endif
             CellDelta change = changes[i];
             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
         }
@@ -1028,6 +1055,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         List<CellKey> order = new();
         for (int i = 0; i < changes.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1029", 1);
+#endif
             CellDelta change = changes[i];
             if (!added.ContainsKey(change.Cell) && !removed.ContainsKey(change.Cell))
             {
@@ -1044,9 +1074,18 @@ public sealed partial class DeadlineAoiHost : IDisposable
         CellMemberDelta[] deltas = new CellMemberDelta[order.Count];
         for (int i = 0; i < order.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1045", 1);
+#endif
             CellKey cell = order[i];
             EntityHandle[] addSpan = added.TryGetValue(cell, out List<EntityHandle> a) ? a.ToArray() : Array.Empty<EntityHandle>();
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberAdds", addSpan.Length);
+#endif
             EntityHandle[] removeSpan = removed.TryGetValue(cell, out List<EntityHandle> r) ? r.ToArray() : Array.Empty<EntityHandle>();
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberRemoves", removeSpan.Length);
+#endif
             deltas[i] = new CellMemberDelta(cell, addSpan, removeSpan);
         }
         return deltas;
@@ -1059,6 +1098,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             Dictionary<EntityHandle, List<CellHit>> byEntity = new();
             for (int i = 0; i < changes.Length; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1060", 1);
+#endif
                 ObserverMemberChange change = changes[i];
                 if (!change.Added)
                 {
@@ -1074,6 +1116,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             }
             foreach (KeyValuePair<EntityHandle, List<CellHit>> pair in byEntity)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.DeadlineAoiHost.1075", 1);
+#endif
                 if (reducer.Establish(observer, pair.Key, pair.Value.ToArray()) != ZoneHitApplyStatus.Applied)
                 {
                     throw new InvalidOperationException("Observer snapshot could not establish its actual relation.");
@@ -1084,9 +1129,15 @@ public sealed partial class DeadlineAoiHost : IDisposable
         // A14提供真实净关系；先移出旧band再加入新band，避免同格切换时旧移除被误当幂等成功。
         for (int phase = 0; phase < 2; phase++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.DeadlineAoiHost.1085", 1);
+#endif
             bool added = phase != 0;
             for (int i = 0; i < changes.Length; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.DeadlineAoiHost.1088", 1);
+#endif
                 ObserverMemberChange change = changes[i];
                 if (change.Added != added)
                 {
@@ -1112,6 +1163,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         List<ObserverHandle> order = new();
         for (int i = 0; i < batch.Changes.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1113", 1);
+#endif
             ObserverZoneChange item = batch.Changes[i];
             if (!grouped.TryGetValue(item.Observer, out List<ZoneChange> list))
             {
@@ -1124,6 +1178,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         order.Sort(CompareObservers);
         for (int i = 0; i < order.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1125", 1);
+#endif
             ObserverHandle observer = order[i];
             AddPreparedBatch(new PublishedObserverBatch(observer, version, grouped[observer].ToArray()));
         }
@@ -1159,7 +1216,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
         CellKey[] cells = new CellKey[snapshot.RegisteredCells.Count];
         for (int i = 0; i < cells.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DeadlineAoiHost.1160", 1);
+#endif
             cells[i] = snapshot.RegisteredCells[i];
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.RegisteredCell", 1);
+#endif
         }
         return cells;
     }
@@ -1172,6 +1235,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
         int j = 0;
         while (i < before.Length || j < after.Length)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1173", 1);
+#endif
             int order = i == before.Length ? 1 : j == after.Length ? -1 : CompareCells(before[i], after[j]);
             if (order < 0)
             {

@@ -367,6 +367,9 @@ public sealed class SpatialPublication
             return new ObserverConsumeResult(ObserverConsumeStatus.InsufficientCapacity, cursor, cursor, version, required, 0);
         }
         changes.AsSpan().CopyTo(destination);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Copy.DeltaRead.A18", changes.Length);
+#endif
         RememberCursor(state);
         state.cursor = next;
         return new ObserverConsumeResult(ObserverConsumeStatus.Delivered, cursor, next, version, required, required);
@@ -414,6 +417,9 @@ public sealed class SpatialPublication
     {
         for (int i = 0; i < scopeChanges.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.415", 1);
+#endif
             workingAttempts = i + 1;
             ApplyMemberChecked(working, scopeChanges[i]);
         }
@@ -425,6 +431,9 @@ public sealed class SpatialPublication
         syncOldRead = scopeChanges.Length > 0;
         for (int i = 0; i < scopeChanges.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.426", 1);
+#endif
             committedAttempts = i + 1;
             ApplyMemberChecked(committed, scopeChanges[i]);
         }
@@ -479,6 +488,9 @@ public sealed class SpatialPublication
             }
             foreach (KeyValuePair<ObserverHandle, ObserverState?> item in observerUndo)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.SpatialPublication.480", 1);
+#endif
                 if (item.Value is null)
                 {
                     observers.Remove(item.Key);
@@ -493,6 +505,9 @@ public sealed class SpatialPublication
             RestoreMembers(working, workingAttempts);
             foreach (KeyValuePair<ObserverState, long> item in cursorUndo)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.SpatialPublication.494", 1);
+#endif
                 item.Key.cursor = item.Value;
             }
         }
@@ -513,6 +528,9 @@ public sealed class SpatialPublication
     {
         for (int i = attempted - 1; i >= 0; i--)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.514", 1);
+#endif
             CellDelta change = scopeChanges[i];
             // 包括写成功后才抛异常的那一项；真实未写入的尝试不重复写桶。
             bool oldValue = !change.Added;
@@ -528,6 +546,9 @@ public sealed class SpatialPublication
         netScratch.Clear();
         foreach (KeyValuePair<Touched, bool> item in pending)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.529", 1);
+#endif
             Touched pair = item.Key;
             bool before = committed.Contains(pair.Cell, pair.Entity);
             if (before != item.Value)
@@ -536,6 +557,9 @@ public sealed class SpatialPublication
             }
         }
         CellDelta[] changes = netScratch.Count == 0 ? Array.Empty<CellDelta>() : netScratch.ToArray();
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.NetCellDelta", changes.Length);
+#endif
         netScratch.Clear();
         return changes;
     }
@@ -544,6 +568,9 @@ public sealed class SpatialPublication
     {
         journal.Add(version, changes);
         appendedJournal = true;
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.PubAppend", 1);
+#endif
         appendedVersion = version;
         if (journalOrder.Count == journalCapacity)
         {
@@ -553,6 +580,9 @@ public sealed class SpatialPublication
                 throw new InvalidOperationException("发布历史与顺序水位不一致。");
             }
             evictedJournal = true;
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.PubEviction", 1);
+#endif
             evictedVersion = oldest;
             evictedChanges = previous;
         }
@@ -565,6 +595,9 @@ public sealed class SpatialPublication
         {
             observers.TryGetValue(observer, out ObserverState? state);
             observerUndo.Add(observer, state);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.PubObserver", 1);
+#endif
         }
     }
 
@@ -572,7 +605,14 @@ public sealed class SpatialPublication
     {
         if (scopeActive)
         {
+#if C2_ATOMIC_TEST
+            if (cursorUndo.TryAdd(state, state.cursor))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.PubCursor", 1);
+            }
+#else
             cursorUndo.TryAdd(state, state.cursor);
+#endif
         }
     }
 
@@ -580,6 +620,9 @@ public sealed class SpatialPublication
     {
         for (int i = 0; i < scopeChanges.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.581", 1);
+#endif
             if (scopeChanges[i].Cell == cell)
             {
                 return true;
@@ -592,6 +635,9 @@ public sealed class SpatialPublication
     {
         for (int i = 0; i < scopeChanges.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.593", 1);
+#endif
             CellDelta change = scopeChanges[i];
             if (change.Cell == cell && change.Entity == entity)
             {
@@ -610,6 +656,9 @@ public sealed class SpatialPublication
         int count = currentCount;
         for (int i = 0; i < scopeChanges.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.611", 1);
+#endif
             CellDelta change = scopeChanges[i];
             if (change.Cell != cell)
             {
@@ -633,6 +682,9 @@ public sealed class SpatialPublication
             int actual = committed.CopyMembers(cell, rented.AsSpan(0, currentCount));
             for (int i = 0; i < actual; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.634", 1);
+#endif
                 EntityHandle entity = rented[i];
                 if (!TryReadOldMember(cell, entity, out _))
                 {
@@ -641,6 +693,9 @@ public sealed class SpatialPublication
             }
             for (int i = 0; i < scopeChanges.Length; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.SpatialPublication.642", 1);
+#endif
                 CellDelta change = scopeChanges[i];
                 if (change.Cell == cell && !change.Added)
                 {
@@ -683,8 +738,14 @@ public sealed class SpatialPublication
         {
             ObserverState[] snapshot = new ObserverState[observers.Count];
             observers.Values.CopyTo(snapshot, 0);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Observers.A18", snapshot.Length);
+#endif
             for (int i = 0; i < snapshot.Length; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverNotice.A18", 1);
+#endif
                 InvokeNotice(snapshot[i], PublishedVersion, ref firstError);
             }
         }

@@ -122,6 +122,9 @@ internal sealed class StaticObserverTransaction
             CollectMemberObservers(memberChanges);
             for (int i = 0; i < usedRows; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.123", 1);
+#endif
                 WorkRow row = rows[i];
                 if (row.HasMutation)
                 {
@@ -137,6 +140,9 @@ internal sealed class StaticObserverTransaction
 
             for (int i = 0; i < usedRows; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.138", 1);
+#endif
                 WorkRow row = rows[i];
                 if (!InstallRow(index, row))
                 {
@@ -159,10 +165,16 @@ internal sealed class StaticObserverTransaction
     {
         foreach (StaticMembershipDelta change in changes)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticObserverTransaction.160", 1);
+#endif
             reverseObservers.Clear();
             Directory.AppendCellObservers(new CellKey(IndexLayer.Static, change.Cell.X, change.Cell.Z), reverseObservers);
             foreach (ObserverHandle observer in reverseObservers)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.StaticObserverTransaction.164", 1);
+#endif
                 WorkRow row = GetWork(observer);
                 if (row.MemberSet.Add(change))
                 {
@@ -198,8 +210,14 @@ internal sealed class StaticObserverTransaction
         // First write records only current keys actually involved in this local batch.
         foreach (StaticKey key in row.Reduced.Keys)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.199", 1);
+#endif
             ReadStore.TryGetCounts(row.Observer, key, out StaticContributionCounts old);
             row.Before.Add(key, old);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.StaticContribution", 1);
+#endif
         }
 
         row.ReadTouched = true;
@@ -212,12 +230,18 @@ internal sealed class StaticObserverTransaction
         ReadStore.AppendKeys(row.Observer, Zone.Preload, row.Keys);
         foreach (StaticKey key in row.Keys)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.213", 1);
+#endif
             if (!ReadStore.TryGetCounts(row.Observer, key, out StaticContributionCounts old))
             {
                 throw new InvalidOperationException("A static read row lost an indexed contribution.");
             }
 
             row.Before.Add(key, old);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.StaticContribution", 1);
+#endif
         }
     }
 
@@ -238,6 +262,9 @@ internal sealed class StaticObserverTransaction
         publishedChanges.Clear();
         for (int i = 0; i < usedRows; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.239", 1);
+#endif
             WorkRow row = rows[i];
             if (row.HasMutation && row.Mutation.Kind != StaticObserverCellDirectory.HostMutationKind.Update)
             {
@@ -247,6 +274,9 @@ internal sealed class StaticObserverTransaction
             int start = publishedChanges.Count;
             foreach (KeyValuePair<StaticKey, StaticContributionCounts> entry in row.Reduced)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.248", 1);
+#endif
                 Zone oldState = row.AddedKeys.Contains(entry.Key) ? Zone.NotFound : row.Before[entry.Key].State;
                 Zone newState = index.TryGet(entry.Key, out _) ? entry.Value.State : Zone.NotFound;
                 if (oldState != newState && (IsRelevant(oldState) || IsRelevant(newState)))
@@ -297,6 +327,9 @@ internal sealed class StaticObserverTransaction
 
         for (int i = usedRows - 1; i >= 0; i--)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.298", 1);
+#endif
             WorkRow row = rows[i];
             if (row.ReadTouched)
             {
@@ -343,6 +376,9 @@ internal sealed class StaticObserverTransaction
     {
         for (int i = 0; i < usedRows; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.344", 1);
+#endif
             rows[i].Clear();
         }
 

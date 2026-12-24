@@ -105,6 +105,9 @@ public sealed class ObserverSubscriptionRegistry
         {
             foreach (PendingNotice notice in pendingNotices)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverSubscriptionRegistry.106", 1);
+#endif
                 if (!TryResolveAlive(notice.Observer, out _))
                 {
                     continue;
@@ -139,6 +142,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (KeyValuePair<(HashSet<EntityHandle> Members, EntityHandle Entity), bool> item in memberUndo)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.ObserverSubscriptionRegistry.140", 1);
+#endif
             if (item.Value)
             {
                 item.Key.Members.Add(item.Key.Entity);
@@ -150,6 +156,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (KeyValuePair<(ObserverSlot Slot, EntityHandle Entity), RecordUndo> item in recordUndo)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverSubscriptionRegistry.151", 1);
+#endif
             if (item.Value.Exists)
             {
                 item.Key.Slot.Records[item.Key.Entity] = item.Value.Hits;
@@ -161,6 +170,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (KeyValuePair<(ObserverSlot Slot, CellKey Cell), CellUndo> item in cellUndo)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverSubscriptionRegistry.162", 1);
+#endif
             ObserverSlot slot = item.Key.Slot;
             CellKey cell = item.Key.Cell;
             if (item.Value.Members is null)
@@ -176,10 +188,16 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (KeyValuePair<ObserverSlot, long> item in slotVersionUndo)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverSubscriptionRegistry.177", 1);
+#endif
             item.Key.SubscriptionVersion = item.Value;
         }
         foreach (KeyValuePair<int, ObserverSlot> item in slotUndo)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverSubscriptionRegistry.181", 1);
+#endif
             slots[item.Key] = item.Value;
         }
         if (slots.Count > oldSlotCount)
@@ -188,6 +206,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         for (int i = freeUndo.Count - 1; i >= 0; i--)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverSubscriptionRegistry.189", 1);
+#endif
             (int index, bool added) = freeUndo[i];
             if (added)
             {
@@ -240,7 +261,14 @@ public sealed class ObserverSubscriptionRegistry
         {
             if (scopeActive && index < oldSlotCount)
             {
+#if C2_ATOMIC_TEST
+                if (slotUndo.TryAdd(index, slots[index]))
+                {
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverSlot", 1);
+                }
+#else
                 slotUndo.TryAdd(index, slots[index]);
+#endif
             }
             slots[index] = slot;
         }
@@ -256,6 +284,9 @@ public sealed class ObserverSubscriptionRegistry
         if (scopeActive)
         {
             freeUndo.Add((index, false));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverFree", 1);
+#endif
         }
         freeSlots.RemoveAt(freeSlots.Count - 1);
         return index;
@@ -267,6 +298,9 @@ public sealed class ObserverSubscriptionRegistry
         if (scopeActive)
         {
             freeUndo.Add((index, true));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverFree", 1);
+#endif
         }
         freeSlots.Add(index);
     }
@@ -277,6 +311,9 @@ public sealed class ObserverSubscriptionRegistry
         {
             slot.CellMembers.TryGetValue(cell, out HashSet<EntityHandle>? members);
             cellUndo.Add((slot, cell), new CellUndo(members, slot.VisibleCells.Contains(cell), slot.PreloadOnlyCells.Contains(cell)));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverCell", 1);
+#endif
         }
     }
 
@@ -284,7 +321,14 @@ public sealed class ObserverSubscriptionRegistry
     {
         if (scopeActive)
         {
+#if C2_ATOMIC_TEST
+            if (memberUndo.TryAdd((members, entity), oldValue))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverMember", 1);
+            }
+#else
             memberUndo.TryAdd((members, entity), oldValue);
+#endif
         }
     }
 
@@ -294,6 +338,9 @@ public sealed class ObserverSubscriptionRegistry
         {
             bool exists = slot.Records.TryGetValue(entity, out EntityHits hits);
             recordUndo.Add((slot, entity), new RecordUndo(exists, hits));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverRecord", 1);
+#endif
         }
     }
 
@@ -301,7 +348,14 @@ public sealed class ObserverSubscriptionRegistry
     {
         if (scopeActive)
         {
+#if C2_ATOMIC_TEST
+            if (slotVersionUndo.TryAdd(slot, slot.SubscriptionVersion))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverVersion", 1);
+            }
+#else
             slotVersionUndo.TryAdd(slot, slot.SubscriptionVersion);
+#endif
         }
         slot.SubscriptionVersion++;
     }
@@ -366,17 +420,29 @@ public sealed class ObserverSubscriptionRegistry
         Dictionary<CellKey, HashSet<EntityHandle>> fresh = new();
         foreach (CellKey cell in slot.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.367", 1);
+#endif
             fresh.Add(cell, ReadCellMembers(cell));
         }
         foreach (CellKey cell in slot.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.371", 1);
+#endif
             fresh.Add(cell, ReadCellMembers(cell));
         }
         Dictionary<EntityHandle, EntityHits> rebuilt = new();
         foreach (CellKey cell in slot.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.376", 1);
+#endif
             foreach (EntityHandle entity in fresh[cell])
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.378", 1);
+#endif
                 rebuilt.TryGetValue(entity, out EntityHits hits);
                 hits.VisibleHits++;
                 rebuilt[entity] = hits;
@@ -384,8 +450,14 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (CellKey cell in slot.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.385", 1);
+#endif
             foreach (EntityHandle entity in fresh[cell])
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.387", 1);
+#endif
                 rebuilt.TryGetValue(entity, out EntityHits hits);
                 hits.PreloadHits++;
                 rebuilt[entity] = hits;
@@ -394,10 +466,16 @@ public sealed class ObserverSubscriptionRegistry
         Dictionary<EntityHandle, Zone> before = new();
         foreach (EntityHandle entity in slot.Records.Keys)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.395", 1);
+#endif
             before[entity] = ZoneOfSlot(slot, entity);
         }
         foreach (EntityHandle entity in rebuilt.Keys)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.399", 1);
+#endif
             if (!before.ContainsKey(entity))
             {
                 before[entity] = Zone.Hidden;
@@ -429,6 +507,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         for (int i = 0; i < changes.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverSubscriptionRegistry.430", 1);
+#endif
             if (!IsOwnedWellFormed(changes[i].Entity))
             {
                 return WriteStatus.InvalidHandle;
@@ -438,9 +519,15 @@ public sealed class ObserverSubscriptionRegistry
         bool anyChanged = false;
         for (int i = 0; i < changes.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverSubscriptionRegistry.439", 1);
+#endif
             CellMembershipChange change = changes[i];
             for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverSlots.A13", 1);
+#endif
                 ObserverSlot slot = slots[slotIndex];
                 if (!slot.Alive || (!slot.VisibleCells.Contains(change.Cell) && !slot.PreloadOnlyCells.Contains(change.Cell)))
                 {
@@ -468,9 +555,15 @@ public sealed class ObserverSubscriptionRegistry
         Version++;
         int[] indices = new int[beforeBySlot.Count];
         beforeBySlot.Keys.CopyTo(indices, 0);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A13AffectedSlots", indices.Length);
+#endif
         Array.Sort(indices);
         foreach (int slotIndex in indices)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.ObserverSubscriptionRegistry.472", 1);
+#endif
             ObserverSlot slot = slots[slotIndex];
             ZoneChange[] changesOut = BuildNetChanges(slot, beforeBySlot[slotIndex]);
             Notify(slot.Handle, slot.SubscriptionVersion, changesOut);
@@ -499,6 +592,9 @@ public sealed class ObserverSubscriptionRegistry
         int index = slots.Count;
         while (freeSlots.Count > 0)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Slot.ObserverSubscriptionRegistry.500", 1);
+#endif
             int candidate = TakeFreeSlot();
             if (GetGenerationWatermark(candidate) < long.MaxValue)
             {
@@ -509,6 +605,9 @@ public sealed class ObserverSubscriptionRegistry
         // 已烧尽且从回滚中释放的尾槽永久保留空占位，不能重新发出旧代。
         while (GetGenerationWatermark(index) == long.MaxValue)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverSubscriptionRegistry.510", 1);
+#endif
             ObserverHandle exhausted = new(owner, index, long.MaxValue);
             StoreSlot(index, new ObserverSlot(exhausted, long.MaxValue));
             index = slots.Count;
@@ -559,10 +658,16 @@ public sealed class ObserverSubscriptionRegistry
         Dictionary<EntityHandle, EntityHits> records = new();
         foreach (CellKey cell in cells.VisibleSet)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverSubscriptionRegistry.560", 1);
+#endif
             HashSet<EntityHandle> members = ReadCellMembers(cell);
             cellMembers.Add(cell, members);
             foreach (EntityHandle entity in members)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.564", 1);
+#endif
                 records.TryGetValue(entity, out EntityHits hits);
                 hits.VisibleHits++;
                 records[entity] = hits;
@@ -570,10 +675,16 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (CellKey cell in cells.PreloadOnlySet)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverSubscriptionRegistry.571", 1);
+#endif
             HashSet<EntityHandle> members = ReadCellMembers(cell);
             cellMembers.Add(cell, members);
             foreach (EntityHandle entity in members)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.575", 1);
+#endif
                 records.TryGetValue(entity, out EntityHits hits);
                 hits.PreloadHits++;
                 records[entity] = hits;
@@ -630,7 +741,13 @@ public sealed class ObserverSubscriptionRegistry
             return false;
         }
         HashSet<CellKey> visible = new(slot.VisibleCells);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A13VisibleCells", visible.Count);
+#endif
         HashSet<CellKey> preload = new(slot.PreloadOnlyCells);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A13PreloadCells", preload.Count);
+#endif
         snapshot = new SubscriptionSnapshot(slot.SubscriptionVersion, new SubscriptionCellSet(visible, preload));
         return true;
     }
@@ -690,6 +807,9 @@ public sealed class ObserverSubscriptionRegistry
         Dictionary<CellKey, HashSet<EntityHandle>> incoming = new();
         foreach (SubscriptionCellDelta delta in diff)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverSubscriptionRegistry.691", 1);
+#endif
             if (delta.Change == SubscriptionCellChange.EnterVisible || delta.Change == SubscriptionCellChange.EnterPreload)
             {
                 incoming.Add(delta.Cell, ReadCellMembers(delta.Cell));
@@ -698,6 +818,9 @@ public sealed class ObserverSubscriptionRegistry
         Dictionary<EntityHandle, Zone> before = new();
         foreach (SubscriptionCellDelta delta in diff)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverSubscriptionRegistry.699", 1);
+#endif
             switch (delta.Change)
             {
                 case SubscriptionCellChange.EnterVisible:
@@ -734,6 +857,9 @@ public sealed class ObserverSubscriptionRegistry
         List<SubscriptionCellDelta> diff = new();
         foreach (CellKey cell in slot.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.735", 1);
+#endif
             if (next.ContainsVisible(cell))
             {
                 continue;
@@ -745,6 +871,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (CellKey cell in slot.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.746", 1);
+#endif
             if (next.ContainsPreloadOnly(cell))
             {
                 continue;
@@ -756,6 +885,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (CellKey cell in next.VisibleSet)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverSubscriptionRegistry.757", 1);
+#endif
             if (!slot.VisibleCells.Contains(cell) && !slot.PreloadOnlyCells.Contains(cell))
             {
                 diff.Add(new SubscriptionCellDelta(cell, SubscriptionCellChange.EnterVisible));
@@ -763,6 +895,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (CellKey cell in next.PreloadOnlySet)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverSubscriptionRegistry.764", 1);
+#endif
             if (!slot.VisibleCells.Contains(cell) && !slot.PreloadOnlyCells.Contains(cell))
             {
                 diff.Add(new SubscriptionCellDelta(cell, SubscriptionCellChange.EnterPreload));
@@ -791,6 +926,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (EntityHandle entity in members)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.792", 1);
+#endif
             if (visible)
             {
                 AdjustVisible(slot, entity, 1, before);
@@ -817,6 +955,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (EntityHandle entity in members)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.818", 1);
+#endif
             if (visible)
             {
                 AdjustVisible(slot, entity, -1, before);
@@ -844,6 +985,9 @@ public sealed class ObserverSubscriptionRegistry
         }
         foreach (EntityHandle entity in members)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.845", 1);
+#endif
             if (toPreload)
             {
                 AdjustVisible(slot, entity, -1, before);
@@ -976,6 +1120,9 @@ public sealed class ObserverSubscriptionRegistry
         List<ZoneChange> changes = new();
         foreach (KeyValuePair<EntityHandle, Zone> pair in before)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.977", 1);
+#endif
             EntityHandle entity = pair.Key;
             slot.Records.TryGetValue(entity, out EntityHits hits);
             Zone now;
@@ -999,7 +1146,13 @@ public sealed class ObserverSubscriptionRegistry
             }
         }
         changes.Sort(CompareZoneChanges);
+#if C2_ATOMIC_TEST
+        var x07Copied = changes.ToArray();
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Return.ObserverSubscriptionRegistry.1002", x07Copied.Length);
+        return x07Copied;
+#else
         return changes.ToArray();
+#endif
     }
 
     private static int CompareZoneChanges(ZoneChange left, ZoneChange right)
@@ -1017,6 +1170,9 @@ public sealed class ObserverSubscriptionRegistry
         if (scopeActive)
         {
             pendingNotices.Add(new PendingNotice(observer, subscriptionVersion, changes));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverNotice", 1);
+#endif
             return;
         }
         BatchCount++;
@@ -1032,6 +1188,9 @@ public sealed class ObserverSubscriptionRegistry
         int required = 0;
         foreach (KeyValuePair<EntityHandle, EntityHits> pair in slot.Records)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.1033", 1);
+#endif
             if (ZoneOfHits(pair.Value) == target && IsOwnedLive(pair.Key))
             {
                 required++;
@@ -1044,6 +1203,9 @@ public sealed class ObserverSubscriptionRegistry
         int written = 0;
         foreach (KeyValuePair<EntityHandle, EntityHits> pair in slot.Records)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.ObserverSubscriptionRegistry.1045", 1);
+#endif
             if (ZoneOfHits(pair.Value) == target && IsOwnedLive(pair.Key))
             {
                 destination[written] = pair.Key;
@@ -1086,6 +1248,9 @@ public sealed class ObserverSubscriptionRegistry
         HashSet<EntityHandle> members = new();
         foreach (EntityHandle entity in readBuffer)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverSubscriptionRegistry.1087", 1);
+#endif
             if (IsOwnedWellFormed(entity))
             {
                 members.Add(entity);

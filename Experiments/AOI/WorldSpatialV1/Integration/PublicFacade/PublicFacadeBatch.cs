@@ -261,6 +261,9 @@ public sealed partial class DeadlineAoiHost
         HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
+#endif
             PublicBatchOperation op = operations[i];
             // 已在本批移除的旧身份不能再回退查找上一次发布的几何。
             if (removed != null && removed.Contains(op.Entity))
@@ -391,14 +394,23 @@ public sealed partial class DeadlineAoiHost
         List<EntityHandle> coverageEntities = new List<EntityHandle>();
         for (int i = 0; i < operations.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.392", 1);
+#endif
             if (operations[i].Kind == PublicBatchKind.LayerCoverage && !coverageBefore.ContainsKey(operations[i].Entity))
             {
                 coverageBefore.Add(operations[i].Entity, CaptureLayerSnapshot(operations[i].Entity));
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Journal.CoverageBefore", 1);
+#endif
                 coverageEntities.Add(operations[i].Entity);
             }
         }
         for (int i = 0; i < operations.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.400", 1);
+#endif
             PublicBatchOperation op = operations[i];
             switch (op.Kind)
             {
@@ -475,6 +487,9 @@ public sealed partial class DeadlineAoiHost
         }
         for (int i = 0; i < coverageEntities.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.476", 1);
+#endif
             EntityHandle entity = coverageEntities[i];
             if (!SameLayerSnapshot(coverageBefore[entity], CaptureLayerSnapshot(entity)))
             {
@@ -489,6 +504,9 @@ public sealed partial class DeadlineAoiHost
         HashSet<ObserverHandle> pendingNew = new HashSet<ObserverHandle>();
         for (int i = 0; i < operations.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.490", 1);
+#endif
             PublicBatchOperation op = operations[i];
             if (op.Kind == PublicBatchKind.RegisterObserver)
             {
@@ -536,6 +554,9 @@ public sealed partial class DeadlineAoiHost
         BakedCell[] coverage = layerStates.TryGetValue(entity, out LayerCoverageState state)
             ? (BakedCell[])state.Coverage.Clone()
             : Array.Empty<BakedCell>();
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.ExplicitCoverage", coverage.Length);
+#endif
         return new LayerSnapshot(cells, hasRoute ? route : DynamicRoute.None, coverage);
     }
 
@@ -548,6 +569,9 @@ public sealed partial class DeadlineAoiHost
         }
         for (int i = 0; i < left.Cells.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.PublicFacadeBatch.549", 1);
+#endif
             if (left.Cells[i] != right.Cells[i])
             {
                 return false;
@@ -555,6 +579,9 @@ public sealed partial class DeadlineAoiHost
         }
         for (int i = 0; i < left.Coverage.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.556", 1);
+#endif
             if (left.Coverage[i] != right.Coverage[i])
             {
                 return false;
@@ -633,6 +660,9 @@ public sealed partial class DeadlineAoiHost
     {
         for (int guard = 0; guard < 1024; guard++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.634", 1);
+#endif
             DueCollectResult collected = dueBook.DrainDueForDecision(dueScratch);
             if (collected.Status == DueCollectStatus.InsufficientCapacity)
             {
@@ -641,6 +671,9 @@ public sealed partial class DeadlineAoiHost
             }
             for (int i = 0; i < collected.Written; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.642", 1);
+#endif
                 destination.Add(dueScratch[i]);
             }
             return;
@@ -657,6 +690,9 @@ public sealed partial class DeadlineAoiHost
         List<EntityHandle> touched = new List<EntityHandle>();
         for (int i = 0; i < dueItems.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.658", 1);
+#endif
             EntityDue due = dueItems[i];
             if (!dueBook.TryConsumePendingDue(due))
             {
@@ -697,6 +733,9 @@ public sealed partial class DeadlineAoiHost
         List<CellDelta> batchChanges = new List<CellDelta>();
         for (int i = 0; i < touched.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
+#endif
             EntityHandle entity = touched[i];
             batchChanges.AddRange(DiffCells(entity, beforeByEntity[entity], GetObserverCells(entity)));
         }
@@ -711,6 +750,9 @@ public sealed partial class DeadlineAoiHost
     {
         for (int i = 0; i < operations.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.712", 1);
+#endif
             PublicBatchKind kind = operations[i].Kind;
             if (kind == PublicBatchKind.RegisterObserver || kind == PublicBatchKind.UpdateObserver ||
                 kind == PublicBatchKind.RemoveObserver)
@@ -745,6 +787,9 @@ public sealed partial class DeadlineAoiHost
         Dictionary<ObserverHandle, ViewSpec> newViews = new Dictionary<ObserverHandle, ViewSpec>();
         for (int i = 0; i < operations.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.746", 1);
+#endif
             PublicBatchOperation op = operations[i];
             switch (op.Kind)
             {
@@ -787,6 +832,9 @@ public sealed partial class DeadlineAoiHost
         }
         foreach (ObserverHandle observer in prepared.Removals)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.PublicFacadeBatch.788", 1);
+#endif
             if (!staticObservers.PrepareRemove(observer))
             {
                 return false;
@@ -794,6 +842,9 @@ public sealed partial class DeadlineAoiHost
         }
         foreach (ObserverHandle observer in prepared.UpdateOrder)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.PublicFacadeBatch.795", 1);
+#endif
             if (!SubscriptionCellResolver.TryResolveView(updates[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells)
                 || !staticObservers.PrepareUpdate(observer, updates[observer]))
             {
@@ -803,6 +854,9 @@ public sealed partial class DeadlineAoiHost
         }
         foreach (ObserverHandle observer in prepared.NewOrder)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.PublicFacadeBatch.804", 1);
+#endif
             if (!SubscriptionCellResolver.TryResolveView(newViews[observer], options.CellWidth, options.Layer, out SubscriptionCellSet cells)
                 || !staticObservers.PrepareRegister(observer, newViews[observer]))
             {
@@ -834,6 +888,9 @@ public sealed partial class DeadlineAoiHost
     {
         for (int i = 0; prepared != null && i < prepared.Removals.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.835", 1);
+#endif
             ObserverHandle observer = prepared.Removals[i];
             if (!RemoveCommittedObserver(observer))
             {
@@ -843,11 +900,17 @@ public sealed partial class DeadlineAoiHost
         List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
         for (int i = 0; i < netChanges.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.844", 1);
+#endif
             changes.Add(netChanges[i]);
         }
         CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
         for (int i = 0; i < changes.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.849", 1);
+#endif
             CellDelta change = changes[i];
             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
         }
@@ -858,6 +921,9 @@ public sealed partial class DeadlineAoiHost
         List<ObserverSubscriptionUpdate> pendingUpdates = new List<ObserverSubscriptionUpdate>();
         for (int i = 0; prepared != null && i < prepared.UpdateOrder.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.859", 1);
+#endif
             ObserverHandle observer = prepared.UpdateOrder[i];
             SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, prepared.Cells[observer]);
             if (update.Status != WriteStatus.Queued || !subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
@@ -876,6 +942,9 @@ public sealed partial class DeadlineAoiHost
         }
         for (int i = 0; prepared != null && i < prepared.NewOrder.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.877", 1);
+#endif
             ObserverHandle observer = prepared.NewOrder[i];
             if (subscriptions.CommitReservedObserver(observer, prepared.Cells[observer]) != WriteStatus.Queued)
             {

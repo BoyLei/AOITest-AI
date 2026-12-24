@@ -102,6 +102,9 @@ namespace WorldSpatial.V1.MovementInput
             int additions = 0;
             foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.103", 1);
+#endif
                 if (!item.Value.HadValue && stagedStates.ContainsKey(item.Key))
                 {
                     additions++;
@@ -117,9 +120,15 @@ namespace WorldSpatial.V1.MovementInput
             snapshotPhase = SnapshotPhase.Installing;
             foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.118", 1);
+#endif
                 if (stagedStates.TryGetValue(item.Key, out EntitySnapshot current))
                 {
                     publishedStates[item.Key] = current;
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Copy.EntitySnapshot", 1);
+#endif
                 }
                 else if (!publishedStates.Remove(item.Key))
                 {
@@ -222,6 +231,9 @@ namespace WorldSpatial.V1.MovementInput
             }
             for (int i = 0; i < required; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.MovementInputStore.223", 1);
+#endif
                 destination[i] = pending[i];
             }
             return true;
@@ -431,6 +443,9 @@ namespace WorldSpatial.V1.MovementInput
             }
             foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.MovementInputStore.432", 1);
+#endif
                 if (stagedStates.TryGetValue(item.Key, out EntitySnapshot current))
                 {
                     publishedStates[item.Key] = current;
@@ -462,12 +477,21 @@ namespace WorldSpatial.V1.MovementInput
         {
             foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.MovementInputStore.463", 1);
+#endif
                 if (item.Value.HadValue)
                 {
                     stagedStates[item.Key] = item.Value.Value;
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Failure.Copy.StagedSnapshot", 1);
+#endif
                     if (restorePublished)
                     {
                         publishedStates[item.Key] = item.Value.Value;
+#if C2_ATOMIC_TEST
+                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Failure.Copy.PublishedSnapshot", 1);
+#endif
                     }
                 }
                 else
@@ -498,6 +522,9 @@ namespace WorldSpatial.V1.MovementInput
             }
             bool hadValue = stagedStates.TryGetValue(handle, out EntitySnapshot previous);
             backup.Add(handle, new BackupEntry(hadValue, previous));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Journal.PoseBackup", 1);
+#endif
         }
 
         private void RecordPending(EntityHandle handle, MaintenanceReason reason, bool alive, EntitySnapshot state)

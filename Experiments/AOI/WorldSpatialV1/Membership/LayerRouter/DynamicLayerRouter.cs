@@ -88,6 +88,9 @@ public sealed class DynamicLayerRouter
         {
             foreach (KeyValuePair<EntityHandle, RouteEntry?> entry in routeBefore)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.DynamicLayerRouter.89", 1);
+#endif
                 if (!entry.Value.HasValue)
                 {
                     routes.Remove(entry.Key);
@@ -96,6 +99,9 @@ public sealed class DynamicLayerRouter
 
             foreach (KeyValuePair<EntityHandle, RouteEntry?> entry in routeBefore)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.DynamicLayerRouter.97", 1);
+#endif
                 if (entry.Value.HasValue)
                 {
                     routes[entry.Key] = entry.Value.Value;
@@ -121,6 +127,9 @@ public sealed class DynamicLayerRouter
         if (routeTransactionActive && !routeBefore.ContainsKey(entity))
         {
             routeBefore.Add(entity, hadRoute ? previous : null);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Route", 1);
+#endif
         }
     }
 
@@ -184,6 +193,9 @@ public sealed class DynamicLayerRouter
         int maxZ = int.MinValue;
         for (int i = 0; i < coverage.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DynamicLayerRouter.185", 1);
+#endif
             BakedCell cell = coverage[i];
             if (!scratchFine.Add(cell))
             {
@@ -199,6 +211,9 @@ public sealed class DynamicLayerRouter
         scratchCoarse.Clear();
         foreach (BakedCell cell in scratchFine)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DynamicLayerRouter.200", 1);
+#endif
             CellKey coarse = new CellKey(
                 IndexLayer.Coarse,
                 FloorDiv(cell.X, policy.CoarseRatio),
@@ -215,6 +230,9 @@ public sealed class DynamicLayerRouter
             route = DynamicRoute.Fine;
             foreach (BakedCell cell in scratchFine)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DynamicLayerRouter.216", 1);
+#endif
                 scratchKeys.Add(new CellKey(IndexLayer.Fine, cell.X, cell.Z));
             }
         }
@@ -223,6 +241,9 @@ public sealed class DynamicLayerRouter
             route = DynamicRoute.Coarse;
             foreach (CellKey cell in scratchCoarse)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DynamicLayerRouter.224", 1);
+#endif
                 scratchKeys.Add(cell);
             }
         }
@@ -353,6 +374,9 @@ public sealed class DynamicLayerRouter
         scratchReadCoarse.Clear();
         for (int i = 0; i < attentionCells.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DynamicLayerRouter.354", 1);
+#endif
             BakedCell cell = attentionCells[i];
             ReadBucketIntoDynamic(new CellKey(IndexLayer.Fine, cell.X, cell.Z));
             CellKey coarse = new CellKey(
@@ -385,6 +409,9 @@ public sealed class DynamicLayerRouter
         int dynamicWritten = 0;
         foreach (EntityHandle entity in scratchDynamic)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.DynamicLayerRouter.386", 1);
+#endif
             dynamicDestination[dynamicWritten] = entity;
             dynamicWritten++;
         }
@@ -392,6 +419,9 @@ public sealed class DynamicLayerRouter
         int staticWritten = 0;
         foreach (StaticKey key in scratchStatic)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DynamicLayerRouter.393", 1);
+#endif
             staticDestination[staticWritten] = key;
             staticWritten++;
         }
@@ -410,6 +440,9 @@ public sealed class DynamicLayerRouter
     {
         while (true)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DynamicLayerRouter.411", 1);
+#endif
             CellReadResult result = membership.ReadCell(cell, cellScratch);
             if (result.Status == CellReadStatus.InsufficientCapacity)
             {
@@ -429,6 +462,9 @@ public sealed class DynamicLayerRouter
 
             for (int i = 0; i < result.Written; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DynamicLayerRouter.430", 1);
+#endif
                 scratchDynamic.Add(cellScratch[i]);
             }
 
@@ -440,6 +476,9 @@ public sealed class DynamicLayerRouter
     {
         while (true)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DynamicLayerRouter.441", 1);
+#endif
             CellReadResult result = membership.ReadCell(largeCell, cellScratch);
             if (result.Status == CellReadStatus.InsufficientCapacity)
             {
@@ -454,6 +493,9 @@ public sealed class DynamicLayerRouter
 
             for (int i = 0; i < result.Written; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DynamicLayerRouter.455", 1);
+#endif
                 EntityHandle entity = cellScratch[i];
                 if (!routes.TryGetValue(entity, out RouteEntry entry) || entry.Route != DynamicRoute.Large)
                 {
@@ -474,6 +516,9 @@ public sealed class DynamicLayerRouter
     {
         for (int i = 0; i < attentionCells.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DynamicLayerRouter.475", 1);
+#endif
             BakedCell cell = attentionCells[i];
             if (cell.X >= entry.MinX && cell.X <= entry.MaxX && cell.Z >= entry.MinZ && cell.Z <= entry.MaxZ)
             {
@@ -489,6 +534,9 @@ public sealed class DynamicLayerRouter
         int count = 0;
         foreach (RouteEntry entry in routes.Values)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DynamicLayerRouter.490", 1);
+#endif
             if (entry.Route == route)
             {
                 count++;

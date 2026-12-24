@@ -55,6 +55,9 @@ public sealed class EntityDueBook : IDisposable
             try
             {
                 touched.Add(slot);
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.DueFirstTouch", 1);
+#endif
             }
             catch
             {
@@ -68,6 +71,9 @@ public sealed class EntityDueBook : IDisposable
             // 先还回本批新增，再写回旧键，正式容器原容量足够，不为恢复临时扩容。
             for (int i = 0; i < touched.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityDueBook.69", 1);
+#endif
                 int slot = touched[i];
                 if (!before[slot].Exists)
                 {
@@ -76,6 +82,9 @@ public sealed class EntityDueBook : IDisposable
             }
             for (int i = 0; i < touched.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityDueBook.77", 1);
+#endif
                 int slot = touched[i];
                 Previous item = before[slot];
                 if (item.Exists)
@@ -89,6 +98,9 @@ public sealed class EntityDueBook : IDisposable
         {
             for (int i = 0; i < touched.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityDueBook.90", 1);
+#endif
                 before.Remove(touched[i]);
             }
             touched.Clear();
@@ -322,6 +334,9 @@ public sealed class EntityDueBook : IDisposable
         consumedOldReady.EnsureCapacity(transactionReadyCount);
         for (int i = 0; i < transactionReadyCount; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.EntityDueBook.323", 1);
+#endif
             consumedOldReady.Add(readyDue[i]);
         }
         readyWasCleared = true;
@@ -632,6 +647,9 @@ public sealed class EntityDueBook : IDisposable
         scratchSlots.Clear();
         foreach (KeyValuePair<int, SlotAppointment> pair in appointments)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.Appointment.A12", 1);
+#endif
             if (!pair.Value.HasProviderTicket && pair.Value.DueTick <= nowTick)
             {
                 scratchSlots.Add(pair.Key);
@@ -640,6 +658,9 @@ public sealed class EntityDueBook : IDisposable
 
         for (int i = 0; i < scratchSlots.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Slot.EntityDueBook.641", 1);
+#endif
             int slot = scratchSlots[i];
             if (!appointments.TryGetValue(slot, out SlotAppointment due))
             {
@@ -652,9 +673,15 @@ public sealed class EntityDueBook : IDisposable
 
         while (true)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.EntityDueBook.653", 1);
+#endif
             int drained = scheduler.DrainDue(deliveryScratch, 0, deliveryScratch.Length, out bool moreDue);
             for (int i = 0; i < drained; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.EntityDueBook.656", 1);
+#endif
                 AcceptDelivery(deliveryScratch[i]);
             }
 
@@ -679,6 +706,9 @@ public sealed class EntityDueBook : IDisposable
         RememberConsumedReady();
         for (int i = 0; i < required; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.EntityDueBook.680", 1);
+#endif
             EntityDue due = readyDue[i];
             destination[i] = due;
             if (!retainForDecision)

@@ -114,8 +114,14 @@ namespace WorldSpatial.V1.StaticObservers
                 // 使用 long 迭代闭格域，int.MaxValue 的最后一格不会发生回绕。
                 for (long z = minCell.Z; z <= maxCell.Z; z++)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticCellResolver.115", 1);
+#endif
                     for (long x = minCell.X; x <= maxCell.X; x++)
                     {
+#if C2_ATOMIC_TEST
+                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticCellResolver.117", 1);
+#endif
                         CellKey cell = new CellKey(IndexLayer.Static, (int)x, (int)z);
                         if (footprint is not null)
                         {
@@ -170,6 +176,9 @@ namespace WorldSpatial.V1.StaticObservers
 
                 foreach (CellKey cell in visibleCells)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticCellResolver.171", 1);
+#endif
                     preloadOnlyCells.Remove(cell);
                 }
                 return true;

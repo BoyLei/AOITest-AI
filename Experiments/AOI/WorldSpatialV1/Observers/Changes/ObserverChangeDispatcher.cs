@@ -97,6 +97,9 @@ public sealed class ObserverChangeDispatcher
         {
             foreach (PendingFlow flow in pendingFlows)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverChangeDispatcher.98", 1);
+#endif
                 ObserverMemberFlowHandler? subscribers = MemberFlow;
                 if (subscribers == null)
                 {
@@ -104,6 +107,9 @@ public sealed class ObserverChangeDispatcher
                 }
                 foreach (Delegate subscriber in subscribers.GetInvocationList())
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverChangeDispatcher.105", 1);
+#endif
                     try
                     {
                         ((ObserverMemberFlowHandler)subscriber)(flow.Observer, flow.Version, flow.Kind, flow.Changes);
@@ -141,6 +147,9 @@ public sealed class ObserverChangeDispatcher
         // 删除原来不存在的成员，再补回原成员，避免撤回阶段不必要的容器扩容。
         foreach (KeyValuePair<MemberUndoKey, bool> member in undoMembers)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverChangeDispatcher.142", 1);
+#endif
             if (!member.Value)
             {
                 undoObservers[member.Key.Observer].State!.CellMembers[member.Key.Cell].Remove(member.Key.Entity);
@@ -148,6 +157,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (KeyValuePair<MemberUndoKey, bool> member in undoMembers)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverChangeDispatcher.149", 1);
+#endif
             if (member.Value)
             {
                 undoObservers[member.Key.Observer].State!.CellMembers[member.Key.Cell].Add(member.Key.Entity);
@@ -155,6 +167,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (KeyValuePair<ObserverHandle, ObserverUndo> previous in undoObservers)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverChangeDispatcher.156", 1);
+#endif
             if (previous.Value.State == null)
             {
                 observers.Remove(previous.Key);
@@ -162,6 +177,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (KeyValuePair<ObserverHandle, ObserverUndo> previous in undoObservers)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Observer.ObserverChangeDispatcher.163", 1);
+#endif
             ObserverState? state = previous.Value.State;
             if (state != null)
             {
@@ -190,6 +208,9 @@ public sealed class ObserverChangeDispatcher
         {
             observers.TryGetValue(observer, out ObserverState? previous);
             undoObservers.Add(observer, new ObserverUndo(previous));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverMetadata.A14", 1);
+#endif
         }
     }
 
@@ -198,7 +219,14 @@ public sealed class ObserverChangeDispatcher
         if (ReferenceEquals(undoObservers[plan.Handle].State, plan.State))
         {
             MemberUndoKey key = new MemberUndoKey(plan.Handle, change.Cell, change.Entity);
+#if C2_ATOMIC_TEST
+            if (undoMembers.TryAdd(key, members.Contains(change.Entity)))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverMember.A14", 1);
+            }
+#else
             undoMembers.TryAdd(key, members.Contains(change.Entity));
+#endif
         }
     }
 
@@ -364,6 +392,9 @@ public sealed class ObserverChangeDispatcher
         Dictionary<ObserverHandle, ObserverSubscriptionUpdate> updates = new();
         for (int i = 0; i < subscriptionUpdates.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverChangeDispatcher.365", 1);
+#endif
             ObserverSubscriptionUpdate update = subscriptionUpdates[i];
             if (update.Cells is null)
             {
@@ -392,8 +423,14 @@ public sealed class ObserverChangeDispatcher
             updates.Add(update.Observer, update);
         }
         List<ObserverHandle> handles = new(observers.Keys);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Observers.A14", handles.Count);
+#endif
         foreach (ObserverHandle handle in updates.Keys)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.ObserverChangeDispatcher.395", 1);
+#endif
             if (!observers.ContainsKey(handle))
             {
                 handles.Add(handle);
@@ -404,6 +441,9 @@ public sealed class ObserverChangeDispatcher
         Dictionary<ObserverHandle, List<CellKey>> requests = new();
         foreach (ObserverHandle handle in handles)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
+#endif
             bool hasUpdate = updates.TryGetValue(handle, out ObserverSubscriptionUpdate update);
             ObserverState? old = observers.TryGetValue(handle, out ObserverState? found) ? found : null;
             if (old is not null)
@@ -474,6 +514,9 @@ public sealed class ObserverChangeDispatcher
         Dictionary<ObserverHandle, Dictionary<CellKey, HashSet<EntityHandle>>> snapshots = new();
         foreach (KeyValuePair<ObserverHandle, List<CellKey>> pair in requests)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.ObserverChangeDispatcher.475", 1);
+#endif
             MemberDispatchStatus readStatus = ReadSnapshotCells(pair.Value, snapshotVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? map);
             if (readStatus != MemberDispatchStatus.Applied)
             {
@@ -484,6 +527,9 @@ public sealed class ObserverChangeDispatcher
         List<ObserverPlan> plans = new();
         foreach (ObserverHandle handle in handles)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
+#endif
             bool hasUpdate = updates.TryGetValue(handle, out ObserverSubscriptionUpdate update);
             if (observers.TryGetValue(handle, out ObserverState? old))
             {
@@ -553,6 +599,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (ObserverPlan plan in plans)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.ObserverPlan.A14", 1);
+#endif
             if (scopeActive)
             {
                 RememberObserver(plan.Handle);
@@ -562,6 +611,9 @@ public sealed class ObserverChangeDispatcher
                 // 一致的连续版本只写入受影响格。所有快照读取和净差准备完成后才修改已发布状态。
                 foreach (ObserverMemberChange change in plan.Changes)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.ObserverChangeDispatcher.563", 1);
+#endif
                     HashSet<EntityHandle> members = plan.State.CellMembers[change.Cell];
                     if (scopeActive)
                     {
@@ -577,6 +629,9 @@ public sealed class ObserverChangeDispatcher
                     }
                 }
                 plan.State.Version = plan.Version;
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.ObserverMetadata.A14", 1);
+#endif
             }
             observers[plan.Handle] = plan.State;
             if (plan.Rebuild)
@@ -587,6 +642,9 @@ public sealed class ObserverChangeDispatcher
         LastPublishedVersion = version;
         foreach (ObserverPlan plan in plans)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.ObserverPlan.A14", 1);
+#endif
             Notify(plan.Handle, plan.Version, plan.Kind, plan.Changes);
         }
         return MemberDispatchStatus.Applied;
@@ -619,10 +677,19 @@ public sealed class ObserverChangeDispatcher
             return false;
         }
         List<CellKey> visible = new(state.VisibleCells);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14Visible", visible.Count);
+#endif
         visible.Sort(CompareCells);
         List<CellKey> preload = new(state.PreloadOnlyCells);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14Preload", preload.Count);
+#endif
         preload.Sort(CompareCells);
         List<LocalMemberRelation> relations = new(BuildRelations(state));
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14Relations", relations.Count);
+#endif
         relations.Sort(CompareRelations);
         snapshot = new ObserverLocalSnapshot(state.Version, visible, preload, relations);
         return true;
@@ -631,6 +698,9 @@ public sealed class ObserverChangeDispatcher
     private List<ObserverHandle> OrderedHandles()
     {
         List<ObserverHandle> handles = new(observers.Keys);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Observers.A14Dispose", handles.Count);
+#endif
         handles.Sort(CompareObservers);
         return handles;
     }
@@ -640,6 +710,9 @@ public sealed class ObserverChangeDispatcher
         Dictionary<CellKey, CellNetChange> result = new();
         for (int i = 0; i < deltas.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.641", 1);
+#endif
             CellMemberDelta? delta = deltas[i];
             if (delta is null)
             {
@@ -648,6 +721,9 @@ public sealed class ObserverChangeDispatcher
             }
             foreach (EntityHandle entity in delta.Removed)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.649", 1);
+#endif
                 if (!IsOwnedEntityHandle(entity))
                 {
                     net = null;
@@ -656,6 +732,9 @@ public sealed class ObserverChangeDispatcher
             }
             foreach (EntityHandle entity in delta.Added)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.657", 1);
+#endif
                 if (!IsOwnedEntityHandle(entity))
                 {
                     net = null;
@@ -669,6 +748,9 @@ public sealed class ObserverChangeDispatcher
             }
             foreach (EntityHandle entity in delta.Removed)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.670", 1);
+#endif
                 if (!change.Added.Remove(entity))
                 {
                     change.Removed.Add(entity);
@@ -676,6 +758,9 @@ public sealed class ObserverChangeDispatcher
             }
             foreach (EntityHandle entity in delta.Added)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.677", 1);
+#endif
                 if (!change.Removed.Remove(entity))
                 {
                     change.Added.Add(entity);
@@ -691,6 +776,9 @@ public sealed class ObserverChangeDispatcher
         List<ObserverMemberChange>? changes = null;
         foreach (KeyValuePair<CellKey, CellNetChange> pair in net)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.692", 1);
+#endif
             if (!state.CellMembers.TryGetValue(pair.Key, out HashSet<EntityHandle>? members))
             {
                 continue;
@@ -698,6 +786,9 @@ public sealed class ObserverChangeDispatcher
             MemberBand band = state.VisibleCells.Contains(pair.Key) ? MemberBand.Visible : MemberBand.PreloadOnly;
             foreach (EntityHandle entity in pair.Value.Removed)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.699", 1);
+#endif
                 if (members.Contains(entity))
                 {
                     changes ??= new List<ObserverMemberChange>();
@@ -706,6 +797,9 @@ public sealed class ObserverChangeDispatcher
             }
             foreach (EntityHandle entity in pair.Value.Added)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.707", 1);
+#endif
                 if (!members.Contains(entity))
                 {
                     changes ??= new List<ObserverMemberChange>();
@@ -718,7 +812,13 @@ public sealed class ObserverChangeDispatcher
             return Array.Empty<ObserverMemberChange>();
         }
         changes.Sort(CompareMemberChanges);
+#if C2_ATOMIC_TEST
+        var x07Copied = changes.ToArray();
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Return.ObserverChangeDispatcher.721", x07Copied.Length);
+        return x07Copied;
+#else
         return changes.ToArray();
+#endif
     }
 
     private MemberDispatchStatus ReadSnapshotCells(IEnumerable<CellKey> cells, long expectedVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? result)
@@ -732,10 +832,16 @@ public sealed class ObserverChangeDispatcher
                 return MemberDispatchStatus.VersionMismatch;
             }
             List<CellKey> ordered = new(cells);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14OrderedCells", ordered.Count);
+#endif
             ordered.Sort(CompareCells);
             Dictionary<CellKey, HashSet<EntityHandle>> map = new();
             foreach (CellKey cell in ordered)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.ObserverChangeDispatcher.737", 1);
+#endif
                 if (map.ContainsKey(cell))
                 {
                     continue;
@@ -754,6 +860,9 @@ public sealed class ObserverChangeDispatcher
                 HashSet<EntityHandle> members = new();
                 foreach (EntityHandle entity in readBuffer)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.ObserverChangeDispatcher.755", 1);
+#endif
                     if (!IsOwnedEntityHandle(entity))
                     {
                         return MemberDispatchStatus.InvalidInput;
@@ -777,13 +886,25 @@ public sealed class ObserverChangeDispatcher
         ObserverState state = new ObserverState { Version = version };
         foreach (CellKey cell in cells.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.778", 1);
+#endif
             state.VisibleCells.Add(cell);
             state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
+#endif
         }
         foreach (CellKey cell in cells.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.783", 1);
+#endif
             state.PreloadOnlyCells.Add(cell);
             state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
+#endif
         }
         return state;
     }
@@ -794,11 +915,17 @@ public sealed class ObserverChangeDispatcher
         ObserverState state = new ObserverState { Version = version };
         foreach (CellKey cell in nextCells.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.795", 1);
+#endif
             state.VisibleCells.Add(cell);
             state.CellMembers.Add(cell, TakeCellMembers(old, cell, snapshotMap));
         }
         foreach (CellKey cell in nextCells.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.800", 1);
+#endif
             state.PreloadOnlyCells.Add(cell);
             state.CellMembers.Add(cell, TakeCellMembers(old, cell, snapshotMap));
         }
@@ -810,11 +937,23 @@ public sealed class ObserverChangeDispatcher
     {
         if (old.CellMembers.TryGetValue(cell, out HashSet<EntityHandle>? existing))
         {
+#if C2_ATOMIC_TEST
+            var x07CopiedMembers = new HashSet<EntityHandle>(existing);
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembersReturn", x07CopiedMembers.Count);
+            return x07CopiedMembers;
+#else
             return new HashSet<EntityHandle>(existing);
+#endif
         }
         if (snapshotMap is not null && snapshotMap.TryGetValue(cell, out HashSet<EntityHandle>? fresh))
         {
+#if C2_ATOMIC_TEST
+            var x07CopiedMembers = new HashSet<EntityHandle>(fresh);
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembersReturn", x07CopiedMembers.Count);
+            return x07CopiedMembers;
+#else
             return new HashSet<EntityHandle>(fresh);
+#endif
         }
         throw new InvalidOperationException("进入格缺少本地或快照成员。");
     }
@@ -825,11 +964,17 @@ public sealed class ObserverChangeDispatcher
         ObserverState state = new ObserverState { Version = version };
         foreach (CellKey cell in nextCells.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.826", 1);
+#endif
             state.VisibleCells.Add(cell);
             state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net));
         }
         foreach (CellKey cell in nextCells.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.831", 1);
+#endif
             state.PreloadOnlyCells.Add(cell);
             state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net));
         }
@@ -842,14 +987,23 @@ public sealed class ObserverChangeDispatcher
         if (old.CellMembers.TryGetValue(cell, out HashSet<EntityHandle>? existing))
         {
             HashSet<EntityHandle> copy = new(existing);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", copy.Count);
+#endif
             if (net.TryGetValue(cell, out CellNetChange? change))
             {
                 foreach (EntityHandle entity in change.Removed)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.847", 1);
+#endif
                     copy.Remove(entity);
                 }
                 foreach (EntityHandle entity in change.Added)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.851", 1);
+#endif
                     copy.Add(entity);
                 }
             }
@@ -857,7 +1011,13 @@ public sealed class ObserverChangeDispatcher
         }
         if (snapshotMap is not null && snapshotMap.TryGetValue(cell, out HashSet<EntityHandle>? fresh))
         {
+#if C2_ATOMIC_TEST
+            var x07CopiedMembers = new HashSet<EntityHandle>(fresh);
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembersReturn", x07CopiedMembers.Count);
+            return x07CopiedMembers;
+#else
             return new HashSet<EntityHandle>(fresh);
+#endif
         }
         throw new InvalidOperationException("进入格缺少快照成员。");
     }
@@ -867,13 +1027,25 @@ public sealed class ObserverChangeDispatcher
         ObserverState state = new ObserverState { Version = version };
         foreach (CellKey cell in old.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.868", 1);
+#endif
             state.VisibleCells.Add(cell);
             state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
+#endif
         }
         foreach (CellKey cell in old.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.873", 1);
+#endif
             state.PreloadOnlyCells.Add(cell);
             state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
+#endif
         }
         return state;
     }
@@ -883,6 +1055,9 @@ public sealed class ObserverChangeDispatcher
         Dictionary<CellKey, SubscriptionCellChange> transitions = new();
         foreach (CellKey cell in old.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.884", 1);
+#endif
             if (nextCells.ContainsVisible(cell))
             {
                 continue;
@@ -893,6 +1068,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (CellKey cell in old.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.894", 1);
+#endif
             if (nextCells.ContainsPreloadOnly(cell))
             {
                 continue;
@@ -903,6 +1081,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (CellKey cell in nextCells.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.904", 1);
+#endif
             if (!old.VisibleCells.Contains(cell) && !old.PreloadOnlyCells.Contains(cell))
             {
                 transitions.Add(cell, SubscriptionCellChange.EnterVisible);
@@ -910,6 +1091,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (CellKey cell in nextCells.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.911", 1);
+#endif
             if (!old.VisibleCells.Contains(cell) && !old.PreloadOnlyCells.Contains(cell))
             {
                 transitions.Add(cell, SubscriptionCellChange.EnterPreload);
@@ -930,6 +1114,9 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (KeyValuePair<CellKey, SubscriptionCellChange> pair in transitions)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.931", 1);
+#endif
             if (!diff.Contains(pair.Key, pair.Value))
             {
                 return false;
@@ -943,6 +1130,9 @@ public sealed class ObserverChangeDispatcher
         List<CellKey> entering = new();
         foreach (KeyValuePair<CellKey, SubscriptionCellChange> pair in transitions)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.944", 1);
+#endif
             if (pair.Value == SubscriptionCellChange.EnterVisible || pair.Value == SubscriptionCellChange.EnterPreload)
             {
                 entering.Add(pair.Key);
@@ -961,10 +1151,16 @@ public sealed class ObserverChangeDispatcher
     {
         foreach (CellKey cell in cells.VisibleCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.962", 1);
+#endif
             yield return cell;
         }
         foreach (CellKey cell in cells.PreloadOnlyCells)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.966", 1);
+#endif
             yield return cell;
         }
     }
@@ -973,6 +1169,9 @@ public sealed class ObserverChangeDispatcher
     {
         foreach (CellKey cell in state.CellMembers.Keys)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.974", 1);
+#endif
             yield return cell;
         }
     }
@@ -982,9 +1181,15 @@ public sealed class ObserverChangeDispatcher
         HashSet<LocalMemberRelation> relations = new();
         foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in state.CellMembers)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.983", 1);
+#endif
             MemberBand band = state.VisibleCells.Contains(pair.Key) ? MemberBand.Visible : MemberBand.PreloadOnly;
             foreach (EntityHandle entity in pair.Value)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.986", 1);
+#endif
                 relations.Add(new LocalMemberRelation(pair.Key, entity, band));
             }
         }
@@ -996,10 +1201,19 @@ public sealed class ObserverChangeDispatcher
         List<ObserverMemberChange> changes = new();
         foreach (LocalMemberRelation relation in BuildRelations(state))
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverChangeDispatcher.997", 1);
+#endif
             changes.Add(new ObserverMemberChange(relation.Cell, relation.Entity, relation.Band, true));
         }
         changes.Sort(CompareMemberChanges);
+#if C2_ATOMIC_TEST
+        var x07Copied = changes.ToArray();
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Return.ObserverChangeDispatcher.1002", x07Copied.Length);
+        return x07Copied;
+#else
         return changes.ToArray();
+#endif
     }
 
     private static ObserverMemberChange[] BuildNetChanges(ObserverState before, ObserverState after)
@@ -1009,6 +1223,9 @@ public sealed class ObserverChangeDispatcher
         List<ObserverMemberChange> changes = new();
         foreach (LocalMemberRelation relation in oldRelations)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverChangeDispatcher.1010", 1);
+#endif
             if (!newRelations.Contains(relation))
             {
                 changes.Add(new ObserverMemberChange(relation.Cell, relation.Entity, relation.Band, false));
@@ -1016,13 +1233,22 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (LocalMemberRelation relation in newRelations)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverChangeDispatcher.1017", 1);
+#endif
             if (!oldRelations.Contains(relation))
             {
                 changes.Add(new ObserverMemberChange(relation.Cell, relation.Entity, relation.Band, true));
             }
         }
         changes.Sort(CompareMemberChanges);
+#if C2_ATOMIC_TEST
+        var x07Copied = changes.ToArray();
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Return.ObserverChangeDispatcher.1025", x07Copied.Length);
+        return x07Copied;
+#else
         return changes.ToArray();
+#endif
     }
 
     private void Notify(ObserverHandle observer, long version, MemberFlowKind kind, ObserverMemberChange[] changes)
@@ -1040,6 +1266,9 @@ public sealed class ObserverChangeDispatcher
                 if (MemberFlow != null)
                 {
                     pendingFlows.Add(new PendingFlow(observer, version, kind, changes));
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.ObserverMemberFlow", 1);
+#endif
                 }
                 PreparedMemberFlow?.Invoke(observer, version, kind, changes);
             }

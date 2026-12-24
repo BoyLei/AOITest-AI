@@ -19,4 +19,7 @@
     <Compile Include="../../../GenericDeadlines-M1/Runtime/DeadlineContract.cs" Link="M1/DeadlineContract.cs" />
     <Compile Include="../../../OpenSourceDeadlineWheels/upstream/FishMMO/TimerWheel.cs" Link="FishMMO/TimerWheel.cs" />
   </ItemGroup>
+  <ItemGroup Condition="$([System.String]::Copy('$(DefineConstants)').Contains('C2_ATOMIC_TEST'))">
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+  </ItemGroup>
 </Project>

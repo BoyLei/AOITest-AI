@@ -82,6 +82,9 @@ public sealed partial class DeadlineAoiHost
         if (atomicHostActive && !liveBefore.ContainsKey(entity))
         {
             liveBefore.Add(entity, liveEntities.Contains(entity));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.HostLive", 1);
+#endif
         }
         liveEntities.Add(entity);
     }
@@ -91,6 +94,9 @@ public sealed partial class DeadlineAoiHost
         if (atomicHostActive && !liveBefore.ContainsKey(entity))
         {
             liveBefore.Add(entity, liveEntities.Contains(entity));
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.HostLive", 1);
+#endif
         }
         liveEntities.Remove(entity);
     }
@@ -101,6 +107,9 @@ public sealed partial class DeadlineAoiHost
         {
             layerStates.TryGetValue(entity, out LayerCoverageState previous);
             layerBefore.Add(entity, previous);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.HostLayer", 1);
+#endif
         }
     }
 
@@ -124,6 +133,9 @@ public sealed partial class DeadlineAoiHost
         if (atomicHostActive)
         {
             preparedBatches.Add(batch);
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.PreparedNotice", 1);
+#endif
         }
         else
         {
@@ -153,6 +165,9 @@ public sealed partial class DeadlineAoiHost
         precision.CompletePrecisionTransaction();
         reducer.CompleteCommitScope();
         publishedBatches.AddRange(preparedBatches);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Copy.NoticeReference", preparedBatches.Count);
+#endif
         ClearHostCommitLedger();
         atomicHostActive = false;
         // 三个原生内部通知出口均已安装完成。即使其某个订阅者异常，也必须释放其余出口，不得回滚已提交的世界。
@@ -225,6 +240,9 @@ public sealed partial class DeadlineAoiHost
         // 先去新增再恢复旧键，沿用本批已分配容量；不扫描、替换整个正式表。
         foreach (KeyValuePair<EntityHandle, LayerCoverageState> entry in layerBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.DeadlineAtomicCommit.226", 1);
+#endif
             if (entry.Value == null)
             {
                 layerStates.Remove(entry.Key);
@@ -232,6 +250,9 @@ public sealed partial class DeadlineAoiHost
         }
         foreach (KeyValuePair<EntityHandle, LayerCoverageState> entry in layerBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.DeadlineAtomicCommit.233", 1);
+#endif
             if (entry.Value != null)
             {
                 layerStates[entry.Key] = entry.Value;
@@ -239,6 +260,9 @@ public sealed partial class DeadlineAoiHost
         }
         foreach (KeyValuePair<EntityHandle, bool> entry in liveBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.DeadlineAtomicCommit.240", 1);
+#endif
             if (!entry.Value)
             {
                 liveEntities.Remove(entry.Key);
@@ -246,6 +270,9 @@ public sealed partial class DeadlineAoiHost
         }
         foreach (KeyValuePair<EntityHandle, bool> entry in liveBefore)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.DeadlineAtomicCommit.247", 1);
+#endif
             if (entry.Value)
             {
                 liveEntities.Add(entry.Key);

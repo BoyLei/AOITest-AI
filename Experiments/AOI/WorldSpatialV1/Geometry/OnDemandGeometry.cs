@@ -202,6 +202,9 @@ public sealed class OnDemandGeometry
             RegistrationScalarCount = ledger.RegistrationScalarCount;
             foreach (KeyValuePair<EntityHandle, BodyGeometry?> entry in ledger.Touched)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.OnDemandGeometry.203", 1);
+#endif
                 if (entry.Value is null)
                 {
                     bodies.Remove(entry.Key);
@@ -260,7 +263,14 @@ public sealed class OnDemandGeometry
 
         public void RecordFirstTouch(EntityHandle entity, BodyGeometry? previous)
         {
+#if C2_ATOMIC_TEST
+            if (touched.TryAdd(entity, previous))
+            {
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.GeometryBody", 1);
+            }
+#else
             touched.TryAdd(entity, previous);
+#endif
         }
 
         public void End()

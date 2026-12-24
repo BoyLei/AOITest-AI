@@ -54,6 +54,9 @@ namespace WorldSpatial.V1.StaticObservers
             int preload = 0;
             foreach (BakedCell cell in item.Cells)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Cell.StaticContributionReducer.55", 1);
+#endif
                 if (!directory.TryGetBand(observer, new CellKey(IndexLayer.Static, cell.X, cell.Z), out Zone band))
                 {
                     return false;
@@ -99,6 +102,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             foreach (StaticKey key in affected)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticContributionReducer.100", 1);
+#endif
                 if (key.Owner != index.Owner || key.SceneEpoch <= 0)
                 {
                     destination.Clear();

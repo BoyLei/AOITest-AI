@@ -617,6 +617,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.PublicAoiWorld.618", 1);
+#endif
             ObserverHandle observer = reservedObservers[i];
             if (!host.PublicIsValidObserver(observer))
             {
@@ -873,6 +876,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.PublicAoiWorld.874", 1);
+#endif
             host.PublicReleaseObserverReservation(reservedObservers[i]);
         }
         reservedObservers.Clear();
@@ -888,6 +894,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             for (int i = 0; i < batches.Count; i++)
             {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicAoiWorld.889", 1);
+#endif
                 DispatchBatch(batches[i]);
             }
             DispatchStaticBatches(PublishedVersion);
@@ -922,6 +931,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             {
                 for (int i = 0; i < invocationList.Length; i++)
                 {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicAoiWorld.923", 1);
+#endif
                     NetZoneBatch callback = (NetZoneBatch)invocationList[i];
                     try
                     {
@@ -1004,6 +1016,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         HashSet<BakedCell> unique = new HashSet<BakedCell>();
         for (int i = 0; i < coverage.Length; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicAoiWorld.1005", 1);
+#endif
             if (!unique.Add(coverage[i]))
             {
                 return false;
@@ -1057,6 +1072,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.PublicAoiWorld.1058", 1);
+#endif
             host.PublicReleaseObserverReservation(reservedObservers[i]);
         }
         reservedObservers.Clear();
