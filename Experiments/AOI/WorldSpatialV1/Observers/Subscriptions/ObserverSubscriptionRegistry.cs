@@ -732,6 +732,12 @@ public sealed class ObserverSubscriptionRegistry
         return false;
     }
 
+    /// <summary>宿主精判仅校验观察者身份，不生成订阅格快照。</summary>
+    internal bool IsAlive(ObserverHandle observer)
+    {
+        return TryResolveAlive(observer, out _);
+    }
+
     /// <summary>读取缺陷观察者当前互斥 V/U 快照副本；失效或非本世界观察者返回 false。</summary>
     public bool TryGetSubscription(ObserverHandle observer, [NotNullWhen(true)] out SubscriptionSnapshot? snapshot)
     {
