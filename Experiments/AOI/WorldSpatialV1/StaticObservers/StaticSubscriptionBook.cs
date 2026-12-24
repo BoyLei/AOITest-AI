@@ -145,4 +145,280 @@ namespace WorldSpatial.V1.StaticObservers
             return preload.Contains(cell) ? Zone.Preload : Zone.Hidden;
         }
     }
+
+    /// <summary>
+    /// 多观察者静态关注格目录：为每个合法生命周期的观察者持有一个真实 V02 单观察者关注簿，
+    /// 并只按实际净关注格差维护「格 → 关注该格的观察者」反向索引。
+    /// 只保存局部簿数据，不访问世界、成员桶、实体、通知或调度；调用者负责事务与提交边界。
+    /// </summary>
+    public sealed class StaticObserverCellDirectory
+    {
+        private readonly WorldSession owner;
+        private readonly double cellWidth;
+        private readonly List<ObserverSlot> slots = new();
+        private readonly List<int> freeSlots = new();
+        private readonly Dictionary<CellKey, HashSet<ObserverHandle>> cellObservers = new();
+        private readonly List<StaticViewCellChange> changeBuffer = new();
+        private int observerCount;
+        private int reverseCellCount;
+        private int reverseEntryCount;
+
+        /// <summary>绑定本世界会话与正有限格宽；无效构造参数立即拒绝。</summary>
+        public StaticObserverCellDirectory(WorldSession owner, double cellWidth)
+        {
+            if (owner.WorldId <= 0 || owner.SessionId <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(owner));
+            }
+
+            if (!double.IsFinite(cellWidth) || cellWidth <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cellWidth));
+            }
+
+            this.owner = owner;
+            this.cellWidth = cellWidth;
+        }
+
+        public WorldSession Owner => owner;
+        public double CellWidth => cellWidth;
+
+        /// <summary>当前处于合法生命周期的观察者数。</summary>
+        public int ObserverCount => observerCount;
+
+        /// <summary>反向索引中至少被一个观察者关注的格数；某格最后一人离开时只移除该格桶。</summary>
+        public int ReverseCellCount => reverseCellCount;
+
+        /// <summary>反向索引中「格 → 观察者」记录总数。</summary>
+        public int ReverseEntryCount => reverseEntryCount;
+
+        /// <summary>
+        /// 注册一个独立观察者并建立其首订关注格与反向索引。
+        /// 视域无效返回默认句柄，不占用槽位、不留正/反向记录；分类器异常原样传播且同样不留记录。
+        /// </summary>
+        public ObserverHandle RegisterObserver(ViewSpec view)
+        {
+            StaticSubscriptionBook book = new(cellWidth);
+            if (!book.TryUpdateView(view, changeBuffer))
+            {
+                return default;
+            }
+
+            int index;
+            long generation;
+            bool reuse = false;
+            if (freeSlots.Count > 0)
+            {
+                int lastFree = freeSlots[^1];
+                if (slots[lastFree].Generation < long.MaxValue)
+                {
+                    index = lastFree;
+                    generation = slots[lastFree].Generation + 1;
+                    reuse = true;
+                }
+                else
+                {
+                    freeSlots.RemoveAt(freeSlots.Count - 1);
+                    index = slots.Count;
+                    generation = 1;
+                }
+            }
+            else
+            {
+                index = slots.Count;
+                generation = 1;
+            }
+
+            ObserverHandle handle = new(owner, index, generation);
+            ObserverSlot slot = new(handle, generation, book) { Alive = true };
+            if (reuse)
+            {
+                slots[index] = slot;
+                freeSlots.RemoveAt(freeSlots.Count - 1);
+            }
+            else
+            {
+                slots.Add(slot);
+            }
+
+            observerCount++;
+            ApplyChanges(slot, changeBuffer);
+            return handle;
+        }
+
+        /// <summary>
+        /// 更新一个合法生命周期观察者的视域，并只按本次实际净关注格差调整正/反向记录。
+        /// 未知、异世界或旧代句柄返回 InvalidHandle 且不会创建观察者；视域无效返回 InvalidInput；
+        /// 分类器异常原样传播；两种失败都保留该观察者原有区带、关注格与反查。
+        /// </summary>
+        public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view)
+        {
+            ObserverSlot? slot = FindAlive(observer);
+            if (slot is null || slot.Book is null)
+            {
+                return WriteStatus.InvalidHandle;
+            }
+
+            if (!slot.Book.TryUpdateView(view, changeBuffer))
+            {
+                return WriteStatus.InvalidInput;
+            }
+
+            ApplyChanges(slot, changeBuffer);
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>
+        /// 注销一个合法生命周期观察者，只移除该观察者自己的正向记录与反向记录；
+        /// 某格最后一人离开时只移除该格桶，其他格与其他观察者不受影响，旧句柄此后永久失效。
+        /// </summary>
+        public WriteStatus UnregisterObserver(ObserverHandle observer)
+        {
+            ObserverSlot? slot = FindAlive(observer);
+            if (slot is null)
+            {
+                return WriteStatus.InvalidHandle;
+            }
+
+            foreach (CellKey cell in slot.Cells)
+            {
+                DetachReverse(observer, cell);
+            }
+
+            slot.Cells.Clear();
+            slot.Book = null;
+            slot.Alive = false;
+            freeSlots.Add(observer.Slot);
+            observerCount--;
+            return WriteStatus.Queued;
+        }
+
+        /// <summary>读取一个合法生命周期观察者在某格的关注区带；未知、异世界或旧代句柄返回 false。</summary>
+        public bool TryGetBand(ObserverHandle observer, CellKey cell, out Zone band)
+        {
+            ObserverSlot? slot = FindAlive(observer);
+            if (slot is null || slot.Book is null)
+            {
+                band = Zone.Hidden;
+                return false;
+            }
+
+            band = slot.Book.GetBand(cell);
+            return true;
+        }
+
+        /// <summary>把当前关注该格的全部观察者句柄追加到 destination，返回追加数；顺序不承诺。</summary>
+        public int AppendCellObservers(CellKey cell, List<ObserverHandle> destination)
+        {
+            ArgumentNullException.ThrowIfNull(destination);
+            if (!cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers))
+            {
+                return 0;
+            }
+
+            foreach (ObserverHandle observer in observers)
+            {
+                destination.Add(observer);
+            }
+
+            return observers.Count;
+        }
+
+        private ObserverSlot? FindAlive(ObserverHandle observer)
+        {
+            if (observer.Owner != owner || observer.Slot < 0 || observer.Slot >= slots.Count || observer.Generation <= 0)
+            {
+                return null;
+            }
+
+            ObserverSlot candidate = slots[observer.Slot];
+            return candidate.Alive && candidate.Handle == observer ? candidate : null;
+        }
+
+        private void ApplyChanges(ObserverSlot slot, List<StaticViewCellChange> changes)
+        {
+            foreach (StaticViewCellChange change in changes)
+            {
+                bool wasWatched = change.Old != Zone.Hidden;
+                bool isWatched = change.New != Zone.Hidden;
+                if (wasWatched == isWatched)
+                {
+                    continue;
+                }
+
+                if (isWatched)
+                {
+                    AttachCell(slot, change.Cell);
+                }
+                else
+                {
+                    DetachCell(slot, change.Cell);
+                }
+            }
+        }
+
+        private void AttachCell(ObserverSlot slot, CellKey cell)
+        {
+            if (!slot.Cells.Add(cell))
+            {
+                throw new InvalidOperationException("观察者已关注该格，正向记录不应重复登记。");
+            }
+
+            if (!cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers))
+            {
+                observers = new HashSet<ObserverHandle>();
+                cellObservers.Add(cell, observers);
+                reverseCellCount++;
+            }
+
+            if (!observers.Add(slot.Handle))
+            {
+                throw new InvalidOperationException("反向索引已存在该观察者记录。");
+            }
+
+            reverseEntryCount++;
+        }
+
+        private void DetachCell(ObserverSlot slot, CellKey cell)
+        {
+            if (!slot.Cells.Remove(cell))
+            {
+                throw new InvalidOperationException("观察者正向记录缺少该格。");
+            }
+
+            DetachReverse(slot.Handle, cell);
+        }
+
+        private void DetachReverse(ObserverHandle observer, CellKey cell)
+        {
+            if (!cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers) || !observers.Remove(observer))
+            {
+                throw new InvalidOperationException("反向索引缺少该观察者记录。");
+            }
+
+            reverseEntryCount--;
+            if (observers.Count == 0)
+            {
+                cellObservers.Remove(cell);
+                reverseCellCount--;
+            }
+        }
+
+        /// <summary>单个观察者槽位：完整句柄、代次、真实 V02 关注簿与本观察者当前关注格正向记录。</summary>
+        private sealed class ObserverSlot
+        {
+            public ObserverSlot(ObserverHandle handle, long generation, StaticSubscriptionBook book)
+            {
+                Handle = handle;
+                Generation = generation;
+                Book = book;
+            }
+
+            public ObserverHandle Handle { get; }
+            public long Generation { get; }
+            public StaticSubscriptionBook? Book { get; set; }
+            public bool Alive { get; set; }
+            public HashSet<CellKey> Cells { get; } = new();
+        }
+    }
 }
