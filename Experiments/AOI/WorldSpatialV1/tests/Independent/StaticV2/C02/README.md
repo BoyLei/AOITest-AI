@@ -1,0 +1,5 @@
+# ST-C02 independent contract consumer
+
+Only the actual Contracts project is referenced; no fake world, observer engine, query execution or host/provider instantiation. The untouched legacy IAoiWorld consumer is built before and after the candidate. The static interface consumer must compile all typed span methods and subscribe/unsubscribe the actual event, while the normal Main checks the real value and typed batch delegate without a world. Each separately selected illegal consumer must fail compilation on its exact API misuse rather than any unrelated compiler failure: dynamic handle in static find/state, dynamic span in visible/preload, missing callback version, or mutation of readonly change fields. No performance testing.
+
+Run VerifyC02.py against an isolated detached checkout after providing the coordinator-approved candidate product patch, with evidence outside that checkout. A prior baseline legacy-only compile is required. Record exact input patch, real contracts source inventory, loaded DLL, commands, diagnostics and exit codes. Do not merge or modify product.
