@@ -331,7 +331,7 @@ public sealed class FatRegionBackend
         }
         RememberRegion(entity, null);
         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
-        RegistrationExtent extent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
+        RegistrationExtent extent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
         WorldBounds fatBounds = extent.Bounds;
         CellKey[] targetCells = FatCoverageRules.CellsForBox(fatBounds, settings.Layer, settings.CellWidth);
         MembershipUpdate update = membership.SetMembership(entity, targetCells);
