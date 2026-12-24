@@ -497,19 +497,23 @@ public sealed class SafetyWindowBook
     /// <summary>普通坐标段仅实际维护末值一次，保留原逻辑姿态版本增量。</summary>
     internal SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
     {
-        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default);
+        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default, false, out _);
     }
 
-    /// <summary>仅复用封闭事务中宿主刚按同一完整句柄读取的工作态，实际写入仍由 A03 重新取前像。</summary>
+    /// <summary>封闭事务内复用宿主按完整柄读取的工作态。仅在请求且进入重核时同步借出本次写前的登记格。</summary>
     internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
-        int acceptedWriteCount, in EntitySnapshot snapshot)
+        int acceptedWriteCount, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+        out ReadOnlySpan<CellKey> registeredBefore)
     {
-        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, certificateTransactionActive, in snapshot);
+        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, certificateTransactionActive,
+            in snapshot, captureRegisteredCells, out registeredBefore);
     }
 
     private SafetySampleResult ApplyOrdinarySampleCore(EntityHandle entity, Position position, long nowTick,
-        int acceptedWriteCount, bool hasSnapshot, in EntitySnapshot snapshot)
+        int acceptedWriteCount, bool hasSnapshot, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+        out ReadOnlySpan<CellKey> registeredBefore)
     {
+        registeredBefore = default;
         if (!IsOwned(entity))
         {
             return SampleResult(SafetySampleStatus.InvalidHandle);
@@ -520,6 +524,7 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidInput);
         }
 
+        bool keepMotion = false;
         if (TryGetCurrentEntry(entity, out CertificateEntry entry))
         {
             SafetyCertificate certificate = entry.Certificate;
@@ -562,11 +567,15 @@ public sealed class SafetyWindowBook
                     : SafetySampleStatus.RecheckRejected);
             }
 
-            bool keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
-            return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot);
+            keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
         }
 
-        return RecheckAndPublish(entity, position, nowTick, false, acceptedWriteCount, hasSnapshot, in snapshot);
+        // PoseOnly 不消费登记格。重核前必须先借读，再撤证和写入可能替换格数组的 A08。
+        if (captureRegisteredCells)
+        {
+            registeredBefore = backend.ReadRegisteredCells(entity);
+        }
+        return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot);
     }
 
     /// <summary>

@@ -101,9 +101,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
 
         internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
-            int acceptedWriteCount, in EntitySnapshot snapshot)
+            int acceptedWriteCount, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+            out ReadOnlySpan<CellKey> registeredBefore)
         {
-            return inner.ApplyOrdinarySampleFromSnapshot(entity, position, nowTick, acceptedWriteCount, in snapshot);
+            return inner.ApplyOrdinarySampleFromSnapshot(entity, position, nowTick, acceptedWriteCount, in snapshot,
+                captureRegisteredCells, out registeredBefore);
         }
 
         public SafetyOperationResult ApplyMotionChange(EntityHandle entity, MotionPlan plan, long nowTick)
@@ -498,10 +500,25 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return WriteStatus.InvalidHandle;
         }
         bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
-        ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : backend.ReadRegisteredCells(entity);
-        SafetySampleResult result = atomicHostActive
-            ? safety.ApplyOrdinarySampleFromSnapshot(entity, position, dueBook.NowTick, acceptedWriteCount, in snapshot)
-            : safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
+        ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : default;
+        SafetySampleResult result;
+        if (atomicHostActive)
+        {
+            result = safety.ApplyOrdinarySampleFromSnapshot(entity, position, dueBook.NowTick, acceptedWriteCount,
+                in snapshot, !explicitCoverage, out ReadOnlySpan<CellKey> registeredBefore);
+            if (!explicitCoverage)
+            {
+                before = registeredBefore;
+            }
+        }
+        else
+        {
+            if (!explicitCoverage)
+            {
+                before = backend.ReadRegisteredCells(entity);
+            }
+            result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
+        }
         switch (result.Status)
         {
             case SafetySampleStatus.PoseOnly:
