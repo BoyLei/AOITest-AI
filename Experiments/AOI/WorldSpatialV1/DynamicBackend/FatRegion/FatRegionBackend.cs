@@ -1021,7 +1021,11 @@ public sealed class FatRegionBackend
         FatCoverageRules.GetCellRange(sweep, settings.Layer, settings.CellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
         double best = double.PositiveInfinity;
         double tolerance = 1e-12 * Math.Max(1.0, horizonSeconds);
-        for (long x = minX; x <= maxX; x++)
+        // 先扫起始盒所在列，再向运动方向推进。反向长盒也能在首个缺格前省去整列的求交。
+        bool reverseX = velocity.X < 0;
+        long stepX = reverseX ? -1L : 1L;
+        long stopX = reverseX ? (long)minX - 1 : (long)maxX + 1;
+        for (long x = reverseX ? maxX : minX; x != stopX; x += stepX)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.951", 1);
