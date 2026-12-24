@@ -12,7 +12,7 @@ using WorldSpatial.V1.StaticIndex;
 
 namespace WorldSpatial.Independent.StaticCombinedCampaign;
 /// <summary>以独立数学格集合核对真实公共世界及 A17 双流的连续场景回放。</summary>
-internal static class Program
+internal static partial class Program
 {
     private static readonly WorldSession owner = new(49002, 7);
     private const int CellWidth = 8;
@@ -793,6 +793,11 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] is "--precision" or "--precision-negative-hole")
+        {
+            return RunPrecisionMode(args[0] == "--precision-negative-hole");
+        }
+
         negative = args.Length == 0 ? "" : args[0];
         if (args.Length > 1 || negative is not ("" or "--negative=fill-hole" or "--negative=drop-static"))
         {
