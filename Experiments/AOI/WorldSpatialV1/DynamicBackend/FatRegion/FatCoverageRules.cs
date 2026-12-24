@@ -31,6 +31,15 @@ public static class FatCoverageRules
     /// <summary>仅验证闭区间格范围和可表示的格数；不构造格键集合，不保证资源分配成功。</summary>
     public static void ValidateCellsForBox(WorldBounds bounds, IndexLayer layer, double cellWidth)
     {
+        // 正的正规浮点格宽乘 2^14，结果有限时精确。界内每轴至多 32,769 个闭格，乘积小于 int.MaxValue。
+        double limit = cellWidth * (1 << 14);
+        if (cellWidth > 0 && double.IsNormal(cellWidth) && double.IsFinite(limit)
+            && bounds.MinX >= -limit && bounds.MaxX <= limit
+            && bounds.MinZ >= -limit && bounds.MaxZ <= limit)
+        {
+            ValidateArguments(bounds, layer, cellWidth);
+            return;
+        }
         GetValidatedCellRange(bounds, layer, cellWidth, out _, out _, out _, out _);
     }
 
