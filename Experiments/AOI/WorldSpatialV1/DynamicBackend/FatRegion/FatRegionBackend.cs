@@ -1005,6 +1005,14 @@ public sealed class FatRegionBackend
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.FatRegionBackend.951", 1);
 #endif
+            // 同一列的 X 时间区间相同。Z 求交只会抬高下界，不能得到更早时刻时仅跳过本列。
+            double lowX = 0;
+            double highX = horizonSeconds;
+            if (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref lowX, ref highX)
+                || (double.IsFinite(best) && lowX >= best))
+            {
+                continue;
+            }
             for (long z = minZ; z <= maxZ; z++)
             {
 #if C2_ATOMIC_TEST
@@ -1015,12 +1023,8 @@ public sealed class FatRegionBackend
                 {
                     continue;
                 }
-                double low = 0;
-                double high = horizonSeconds;
-                if (!ConstrainAxis(tightBounds.MinX, tightBounds.MaxX, velocity.X, x, settings.CellWidth, ref low, ref high))
-                {
-                    continue;
-                }
+                double low = lowX;
+                double high = highX;
                 if (!ConstrainAxis(tightBounds.MinZ, tightBounds.MaxZ, velocity.Z, z, settings.CellWidth, ref low, ref high))
                 {
                     continue;
