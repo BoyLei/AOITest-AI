@@ -4,6 +4,7 @@ using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Deadline.EntityDue;
 using WorldSpatial.V1.DynamicBackend.FatRegion;
 using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Integration.PublicFacade;
 using WorldSpatial.V1.Membership.LayerRouter;
 using WorldSpatial.V1.MovementInput;
 using WorldSpatial.V1.ObserverChanges;
@@ -172,11 +173,11 @@ public sealed partial class DeadlineAoiHost
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<bool> commitStatic)
     {
         ThrowIfDisposed();
-        if (!ValidateBatchGeometry(operations))
+        // 版本已耗尽时不能再安全提交任何潜在变更；先拒绝，不取得或消耗真实到期票。
+        if (publication.PublishedVersion == long.MaxValue || !ValidateBatchGeometry(operations))
         {
             return new PublicBatchTickResult(false, false, 0, 0, publication.PublishedVersion);
         }
-        long versionBefore = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         bool advanced = nowTick > oldTick;
         int processedDue = 0;
@@ -239,13 +240,26 @@ public sealed partial class DeadlineAoiHost
         Dictionary<EntityHandle, ShapeConfig> shapes = new Dictionary<EntityHandle, ShapeConfig>();
         Dictionary<EntityHandle, Rotation> rotations = new Dictionary<EntityHandle, Rotation>();
         Dictionary<EntityHandle, Position> positions = new Dictionary<EntityHandle, Position>();
+        HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
         {
             PublicBatchOperation op = operations[i];
+            // 已在本批移除的旧身份不能再回退查找上一次发布的几何。
+            if (removed != null && removed.Contains(op.Entity))
+            {
+                return false;
+            }
             switch (op.Kind)
             {
                 case PublicBatchKind.Create:
-                    if (!PublicCanPlace(op.Position, op.Shape, Rotation.Identity))
+                    // Create必须对应受理时锁定的本批预留行，不能把已发布或无关候选身份当成新建。
+                    // RecordedRow同时保留同批已经净取消的预留；不能只查最终可写层。
+                    if (op.Entity == default || shapes.ContainsKey(op.Entity)
+                        || movement.Handles.TryResolveCommitted(op.Entity, out _)
+                        || !movement.Handles.TryResolveRecordedRow(op.Entity, out int reservedRow)
+                        || reservedRow != (long)DenseRowCount + i
+                        || !PublicAoiWorld.IsValidShape(op.Shape)
+                        || !PublicCanPlace(op.Position, op.Shape, Rotation.Identity))
                     {
                         return false;
                     }
@@ -258,7 +272,7 @@ public sealed partial class DeadlineAoiHost
                     if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
                         out ShapeConfig shape, out Rotation rotation, out Position position))
                     {
-                        break;
+                        return false;
                     }
                     position = op.Position;
                     if (!PublicCanPlace(position, shape, rotation))
@@ -273,10 +287,10 @@ public sealed partial class DeadlineAoiHost
                     if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
                         out ShapeConfig shape, out Rotation rotation, out Position position))
                     {
-                        break;
+                        return false;
                     }
                     shape = op.Shape;
-                    if (!PublicCanPlace(position, shape, rotation))
+                    if (!PublicAoiWorld.IsValidShape(shape) || !PublicCanPlace(position, shape, rotation))
                     {
                         return false;
                     }
@@ -288,10 +302,10 @@ public sealed partial class DeadlineAoiHost
                     if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
                         out ShapeConfig shape, out Rotation rotation, out Position position))
                     {
-                        break;
+                        return false;
                     }
                     rotation = op.Orientation;
-                    if (!PublicCanPlace(position, shape, rotation))
+                    if (!PublicAoiWorld.IsValidRotation(rotation) || !PublicCanPlace(position, shape, rotation))
                     {
                         return false;
                     }
@@ -299,9 +313,24 @@ public sealed partial class DeadlineAoiHost
                     break;
                 }
                 case PublicBatchKind.Remove:
+                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions, out _, out _, out _))
+                    {
+                        return false;
+                    }
+                    removed ??= new HashSet<EntityHandle>();
+                    removed.Add(op.Entity);
                     shapes.Remove(op.Entity);
                     rotations.Remove(op.Entity);
                     positions.Remove(op.Entity);
+                    break;
+                case PublicBatchKind.SetMotion:
+                case PublicBatchKind.InvalidateMotion:
+                case PublicBatchKind.LayerCoverage:
+                    // 只核实体目标在本批顺序下存在，不在此卡更改运动计划或覆盖语义。
+                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions, out _, out _, out _))
+                    {
+                        return false;
+                    }
                     break;
                 default:
                     break;

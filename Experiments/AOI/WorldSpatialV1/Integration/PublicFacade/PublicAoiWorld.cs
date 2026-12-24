@@ -782,7 +782,8 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return double.IsFinite(position.X) && double.IsFinite(position.Y) && double.IsFinite(position.Z);
     }
 
-    private static bool IsValidShape(ShapeConfig shape)
+    /// <summary>动态体型受理和批几何预检共用的有效性条件。</summary>
+    internal static bool IsValidShape(ShapeConfig shape)
     {
         if (!IsFinite(shape.LocalCenter) || !IsFinite(shape.Size) ||
             !double.IsFinite(shape.Radius) || !double.IsFinite(shape.Height))
@@ -802,7 +803,8 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         }
     }
 
-    private static bool IsValidRotation(Rotation rotation)
+    /// <summary>动态刚体朝向受理和批几何预检共用的单位四元数约束。</summary>
+    internal static bool IsValidRotation(Rotation rotation)
     {
         if (!double.IsFinite(rotation.X) || !double.IsFinite(rotation.Y) ||
             !double.IsFinite(rotation.Z) || !double.IsFinite(rotation.W))
