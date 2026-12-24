@@ -1,31 +1,41 @@
 {
+  "schema": 2,
   "suite": "A11",
-  "card": "A11 / M06-P 两种真 provider 黑盒",
-  "expectedProductCommit": "3b7c469f9c8b58eef13bf33094599277e0792dbd",
-  "expectedBase": "f853a43ba4026d123cecd439966b9687de21753a",
-  "productSha": "8d186ac09f64287226d0d6bceebee44395368b8623eade4e44fb0f2e0d27e2f7",
+  "card": "A11 / M06-P 唯一真实 FishMMO provider 黑盒",
+  "baselineCommit": "04b2634ad034d471512994539f553a24f6eed5d0",
   "productProject": "Experiments/AOI/WorldSpatialV1/Deadline/Providers/WorldSpatial.A11.csproj",
-  "sources": [
-    "Deadline/Providers/DeadlineProviderKind.cs",
-    "Deadline/Providers/DeadlineProviders.cs",
-    "Deadline/Providers/FishMMODeadlineScheduler.cs",
-    "Deadline/Providers/SelfTest/Program.cs",
-    "Deadline/Providers/SelfTest/SelfTest.csproj",
-    "Deadline/Providers/WorldSpatial.A11.csproj"
-  ],
-  "baselineSources": {
+  "compileClosure": {
     "Experiments/AOI/GenericDeadlines-M1/Runtime/DeadlineContract.cs": "f25f6fc57f675383301af3f20a8d1a93e964671c3134d407ecf76d0af9e60903",
-    "Experiments/AOI/GenericDeadlines-M1/Reference/ReferenceDeadlineScheduler.cs": "88dcbf8a57a78c8c9167d91337c0ff3efe13063b1e3b53aa0c402f3274fdbf94",
-    "Experiments/AOI/OpenSourceDeadlineWheels/upstream/FishMMO/TimerWheel.cs": "e77c5e9bffecb41d26e5b6022cbe744cb008104cf452c8b0bc60ce98dec7ad00"
+    "Experiments/AOI/OpenSourceDeadlineWheels/upstream/FishMMO/TimerWheel.cs": "e77c5e9bffecb41d26e5b6022cbe744cb008104cf452c8b0bc60ce98dec7ad00",
+    "Experiments/AOI/WorldSpatialV1/Deadline/Providers/DeadlineProviderKind.cs": "f3c32798cc4736006309e3f4db1a1f8ed9a5fb97a1a406e0bc6748dbdf375039",
+    "Experiments/AOI/WorldSpatialV1/Deadline/Providers/DeadlineProviders.cs": "790d4343255a6793d044961fbf68e2984004d8c3883500a7f842408b0904cd2c",
+    "Experiments/AOI/WorldSpatialV1/Deadline/Providers/FishMMODeadlineScheduler.cs": "dd78d15a9eb447f38661420c2f6006da8a2150df254a3664f6ce93d5a0dfcd99",
+    "Experiments/AOI/WorldSpatialV1/Deadline/Providers/WorldSpatial.A11.csproj": "1f0875f82d11221d4ef6cfd591b295e76fc26d60f5785545380950ccdcf7eff1"
   },
-  "minChecks": 500,
+  "productSha": "0692558e428f87f74935a28f9b207f565605527fea33d47df893736181c84ef5",
+  "minChecks": 441,
   "negative": {
     "ignore-cancel": "nc.ignore-cancel.3.staleCancel",
     "accept-stale": "nc.accept-stale.3.acceptStale.stale",
     "drop-partial-drain": "nc.drop-partial-drain.6.dropPartial.drain",
     "reorder-due": "nc.reorder-due.5.reorder.order",
-    "cross-provider-leak": "nc.cross-provider-leak.3.crossProvider.cancel",
+    "cross-world-leak": "nc.cross-world-leak.3.crossWorld.cancel",
     "ignore-reset-epoch": "nc.ignore-reset-epoch.5.ignoreReset.oldTicket",
     "duplicate-schedule": "nc.duplicate-schedule.2.schedule.A@9"
+  },
+  "history": {
+    "commit": "3b7c469f9c8b58eef13bf33094599277e0792dbd",
+    "note": "Historical dual-backend evidence only; the retired Reference scheduler is not compiled or active.",
+    "sources": {
+      "Experiments/AOI/GenericDeadlines-M1/Reference/ReferenceDeadlineScheduler.cs": "88dcbf8a57a78c8c9167d91337c0ff3efe13063b1e3b53aa0c402f3274fdbf94"
+    },
+    "evidence": {
+      "evidence/assertions.jsonl.gz": "98e9b7fcd5547ec111812cb89ab945cec58bc0dfcbd87d8e4a8cf3174db7c6a6",
+      "evidence/build.log": "611d4b7b28e878b22ce0c864bd72a26f9315550a12c78c847cf3d22df3705a41",
+      "evidence/negative.json": "5cd74051c68f627a3968d797ed3267a8559fd6b0a1bb99f52005347ecf7f55c9",
+      "evidence/receipt.json": "eb692669238a2865b367956b26af11fcd145fb504abb8dd658edc7c68453e2f0",
+      "evidence/source.sha256": "553a80d573e938f9328f6681027a6d88d397cb3d55ed87fe68393d89b8dfe33a",
+      "evidence/style-gate.txt": "3e027ba045326dc1e68fef095153629302a2959a9cfe433d041c16f3f636f4e5"
+    }
   }
 }

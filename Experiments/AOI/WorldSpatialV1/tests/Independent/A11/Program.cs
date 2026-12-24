@@ -7,7 +7,7 @@ using WorldSpatial.V1.Deadline;
 
 namespace Independent.A11
 {
-    /// <summary>独立数学期望状态：按 (到期时刻, 受理次序) 重算所有预约、取消、改签、重启与积压投递。</summary>
+    /// <summary>独立数学期望状态：按 (到期时刻, 受理次序) 重算所有预约、取消、改签、重启与积压投递；不读取任何产品结构。</summary>
     internal sealed class OracleWorld
     {
         /// <summary>一条外部期望预约；只保存符号票号、归属、到期与受理序，不读取任何产品结构。</summary>
@@ -27,12 +27,10 @@ namespace Independent.A11
         private int ticketCounter;
         private bool disposed;
         private readonly string symbolicPrefix;
-        private readonly int capacity;
 
-        public OracleWorld(long startTick, int capacity, string prefix = "T")
+        public OracleWorld(long startTick, string prefix = "T")
         {
             now = startTick;
-            this.capacity = capacity;
             symbolicPrefix = prefix;
         }
 
@@ -52,14 +50,17 @@ namespace Independent.A11
             }
         }
 
-        /// <summary>按 M1 合同预测一次预约是否受理，并返回新符号票号或失败标记。</summary>
+        /// <summary>
+        /// 按 M1 合同预测一次预约是否受理：仅非未来到期或同 Owner 仍有有效预约时失败。
+        /// 构造容量只是初始预留提示，合法预约在实际槽位用尽时自动增长，因此预言机不设固定容量上限。
+        /// </summary>
         public string Schedule(string ownerLabel, DeadlineOwner owner, long due)
         {
             if (disposed)
             {
                 return "ObjectDisposedException";
             }
-            if (due <= now || LiveCount() >= capacity || pending.Exists(item => item.Live && item.Owner == owner))
+            if (due <= now || pending.Exists(item => item.Live && item.Owner == owner))
             {
                 return "fail";
             }
@@ -189,20 +190,6 @@ namespace Independent.A11
             pending.Clear();
         }
 
-        /// <summary>仅供测试预言机维护活票集合，不读取产品状态。</summary>
-        public int LiveCount()
-        {
-            int total = 0;
-            for (int i = 0; i < pending.Count; i++)
-            {
-                if (pending[i].Live)
-                {
-                    total++;
-                }
-            }
-            return total;
-        }
-
         public bool IsLive(string symbolic)
         {
             for (int i = 0; i < pending.Count; i++)
@@ -237,7 +224,7 @@ namespace Independent.A11
         }
     }
 
-    /// <summary>真实 M1 调度器的薄适配与可撤故障注入；正常档完全转发产品合同。</summary>
+    /// <summary>真实 FishMMO 调度器的薄适配与可撤故障注入；正常档完全转发产品合同。</summary>
     internal sealed class ProviderAdapter
     {
         private readonly IAoiDeadlineScheduler live;
@@ -302,7 +289,7 @@ namespace Independent.A11
             return ok;
         }
 
-        /// <summary>按故障档注入取消缺口：忽略取消、接受过期票、跨后端或重启旧票别名到活票。</summary>
+        /// <summary>按故障档注入取消缺口：忽略取消、接受过期票、错世界或重启旧票别名到活票。</summary>
         public bool TryCancel(DeadlineTicket ticket)
         {
             if (Inject && fault == "ignore-cancel")
@@ -315,7 +302,7 @@ namespace Independent.A11
                 RemoveByTicket(ticket);
                 return true;
             }
-            if (Inject && (fault == "accept-stale" || fault == "cross-provider-leak" || fault == "ignore-reset-epoch"))
+            if (Inject && (fault == "accept-stale" || fault == "cross-world-leak" || fault == "ignore-reset-epoch"))
             {
                 foreach (KeyValuePair<DeadlineOwner, DeadlineTicket> pair in liveByOwner)
                 {
@@ -388,7 +375,7 @@ namespace Independent.A11
         }
     }
 
-    /// <summary>同脚本执行器：同步驱动独立预言机与真实后端，累积规范轨迹供两后端对照。</summary>
+    /// <summary>同脚本执行器：同步驱动独立预言机与真实 FishMMO 后端，逐项比较 M1 操作结果。</summary>
     internal sealed class Runner
     {
         private readonly Dictionary<string, OracleWorld> oracles = new Dictionary<string, OracleWorld>();
@@ -404,20 +391,10 @@ namespace Independent.A11
             this.prefix = prefix;
         }
 
-        public List<string> ActualLog { get; private set; } = new List<string>();
-
-        public List<string> ExpectedLog { get; private set; } = new List<string>();
-
         public void Add(string world, OracleWorld oracle, ProviderAdapter adapter)
         {
             oracles.Add(world, oracle);
             adapters.Add(world, adapter);
-        }
-
-        public void AddForeignTicket(string symbolic, DeadlineTicket ticket)
-        {
-            tickets[symbolic] = ticket;
-            labels[ticket] = symbolic;
         }
 
         public DeadlineTicket TicketOf(string symbolic)
@@ -475,17 +452,17 @@ namespace Independent.A11
 
         public void Cancel(string world, string symbolic, string label = "cancel")
         {
-            string expected = Oracles(world).Cancel(symbolic) ? "true" : "false";
+            string expected = oracles[world].Cancel(symbolic) ? "true" : "false";
             string actual = adapters[world].TryCancel(tickets[symbolic]) ? "true" : "false";
             Record(label, expected, actual);
         }
 
-        /// <summary>把来自另一后端或另一世界的票据交给本世界撤销，期望必须拒绝且不影响本世界活票。</summary>
+        /// <summary>把来自另一真实 Fish 世界实例的票据交给本世界撤销，期望必须拒绝且不影响本世界活票。</summary>
         public void CancelForeign(string targetWorld, string foreignSymbolic, string label)
         {
-            bool expected = false;
+            string expected = "false";
             string actual = adapters[targetWorld].TryCancel(tickets[foreignSymbolic]) ? "true" : "false";
-            Record(label, expected ? "true" : "false", actual);
+            Record(label, expected, actual);
         }
 
         public string Reschedule(string world, string symbolic, long due, string label = "reschedule")
@@ -597,11 +574,6 @@ namespace Independent.A11
             }) == "void" ? "noThrow" : "threw");
         }
 
-        private OracleWorld Oracles(string world)
-        {
-            return oracles[world];
-        }
-
         private string FormatDrain(DeadlineDue[] buffer, int offset, int count, bool more)
         {
             List<string> items = new List<string>();
@@ -627,17 +599,15 @@ namespace Independent.A11
         {
             string id = prefix + "." + (++step) + "." + name;
             Program.Check(id, expected, actual);
-            ExpectedLog.Add(expected);
-            ActualLog.Add(actual);
         }
     }
 
-    /// <summary>M06-P 独立验收：同一 M1 脚本对参考后端与 FishMMO 后端逐项对照独立期望，并执行可撤负控。</summary>
+    /// <summary>M06-P 独立验收：唯一真实 FishMMO 后端逐项对照独立数学预言机，并执行可撤负控。</summary>
     internal static class Program
     {
+        private const int MaximumSafeCapacity = 1073741824;
         private static int checks;
         private static int errors;
-        private static string fault = "none";
 
         internal static void Check<T>(string id, T expected, T actual)
         {
@@ -663,81 +633,69 @@ namespace Independent.A11
             }
         }
 
-        private static ProviderAdapter Wrap(DeadlineProviderKind kind, int capacity, long startTick, int spokes = 256, string localFault = "none")
+        private static ProviderAdapter Wrap(int capacity, long startTick, int spokes = 256, string localFault = "none")
         {
-            IAoiDeadlineScheduler scheduler = DeadlineProviders.Create(kind, capacity, startTick, spokes);
+            IAoiDeadlineScheduler scheduler = DeadlineProviders.Create(DeadlineProviderKind.FishMMO, capacity, startTick, spokes);
             return new ProviderAdapter(scheduler, localFault);
         }
 
-        /// <summary>在两种真后端上各跑一遍相同脚本，并对照独立预言机与逐项轨迹一致性。</summary>
-        private static void RunBoth(string label, Action<Runner, DeadlineProviderKind> script)
+        private static void Run(string label, Action<Runner> script)
         {
-            Runner reference = new Runner(label + ".Reference");
-            Runner fish = new Runner(label + ".FishMMO");
-            script(reference, DeadlineProviderKind.Reference);
-            script(fish, DeadlineProviderKind.FishMMO);
-            Check(label + ".transcript.count", reference.ActualLog.Count, fish.ActualLog.Count);
-            Check(label + ".transcript.equal", string.Join("|", reference.ActualLog), string.Join("|", fish.ActualLog));
-            Check(label + ".expected.equal", string.Join("|", reference.ExpectedLog), string.Join("|", fish.ExpectedLog));
+            script(new Runner(label));
         }
 
         private static void ProviderIdentityAndBoundaries()
         {
-            Check("provider.referenceId", "reference-deadline-m1", DeadlineProviders.ReferenceProviderId);
             Check("provider.fishId", "fishmmo-timerwheel-1155a0dee2f9", DeadlineProviders.FishMMOProviderId);
             Check("provider.upstreamCommit", "1155a0dee2f99be82fb358628c88f1bb4c280577", DeadlineProviders.FishMMOUpstreamCommit);
             Check("provider.upstreamBlob", "a263d0aab5125448b72984ec1b4de9f0d4251091", DeadlineProviders.FishMMOSourceBlob);
-            Check("provider.getReference", DeadlineProviders.ReferenceProviderId, DeadlineProviders.GetProviderId(DeadlineProviderKind.Reference));
             Check("provider.getFish", DeadlineProviders.FishMMOProviderId, DeadlineProviders.GetProviderId(DeadlineProviderKind.FishMMO));
+            Check("provider.retiredZeroId", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.GetProviderId((DeadlineProviderKind)0)));
             Check("provider.unknownId", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.GetProviderId((DeadlineProviderKind)99)));
+            Check("provider.retiredZeroCreate", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.Create((DeadlineProviderKind)0, 2)));
             Check("provider.unknownCreate", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.Create((DeadlineProviderKind)99, 2)));
-            Check("provider.refCapacityZero", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateReference(0)));
             Check("provider.fishCapacityZero", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateFishMMO(0)));
-            Check("provider.refStartNegative", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateReference(1, -1)));
+            Check("provider.fishCapacityNegative", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateFishMMO(-1)));
+            Check("provider.fishCapacityOverMax", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateFishMMO(MaximumSafeCapacity + 1)));
             Check("provider.fishStartNegative", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateFishMMO(1, -1)));
             Check("provider.fishSpokesZero", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateFishMMO(1, 0, 0)));
             Check("provider.fishSpokesOverflow", "ArgumentOutOfRangeException", Catch(() => DeadlineProviders.CreateFishMMO(1, 0, 65537)));
-            Check("provider.refType", "ReferenceDeadlineScheduler", DeadlineProviders.CreateReference(1).GetType().Name);
-            Check("provider.fishType", "FishMMODeadlineScheduler", DeadlineProviders.CreateFishMMO(1).GetType().Name);
-            foreach (DeadlineProviderKind kind in new DeadlineProviderKind[] { DeadlineProviderKind.Reference, DeadlineProviderKind.FishMMO })
+            Check("provider.fishType", "FishMMODeadlineScheduler", DeadlineProviders.Create(DeadlineProviderKind.FishMMO, 1).GetType().Name);
+            ProviderAdapter adapter = Wrap(2, 7, 4);
+            Check("ctor.now.fish", 7L, adapter.NowTick);
+            Check("ctor.backwards.fish", "ArgumentOutOfRangeException", Catch(() => adapter.AdvanceTo(6)));
+            Check("ctor.drainNull.fish", "ArgumentNullException", Catch(() =>
             {
-                string tag = kind == DeadlineProviderKind.Reference ? "ref" : "fish";
-                ProviderAdapter adapter = Wrap(kind, 2, 7, 4);
-                Check("ctor.now." + tag, 7L, adapter.NowTick);
-                Check("ctor.backwards." + tag, "ArgumentOutOfRangeException", Catch(() => adapter.AdvanceTo(6)));
-                Check("ctor.drainNull." + tag, "ArgumentNullException", Catch(() =>
-                {
-                    bool ignored;
-                    adapter.DrainDue(null, 0, 1, out ignored);
-                }));
-                Check("ctor.drainOffset." + tag, "ArgumentOutOfRangeException", Catch(() =>
-                {
-                    bool ignored;
-                    adapter.DrainDue(new DeadlineDue[2], -1, 1, out ignored);
-                }));
-                Check("ctor.drainLength." + tag, "ArgumentOutOfRangeException", Catch(() =>
-                {
-                    bool ignored;
-                    adapter.DrainDue(new DeadlineDue[2], 0, 0, out ignored);
-                }));
-                Check("ctor.drainOverflow." + tag, "ArgumentOutOfRangeException", Catch(() =>
-                {
-                    bool ignored;
-                    adapter.DrainDue(new DeadlineDue[2], 1, 2, out ignored);
-                }));
-                DeadlineTicket ticket;
-                Check("ctor.invalidOwner." + tag, false, adapter.TrySchedule(new DeadlineOwner(-1, 1), 9, out ticket) || ticket.IsIssued);
-                Check("ctor.invalidGeneration." + tag, false, adapter.TrySchedule(new DeadlineOwner(1, 0), 9, out ticket) || ticket.IsIssued);
-                Check("ctor.nonFuture." + tag, false, adapter.TrySchedule(new DeadlineOwner(1, 1), 7, out ticket) || ticket.IsIssued);
-                Check("ctor.defaultCancel." + tag, false, adapter.TryCancel(default(DeadlineTicket)));
-                Check("ctor.defaultReschedule." + tag, false, adapter.TryReschedule(default(DeadlineTicket), 9, out ticket) || ticket.IsIssued);
-                adapter.Dispose();
-            }
+                bool ignored;
+                adapter.DrainDue(null, 0, 1, out ignored);
+            }));
+            Check("ctor.drainOffset.fish", "ArgumentOutOfRangeException", Catch(() =>
+            {
+                bool ignored;
+                adapter.DrainDue(new DeadlineDue[2], -1, 1, out ignored);
+            }));
+            Check("ctor.drainLength.fish", "ArgumentOutOfRangeException", Catch(() =>
+            {
+                bool ignored;
+                adapter.DrainDue(new DeadlineDue[2], 0, 0, out ignored);
+            }));
+            Check("ctor.drainOverflow.fish", "ArgumentOutOfRangeException", Catch(() =>
+            {
+                bool ignored;
+                adapter.DrainDue(new DeadlineDue[2], 1, 2, out ignored);
+            }));
+            DeadlineTicket ticket;
+            Check("ctor.invalidOwner.fish", false, adapter.TrySchedule(new DeadlineOwner(-1, 1), 9, out ticket) || ticket.IsIssued);
+            Check("ctor.invalidGeneration.fish", false, adapter.TrySchedule(new DeadlineOwner(1, 0), 9, out ticket) || ticket.IsIssued);
+            Check("ctor.nonFuture.fish", false, adapter.TrySchedule(new DeadlineOwner(1, 1), 7, out ticket) || ticket.IsIssued);
+            Check("ctor.defaultCancel.fish", false, adapter.TryCancel(default(DeadlineTicket)));
+            Check("ctor.defaultReschedule.fish", false, adapter.TryReschedule(default(DeadlineTicket), 9, out ticket) || ticket.IsIssued);
+            adapter.Dispose();
         }
 
-        private static void SameTickAndBacklog(Runner runner, DeadlineProviderKind kind)
+        private static void SameTickAndBacklog(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 8, "w:"), Wrap(kind, 8, 0, 4));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(8, 0, 4));
             string a = runner.Schedule("w", "A", 1, 1, 5);
             string b = runner.Schedule("w", "B", 2, 1, 5);
             string c = runner.Schedule("w", "C", 3, 1, 5);
@@ -758,9 +716,9 @@ namespace Independent.A11
             runner.Cancel("w", c, "backlog.consumedC");
         }
 
-        private static void RearmCancelAndGenerations(Runner runner, DeadlineProviderKind kind)
+        private static void RearmCancelAndGenerations(Runner runner)
         {
-            runner.Add("w", new OracleWorld(10, 6, "w:"), Wrap(kind, 6, 10, 4));
+            runner.Add("w", new OracleWorld(10, "w:"), Wrap(6, 10, 4));
             string t1 = runner.Schedule("w", "G1", 1, 1, 20);
             string t2 = runner.Schedule("w", "G2", 1, 2, 22);
             string t3 = runner.Reschedule("w", t1, 25, "rearm.t1");
@@ -779,9 +737,9 @@ namespace Independent.A11
             runner.Cancel("w", t5, "rearm.consumed");
         }
 
-        private static void LongSpansAndWrap(Runner runner, DeadlineProviderKind kind)
+        private static void LongSpansAndWrap(Runner runner)
         {
-            runner.Add("far", new OracleWorld(1000, 8, "far:"), Wrap(kind, 8, 1000, 16));
+            runner.Add("far", new OracleWorld(1000, "far:"), Wrap(8, 1000, 16));
             long span = (long)int.MaxValue + 5000L;
             runner.Schedule("far", "Near", 3, 1, 1008);
             runner.Schedule("far", "FarA", 1, 1, 1000 + span);
@@ -796,7 +754,7 @@ namespace Independent.A11
             runner.Drain("far", 0, 4, 4, "span.farRemainder");
 
             long wrapStart = 0xFFFFFF00L;
-            runner.Add("wrap", new OracleWorld(wrapStart, 4, "wrap:"), Wrap(kind, 4, wrapStart, 8));
+            runner.Add("wrap", new OracleWorld(wrapStart, "wrap:"), Wrap(4, wrapStart, 8));
             runner.Schedule("wrap", "WrapA", 1, 1, wrapStart + 512);
             runner.Schedule("wrap", "WrapB", 2, 1, wrapStart + 600);
             runner.Advance("wrap", wrapStart + 512);
@@ -805,9 +763,9 @@ namespace Independent.A11
             runner.Drain("wrap", 0, 4, 4, "span.wrapB");
         }
 
-        private static void ResetAndStopStart(Runner runner, DeadlineProviderKind kind)
+        private static void ResetAndStopStart(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 4, "w:"), Wrap(kind, 4, 0, 8));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(4, 0, 8));
             string first = runner.Schedule("w", "Old", 1, 1, 5);
             runner.Advance("w", 5);
             runner.Drain("w", 0, 4, 4, "reset.deliverOld");
@@ -827,30 +785,108 @@ namespace Independent.A11
             runner.PostDisposeGuards("w", runner.TicketOf(afterSecondReset));
         }
 
-        private static void CrossWorldMixed(string label, DeadlineProviderKind worldA, DeadlineProviderKind worldB)
+        /// <summary>构造容量 2 只是初始提示：合法第三票必须成功，增长前的原票仍可取消、改签并被真实交付。</summary>
+        private static void GrowthBeyondHint(Runner runner)
         {
-            Runner runner = new Runner(label);
-            runner.Add("A", new OracleWorld(0, 4, "A:"), Wrap(worldA, 4, 0, 8));
-            runner.Add("B", new OracleWorld(0, 4, "B:"), Wrap(worldB, 4, 0, 8));
-            string ta = runner.Schedule("A", "SameOwner", 1, 1, 5);
-            string tb = runner.Schedule("B", "SameOwner", 1, 1, 7);
-            runner.CancelForeign("A", tb, "cross.cancelBOnA");
-            runner.CancelForeign("B", ta, "cross.cancelAOnB");
-            runner.Reschedule("A", tb, 12, "cross.rescheduleBOnA");
-            runner.Reschedule("B", ta, 12, "cross.rescheduleAOnB");
-            runner.Advance("A", 5);
-            runner.Drain("A", 0, 4, 4, "cross.deliverA");
-            runner.Drain("B", 0, 4, 4, "cross.BNotDelivered");
-            runner.Advance("B", 7);
-            runner.Drain("B", 0, 4, 4, "cross.deliverB");
-            runner.Cancel("A", ta, "cross.consumedA");
-            runner.Cancel("B", tb, "cross.consumedB");
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(2, 0, 4));
+            string original = runner.Schedule("w", "A", 1, 1, 5);
+            string cancelled = runner.Schedule("w", "B", 2, 1, 5);
+            runner.Schedule("w", "C", 3, 1, 3);
+            runner.Schedule("w", "A", 1, 1, 9);
+            string rearmed = runner.Schedule("w", "D", 4, 1, 8);
+            runner.Cancel("w", cancelled, "growth.cancelOriginal");
+            runner.Cancel("w", cancelled, "growth.cancelOriginalAgain");
+            runner.Schedule("w", "B", 2, 1, 4);
+            runner.Reschedule("w", rearmed, 2, "growth.rearmOriginal");
+            runner.Schedule("w", "G", 5, 1, 3);
+            runner.Advance("w", 3);
+            runner.Drain("w", 0, 2, 4, "growth.partial");
+            runner.Advance("w", 4);
+            runner.Drain("w", 0, 4, 4, "growth.remainder");
+            runner.Advance("w", 5);
+            runner.Drain("w", 0, 4, 4, "growth.originals");
+            runner.Cancel("w", original, "growth.consumedOriginal");
+            runner.Schedule("w", "A", 1, 1, 6);
+            runner.Advance("w", 6);
+            runner.Drain("w", 0, 4, 4, "growth.rebornAfterGrowth");
         }
 
-        private static void RandomMix(Runner runner, DeadlineProviderKind kind, int seed, int capacity, int spokes)
+        /// <summary>容量 1 时增长必须保持远端索引：远期预约未到期不受影响，增长后仍可按到期序交付。</summary>
+        private static void GrowthAcrossFarHeap(Runner runner)
+        {
+            runner.Add("far", new OracleWorld(0, "far:"), Wrap(1, 0, 4));
+            long farDue = (long)int.MaxValue + 10;
+            string far = runner.Schedule("far", "Far", 1, 1, farDue);
+            runner.Schedule("far", "Near", 2, 1, 5);
+            string farB = runner.Schedule("far", "FarB", 3, 1, farDue + 1);
+            runner.Advance("far", 5);
+            runner.Drain("far", 0, 4, 4, "farGrowth.nearOnly");
+            runner.Schedule("far", "Near2", 5, 1, 6);
+            runner.Cancel("far", far, "farGrowth.cancelOriginalFar");
+            runner.Reschedule("far", far, farDue + 2, "farGrowth.staleFar");
+            runner.Schedule("far", "Far", 1, 1, farDue);
+            runner.Reschedule("far", farB, farDue + 5, "farGrowth.rearmFarB");
+            runner.Advance("far", 6);
+            runner.Drain("far", 0, 4, 4, "farGrowth.nearTwo");
+            runner.Advance("far", farDue + 5);
+            runner.Drain("far", 0, 4, 4, "farGrowth.farOrder");
+        }
+
+        /// <summary>容量 1 且已有未取到期项时增长：积压阻断推进的规则不变，随后按到期序逐个交付。</summary>
+        private static void GrowthUnderBacklog(Runner runner)
+        {
+            runner.Add("w", new OracleWorld(5, "w:"), Wrap(1, 5, 4));
+            string first = runner.Schedule("w", "A", 1, 1, 7);
+            string second = runner.Schedule("w", "B", 2, 1, 7);
+            string third = runner.Schedule("w", "C", 3, 1, 7);
+            string rearmed = runner.Schedule("w", "D", 4, 1, 9);
+            runner.Reschedule("w", rearmed, 7, "readyGrowth.rearmIntoReady");
+            runner.Advance("w", 7);
+            runner.Schedule("w", "E", 5, 1, 8);
+            runner.Advance("w", 8);
+            runner.Drain("w", 0, 1, 2, "readyGrowth.partial");
+            runner.Advance("w", 8);
+            runner.Drain("w", 1, 1, 2, "readyGrowth.offset");
+            runner.Drain("w", 0, 4, 4, "readyGrowth.remainder");
+            runner.Cancel("w", first, "readyGrowth.consumedFirst");
+            runner.Cancel("w", second, "readyGrowth.consumedSecond");
+            runner.Cancel("w", third, "readyGrowth.consumedThird");
+            string carried = runner.Schedule("w", "Carried", 6, 1, 20);
+            string sibling = runner.Schedule("w", "Sibling", 6, 2, 21);
+            runner.Reset("w", 100);
+            runner.Cancel("w", carried, "readyGrowth.staleCarried");
+            runner.Reschedule("w", sibling, 130, "readyGrowth.staleSibling");
+            runner.Schedule("w", "Carried", 6, 1, 105);
+            runner.Cancel("w", carried, "readyGrowth.oldCannotCancelNew");
+        }
+
+        /// <summary>两个独立真实 Fish 世界：同数值 (Slot, Generation) 互不相通，错票取消与改签双向拒绝。</summary>
+        private static void CrossWorldMixed(string label, bool reverse)
+        {
+            Runner runner = new Runner(label);
+            runner.Add("A", new OracleWorld(0, "A:"), Wrap(4, 0, 8));
+            runner.Add("B", new OracleWorld(0, "B:"), Wrap(4, 0, 8));
+            string first = reverse ? "B" : "A";
+            string second = reverse ? "A" : "B";
+            string firstTicket = runner.Schedule(first, "SameOwner", 1, 1, 5);
+            string secondTicket = runner.Schedule(second, "SameOwner", 1, 1, 7);
+            runner.CancelForeign(first, secondTicket, "cross.cancelSecondOnFirst");
+            runner.CancelForeign(second, firstTicket, "cross.cancelFirstOnSecond");
+            runner.Reschedule(first, secondTicket, 12, "cross.rescheduleSecondOnFirst");
+            runner.Reschedule(second, firstTicket, 12, "cross.rescheduleFirstOnSecond");
+            runner.Advance(first, 5);
+            runner.Drain(first, 0, 4, 4, "cross.deliverFirst");
+            runner.Drain(second, 0, 4, 4, "cross.secondNotDelivered");
+            runner.Advance(second, 7);
+            runner.Drain(second, 0, 4, 4, "cross.deliverSecond");
+            runner.Cancel(first, firstTicket, "cross.consumedFirst");
+            runner.Cancel(second, secondTicket, "cross.consumedSecond");
+        }
+
+        private static void RandomMix(Runner runner, int seed, int capacity, int spokes)
         {
             Random random = new Random(seed);
-            runner.Add("w", new OracleWorld(0, capacity, "w:"), Wrap(kind, capacity, 0, spokes));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(capacity, 0, spokes));
             List<string> live = new List<string>();
             for (int step = 0; step < 100; step++)
             {
@@ -941,7 +977,7 @@ namespace Independent.A11
 
         private static void NegIgnoreCancel(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 4, "w:"), Wrap(DeadlineProviderKind.Reference, 4, 0, 8, "ignore-cancel"));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(4, 0, 8, "ignore-cancel"));
             string first = runner.Schedule("w", "A", 1, 1, 5);
             runner.Cancel("w", first, "staleCancel");
             runner.Cancel("w", first, "staleCancel");
@@ -949,7 +985,7 @@ namespace Independent.A11
 
         private static void NegAcceptStale(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 4, "w:"), Wrap(DeadlineProviderKind.Reference, 4, 0, 8, "accept-stale"));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(4, 0, 8, "accept-stale"));
             string first = runner.Schedule("w", "A", 1, 1, 5);
             runner.Reschedule("w", first, 9, "rearm");
             runner.Cancel("w", first, "acceptStale.stale");
@@ -957,7 +993,7 @@ namespace Independent.A11
 
         private static void NegDropPartial(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 4, "w:"), Wrap(DeadlineProviderKind.Reference, 4, 0, 8, "drop-partial-drain"));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(4, 0, 8, "drop-partial-drain"));
             runner.Schedule("w", "A", 1, 1, 5);
             runner.Schedule("w", "B", 2, 1, 5);
             runner.Schedule("w", "C", 3, 1, 5);
@@ -967,25 +1003,25 @@ namespace Independent.A11
 
         private static void NegReorderDue(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 4, "w:"), Wrap(DeadlineProviderKind.Reference, 4, 0, 8, "reorder-due"));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(4, 0, 8, "reorder-due"));
             runner.Schedule("w", "A", 1, 1, 5);
             runner.Schedule("w", "B", 2, 1, 5);
             runner.Advance("w", 5);
             runner.Drain("w", 0, 2, 4, "reorder.order");
         }
 
-        private static void NegCrossProvider(Runner runner)
+        private static void NegCrossWorld(Runner runner)
         {
-            runner.Add("A", new OracleWorld(0, 4, "A:"), Wrap(DeadlineProviderKind.Reference, 4, 0, 8));
-            runner.Add("B", new OracleWorld(0, 4, "B:"), Wrap(DeadlineProviderKind.FishMMO, 4, 0, 8, "cross-provider-leak"));
+            runner.Add("A", new OracleWorld(0, "A:"), Wrap(4, 0, 8));
+            runner.Add("B", new OracleWorld(0, "B:"), Wrap(4, 0, 8, "cross-world-leak"));
             string ticketA = runner.Schedule("A", "Same", 1, 1, 5);
             runner.Schedule("B", "Same", 1, 1, 7);
-            runner.CancelForeign("B", ticketA, "crossProvider.cancel");
+            runner.CancelForeign("B", ticketA, "crossWorld.cancel");
         }
 
         private static void NegIgnoreReset(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 4, "w:"), Wrap(DeadlineProviderKind.Reference, 4, 0, 8, "ignore-reset-epoch"));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(4, 0, 8, "ignore-reset-epoch"));
             string oldTicket = runner.Schedule("w", "A", 1, 1, 5);
             runner.Reset("w", 100);
             runner.Schedule("w", "A", 1, 1, 105);
@@ -994,7 +1030,7 @@ namespace Independent.A11
 
         private static void NegDuplicateSchedule(Runner runner)
         {
-            runner.Add("w", new OracleWorld(0, 4, "w:"), Wrap(DeadlineProviderKind.Reference, 4, 0, 8, "duplicate-schedule"));
+            runner.Add("w", new OracleWorld(0, "w:"), Wrap(4, 0, 8, "duplicate-schedule"));
             runner.Schedule("w", "A", 1, 1, 5);
             runner.Schedule("w", "A", 1, 1, 9);
         }
@@ -1005,9 +1041,9 @@ namespace Independent.A11
             {
                 return 64;
             }
-            fault = args.Length == 0 ? "none" : args[0];
+            string fault = args.Length == 0 ? "none" : args[0];
             string[] known = { "none", "ignore-cancel", "accept-stale", "drop-partial-drain",
-                "reorder-due", "cross-provider-leak", "ignore-reset-epoch", "duplicate-schedule" };
+                "reorder-due", "cross-world-leak", "ignore-reset-epoch", "duplicate-schedule" };
             if (Array.IndexOf(known, fault) < 0)
             {
                 return 64;
@@ -1015,14 +1051,17 @@ namespace Independent.A11
             if (fault == "none")
             {
                 ProviderIdentityAndBoundaries();
-                RunBoth("sameTick", SameTickAndBacklog);
-                RunBoth("rearm", RearmCancelAndGenerations);
-                RunBoth("longSpan", LongSpansAndWrap);
-                RunBoth("resetStop", ResetAndStopStart);
-                CrossWorldMixed("cross.refToFish", DeadlineProviderKind.Reference, DeadlineProviderKind.FishMMO);
-                CrossWorldMixed("cross.fishToRef", DeadlineProviderKind.FishMMO, DeadlineProviderKind.Reference);
-                RunBoth("mix884211", (runner, kind) => RandomMix(runner, kind, 884211, 8, 16));
-                RunBoth("mixTight", (runner, kind) => RandomMix(runner, kind, 517913, 4, 4));
+                Run("sameTick", SameTickAndBacklog);
+                Run("rearm", RearmCancelAndGenerations);
+                Run("longSpan", LongSpansAndWrap);
+                Run("resetStop", ResetAndStopStart);
+                Run("growth", GrowthBeyondHint);
+                Run("farGrowth", GrowthAcrossFarHeap);
+                Run("readyGrowth", GrowthUnderBacklog);
+                CrossWorldMixed("cross.worldAToB", false);
+                CrossWorldMixed("cross.worldBToA", true);
+                Run("mix884211", runner => RandomMix(runner, 884211, 8, 16));
+                Run("mixTight", runner => RandomMix(runner, 517913, 4, 4));
             }
             else
             {
@@ -1040,8 +1079,8 @@ namespace Independent.A11
                     case "reorder-due":
                         RunNegative(fault, "reorder.order", NegReorderDue);
                         break;
-                    case "cross-provider-leak":
-                        RunNegative(fault, "crossProvider.cancel", NegCrossProvider);
+                    case "cross-world-leak":
+                        RunNegative(fault, "crossWorld.cancel", NegCrossWorld);
                         break;
                     case "ignore-reset-epoch":
                         RunNegative(fault, "ignoreReset.oldTicket", NegIgnoreReset);
