@@ -11,7 +11,7 @@ using WorldSpatial.V1.Prediction.Safety;
 
 namespace A23R0Independent;
 
-/// <summary>默认 On 与显式 On 的正控：真实 Reference/FishMMO 到期重签、回退重建、改签取消、同刻积压跳时、静止停放与唤醒。</summary>
+/// <summary>默认 On 与显式 On 的正控：真实 FishMMO 到期重签、改签取消、同刻积压跳时、静止停放与唤醒。</summary>
 internal static class ScenariosOn
 {
     private static readonly ShapeConfig box = Fixture.UnitBox();
@@ -20,18 +20,18 @@ internal static class ScenariosOn
     {
         string tag = Fixture.ProviderTag(provider);
         string expectedProviderId = DeadlineProviders.GetProviderId(provider);
-        Check.Assert(DeadlineProviders.ReferenceProviderId == "reference-deadline-m1" &&
+        Check.Assert(expectedProviderId == "fishmmo-timerwheel-1155a0dee2f9" &&
             DeadlineProviders.FishMMOProviderId == "fishmmo-timerwheel-1155a0dee2f9" &&
             DeadlineProviders.FishMMOUpstreamCommit == "1155a0dee2f99be82fb358628c88f1bb4c280577",
             "options." + tag + ".providerIdsFixed",
-            "ref=" + DeadlineProviders.ReferenceProviderId + ";fish=" + DeadlineProviders.FishMMOProviderId + ";commit=" + DeadlineProviders.FishMMOUpstreamCommit);
+            "expected=" + expectedProviderId + ";fish=" + DeadlineProviders.FishMMOProviderId + ";commit=" + DeadlineProviders.FishMMOUpstreamCommit);
         Check.Assert(new DeadlineHostOptions().PredictionEnabled && new DeadlineHostOptions { PredictionEnabled = true }.PredictionEnabled &&
             !new DeadlineHostOptions { PredictionEnabled = false }.PredictionEnabled,
             "options." + tag + ".defaultOnExplicitOnOff",
             "default=" + new DeadlineHostOptions().PredictionEnabled + ";explicitOn=" + new DeadlineHostOptions { PredictionEnabled = true }.PredictionEnabled
             + ";off=" + new DeadlineHostOptions { PredictionEnabled = false }.PredictionEnabled);
 
-        RunFallbackAndTick(provider, tag, expectedProviderId);
+        RunFishDueAndTick(provider, tag, expectedProviderId);
         RunRescheduleAndTick(provider, tag, expectedProviderId);
         RunBacklogJump(provider, tag, expectedProviderId);
         RunStationaryWake(provider, tag, expectedProviderId);
@@ -44,14 +44,18 @@ internal static class ScenariosOn
         return new DeadlineAoiHost(owner, provider, options);
     }
 
-    private static void RunFallbackAndTick(DeadlineProviderKind provider, string tag, string expectedProviderId)
+    private static void RunFishDueAndTick(DeadlineProviderKind provider, string tag, string expectedProviderId)
     {
         using DeadlineAoiHost host = NewHost(provider, 20, Fixture.DefaultOnOptions());
         EntityHandle entity = host.Add(201, new Position(7.0, 0.0, 4.0), box);
+        bool initialSnapshot = host.TryGetPublishedEntity(entity, out HostEntitySnapshot initial);
         Check.Assert(host.ProviderKind == provider && host.ProviderId == expectedProviderId && entity != default(EntityHandle)
+            && host.NowTick == 0 && initialSnapshot && initial.X == 7.0 && initial.Z == 4.0
             && host.PublishedVersion == 1 && host.BoundaryPredictionCount == 0 && host.IssuedCertificateCount == 0 && host.CertificateCount == 0,
-            "on." + tag + ".fallback.initial",
-            "kind=" + host.ProviderKind + ";id=" + host.ProviderId + ";version=" + host.PublishedVersion.ToString(CultureInfo.InvariantCulture));
+            "on." + tag + ".fishDue.initial",
+            "kind=" + host.ProviderKind + ";id=" + host.ProviderId + ";now=" + host.NowTick.ToString(CultureInfo.InvariantCulture)
+            + ";x=" + (initialSnapshot ? Check.FormatDouble(initial.X) : "missing")
+            + ";version=" + host.PublishedVersion.ToString(CultureInfo.InvariantCulture));
 
         WriteStatus motion = host.SetMotion(entity, Fixture.Plan1());
         bool hasOldAppointment = host.TryGetAppointment(entity, out EntityAppointment oldAppointment);
@@ -70,40 +74,79 @@ internal static class ScenariosOn
         Check.Assert(motion == WriteStatus.Queued && host.BoundaryPredictionCount == 1 && host.IssuedCertificateCount == 1 && host.CertificateCount == 1
             && hasArmedCertificate && oldCertificate.IssuedTick == 0 && oldCertificate.ExpiresTick == 100
             && oldCertificate.EffectiveHorizonTicks == 100 && hasOldAppointment && oldAppointment.DueTick == 100 && oldAppointment.Ticket.IsIssued
-            && oldAppointment.MotionRevision == 1 && hasSnapshot1
-            && snapshot.HasPlan && Oracle.SamePlan(snapshot.Plan, Fixture.Plan1()) && snapshot.ReservationDueTick == 100,
-            "on." + tag + ".fallback.armedAt100",
+            && oldAppointment.MotionRevision == 1 && oldAppointment.AppointmentRevision > 0 && hasSnapshot1
+            && snapshot.HasPlan && Oracle.SamePlan(snapshot.Plan, Fixture.Plan1()) && snapshot.ReservationDueTick == 100
+            && snapshot.ReservationRevision > 0 && host.NowTick == 0 && host.ProcessedDueCount == 0,
+            "on." + tag + ".fishDue.armedAt100",
             "motion=" + motion + ";pred=" + host.BoundaryPredictionCount.ToString(CultureInfo.InvariantCulture)
             + ";issued=" + host.IssuedCertificateCount.ToString(CultureInfo.InvariantCulture)
             + ";certExp=" + oldCertificate.ExpiresTick.ToString(CultureInfo.InvariantCulture)
-            + ";apptDue=" + oldAppointment.DueTick.ToString(CultureInfo.InvariantCulture) + ";ticket=" + oldAppointment.Ticket.IsIssued);
+            + ";apptDue=" + oldAppointment.DueTick.ToString(CultureInfo.InvariantCulture)
+            + ";apptRev=" + oldAppointment.AppointmentRevision.ToString(CultureInfo.InvariantCulture)
+            + ";motionRev=" + oldAppointment.MotionRevision.ToString(CultureInfo.InvariantCulture)
+            + ";resRev=" + (hasSnapshot1 ? snapshot.ReservationRevision.ToString(CultureInfo.InvariantCulture) : "0")
+            + ";ticket=" + oldAppointment.Ticket.IsIssued);
 
-        DueFallbackResult fallback = host.FallbackToReference();
-        bool newAppointment = host.TryGetAppointment(entity, out EntityAppointment rebuilt);
-        bool stillCert = host.TryGetCertificate(entity, out SafetyCertificate fallbackCertificate);
-        Check.Assert(fallback.Status == FallbackStatus.Rebuilt && fallback.ProviderId == DeadlineProviders.ReferenceProviderId
-            && fallback.AppointmentCount == 1 && fallback.TicketCount == 1 && fallback.ImmediateCount == 0 && fallback.NowTick == 0
-            && host.ProviderKind == DeadlineProviderKind.Reference && host.ProviderId == DeadlineProviders.ReferenceProviderId
-            && newAppointment && rebuilt.DueTick == 100 && rebuilt.Ticket.IsIssued && rebuilt.Ticket != oldAppointment.Ticket
-            && rebuilt.AppointmentRevision > oldAppointment.AppointmentRevision && stillCert && fallbackCertificate.ExpiresTick == 100
-            && fallbackCertificate == oldCertificate,
-            "on." + tag + ".fallback.rebuildReferencePreservesDue",
-            "status=" + fallback.Status + ";id=" + fallback.ProviderId + ";appts=" + fallback.AppointmentCount.ToString(CultureInfo.InvariantCulture)
-            + ";tickets=" + fallback.TicketCount.ToString(CultureInfo.InvariantCulture) + ";immediate=" + fallback.ImmediateCount.ToString(CultureInfo.InvariantCulture)
-            + ";newDue=" + rebuilt.DueTick.ToString(CultureInfo.InvariantCulture) + ";ticketChanged=" + (rebuilt.Ticket != oldAppointment.Ticket)
-            + ";apptRev=" + rebuilt.AppointmentRevision.ToString(CultureInfo.InvariantCulture) + ";certKept=" + (fallbackCertificate == oldCertificate));
+        DeadlineTicket oldTicket = oldAppointment.Ticket;
+        long oldAppointmentRevision = oldAppointment.AppointmentRevision;
+        HostTickResult early = host.Tick(50);
+        bool earlyAppointmentFound = host.TryGetAppointment(entity, out EntityAppointment earlyAppointment);
+        bool earlyCertificateFound = host.TryGetCertificate(entity, out SafetyCertificate earlyCertificate);
+        Check.Assert(early.Status == HostTickStatus.Advanced && early.ProcessedDue == 0 && early.MembershipChanges == 0
+            && host.NowTick == 50 && host.ProcessedDueCount == 0
+            && host.ProviderKind == provider && host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == expectedProviderId
+            && earlyAppointmentFound && earlyAppointment == oldAppointment
+            && earlyAppointment.DueTick == 100 && earlyAppointment.MotionRevision == 1
+            && earlyAppointment.AppointmentRevision == oldAppointmentRevision && earlyAppointment.Ticket == oldTicket
+            && earlyAppointment.Ticket.IsIssued
+            && earlyCertificateFound && earlyCertificate == oldCertificate
+            && earlyCertificate.IssuedTick == 0 && earlyCertificate.ExpiresTick == 100
+            && host.BoundaryPredictionCount == 1 && host.IssuedCertificateCount == 1 && host.CertificateCount == 1
+            && host.PublishedVersion == 1,
+            "on." + tag + ".fishDue.earlyTickPreservesExactTicket",
+            "tick=" + early.Status + ":" + early.ProcessedDue.ToString(CultureInfo.InvariantCulture)
+            + ";now=" + host.NowTick.ToString(CultureInfo.InvariantCulture)
+            + ";due=" + earlyAppointment.DueTick.ToString(CultureInfo.InvariantCulture)
+            + ";motionRev=" + earlyAppointment.MotionRevision.ToString(CultureInfo.InvariantCulture)
+            + ";apptRev=" + earlyAppointment.AppointmentRevision.ToString(CultureInfo.InvariantCulture)
+            + ";ticketSame=" + (earlyAppointment.Ticket == oldTicket) + ";ticket=" + earlyAppointment.Ticket.IsIssued
+            + ";certSame=" + (earlyCertificate == oldCertificate)
+            + ";certExp=" + earlyCertificate.ExpiresTick.ToString(CultureInfo.InvariantCulture)
+            + ";pred=" + host.BoundaryPredictionCount.ToString(CultureInfo.InvariantCulture)
+            + ";issued=" + host.IssuedCertificateCount.ToString(CultureInfo.InvariantCulture)
+            + ";version=" + host.PublishedVersion.ToString(CultureInfo.InvariantCulture)
+            + ";provider=" + host.ProviderKind + ":" + host.ProviderId);
 
         HostTickResult tick = host.Tick(100);
         bool renewed = host.TryGetCertificate(entity, out SafetyCertificate certificate100) && certificate100.IssuedTick == 100 && certificate100.ExpiresTick == 200;
-        bool appt200 = host.TryGetAppointment(entity, out EntityAppointment appointment200) && appointment200.DueTick == 200 && appointment200.Ticket.IsIssued;
+        bool appt200 = host.TryGetAppointment(entity, out EntityAppointment appointment200) && appointment200.DueTick == 200 && appointment200.Ticket.IsIssued
+            && appointment200.MotionRevision == 1 && appointment200.Ticket != oldTicket && appointment200.AppointmentRevision > oldAppointmentRevision;
+        HostTickResult repeat = host.Tick(100);
+        bool repeatCert = host.TryGetCertificate(entity, out SafetyCertificate certificateRepeat) && certificateRepeat == certificate100;
+        bool repeatAppt = host.TryGetAppointment(entity, out EntityAppointment appointmentRepeat) && appointmentRepeat == appointment200
+            && appointmentRepeat.Ticket == appointment200.Ticket && appointmentRepeat.Ticket != oldTicket && appointmentRepeat.Ticket.IsIssued;
         Check.Assert(tick.Status == HostTickStatus.Advanced && tick.ProcessedDue == 1 && tick.MembershipChanges == 0 && host.ProcessedDueCount == 1
             && renewed && appt200 && host.BoundaryPredictionCount == 2 && host.IssuedCertificateCount == 2 && host.CertificateCount == 1
-            && host.RecheckCount == 2,
-            "on." + tag + ".fallback.dueStillDeliveredAfterRebuild",
-            "tick=" + tick.Status + ":" + tick.ProcessedDue.ToString(CultureInfo.InvariantCulture) + ";processed=" + host.ProcessedDueCount.ToString(CultureInfo.InvariantCulture)
+            && host.RecheckCount == 2
+            && repeat.Status == HostTickStatus.Unchanged && repeat.ProcessedDue == 0 && repeat.MembershipChanges == 0
+            && repeatCert && repeatAppt && host.ProcessedDueCount == 1 && host.NowTick == 100
+            && host.BoundaryPredictionCount == 2 && host.IssuedCertificateCount == 2 && host.CertificateCount == 1
+            && host.ProviderKind == provider && host.ProviderId == expectedProviderId,
+            "on." + tag + ".fishDue.due100DeliveredOnceAndRenews200",
+            "tick=" + tick.Status + ":" + tick.ProcessedDue.ToString(CultureInfo.InvariantCulture)
+            + ";processed=" + host.ProcessedDueCount.ToString(CultureInfo.InvariantCulture)
             + ";cert=" + certificate100.IssuedTick.ToString(CultureInfo.InvariantCulture) + ":" + certificate100.ExpiresTick.ToString(CultureInfo.InvariantCulture)
-            + ";appt=" + appointment200.DueTick.ToString(CultureInfo.InvariantCulture) + ";pred=" + host.BoundaryPredictionCount.ToString(CultureInfo.InvariantCulture)
-            + ";issued=" + host.IssuedCertificateCount.ToString(CultureInfo.InvariantCulture) + ";recheck=" + host.RecheckCount.ToString(CultureInfo.InvariantCulture));
+            + ";appt=" + appointment200.DueTick.ToString(CultureInfo.InvariantCulture)
+            + ";apptRev=" + appointment200.AppointmentRevision.ToString(CultureInfo.InvariantCulture)
+            + ";motionRev=" + appointment200.MotionRevision.ToString(CultureInfo.InvariantCulture)
+            + ";ticketChanged=" + (appointment200.Ticket != oldTicket) + ";ticket=" + appointment200.Ticket.IsIssued
+            + ";repeat=" + repeat.Status + ":" + repeat.ProcessedDue.ToString(CultureInfo.InvariantCulture)
+            + ";repeatCert=" + repeatCert + ";repeatAppt=" + repeatAppt
+            + ";pred=" + host.BoundaryPredictionCount.ToString(CultureInfo.InvariantCulture)
+            + ";issued=" + host.IssuedCertificateCount.ToString(CultureInfo.InvariantCulture)
+            + ";recheck=" + host.RecheckCount.ToString(CultureInfo.InvariantCulture)
+            + ";version=" + host.PublishedVersion.ToString(CultureInfo.InvariantCulture)
+            + ";now=" + host.NowTick.ToString(CultureInfo.InvariantCulture));
     }
 
     private static void RunRescheduleAndTick(DeadlineProviderKind provider, string tag, string expectedProviderId)

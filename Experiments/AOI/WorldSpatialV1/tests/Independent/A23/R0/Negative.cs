@@ -21,17 +21,17 @@ internal static class Negative
         switch (name)
         {
             case "fake-off":
-                return "off.ref.setMotion.noPredictionAndNoCertificate";
+                return "off.fish.setMotion.noPredictionAndNoCertificate";
             case "instantaneous-only":
-                return "off.ref.setMotion.realGuaranteedLinearPlanStored";
+                return "off.fish.setMotion.realGuaranteedLinearPlanStored";
             case "off-residual-cert":
-                return "off.ref.residue.afterAdd";
+                return "off.fish.residue.afterAdd";
             case "off-no-recheck":
-                return "off.ref.ordinary.sameCellRecheckPublished";
+                return "off.fish.ordinary.sameCellRecheckPublished";
             case "off-no-net-diff":
-                return "off.ref.crossCell.dualObserversNetBatches";
+                return "off.fish.crossCell.dualObserversNetBatches";
             case "on-default-off":
-                return "on.ref.default.predictionAndCertificateActive";
+                return "on.fish.default.predictionAndCertificateActive";
             default:
                 return "";
         }
@@ -80,13 +80,13 @@ internal static class Negative
             case "instantaneous-only":
             case "off-residual-cert":
             case "off-no-recheck":
-                ScenariosOff.RunOffMotion(DeadlineProviderKind.Reference, "ref");
+                ScenariosOff.RunOffMotion(DeadlineProviderKind.FishMMO, "fish");
                 return;
             case "off-no-net-diff":
-                ScenariosOff.RunOffOrdinary(DeadlineProviderKind.Reference, "ref");
+                ScenariosOff.RunOffOrdinary(DeadlineProviderKind.FishMMO, "fish");
                 return;
             case "on-default-off":
-                ScenariosOn.RunForProvider(DeadlineProviderKind.Reference);
+                ScenariosOn.RunForProvider(DeadlineProviderKind.FishMMO);
                 return;
             default:
                 throw new InvalidOperationException("unknown fault " + name);
