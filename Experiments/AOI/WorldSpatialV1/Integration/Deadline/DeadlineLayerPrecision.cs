@@ -534,7 +534,7 @@ public sealed partial class DeadlineAoiHost
     }
 
     /// <summary>真实 A08 覆盖进入 A07；仅已接受的成员状态或合法显式覆盖可继续提交。</summary>
-    private bool SyncRouterFromA08(EntityHandle entity)
+    private bool SyncRouterFromA08(EntityHandle entity, bool allowReuse = true)
     {
         if (layerStates.ContainsKey(entity))
         {
@@ -544,6 +544,11 @@ public sealed partial class DeadlineAoiHost
         if (cells.IsEmpty)
         {
             return false;
+        }
+        // 初建直接提交。后续同步只有单格路线及成员均已核实时才省去重复提交。
+        if (allowReuse && cells.Length == 1 && layerRouter.HasCurrentSingleFine(entity, cells[0].X, cells[0].Z))
+        {
+            return true;
         }
         Span<BakedCell> coverage = cells.Length == 1 ? stackalloc BakedCell[1] : new BakedCell[cells.Length];
         for (int i = 0; i < coverage.Length; i++)

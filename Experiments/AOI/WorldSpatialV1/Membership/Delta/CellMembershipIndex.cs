@@ -170,6 +170,19 @@ public sealed class CellMembershipIndex
         watermarkBackups.Clear();
     }
 
+    /// <summary>只读确认同一完整柄的当前水位及真实单格成员，缺失或升代仍须正式提交。</summary>
+    internal bool HasCurrentSingleMember(EntityHandle entity, CellKey cell)
+    {
+        return IsOwned(entity) && generationWatermarks.TryGetValue(entity.Slot, out long generation)
+            && generation == entity.Generation && memberships.TryGetValue(entity, out HashSet<CellKey>? cells)
+            && IsSameSingleCell(cells, cell);
+    }
+
+    private static bool IsSameSingleCell(HashSet<CellKey>? cells, CellKey cell)
+    {
+        return cells is { Count: 1 } && CellDeltaRules.IsValidCell(cell) && cells.Contains(cell);
+    }
+
     /// <summary>
     /// 把实体正式格集合原子更新为目标集合，只对差量新增与移除写真实桶；
     /// 校验失败时索引、版本、计数和桶均保持调用前完整状态。
@@ -186,8 +199,7 @@ public sealed class CellMembershipIndex
         }
         bool hadMembership = memberships.TryGetValue(entity, out HashSet<CellKey>? oldCells);
         // 已校验世代。合法单格与原集合唯一的格键相同，增删差量必为空。
-        if (targetCells.Length == 1 && oldCells is { Count: 1 }
-            && CellDeltaRules.IsValidCell(targetCells[0]) && oldCells.Contains(targetCells[0]))
+        if (targetCells.Length == 1 && IsSameSingleCell(oldCells, targetCells[0]))
         {
             WriteWatermark(entity, previous);
             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);

@@ -417,7 +417,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         movement.Commit();
         denseRows.Append(handle);
         AddLiveEntity(handle);
-        if (!SyncRouterFromA08(handle))
+        if (!SyncRouterFromA08(handle, allowReuse: false))
         {
             return default;
         }

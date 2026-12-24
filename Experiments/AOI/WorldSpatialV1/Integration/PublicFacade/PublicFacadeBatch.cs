@@ -722,7 +722,7 @@ public sealed partial class DeadlineAoiHost
         movement.Commit();
         denseRows.Append(op.Entity);
         AddLiveEntity(op.Entity);
-        return SyncRouterFromA08(op.Entity) && PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, backend.ReadRegisteredCells(op.Entity)));
+        return SyncRouterFromA08(op.Entity, allowReuse: false) && PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, backend.ReadRegisteredCells(op.Entity)));
     }
 
     private bool PublishBatchState(bool stateChanged, out bool versionChanged)

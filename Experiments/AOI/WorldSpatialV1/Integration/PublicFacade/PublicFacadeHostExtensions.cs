@@ -328,7 +328,7 @@ public sealed partial class DeadlineAoiHost
             EntityHandle handle = handles[i];
             AddLiveEntity(handle);
             denseRows.Append(handle);
-            if (!SyncRouterFromA08(handle))
+            if (!SyncRouterFromA08(handle, allowReuse: false))
             {
                 return 0;
             }
