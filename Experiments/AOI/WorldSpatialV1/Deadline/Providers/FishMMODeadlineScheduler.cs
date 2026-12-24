@@ -8,7 +8,7 @@ namespace WorldSpatial.V1.Deadline
     /// <summary>
     /// 通过 FishMMO 时间轮实现 M1 通用 Deadline 合同：按绝对到期时刻与受理次序交付带票到期序列，单写者使用，不自启线程、时钟或回调。
     /// </summary>
-    public sealed class FishMMODeadlineScheduler : DeadlineSchedulerBase
+    public sealed class FishMMODeadlineScheduler : DeadlineSchedulerBase, IDeadlineCapacityReservation
     {
         private enum EntryLocation
         {
@@ -29,12 +29,12 @@ namespace WorldSpatial.V1.Deadline
         }
 
         private const int MaxSpokes = 65536;
-        private readonly Entry[] entries;
+        private Entry[] entries;
         private readonly TimerWheel wheel;
         private readonly List<int> fired;
-        private readonly int[] farHeap;
-        private readonly int[] readyHeap;
-        private readonly int[] free;
+        private int[] farHeap;
+        private int[] readyHeap;
+        private int[] free;
         private readonly Dictionary<DeadlineOwner, int> owners;
         private int farCount;
         private int readyCount;
@@ -44,9 +44,24 @@ namespace WorldSpatial.V1.Deadline
         private long sequence;
         private bool disposed;
         private bool exhausted;
+        private bool faulted;
 
-        /// <summary>当前实际分配的预约槽数量；C01 仅提供只读容量，不声明已能增长。</summary>
+#if AOI_GROWTH_TEST
+        /// <summary>独立测试在原轮增长后、适配数组安装前模拟资源失败；正常生产不编译此入口。</summary>
+        internal Action AfterNativeCapacityGrowth { get; set; }
+#endif
+
+        /// <summary>当前已安装的实际预约槽容量，用于内部诊断。</summary>
         internal int ReservedCapacity => entries.Length;
+
+        int IDeadlineCapacityReservation.ReservedCapacity
+        {
+            get
+            {
+                CheckOpen();
+                return ReservedCapacity;
+            }
+        }
 
         /// <summary>当前调度器时钟的绝对刻度。</summary>
         public override long NowTick
@@ -58,9 +73,9 @@ namespace WorldSpatial.V1.Deadline
         }
 
         /// <summary>
-        /// 创建固定容量的 FishMMO 时间轮调度器；超出时间轮 32 位半程窗口的预约保存在远端索引中，进入窗口后由时间轮到期投递。
+        /// 创建可显式预留容量的 FishMMO 时间轮调度器；超出时间轮 32 位半程窗口的预约保存在远端索引中，进入窗口后由时间轮到期投递。
         /// </summary>
-        /// <param name="capacity">同时未完成的独立 OwnerKey 上限，必须大于零。</param>
+        /// <param name="capacity">初始预约槽预留量，必须大于零。</param>
         /// <param name="startTick">初始非负绝对刻度。</param>
         /// <param name="spokes">时间轮槽数，必须为 1 到 65536，向上取整为 2 的幂。</param>
         public FishMMODeadlineScheduler(int capacity, long startTick = 0, int spokes = 256)
@@ -92,6 +107,70 @@ namespace WorldSpatial.V1.Deadline
             if (disposed)
             {
                 throw new ObjectDisposedException(nameof(FishMMODeadlineScheduler));
+            }
+            CheckResourceAvailable();
+        }
+
+        private void CheckResourceAvailable()
+        {
+            if (faulted)
+            {
+                throw new InvalidOperationException("Deadline scheduler retired after capacity growth failure.");
+            }
+        }
+
+        void IDeadlineCapacityReservation.ReserveCapacity(int requiredCapacity)
+        {
+            CheckOpen();
+            int previousCapacity = ReservedCapacity;
+            int target = DeadlineProviders.GetCapacityTarget(previousCapacity, requiredCapacity);
+            if (target == previousCapacity)
+            {
+                return;
+            }
+
+            // 新预约槽必须和原轮使用同一份下标。先准备适配数组和辅助容器，
+            // 再增长原轮，最后一次性安装数组；有效票据/时钟/已有索引无需重签。
+            try
+            {
+                Entry[] expandedEntries = new Entry[target];
+                int[] expandedFarHeap = new int[target];
+                int[] expandedReadyHeap = new int[target];
+                int[] expandedFree = new int[target];
+                Array.Copy(entries, expandedEntries, previousCapacity);
+                Array.Copy(farHeap, expandedFarHeap, farCount);
+                Array.Copy(readyHeap, expandedReadyHeap, readyCount);
+                Array.Copy(free, expandedFree, freeCount);
+                int expandedFreeCount = freeCount + target - previousCapacity;
+                for (int i = 0; i < target - previousCapacity; i++)
+                {
+                    expandedFree[freeCount + i] = target - 1 - i;
+                    expandedEntries[previousCapacity + i].HeapIndex = -1;
+                }
+
+                owners.EnsureCapacity(target);
+                fired.EnsureCapacity(target);
+                wheel.EnsureCapacity(target);
+#if AOI_GROWTH_TEST
+                AfterNativeCapacityGrowth?.Invoke();
+#endif
+                if (wheel.Capacity < target)
+                {
+                    throw new InvalidOperationException("The original FishMMO wheel did not reserve the requested capacity.");
+                }
+
+                entries = expandedEntries;
+                farHeap = expandedFarHeap;
+                readyHeap = expandedReadyHeap;
+                free = expandedFree;
+                freeCount = expandedFreeCount;
+            }
+            catch
+            {
+                // 上游 EnsureCapacity 会逐个增长原数组；真正资源失败后无法保证其内部一致。
+                // 退休本实例，禁止继续预约/推进/清理原轮。既不重建轮也不假称 OOM 可恢复。
+                faulted = true;
+                throw;
             }
         }
 
@@ -148,6 +227,7 @@ namespace WorldSpatial.V1.Deadline
         /// <summary>预约严格未来时刻；失败返回默认票且不改变任何已有预约或时钟。</summary>
         public override bool TrySchedule(DeadlineOwner owner, long dueTick, out DeadlineTicket ticket)
         {
+            CheckResourceAvailable();
             ticket = default(DeadlineTicket);
             if (!owner.IsValid || freeCount == 0 || !CanIssue(dueTick) || owners.ContainsKey(owner))
             {
@@ -175,6 +255,7 @@ namespace WorldSpatial.V1.Deadline
         /// <summary>改签旧票到新的严格未来时刻；成功后旧票失效并获得新受理次序，失败时旧票仍有效。</summary>
         public override bool TryReschedule(DeadlineTicket old, long dueTick, out DeadlineTicket replacement)
         {
+            CheckResourceAvailable();
             replacement = default(DeadlineTicket);
             int slot;
             if (!Matches(old, out slot) || !CanIssue(dueTick))
@@ -192,6 +273,7 @@ namespace WorldSpatial.V1.Deadline
         /// <summary>撤销指定有效票；已消费、过期、跨后端或跨世代票不被接受。</summary>
         public override bool TryCancel(DeadlineTicket ticket)
         {
+            CheckResourceAvailable();
             int slot;
             if (!Matches(ticket, out slot))
             {
@@ -285,7 +367,10 @@ namespace WorldSpatial.V1.Deadline
                 return;
             }
             disposed = true;
-            ClearEntries(0);
+            if (!faulted)
+            {
+                ClearEntries(0);
+            }
         }
 
         private void Arm(int slot)
