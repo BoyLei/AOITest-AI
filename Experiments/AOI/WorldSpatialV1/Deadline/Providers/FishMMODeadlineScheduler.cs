@@ -5,6 +5,27 @@ using FishMMO.Core;
 
 namespace WorldSpatial.V1.Deadline
 {
+    /// <summary>Deadline 调度器实际拒绝一次物理操作的原因分类；仅描述本次操作结果，不携带或改变调度器状态。</summary>
+    internal enum DeadlineFailureReason
+    {
+        /// <summary>操作实际成功。</summary>
+        None,
+        /// <summary>合法预约在容量安全上界处没有可用槽位。</summary>
+        Capacity,
+        /// <summary>受理顺序或槽位世代已达可表示上界。</summary>
+        SequenceOrGenerationExhausted,
+        /// <summary>票据不匹配当前实例、代次、槽位或有效预约。</summary>
+        TokenMismatch,
+        /// <summary>同一所有者已持有有效预约。</summary>
+        OwnerMismatch,
+        /// <summary>所有者或到期时刻不满足输入条件。</summary>
+        InvalidInput,
+        /// <summary>由上层逻辑撤票冲突映射使用；物理调度器不产生此原因。</summary>
+        CancelConflict,
+        /// <summary>调度器已释放，不能继续物理操作。</summary>
+        InconsistentState
+    }
+
     /// <summary>
     /// 通过 FishMMO 时间轮实现 M1 通用 Deadline 合同：按绝对到期时刻与受理次序交付带票到期序列，单写者使用，不自启线程、时钟或回调。
     /// </summary>
@@ -28,6 +49,62 @@ namespace WorldSpatial.V1.Deadline
             internal EntryLocation Location;
         }
 
+        /// <summary>首次写前像与本次实际触及键；结束只移除这些键，不清历史高水位整张哈希表。</summary>
+        private sealed class FirstTouchJournal<TKey, TValue> where TKey : notnull
+        {
+            private readonly Dictionary<TKey, TValue> before = new();
+            private readonly List<TKey> touched = new();
+
+            public void Record(TKey key, TValue value)
+            {
+                if (!before.TryAdd(key, value))
+                {
+                    return;
+                }
+                try
+                {
+                    touched.Add(key);
+                }
+                catch
+                {
+                    // 日志登记失败时真实写尚未发生；不留无法按本次键归还的日志项。
+                    before.Remove(key);
+                    throw;
+                }
+            }
+
+            public void Restore(Action<TKey, TValue> restore)
+            {
+                for (int i = 0; i < touched.Count; i++)
+                {
+                    TKey key = touched[i];
+                    restore(key, before[key]);
+                }
+            }
+
+            public void Clear()
+            {
+                for (int i = 0; i < touched.Count; i++)
+                {
+                    before.Remove(touched[i]);
+                }
+                touched.Clear();
+            }
+        }
+
+        /// <summary>真实物理事务开始时的标量账，不复制实体或原时间轮。</summary>
+        private struct TransactionStart
+        {
+            internal int Capacity;
+            internal int FarCount;
+            internal int ReadyCount;
+            internal int FreeCount;
+            internal long Now;
+            internal long Epoch;
+            internal long Sequence;
+            internal bool Exhausted;
+        }
+
         private const int MaxSpokes = 65536;
         private Entry[] entries;
         private readonly TimerWheel wheel;
@@ -45,6 +122,13 @@ namespace WorldSpatial.V1.Deadline
         private bool disposed;
         private bool exhausted;
         private bool faulted;
+        private bool transactionActive;
+        private TransactionStart transactionStart;
+        private readonly FirstTouchJournal<int, Entry> entryJournal = new();
+        private readonly FirstTouchJournal<int, int> farJournal = new();
+        private readonly FirstTouchJournal<int, int> readyJournal = new();
+        private readonly FirstTouchJournal<int, int> freeJournal = new();
+        private readonly FirstTouchJournal<DeadlineOwner, int> ownerJournal = new();
 
 #if AOI_GROWTH_TEST
         /// <summary>独立测试在原轮增长后、适配数组安装前模拟资源失败；正常生产不编译此入口。</summary>
@@ -116,6 +200,165 @@ namespace WorldSpatial.V1.Deadline
             if (faulted)
             {
                 throw new InvalidOperationException("Deadline scheduler retired after capacity growth failure.");
+            }
+        }
+
+        /// <summary>由受信内部逻辑层开启真实物理事务；不公开临时票据，不在普通帧复制轮。</summary>
+        internal void BeginTransaction()
+        {
+            CheckOpen();
+            if (transactionActive)
+            {
+                throw new InvalidOperationException("A deadline transaction is already active.");
+            }
+            transactionStart = new TransactionStart
+            {
+                Capacity = ReservedCapacity,
+                FarCount = farCount,
+                ReadyCount = readyCount,
+                FreeCount = freeCount,
+                Now = now,
+                Epoch = epoch,
+                Sequence = sequence,
+                Exhausted = exhausted
+            };
+            transactionActive = true;
+        }
+
+        /// <summary>确认内部物理事务，仅归还本次真实触及的日志。</summary>
+        internal void CompleteTransaction()
+        {
+            CheckTransaction();
+            ClearTransaction();
+        }
+
+        /// <summary>恢复旧实体槽、旧堆、旧时钟和原票；只在失败时重新挂载同一个真实原轮。</summary>
+        internal void RollbackTransaction()
+        {
+            CheckTransaction();
+            try
+            {
+                entryJournal.Restore((slot, previous) => entries[slot] = previous);
+                farJournal.Restore((index, previous) => farHeap[index] = previous);
+                readyJournal.Restore((index, previous) => readyHeap[index] = previous);
+                freeJournal.Restore((index, previous) => free[index] = previous);
+                ownerJournal.Restore((owner, previous) =>
+                {
+                    if (previous < 0)
+                    {
+                        owners.Remove(owner);
+                    }
+                    else
+                    {
+                        owners[owner] = previous;
+                    }
+                });
+
+                farCount = transactionStart.FarCount;
+                readyCount = transactionStart.ReadyCount;
+                freeCount = transactionStart.FreeCount;
+                now = transactionStart.Now;
+                epoch = transactionStart.Epoch;
+                sequence = transactionStart.Sequence;
+                exhausted = transactionStart.Exhausted;
+
+                // 成功扩出的储备可保留，但事务内新增槽不带旧票；原free栈顶顺序不变。
+                int addedCapacity = ReservedCapacity - transactionStart.Capacity;
+                if (addedCapacity > 0)
+                {
+                    Array.Clear(entries, transactionStart.Capacity, addedCapacity);
+                    for (int i = transactionStart.Capacity; i < entries.Length; i++)
+                    {
+                        entries[i].HeapIndex = -1;
+                    }
+                    Array.Copy(free, 0, free, addedCapacity, freeCount);
+                    for (int i = 0; i < addedCapacity; i++)
+                    {
+                        free[i] = entries.Length - 1 - i;
+                    }
+                    freeCount += addedCapacity;
+                }
+
+                // 真正的旧Ready/Far只存在旧堆，绝不能误挂原轮导致重复投递。
+                fired.Clear();
+                wheel.Clear(unchecked((uint)now));
+                for (int slot = 0; slot < entries.Length; slot++)
+                {
+                    if (entries[slot].Location == EntryLocation.Wheel &&
+                        !wheel.Schedule(slot, unchecked((uint)entries[slot].Due)))
+                    {
+                        throw new InvalidOperationException("Unable to restore the original FishMMO wheel entry.");
+                    }
+                }
+                ClearTransaction();
+            }
+            catch
+            {
+                // 真恢复失败不能再对外宣布该真实实例可用；尤其资源错误不得换轮假恢复。
+                faulted = true;
+                throw;
+            }
+        }
+
+        private void CheckTransaction()
+        {
+            CheckOpen();
+            if (!transactionActive)
+            {
+                throw new InvalidOperationException("No deadline transaction is active.");
+            }
+        }
+
+        private void ClearTransaction()
+        {
+            entryJournal.Clear();
+            farJournal.Clear();
+            readyJournal.Clear();
+            freeJournal.Clear();
+            ownerJournal.Clear();
+            transactionActive = false;
+        }
+
+        private void RememberEntry(int slot)
+        {
+            if (transactionActive && slot < transactionStart.Capacity)
+            {
+                entryJournal.Record(slot, entries[slot]);
+            }
+        }
+
+        private void RememberHeap(int[] heap, int index)
+        {
+            if (!transactionActive)
+            {
+                return;
+            }
+            if (ReferenceEquals(heap, farHeap))
+            {
+                if (index < transactionStart.FarCount)
+                {
+                    farJournal.Record(index, heap[index]);
+                }
+            }
+            else if (index < transactionStart.ReadyCount)
+            {
+                readyJournal.Record(index, heap[index]);
+            }
+        }
+
+        private void RememberFree(int index)
+        {
+            if (transactionActive && index < transactionStart.FreeCount)
+            {
+                freeJournal.Record(index, free[index]);
+            }
+        }
+
+        private void RememberOwner(DeadlineOwner owner)
+        {
+            if (transactionActive)
+            {
+                ownerJournal.Record(owner, owners.TryGetValue(owner, out int oldSlot) ? oldSlot : -1);
             }
         }
 
@@ -219,24 +462,50 @@ namespace WorldSpatial.V1.Deadline
                 && entries[slot].Revision == revision;
         }
 
+        /// <summary>受信预约簿复用真实票校验；同时核实际所有者和绝对期限，不改票、时钟或受理顺序。</summary>
+        internal bool MatchesAppointment(DeadlineTicket ticket, DeadlineOwner owner, long dueTick)
+        {
+            CheckResourceAvailable();
+            return Matches(ticket, out int slot) && entries[slot].Owner == owner && entries[slot].Due == dueTick;
+        }
+
         private DeadlineTicket Receipt(int slot)
         {
             return Issue(epoch, slot, entries[slot].SlotGeneration, entries[slot].Revision);
         }
 
-        /// <summary>预约严格未来时刻；失败返回默认票且不改变任何已有预约或时钟。</summary>
-        public override bool TrySchedule(DeadlineOwner owner, long dueTick, out DeadlineTicket ticket)
+        /// <summary>预约严格未来时刻并返回本次失败原因；失败返回默认票且不改变任何已有预约或时钟。</summary>
+        internal bool TrySchedule(DeadlineOwner owner, long dueTick, out DeadlineTicket ticket, out DeadlineFailureReason reason)
         {
             CheckResourceAvailable();
             ticket = default(DeadlineTicket);
-            if (!owner.IsValid || !CanIssue(dueTick) || owners.ContainsKey(owner))
+            reason = DeadlineFailureReason.None;
+            if (!owner.IsValid || dueTick <= now)
             {
+                reason = DeadlineFailureReason.InvalidInput;
+                return false;
+            }
+            bool canIssue = CanIssue(dueTick);
+            if (disposed)
+            {
+                reason = DeadlineFailureReason.InconsistentState;
+                return false;
+            }
+            if (owners.ContainsKey(owner))
+            {
+                reason = DeadlineFailureReason.OwnerMismatch;
+                return false;
+            }
+            if (!canIssue)
+            {
+                reason = DeadlineFailureReason.SequenceOrGenerationExhausted;
                 return false;
             }
             if (freeCount == 0)
             {
                 if (ReservedCapacity == DeadlineProviders.MaximumSafeCapacity)
                 {
+                    reason = DeadlineFailureReason.Capacity;
                     return false;
                 }
                 // 仅合法新预约在实际槽位用尽时增长；仍使用同一原轮与 C02 预留动作。
@@ -246,8 +515,13 @@ namespace WorldSpatial.V1.Deadline
             if (entries[slot].SlotGeneration == long.MaxValue)
             {
                 exhausted = true;
+                reason = DeadlineFailureReason.SequenceOrGenerationExhausted;
                 return false;
             }
+            // pop也保留原值：若本批扩容，旧free活跃前缀以外的元素不会被Copy。
+            RememberFree(freeCount - 1);
+            RememberEntry(slot);
+            RememberOwner(owner);
             --freeCount;
             ref Entry entry = ref entries[slot];
             entry.SlotGeneration++;
@@ -261,14 +535,39 @@ namespace WorldSpatial.V1.Deadline
             return true;
         }
 
-        /// <summary>改签旧票到新的严格未来时刻；成功后旧票失效并获得新受理次序，失败时旧票仍有效。</summary>
-        public override bool TryReschedule(DeadlineTicket old, long dueTick, out DeadlineTicket replacement)
+        /// <summary>预约严格未来时刻；失败返回默认票且不改变任何已有预约或时钟。</summary>
+        public override bool TrySchedule(DeadlineOwner owner, long dueTick, out DeadlineTicket ticket)
+        {
+            return TrySchedule(owner, dueTick, out ticket, out _);
+        }
+
+        /// <summary>改签旧票到新的严格未来时刻并返回本次失败原因；成功后旧票失效并获得新受理次序，失败时旧票仍有效。</summary>
+        internal bool TryReschedule(DeadlineTicket old, long dueTick, out DeadlineTicket replacement, out DeadlineFailureReason reason)
         {
             CheckResourceAvailable();
             replacement = default(DeadlineTicket);
-            int slot;
-            if (!Matches(old, out slot) || !CanIssue(dueTick))
+            reason = DeadlineFailureReason.None;
+            if (disposed)
             {
+                reason = DeadlineFailureReason.InconsistentState;
+                return false;
+            }
+            int slot;
+            if (!Matches(old, out slot))
+            {
+                reason = DeadlineFailureReason.TokenMismatch;
+                return false;
+            }
+            if (!CanIssue(dueTick))
+            {
+                if (dueTick <= now)
+                {
+                    reason = DeadlineFailureReason.InvalidInput;
+                }
+                else
+                {
+                    reason = DeadlineFailureReason.SequenceOrGenerationExhausted;
+                }
                 return false;
             }
             RemoveFromLocation(slot);
@@ -279,17 +578,36 @@ namespace WorldSpatial.V1.Deadline
             return true;
         }
 
-        /// <summary>撤销指定有效票；已消费、过期、跨后端或跨世代票不被接受。</summary>
-        public override bool TryCancel(DeadlineTicket ticket)
+        /// <summary>改签旧票到新的严格未来时刻；成功后旧票失效并获得新受理次序，失败时旧票仍有效。</summary>
+        public override bool TryReschedule(DeadlineTicket old, long dueTick, out DeadlineTicket replacement)
+        {
+            return TryReschedule(old, dueTick, out replacement, out _);
+        }
+
+        /// <summary>撤销指定有效票并返回本次失败原因；已消费、过期、跨后端或跨世代票不被接受。</summary>
+        internal bool TryCancel(DeadlineTicket ticket, out DeadlineFailureReason reason)
         {
             CheckResourceAvailable();
+            reason = DeadlineFailureReason.None;
+            if (disposed)
+            {
+                reason = DeadlineFailureReason.InconsistentState;
+                return false;
+            }
             int slot;
             if (!Matches(ticket, out slot))
             {
+                reason = DeadlineFailureReason.TokenMismatch;
                 return false;
             }
             RemoveEntry(slot);
             return true;
+        }
+
+        /// <summary>撤销指定有效票；已消费、过期、跨后端或跨世代票不被接受。</summary>
+        public override bool TryCancel(DeadlineTicket ticket)
+        {
+            return TryCancel(ticket, out _);
         }
 
         /// <summary>推进时钟而不投递；有未取完的当前到期项时拒绝推进，同刻重复推进无副作用。</summary>
@@ -321,6 +639,7 @@ namespace WorldSpatial.V1.Deadline
             while (farCount > 0 && entries[farHeap[0]].Due <= now)
             {
                 int slot = PopHeap(farHeap, ref farCount);
+                RememberEntry(slot);
                 entries[slot].Location = EntryLocation.Ready;
                 PushHeap(readyHeap, ref readyCount, slot);
             }
@@ -359,6 +678,10 @@ namespace WorldSpatial.V1.Deadline
             {
                 throw new ArgumentOutOfRangeException(nameof(startTick));
             }
+            if (transactionActive)
+            {
+                throw new InvalidOperationException("Cannot reset during a deadline transaction.");
+            }
             if (epoch == long.MaxValue || exhausted)
             {
                 Dispose();
@@ -375,7 +698,12 @@ namespace WorldSpatial.V1.Deadline
             {
                 return;
             }
+            if (transactionActive && !faulted)
+            {
+                throw new InvalidOperationException("Cannot dispose during a deadline transaction.");
+            }
             disposed = true;
+            ClearTransaction();
             if (!faulted)
             {
                 ClearEntries(0);
@@ -408,6 +736,7 @@ namespace WorldSpatial.V1.Deadline
                 {
                     continue;
                 }
+                RememberEntry(slot);
                 entries[slot].Location = EntryLocation.Ready;
                 entries[slot].HeapIndex = -1;
                 PushHeap(readyHeap, ref readyCount, slot);
@@ -416,6 +745,7 @@ namespace WorldSpatial.V1.Deadline
 
         private void RemoveFromLocation(int slot)
         {
+            RememberEntry(slot);
             EntryLocation location = entries[slot].Location;
             if (location == EntryLocation.Wheel)
             {
@@ -436,6 +766,8 @@ namespace WorldSpatial.V1.Deadline
         private void RemoveEntry(int slot)
         {
             DeadlineOwner owner = entries[slot].Owner;
+            RememberOwner(owner);
+            RememberFree(freeCount);
             RemoveFromLocation(slot);
             owners.Remove(owner);
             entries[slot].Owner = default(DeadlineOwner);
@@ -447,6 +779,9 @@ namespace WorldSpatial.V1.Deadline
         private void RemoveDrained(int slot)
         {
             DeadlineOwner owner = entries[slot].Owner;
+            RememberEntry(slot);
+            RememberOwner(owner);
+            RememberFree(freeCount);
             owners.Remove(owner);
             entries[slot].Owner = default(DeadlineOwner);
             entries[slot].Due = 0;
@@ -466,6 +801,10 @@ namespace WorldSpatial.V1.Deadline
         {
             int a = heap[left];
             int b = heap[right];
+            RememberHeap(heap, left);
+            RememberHeap(heap, right);
+            RememberEntry(a);
+            RememberEntry(b);
             heap[left] = b;
             heap[right] = a;
             entries[b].HeapIndex = left;
@@ -474,6 +813,8 @@ namespace WorldSpatial.V1.Deadline
 
         private void PushHeap(int[] heap, ref int count, int slot)
         {
+            RememberHeap(heap, count);
+            RememberEntry(slot);
             int index = count++;
             heap[index] = slot;
             entries[slot].HeapIndex = index;
@@ -492,9 +833,13 @@ namespace WorldSpatial.V1.Deadline
         private int PopHeap(int[] heap, ref int count)
         {
             int min = heap[0];
+            RememberHeap(heap, count - 1);
+            RememberEntry(min);
             --count;
             if (count > 0)
             {
+                RememberHeap(heap, 0);
+                RememberEntry(heap[count]);
                 heap[0] = heap[count];
                 entries[heap[0]].HeapIndex = 0;
                 DownHeap(heap, count, 0);
@@ -522,21 +867,28 @@ namespace WorldSpatial.V1.Deadline
                 {
                     break;
                 }
+                RememberHeap(heap, index);
+                RememberEntry(heap[best]);
                 heap[index] = heap[best];
                 entries[heap[index]].HeapIndex = index;
                 index = best;
             }
+            RememberHeap(heap, index);
+            RememberEntry(slot);
             heap[index] = slot;
             entries[slot].HeapIndex = index;
         }
 
         private void RemoveHeapAt(int[] heap, ref int count, int index)
         {
+            RememberHeap(heap, count - 1);
             int last = heap[--count];
             if (index == count)
             {
                 return;
             }
+            RememberHeap(heap, index);
+            RememberEntry(last);
             heap[index] = last;
             entries[last].HeapIndex = index;
             if (index > 0 && Less(heap[index], heap[(index - 1) / 2]))

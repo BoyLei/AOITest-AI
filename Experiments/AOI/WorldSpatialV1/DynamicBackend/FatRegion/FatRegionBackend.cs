@@ -5,6 +5,9 @@ using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.Membership.Delta;
 using WorldSpatial.V1.Ports;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
+
 namespace WorldSpatial.V1.DynamicBackend.FatRegion;
 
 /// <summary>
@@ -66,11 +69,66 @@ public sealed class FatRegionBackend
         public long NextCheckTick { get; set; }
     }
 
+    /// <summary>同一完整实体的首写前像。格数组与集合仅替换，不原地修改，因此保留旧引用即可精确恢复。</summary>
+    private readonly struct RegionBefore
+    {
+        private readonly EntityRegion? region;
+        private readonly WorldBounds fatBounds;
+        private readonly WorldBounds tightBounds;
+        private readonly HashSet<CellKey>? cells;
+        private readonly CellKey[]? orderedCells;
+        private readonly RealPose pose;
+        private readonly ShapeConfig shape;
+        private readonly MotionPlan? plan;
+        private readonly long reservationRevision;
+        private readonly long nextCheckTick;
+
+        public RegionBefore(EntityRegion? original)
+        {
+            region = original;
+            fatBounds = original?.FatBounds ?? default;
+            tightBounds = original?.TightBounds ?? default;
+            cells = original?.Cells;
+            orderedCells = original?.OrderedCells;
+            pose = original?.LastPose ?? default;
+            shape = original?.Shape ?? default;
+            plan = original?.Plan;
+            reservationRevision = original?.ReservationRevision ?? 0;
+            nextCheckTick = original?.NextCheckTick ?? 0;
+        }
+
+        public bool HadRegion => region is not null;
+
+        public EntityRegion Restore()
+        {
+            EntityRegion previous = region ?? throw new InvalidOperationException("No original region to restore.");
+            previous.FatBounds = fatBounds;
+            previous.TightBounds = tightBounds;
+            previous.Cells = cells!;
+            previous.OrderedCells = orderedCells!;
+            previous.LastPose = pose;
+            previous.Shape = shape;
+            previous.Plan = plan;
+            previous.ReservationRevision = reservationRevision;
+            previous.NextCheckTick = nextCheckTick;
+            return previous;
+        }
+    }
+
     private readonly WorldSession owner;
     private readonly CellMembershipIndex membership;
     private readonly OnDemandGeometry geometry;
     private readonly FatRegionSettings settings;
     private readonly Dictionary<EntityHandle, EntityRegion> regions = new();
+    private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new();
+    private bool regionTransactionActive;
+    private bool spatialTransactionActive;
+    private (long Registration, long Recheck, long Rebuild, long Expansion, long Truncation, long Invalidation, long Removed) previousCounts;
+
+#if C2_ATOMIC_TEST
+    /// <summary>仅测试构建：在已记前像的真实区域写入后注入故障，普通Release不含此入口。</summary>
+    internal Action<string>? AfterRegionWrite { get; set; }
+#endif
 
     /// <summary>创建绑定到世界会话、A06 成员索引与 A05 几何入口的 FatRegion 后端；所有引用须属同世界，不启动线程。</summary>
     public FatRegionBackend(WorldSession owner, CellMembershipIndex membership, OnDemandGeometry geometry, FatRegionSettings settings)
@@ -99,6 +157,113 @@ public sealed class FatRegionBackend
         this.membership = membership;
         this.geometry = geometry;
         this.settings = settings;
+    }
+
+    /// <summary>同时打开真实A08和其A06成员索引的空间事务；几何统计由调用方另行开启对应几何事务。</summary>
+    internal void BeginSpatialTransaction()
+    {
+        if (spatialTransactionActive || regionTransactionActive)
+        {
+            throw new InvalidOperationException("A spatial transaction is already active.");
+        }
+
+        membership.BeginMembershipTransaction();
+        BeginRegionTransaction();
+        spatialTransactionActive = true;
+    }
+
+    /// <summary>局部A/G及真实双向成员确认成功后，一次释放两域撤销账。</summary>
+    internal void CompleteSpatialTransaction()
+    {
+        RequireSpatialTransaction();
+        membership.CompleteMembershipTransaction();
+        CompleteRegionTransaction();
+        spatialTransactionActive = false;
+    }
+
+    /// <summary>真实成员拒绝或后续失败时还原A06及区域前像，避免A/G与双向桶分属不同版本。</summary>
+    internal void RollbackSpatialTransaction()
+    {
+        RequireSpatialTransaction();
+        try
+        {
+            membership.RollbackMembershipTransaction();
+        }
+        finally
+        {
+            RollbackRegionTransaction();
+            spatialTransactionActive = false;
+        }
+    }
+
+    private void RequireSpatialTransaction()
+    {
+        if (!spatialTransactionActive)
+        {
+            throw new InvalidOperationException("No active spatial transaction.");
+        }
+    }
+
+    /// <summary>开启局部A08事务，保存七项本地计数；实体前像仅在首次实际写入时记录。</summary>
+    internal void BeginRegionTransaction()
+    {
+        if (regionTransactionActive)
+        {
+            throw new InvalidOperationException("A fat region transaction is already active.");
+        }
+
+        previousCounts = (RegistrationCount, RecheckCount, RebuildCount, ExpansionCount, TruncationCount, InvalidationCount, RemovedCount);
+        regionTransactionActive = true;
+    }
+
+    /// <summary>当调用方确认外部写入成功时，仅丢弃本地首写账，不提交其他域。</summary>
+    internal void CompleteRegionTransaction()
+    {
+        RequireRegionTransaction();
+        regionBefore.Clear();
+        regionTransactionActive = false;
+    }
+
+    /// <summary>恢复触及完整柄的区域前像及本地计数。调用方另行撤销A06正式桶及共享几何统计。</summary>
+    internal void RollbackRegionTransaction()
+    {
+        RequireRegionTransaction();
+        // 先移除本批新纪录，随后恢复既有纪录，避免恢复期间额外扩大正式字典。
+        foreach (KeyValuePair<EntityHandle, RegionBefore> item in regionBefore)
+        {
+            if (!item.Value.HadRegion)
+            {
+                regions.Remove(item.Key);
+            }
+        }
+
+        foreach (KeyValuePair<EntityHandle, RegionBefore> item in regionBefore)
+        {
+            if (item.Value.HadRegion)
+            {
+                regions[item.Key] = item.Value.Restore();
+            }
+        }
+
+        (RegistrationCount, RecheckCount, RebuildCount, ExpansionCount, TruncationCount, InvalidationCount, RemovedCount) = previousCounts;
+        regionBefore.Clear();
+        regionTransactionActive = false;
+    }
+
+    private void RequireRegionTransaction()
+    {
+        if (!regionTransactionActive)
+        {
+            throw new InvalidOperationException("No active fat region transaction.");
+        }
+    }
+
+    private void RememberRegion(EntityHandle entity, EntityRegion? region)
+    {
+        if (regionTransactionActive && !regionBefore.ContainsKey(entity))
+        {
+            regionBefore.Add(entity, new RegionBefore(region));
+        }
     }
 
     /// <summary>本后端唯一接受的世界会话归属。</summary>
@@ -155,6 +320,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidInput);
         }
+        RememberRegion(entity, null);
         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
         RegistrationExtent extent = geometry.ComputeRegistrationExtent(pose, shape, settings.SafetyMargin);
         WorldBounds fatBounds = extent.Bounds;
@@ -168,6 +334,12 @@ public sealed class FatRegionBackend
         regions.Add(entity, region);
         RegistrationCount++;
         Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("register");
+        }
+#endif
         return new FatRegionResult(
             entity,
             FatRegionOutcome.Registered,
@@ -201,10 +373,17 @@ public sealed class FatRegionBackend
         {
             return CurrentResult(region, entity, FatRegionOutcome.Unchanged, false, false, 0, 0);
         }
+        RememberRegion(entity, region);
         long priorRevision = region.ReservationRevision;
         WorldBounds priorFat = region.FatBounds;
         region.Plan = plan;
         bool hasGuarantee = Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("motion");
+        }
+#endif
         FatRegionOutcome outcome;
         if (!hasGuarantee)
         {
@@ -251,6 +430,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
+        RememberRegion(entity, region);
         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
         bool geometryChanged = pose.Orientation != region.LastPose.Orientation
             || pose.ShapeVersion != region.LastPose.ShapeVersion
@@ -261,6 +441,12 @@ public sealed class FatRegionBackend
             region.LastPose = pose;
             region.Shape = shape;
             region.TightBounds = tightBounds;
+#if C2_ATOMIC_TEST
+            if (regionTransactionActive)
+            {
+                AfterRegionWrite?.Invoke("actual-sample");
+            }
+#endif
             return CurrentResult(region, entity, FatRegionOutcome.Retained, false, false, 0, 0);
         }
         RecheckCount++;
@@ -281,6 +467,12 @@ public sealed class FatRegionBackend
             region.Shape = shape;
             region.TightBounds = tightBounds;
             region.FatBounds = selected;
+#if C2_ATOMIC_TEST
+            if (regionTransactionActive)
+            {
+                AfterRegionWrite?.Invoke("actual-fat");
+            }
+#endif
             Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
             return new FatRegionResult(
                 entity,
@@ -312,6 +504,12 @@ public sealed class FatRegionBackend
         region.Cells = new HashSet<CellKey>(targetCells);
         region.OrderedCells = targetCells;
         RebuildCount++;
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("actual-rebuild");
+        }
+#endif
         Reschedule(region, nowTick, out ExpansionKind rebuiltExpansion, out long rebuiltDue);
         return new FatRegionResult(
             entity,
@@ -339,10 +537,17 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
+        RememberRegion(entity, region);
         region.Plan = null;
         region.ReservationRevision++;
         region.NextCheckTick = nowTick;
         InvalidationCount++;
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("invalidate");
+        }
+#endif
         return new FatRegionResult(
             entity,
             FatRegionOutcome.MotionInvalidated,
@@ -361,10 +566,11 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidHandle);
         }
-        if (!regions.ContainsKey(entity))
+        if (!regions.TryGetValue(entity, out EntityRegion? region))
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
+        RememberRegion(entity, region);
         MembershipUpdate update = membership.ClearMembership(entity);
         if (!IsMembershipAccepted(update.Status))
         {
@@ -372,6 +578,12 @@ public sealed class FatRegionBackend
         }
         regions.Remove(entity);
         RemovedCount++;
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("remove");
+        }
+#endif
         return new FatRegionResult(
             entity,
             FatRegionOutcome.Removed,

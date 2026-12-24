@@ -6,6 +6,19 @@ using WorldSpatial.V1.Prediction.Boundaries;
 
 namespace WorldSpatial.V1.Deadline.EntityDue;
 
+/// <summary>单次真实预约的内部拒绝原因；公开预约状态仍由原契约提供。</summary>
+internal enum DueFailureReason
+{
+    None,
+    Capacity,
+    SequenceOrGenerationExhausted,
+    TokenMismatch,
+    OwnerMismatch,
+    InvalidInput,
+    CancelConflict,
+    InconsistentState
+}
+
 /// <summary>
 /// 单世界会话的逐实体预约与到期批协调器：以实体句柄、运动版本和逻辑预约版本管理真实 A11 调度票据，
 /// 处理撤签重签、同槽重生、跨会话旧句柄、静止停放与可靠唤醒；支持同刻峰值完整取走、
@@ -14,11 +27,81 @@ namespace WorldSpatial.V1.Deadline.EntityDue;
 /// </summary>
 public sealed class EntityDueBook : IDisposable
 {
+    /// <summary>本次实际触及slot的首次前像；缺失与存在分开保存，恢复不需要扫描正式集合。</summary>
+    private sealed class SlotJournal<T> where T : struct
+    {
+        private readonly struct Previous
+        {
+            internal readonly bool Exists;
+            internal readonly T Value;
+
+            public Previous(bool exists, T value)
+            {
+                Exists = exists;
+                Value = value;
+            }
+        }
+
+        private readonly Dictionary<int, Previous> before = new();
+        private readonly List<int> touched = new();
+
+        public void Record(int slot, Dictionary<int, T> source)
+        {
+            bool exists = source.TryGetValue(slot, out T value);
+            if (!before.TryAdd(slot, new Previous(exists, value)))
+            {
+                return;
+            }
+            try
+            {
+                touched.Add(slot);
+            }
+            catch
+            {
+                before.Remove(slot);
+                throw;
+            }
+        }
+
+        public void Restore(Dictionary<int, T> source)
+        {
+            // 先还回本批新增，再写回旧键，正式容器原容量足够，不为恢复临时扩容。
+            for (int i = 0; i < touched.Count; i++)
+            {
+                int slot = touched[i];
+                if (!before[slot].Exists)
+                {
+                    source.Remove(slot);
+                }
+            }
+            for (int i = 0; i < touched.Count; i++)
+            {
+                int slot = touched[i];
+                Previous item = before[slot];
+                if (item.Exists)
+                {
+                    source[slot] = item.Value;
+                }
+            }
+        }
+
+        public void Clear()
+        {
+            for (int i = 0; i < touched.Count; i++)
+            {
+                before.Remove(touched[i]);
+            }
+            touched.Clear();
+        }
+    }
+
     private readonly WorldSession owner;
     private readonly int capacity;
     private readonly Dictionary<int, long> generationWatermarks;
     private readonly Dictionary<int, SlotAppointment> appointments;
     private readonly List<EntityDue> readyDue;
+    // 仅实际已到期、尚未由受信宿主裁决的真实逻辑票，不记录每次移动或正式未来预约。
+    private readonly Dictionary<int, EntityDue> pendingDue;
     private readonly List<int> scratchSlots;
     private readonly DeadlineDue[] deliveryScratch = new DeadlineDue[32];
     private readonly IAoiDeadlineScheduler scheduler;
@@ -26,6 +109,15 @@ public sealed class EntityDueBook : IDisposable
     private long appointmentSequence;
     private long rejectedDue;
     private bool disposed;
+    private bool transactionActive;
+    private long transactionSequence;
+    private long transactionRejected;
+    private int transactionReadyCount;
+    private bool readyWasCleared;
+    private readonly SlotJournal<SlotAppointment> appointmentJournal = new();
+    private readonly SlotJournal<long> watermarkJournal = new();
+    private readonly SlotJournal<EntityDue> pendingDueJournal = new();
+    private readonly List<EntityDue> consumedOldReady = new();
 
     /// <summary>
     /// 创建指定世界会话的逐实体到期簿；容量必须为正，当前后端为 A11 的真实 FishMMO。
@@ -60,6 +152,7 @@ public sealed class EntityDueBook : IDisposable
         generationWatermarks = new Dictionary<int, long>(capacity);
         appointments = new Dictionary<int, SlotAppointment>(capacity);
         readyDue = new List<EntityDue>(capacity);
+        pendingDue = new Dictionary<int, EntityDue>(capacity);
         scratchSlots = new List<int>(capacity);
     }
 
@@ -83,6 +176,156 @@ public sealed class EntityDueBook : IDisposable
 
     /// <summary>累计被拒绝的无效、过期或不属于当前有效预约的后端投递数量。</summary>
     public long RejectedDue => rejectedDue;
+
+    /// <summary>只开启已有真实Fish物理事务及本簿局部账；候选期取出的到期项尚未对外确认。</summary>
+    internal void BeginTransaction()
+    {
+        ThrowIfDisposed();
+        if (transactionActive)
+        {
+            throw new InvalidOperationException("An entity deadline transaction is already active.");
+        }
+        ((FishMMODeadlineScheduler)scheduler).BeginTransaction();
+        transactionSequence = appointmentSequence;
+        transactionRejected = rejectedDue;
+        transactionReadyCount = readyDue.Count;
+        readyWasCleared = false;
+        transactionActive = true;
+    }
+
+    /// <summary>真实物理事务确认后归还本簿局部触及日志。</summary>
+    internal void CompleteTransaction()
+    {
+        CheckTransaction();
+        ((FishMMODeadlineScheduler)scheduler).CompleteTransaction();
+        ClearTransaction();
+    }
+
+    /// <summary>先恢复同一真实物理轮，再恢复预约、旧待领取项、水位和计数；不重签原票。</summary>
+    internal void RollbackTransaction()
+    {
+        CheckTransaction();
+        ((FishMMODeadlineScheduler)scheduler).RollbackTransaction();
+        appointmentJournal.Restore(appointments);
+        watermarkJournal.Restore(generationWatermarks);
+        pendingDueJournal.Restore(pendingDue);
+        if (readyWasCleared)
+        {
+            readyDue.Clear();
+            readyDue.AddRange(consumedOldReady);
+        }
+        else if (readyDue.Count > transactionReadyCount)
+        {
+            readyDue.RemoveRange(transactionReadyCount, readyDue.Count - transactionReadyCount);
+        }
+        appointmentSequence = transactionSequence;
+        rejectedDue = transactionRejected;
+        scratchSlots.Clear();
+        Array.Clear(deliveryScratch);
+        ClearTransaction();
+    }
+
+    private void CheckTransaction()
+    {
+        ThrowIfDisposed();
+        if (!transactionActive)
+        {
+            throw new InvalidOperationException("No entity deadline transaction is active.");
+        }
+    }
+
+    private void ClearTransaction()
+    {
+        appointmentJournal.Clear();
+        watermarkJournal.Clear();
+        pendingDueJournal.Clear();
+        consumedOldReady.Clear();
+        readyWasCleared = false;
+        transactionActive = false;
+    }
+
+    private void SetAppointment(int slot, SlotAppointment value)
+    {
+        if (transactionActive)
+        {
+            appointmentJournal.Record(slot, appointments);
+        }
+        appointments[slot] = value;
+        // 只在新正式预约真正受理后撤掉同槽原到期候选；否决/过期输入不触碰它。
+        InvalidatePendingDue(slot);
+    }
+
+    private void RemoveAppointment(int slot)
+    {
+        if (transactionActive)
+        {
+            appointmentJournal.Record(slot, appointments);
+        }
+        appointments.Remove(slot);
+    }
+
+    private void SetWatermark(int slot, long generation)
+    {
+        if (transactionActive)
+        {
+            watermarkJournal.Record(slot, generationWatermarks);
+        }
+        generationWatermarks[slot] = generation;
+    }
+
+    private void RecordPendingDue(SlotAppointment appointment)
+    {
+        int slot = appointment.Entity.Slot;
+        EntityDue due = new(appointment.Entity, appointment.MotionRevision, appointment.AppointmentRevision, appointment.DueTick);
+        if (transactionActive)
+        {
+            pendingDueJournal.Record(slot, pendingDue);
+        }
+        pendingDue[slot] = due;
+        readyDue.Add(due);
+    }
+
+    private void InvalidatePendingDue(int slot)
+    {
+        if (!pendingDue.ContainsKey(slot))
+        {
+            return;
+        }
+        if (transactionActive)
+        {
+            pendingDueJournal.Record(slot, pendingDue);
+        }
+        pendingDue.Remove(slot);
+    }
+
+    /// <summary>仅真实已领取的完整实体、运动、逻辑预约修订及到期值可被裁决一次；旧消息不得撤销当前票。</summary>
+    internal bool TryConsumePendingDue(EntityDue due)
+    {
+        ThrowIfDisposed();
+        int slot = due.Entity.Slot;
+        if (!IsOwned(due.Entity) || !pendingDue.TryGetValue(slot, out EntityDue current) || current != due
+            || Watermark(slot) != due.Entity.Generation || appointments.ContainsKey(slot))
+        {
+            return false;
+        }
+        InvalidatePendingDue(slot);
+        return true;
+    }
+
+    /// <summary>仅第一次真正消费旧ready时记录其原前缀；追加与短Span保留均无需复制。</summary>
+    private void RememberConsumedReady()
+    {
+        if (!transactionActive || readyWasCleared)
+        {
+            return;
+        }
+        consumedOldReady.EnsureCapacity(transactionReadyCount);
+        for (int i = 0; i < transactionReadyCount; i++)
+        {
+            consumedOldReady.Add(readyDue[i]);
+        }
+        readyWasCleared = true;
+    }
 
     /// <summary>
     /// 仅供真实宿主在批前按预约记录上界预留原有容器及物理槽；0 只检查调度器资源健康。
@@ -115,6 +358,7 @@ public sealed class EntityDueBook : IDisposable
         appointments.EnsureCapacity(recordUpperBound);
         scratchSlots.EnsureCapacity(recordUpperBound);
         readyDue.EnsureCapacity(requiredReady);
+        pendingDue.EnsureCapacity(checked(pendingDue.Count + recordUpperBound));
         // 水位仍由每个真实新槽按累计不同槽数预留；不按预期活体或最大ID增长。
         DeadlineProviders.TryReserveCapacity(scheduler, requiredPhysical);
     }
@@ -126,35 +370,52 @@ public sealed class EntityDueBook : IDisposable
     /// </summary>
     public DueUpdateResult Arm(EntityHandle entity, long motionRevision, long dueTick)
     {
+        return Arm(entity, motionRevision, dueTick, out _);
+    }
+
+    /// <summary>原因只属于本次调用，不修改公开状态和旧预约保留规则。</summary>
+    internal DueUpdateResult Arm(EntityHandle entity, long motionRevision, long dueTick, out DueFailureReason reason)
+    {
         ThrowIfDisposed();
+        reason = DueFailureReason.None;
         if (!IsOwned(entity))
         {
+            reason = DueFailureReason.OwnerMismatch;
             return new DueUpdateResult(DueUpdateStatus.InvalidHandle, default);
         }
 
         if (motionRevision < 0 || dueTick < 0)
         {
+            reason = DueFailureReason.InvalidInput;
             return new DueUpdateResult(DueUpdateStatus.InvalidInput, default);
         }
 
         long watermark = Watermark(entity.Slot);
         if (entity.Generation < watermark)
         {
+            reason = DueFailureReason.TokenMismatch;
             return new DueUpdateResult(DueUpdateStatus.StaleGeneration, default);
         }
 
         if (!appointments.TryGetValue(entity.Slot, out SlotAppointment existing))
         {
-            return ScheduleNew(entity, motionRevision, dueTick, watermark == 0);
+            if (pendingDue.TryGetValue(entity.Slot, out EntityDue pending) && pending.Entity == entity
+                && motionRevision < pending.MotionRevision)
+            {
+                reason = DueFailureReason.TokenMismatch;
+                return new DueUpdateResult(DueUpdateStatus.StaleMotion, default);
+            }
+            return ScheduleNew(entity, motionRevision, dueTick, watermark == 0, out reason);
         }
 
         if (existing.Entity != entity)
         {
-            return RetireAndScheduleNew(entity, existing, motionRevision, dueTick);
+            return RetireAndScheduleNew(entity, existing, motionRevision, dueTick, out reason);
         }
 
         if (motionRevision < existing.MotionRevision)
         {
+            reason = DueFailureReason.TokenMismatch;
             return new DueUpdateResult(DueUpdateStatus.StaleMotion, Snapshot(existing));
         }
 
@@ -165,7 +426,7 @@ public sealed class EntityDueBook : IDisposable
                 return new DueUpdateResult(DueUpdateStatus.Unchanged, Snapshot(existing));
             }
 
-            return RescheduleExisting(existing, motionRevision, dueTick);
+            return RescheduleExisting(existing, motionRevision, dueTick, out reason);
         }
 
         long targetDue = dueTick;
@@ -174,7 +435,7 @@ public sealed class EntityDueBook : IDisposable
             targetDue = existing.DueTick;
         }
 
-        return RescheduleExisting(existing, motionRevision, targetDue);
+        return RescheduleExisting(existing, motionRevision, targetDue, out reason);
     }
 
     /// <summary>按 A09 预测结果的 NextCheckTick 建立或重签预约；不可证明时按立即复查时刻保守进入到期批。</summary>
@@ -189,15 +450,24 @@ public sealed class EntityDueBook : IDisposable
     /// </summary>
     public DueUpdateResult Cancel(EntityHandle entity)
     {
+        return Cancel(entity, out _);
+    }
+
+    /// <summary>提供本次撤销中真实旧票冲突的内部原因。</summary>
+    internal DueUpdateResult Cancel(EntityHandle entity, out DueFailureReason reason)
+    {
         ThrowIfDisposed();
+        reason = DueFailureReason.None;
         if (!IsOwned(entity))
         {
+            reason = DueFailureReason.OwnerMismatch;
             return new DueUpdateResult(DueUpdateStatus.InvalidHandle, default);
         }
 
         long watermark = Watermark(entity.Slot);
         if (entity.Generation < watermark)
         {
+            reason = DueFailureReason.TokenMismatch;
             return new DueUpdateResult(DueUpdateStatus.StaleGeneration, default);
         }
 
@@ -211,29 +481,33 @@ public sealed class EntityDueBook : IDisposable
                     generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
                 }
 
-                generationWatermarks[entity.Slot] = entity.Generation;
+                SetWatermark(entity.Slot, entity.Generation);
+                InvalidatePendingDue(entity.Slot);
                 return new DueUpdateResult(DueUpdateStatus.NotFound, default);
             }
 
-            if (!RemoveAppointmentForCancel(retired))
+            if (!RemoveAppointmentForCancel(retired, out reason))
             {
                 return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(retired));
             }
 
-            generationWatermarks[entity.Slot] = entity.Generation;
+            SetWatermark(entity.Slot, entity.Generation);
+            InvalidatePendingDue(entity.Slot);
             return new DueUpdateResult(DueUpdateStatus.Canceled, default);
         }
 
         if (!appointments.TryGetValue(entity.Slot, out SlotAppointment existing) || existing.Entity != entity)
         {
+            InvalidatePendingDue(entity.Slot);
             return new DueUpdateResult(DueUpdateStatus.NotFound, default);
         }
 
-        if (!RemoveAppointmentForCancel(existing))
+        if (!RemoveAppointmentForCancel(existing, out reason))
         {
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
+        InvalidatePendingDue(entity.Slot);
         return new DueUpdateResult(DueUpdateStatus.Canceled, default);
     }
 
@@ -243,15 +517,24 @@ public sealed class EntityDueBook : IDisposable
     /// </summary>
     public DueUpdateResult Park(EntityHandle entity)
     {
+        return Park(entity, out _);
+    }
+
+    /// <summary>提供本次静止停放的内部拒绝原因。</summary>
+    internal DueUpdateResult Park(EntityHandle entity, out DueFailureReason reason)
+    {
         ThrowIfDisposed();
+        reason = DueFailureReason.None;
         if (!IsOwned(entity))
         {
+            reason = DueFailureReason.OwnerMismatch;
             return new DueUpdateResult(DueUpdateStatus.InvalidHandle, default);
         }
 
         long watermark = Watermark(entity.Slot);
         if (entity.Generation < watermark)
         {
+            reason = DueFailureReason.TokenMismatch;
             return new DueUpdateResult(DueUpdateStatus.StaleGeneration, default);
         }
 
@@ -262,21 +545,24 @@ public sealed class EntityDueBook : IDisposable
                 generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
             }
 
-            generationWatermarks[entity.Slot] = entity.Generation;
+            SetWatermark(entity.Slot, entity.Generation);
+            InvalidatePendingDue(entity.Slot);
             return new DueUpdateResult(DueUpdateStatus.Parked, default);
         }
 
         if (existing.Entity.Generation > entity.Generation)
         {
+            reason = DueFailureReason.TokenMismatch;
             return new DueUpdateResult(DueUpdateStatus.StaleGeneration, default);
         }
 
-        if (!RemoveAppointmentForCancel(existing))
+        if (!RemoveAppointmentForCancel(existing, out reason))
         {
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
-        generationWatermarks[entity.Slot] = entity.Generation;
+        SetWatermark(entity.Slot, entity.Generation);
+        InvalidatePendingDue(entity.Slot);
         return new DueUpdateResult(DueUpdateStatus.Parked, default);
     }
 
@@ -299,6 +585,17 @@ public sealed class EntityDueBook : IDisposable
         return true;
     }
 
+    /// <summary>受信宿主核对正式逻辑快照所持的真实物理票；单次只读校验不重签或扫描。</summary>
+    internal bool HasCurrentProviderTicket(EntityAppointment appointment)
+    {
+        ThrowIfDisposed();
+        EntityHandle entity = appointment.Entity;
+        return IsOwned(entity) && appointment.HasProviderTicket && appointment.AppointmentRevision > 0
+            && appointments.TryGetValue(entity.Slot, out SlotAppointment existing) && Snapshot(existing) == appointment
+            && ((FishMMODeadlineScheduler)scheduler).MatchesAppointment(appointment.Ticket,
+                new DeadlineOwner(entity.Slot, entity.Generation), appointment.DueTick);
+    }
+
     /// <summary>把显式假时钟推进到指定非负绝对 tick；必须遵循 A11 契约先取走到期项再越过其时刻。</summary>
     public void AdvanceTo(long nowTick)
     {
@@ -313,6 +610,17 @@ public sealed class EntityDueBook : IDisposable
     /// </summary>
     public DueCollectResult DrainDue(Span<EntityDue> destination)
     {
+        return DrainDue(destination, retainForDecision: false);
+    }
+
+    /// <summary>受信A24先领取真实到期票，最终输入处理后再按完整token裁决；不足时不交付或消费。</summary>
+    internal DueCollectResult DrainDueForDecision(Span<EntityDue> destination)
+    {
+        return DrainDue(destination, retainForDecision: true);
+    }
+
+    private DueCollectResult DrainDue(Span<EntityDue> destination, bool retainForDecision)
+    {
         ThrowIfDisposed();
         long nowTick = scheduler.NowTick;
         int appointmentCount = appointments.Count;
@@ -320,6 +628,7 @@ public sealed class EntityDueBook : IDisposable
         int requiredReady = checked(readyDue.Count + appointmentCount);
         scratchSlots.EnsureCapacity(appointmentCount);
         readyDue.EnsureCapacity(requiredReady);
+        pendingDue.EnsureCapacity(checked(pendingDue.Count + appointmentCount));
         scratchSlots.Clear();
         foreach (KeyValuePair<int, SlotAppointment> pair in appointments)
         {
@@ -337,12 +646,8 @@ public sealed class EntityDueBook : IDisposable
                 continue;
             }
 
-            appointments.Remove(slot);
-            readyDue.Add(new EntityDue(
-                due.Entity,
-                due.MotionRevision,
-                due.AppointmentRevision,
-                due.DueTick));
+            RemoveAppointment(slot);
+            RecordPendingDue(due);
         }
 
         while (true)
@@ -371,9 +676,16 @@ public sealed class EntityDueBook : IDisposable
                 rejectedDue);
         }
 
+        RememberConsumedReady();
         for (int i = 0; i < required; i++)
         {
-            destination[i] = readyDue[i];
+            EntityDue due = readyDue[i];
+            destination[i] = due;
+            if (!retainForDecision)
+            {
+                // 保留原公开直接领取语义，不使A23的已交付票进入宿主二次裁决。
+                TryConsumePendingDue(due);
+            }
         }
 
         readyDue.Clear();
@@ -394,10 +706,13 @@ public sealed class EntityDueBook : IDisposable
             return;
         }
 
-        disposed = true;
+        // 健康活动事务由真实物理层拒绝释放；不能在拒绝前先标记本簿已释放。
         scheduler.Dispose();
+        disposed = true;
+        ClearTransaction();
         appointments.Clear();
         readyDue.Clear();
+        pendingDue.Clear();
         generationWatermarks.Clear();
     }
 
@@ -405,10 +720,13 @@ public sealed class EntityDueBook : IDisposable
         EntityHandle entity,
         SlotAppointment existing,
         long motionRevision,
-        long dueTick)
+        long dueTick,
+        out DueFailureReason reason)
     {
+        reason = DueFailureReason.None;
         if (!TryGetNextAppointmentRevision(out long revision))
         {
+            reason = DueFailureReason.SequenceOrGenerationExhausted;
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
@@ -417,13 +735,19 @@ public sealed class EntityDueBook : IDisposable
         if (dueTick > NowTick)
         {
             DeadlineOwner newOwner = new DeadlineOwner(entity.Slot, entity.Generation);
-            if (!scheduler.TrySchedule(newOwner, dueTick, out newTicket) || !newTicket.IsIssued)
+            if (!((FishMMODeadlineScheduler)scheduler).TrySchedule(newOwner, dueTick, out newTicket, out DeadlineFailureReason providerReason))
             {
+                reason = MapFailure(providerReason);
+                return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
+            }
+            if (!newTicket.IsIssued)
+            {
+                reason = DueFailureReason.InconsistentState;
                 return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
             }
         }
 
-        if (existing.HasProviderTicket && !scheduler.TryCancel(existing.Ticket))
+        if (existing.HasProviderTicket && !TryCancelExpected(existing.Ticket, out reason))
         {
             if (newTicket.IsIssued && !scheduler.TryCancel(newTicket))
             {
@@ -434,14 +758,19 @@ public sealed class EntityDueBook : IDisposable
         }
 
         SlotAppointment created = new SlotAppointment(entity, motionRevision, revision, dueTick, newTicket);
-        appointments[entity.Slot] = created;
-        generationWatermarks[entity.Slot] = entity.Generation;
+        SetAppointment(entity.Slot, created);
+        SetWatermark(entity.Slot, entity.Generation);
         appointmentSequence = revision;
         return new DueUpdateResult(DueUpdateStatus.Scheduled, Snapshot(created));
     }
 
-    private DueUpdateResult RescheduleExisting(SlotAppointment existing, long motionRevision, long dueTick)
+    private DueUpdateResult RescheduleExisting(
+        SlotAppointment existing,
+        long motionRevision,
+        long dueTick,
+        out DueFailureReason reason)
     {
+        reason = DueFailureReason.None;
         long dueToUse = dueTick;
         if (!existing.HasProviderTicket && existing.DueTick <= NowTick)
         {
@@ -450,29 +779,42 @@ public sealed class EntityDueBook : IDisposable
 
         if (!TryGetNextAppointmentRevision(out long revision))
         {
+            reason = DueFailureReason.SequenceOrGenerationExhausted;
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
         DeadlineTicket replacement = default;
         if (dueToUse <= NowTick)
         {
-            if (existing.HasProviderTicket && !scheduler.TryCancel(existing.Ticket))
+            if (existing.HasProviderTicket && !TryCancelExpected(existing.Ticket, out reason))
             {
                 return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
             }
         }
         else if (existing.HasProviderTicket)
         {
-            if (!scheduler.TryReschedule(existing.Ticket, dueToUse, out replacement) || !replacement.IsIssued)
+            if (!((FishMMODeadlineScheduler)scheduler).TryReschedule(existing.Ticket, dueToUse, out replacement, out DeadlineFailureReason providerReason))
             {
+                reason = MapFailure(providerReason);
+                return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
+            }
+            if (!replacement.IsIssued)
+            {
+                reason = DueFailureReason.InconsistentState;
                 return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
             }
         }
         else
         {
             DeadlineOwner deadlineOwner = new DeadlineOwner(existing.Entity.Slot, existing.Entity.Generation);
-            if (!scheduler.TrySchedule(deadlineOwner, dueToUse, out replacement) || !replacement.IsIssued)
+            if (!((FishMMODeadlineScheduler)scheduler).TrySchedule(deadlineOwner, dueToUse, out replacement, out DeadlineFailureReason providerReason))
             {
+                reason = MapFailure(providerReason);
+                return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
+            }
+            if (!replacement.IsIssued)
+            {
+                reason = DueFailureReason.InconsistentState;
                 return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
             }
         }
@@ -483,15 +825,22 @@ public sealed class EntityDueBook : IDisposable
             revision,
             dueToUse,
             replacement);
-        appointments[existing.Entity.Slot] = updated;
+        SetAppointment(existing.Entity.Slot, updated);
         appointmentSequence = revision;
         return new DueUpdateResult(DueUpdateStatus.Rescheduled, Snapshot(updated));
     }
 
-    private DueUpdateResult ScheduleNew(EntityHandle entity, long motionRevision, long dueTick, bool isNewSlot)
+    private DueUpdateResult ScheduleNew(
+        EntityHandle entity,
+        long motionRevision,
+        long dueTick,
+        bool isNewSlot,
+        out DueFailureReason reason)
     {
+        reason = DueFailureReason.None;
         if (!TryGetNextAppointmentRevision(out long revision))
         {
+            reason = DueFailureReason.SequenceOrGenerationExhausted;
             return new DueUpdateResult(DueUpdateStatus.Conflict, default);
         }
 
@@ -506,27 +855,62 @@ public sealed class EntityDueBook : IDisposable
         if (dueTick > NowTick)
         {
             DeadlineOwner deadlineOwner = new DeadlineOwner(entity.Slot, entity.Generation);
-            if (!scheduler.TrySchedule(deadlineOwner, dueTick, out ticket) || !ticket.IsIssued)
+            if (!((FishMMODeadlineScheduler)scheduler).TrySchedule(deadlineOwner, dueTick, out ticket, out DeadlineFailureReason providerReason))
             {
+                reason = MapFailure(providerReason);
+                return new DueUpdateResult(DueUpdateStatus.Conflict, default);
+            }
+            if (!ticket.IsIssued)
+            {
+                reason = DueFailureReason.InconsistentState;
                 return new DueUpdateResult(DueUpdateStatus.Conflict, default);
             }
         }
 
         SlotAppointment created = new SlotAppointment(entity, motionRevision, revision, dueTick, ticket);
-        appointments[entity.Slot] = created;
-        generationWatermarks[entity.Slot] = entity.Generation;
+        SetAppointment(entity.Slot, created);
+        SetWatermark(entity.Slot, entity.Generation);
         appointmentSequence = revision;
         return new DueUpdateResult(DueUpdateStatus.Scheduled, Snapshot(created));
     }
 
-    private bool RemoveAppointmentForCancel(SlotAppointment existing)
+    private static DueFailureReason MapFailure(DeadlineFailureReason reason)
     {
-        if (existing.HasProviderTicket && !scheduler.TryCancel(existing.Ticket))
+        return reason switch
+        {
+            DeadlineFailureReason.Capacity => DueFailureReason.Capacity,
+            DeadlineFailureReason.SequenceOrGenerationExhausted => DueFailureReason.SequenceOrGenerationExhausted,
+            DeadlineFailureReason.TokenMismatch => DueFailureReason.TokenMismatch,
+            DeadlineFailureReason.OwnerMismatch => DueFailureReason.OwnerMismatch,
+            DeadlineFailureReason.InvalidInput => DueFailureReason.InvalidInput,
+            DeadlineFailureReason.CancelConflict => DueFailureReason.CancelConflict,
+            _ => DueFailureReason.InconsistentState
+        };
+    }
+
+    private bool TryCancelExpected(DeadlineTicket ticket, out DueFailureReason reason)
+    {
+        if (((FishMMODeadlineScheduler)scheduler).TryCancel(ticket, out DeadlineFailureReason providerReason))
+        {
+            reason = DueFailureReason.None;
+            return true;
+        }
+        // 这里必须是逻辑账上仍有效的旧票：真实取消失配是冲突，其他异常原因也不得降级为可用性不足。
+        reason = providerReason is DeadlineFailureReason.TokenMismatch or DeadlineFailureReason.CancelConflict
+            ? DueFailureReason.CancelConflict
+            : DueFailureReason.InconsistentState;
+        return false;
+    }
+
+    private bool RemoveAppointmentForCancel(SlotAppointment existing, out DueFailureReason reason)
+    {
+        reason = DueFailureReason.None;
+        if (existing.HasProviderTicket && !TryCancelExpected(existing.Ticket, out reason))
         {
             return false;
         }
 
-        appointments.Remove(existing.Entity.Slot);
+        RemoveAppointment(existing.Entity.Slot);
         return true;
     }
 
@@ -549,12 +933,8 @@ public sealed class EntityDueBook : IDisposable
             return;
         }
 
-        appointments.Remove(due.Owner.Slot);
-        readyDue.Add(new EntityDue(
-            appointment.Entity,
-            appointment.MotionRevision,
-            appointment.AppointmentRevision,
-            appointment.DueTick));
+        RemoveAppointment(due.Owner.Slot);
+        RecordPendingDue(appointment);
     }
 
     private bool TryGetNextAppointmentRevision(out long revision)

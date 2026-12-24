@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.ObserverSubscriptions;
 using WorldSpatial.V1.Ports;
+
+[assembly: InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.ObserverChanges;
 
@@ -14,7 +19,16 @@ public sealed class ObserverChangeDispatcher
     private readonly ICellSnapshotSource snapshotSource;
     private readonly Dictionary<ObserverHandle, ObserverState> observers = new();
     private readonly List<EntityHandle> readBuffer = new();
+    private readonly Dictionary<ObserverHandle, ObserverUndo> undoObservers = new();
+    private readonly Dictionary<MemberUndoKey, bool> undoMembers = new();
+    private readonly List<PendingFlow> pendingFlows = new();
     private bool notifying;
+    private bool readingSnapshot;
+    private bool scopeActive;
+    private long oldPublishedVersion;
+    private long oldSnapshotCellReads;
+    private long oldLocalRebuilds;
+    private long oldBatchCount;
 
     /// <summary>绑定世界会话与只读成员快照源；发布版本从 initialPublishedVersion 起单调递增。</summary>
     public ObserverChangeDispatcher(WorldSession owner, ICellSnapshotSource snapshotSource, long initialPublishedVersion = 0)
@@ -48,10 +62,163 @@ public sealed class ObserverChangeDispatcher
 
     public event ObserverMemberFlowHandler? MemberFlow;
 
+    /// <summary>仅宿主的同步内部成员流：在正式发布之前更新真实归约器，内部故障向联合事务传播。</summary>
+    internal event ObserverMemberFlowHandler? PreparedMemberFlow;
+
+    /// <summary>开启联合事务局部首写账；不复制已发布观察者列表或格成员。</summary>
+    internal void BeginCommitScope()
+    {
+        if (scopeActive || notifying || readingSnapshot)
+        {
+            throw new InvalidOperationException("观察者分发事务当前不可开始。");
+        }
+        oldPublishedVersion = LastPublishedVersion;
+        oldSnapshotCellReads = SnapshotCellReads;
+        oldLocalRebuilds = LocalRebuilds;
+        oldBatchCount = BatchCount;
+        scopeActive = true;
+    }
+
+    /// <summary>联合成功后释放旧态日志，再发送已准备的公开成员流；调用者须在所有域固化后执行，通知失败不撤回已提交状态。</summary>
+    internal void CompleteCommitScope()
+    {
+        if (!scopeActive || notifying || readingSnapshot)
+        {
+            throw new InvalidOperationException("观察者分发事务当前不可完成。");
+        }
+        CloseScope();
+        if (pendingFlows.Count == 0)
+        {
+            return;
+        }
+        Exception? firstError = null;
+        notifying = true;
+        try
+        {
+            foreach (PendingFlow flow in pendingFlows)
+            {
+                ObserverMemberFlowHandler? subscribers = MemberFlow;
+                if (subscribers == null)
+                {
+                    continue;
+                }
+                foreach (Delegate subscriber in subscribers.GetInvocationList())
+                {
+                    try
+                    {
+                        ((ObserverMemberFlowHandler)subscriber)(flow.Observer, flow.Version, flow.Kind, flow.Changes);
+                    }
+                    catch (Exception error)
+                    {
+                        firstError ??= error;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            pendingFlows.Clear();
+            notifying = false;
+        }
+        if (firstError != null)
+        {
+            ExceptionDispatchInfo.Capture(firstError).Throw();
+        }
+    }
+
+    /// <summary>联合失败恢复原观察者记录引用/版本、实际改写的成员和累计计数，未正式发送的流直接丢弃。</summary>
+    internal void RollbackCommitScope()
+    {
+        if (!scopeActive)
+        {
+            return;
+        }
+        if (notifying || readingSnapshot)
+        {
+            throw new InvalidOperationException("观察者分发正在执行，不能重入撤销。");
+        }
+
+        // 删除原来不存在的成员，再补回原成员，避免撤回阶段不必要的容器扩容。
+        foreach (KeyValuePair<MemberUndoKey, bool> member in undoMembers)
+        {
+            if (!member.Value)
+            {
+                undoObservers[member.Key.Observer].State!.CellMembers[member.Key.Cell].Remove(member.Key.Entity);
+            }
+        }
+        foreach (KeyValuePair<MemberUndoKey, bool> member in undoMembers)
+        {
+            if (member.Value)
+            {
+                undoObservers[member.Key.Observer].State!.CellMembers[member.Key.Cell].Add(member.Key.Entity);
+            }
+        }
+        foreach (KeyValuePair<ObserverHandle, ObserverUndo> previous in undoObservers)
+        {
+            if (previous.Value.State == null)
+            {
+                observers.Remove(previous.Key);
+            }
+        }
+        foreach (KeyValuePair<ObserverHandle, ObserverUndo> previous in undoObservers)
+        {
+            ObserverState? state = previous.Value.State;
+            if (state != null)
+            {
+                state.Version = previous.Value.Version;
+                observers[previous.Key] = state;
+            }
+        }
+        LastPublishedVersion = oldPublishedVersion;
+        SnapshotCellReads = oldSnapshotCellReads;
+        LocalRebuilds = oldLocalRebuilds;
+        BatchCount = oldBatchCount;
+        pendingFlows.Clear();
+        CloseScope();
+    }
+
+    private void CloseScope()
+    {
+        undoMembers.Clear();
+        undoObservers.Clear();
+        scopeActive = false;
+    }
+
+    private void RememberObserver(ObserverHandle observer)
+    {
+        if (!undoObservers.ContainsKey(observer))
+        {
+            observers.TryGetValue(observer, out ObserverState? previous);
+            undoObservers.Add(observer, new ObserverUndo(previous));
+        }
+    }
+
+    private void RememberMember(ObserverPlan plan, ObserverMemberChange change, HashSet<EntityHandle> members)
+    {
+        if (ReferenceEquals(undoObservers[plan.Handle].State, plan.State))
+        {
+            MemberUndoKey key = new MemberUndoKey(plan.Handle, change.Cell, change.Entity);
+            undoMembers.TryAdd(key, members.Contains(change.Entity));
+        }
+    }
+
+    private long ReadSourceVersion()
+    {
+        readingSnapshot = true;
+        try
+        {
+            return snapshotSource.Version;
+        }
+        finally
+        {
+            readingSnapshot = false;
+        }
+    }
+
     /// <summary>首订：读取指定一致版本的本观察者格快照建立本地成员基线并发一条 Snapshot 流；同版重复注册幂等。</summary>
     public MemberDispatchStatus RegisterObserver(ObserverHandle observer, long version, SubscriptionCellSet cells)
     {
-        if (notifying)
+        if (notifying || readingSnapshot)
         {
             return MemberDispatchStatus.Reentrant;
         }
@@ -69,16 +236,21 @@ public sealed class ObserverChangeDispatcher
                 ? MemberDispatchStatus.Unchanged
                 : MemberDispatchStatus.Conflict;
         }
-        if (snapshotSource.Version != version || version < LastPublishedVersion)
+        if (ReadSourceVersion() != version || version < LastPublishedVersion)
         {
             return MemberDispatchStatus.VersionMismatch;
         }
-        if (!TryReadSnapshotCells(SubscribedCells(cells), out Dictionary<CellKey, HashSet<EntityHandle>>? map) || map is null)
+        MemberDispatchStatus readStatus = ReadSnapshotCells(SubscribedCells(cells), version, out Dictionary<CellKey, HashSet<EntityHandle>>? map);
+        if (readStatus != MemberDispatchStatus.Applied)
         {
-            return MemberDispatchStatus.InvalidInput;
+            return readStatus;
         }
-        ObserverState state = BuildState(cells, map, version);
+        ObserverState state = BuildState(cells, map!, version);
         ObserverMemberChange[] changes = BuildInitialChanges(state);
+        if (scopeActive)
+        {
+            RememberObserver(observer);
+        }
         observers.Add(observer, state);
         Notify(observer, version, MemberFlowKind.Snapshot, changes);
         return MemberDispatchStatus.Applied;
@@ -87,7 +259,7 @@ public sealed class ObserverChangeDispatcher
     /// <summary>订阅格差：只更新本观察者受影响格的本地关系；连续连续差量发一条 Delta，落后版本用快照局部重建；同版重复为空返回 Unchanged。</summary>
     public MemberDispatchStatus UpdateSubscription(ObserverHandle observer, long version, SubscriptionCellSet nextCells, SubscriptionDiff? diff = null)
     {
-        if (notifying)
+        if (notifying || readingSnapshot)
         {
             return MemberDispatchStatus.Reentrant;
         }
@@ -122,32 +294,42 @@ public sealed class ObserverChangeDispatcher
             Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap = null;
             if (entering.Count > 0)
             {
-                if (snapshotSource.Version != version)
+                if (ReadSourceVersion() != version)
                 {
                     return MemberDispatchStatus.VersionMismatch;
                 }
-                if (!TryReadSnapshotCells(entering, out snapshotMap) || snapshotMap is null)
+                MemberDispatchStatus readStatus = ReadSnapshotCells(entering, version, out snapshotMap);
+                if (readStatus != MemberDispatchStatus.Applied)
                 {
-                    return MemberDispatchStatus.InvalidInput;
+                    return readStatus;
                 }
             }
             ObserverState next = BuildTransitionedState(old, nextCells, snapshotMap, version);
             ObserverMemberChange[] changes = BuildNetChanges(old, next);
+            if (scopeActive)
+            {
+                RememberObserver(observer);
+            }
             observers[observer] = next;
             Notify(observer, version, MemberFlowKind.Delta, changes);
             return MemberDispatchStatus.Applied;
         }
-        long snapshotVersion = snapshotSource.Version;
+        long snapshotVersion = ReadSourceVersion();
         if (snapshotVersion < version)
         {
             return MemberDispatchStatus.SnapshotStale;
         }
-        if (!TryReadSnapshotCells(SubscribedCells(nextCells), out Dictionary<CellKey, HashSet<EntityHandle>>? fresh) || fresh is null)
+        MemberDispatchStatus rebuildReadStatus = ReadSnapshotCells(SubscribedCells(nextCells), snapshotVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? fresh);
+        if (rebuildReadStatus != MemberDispatchStatus.Applied)
         {
-            return MemberDispatchStatus.InvalidInput;
+            return rebuildReadStatus;
         }
-        ObserverState rebuilt = BuildState(nextCells, fresh, snapshotVersion);
+        ObserverState rebuilt = BuildState(nextCells, fresh!, snapshotVersion);
         ObserverMemberChange[] rebuiltChanges = BuildNetChanges(old, rebuilt);
+        if (scopeActive)
+        {
+            RememberObserver(observer);
+        }
         observers[observer] = rebuilt;
         LocalRebuilds++;
         Notify(observer, snapshotVersion, MemberFlowKind.Rebuild, rebuiltChanges);
@@ -163,7 +345,7 @@ public sealed class ObserverChangeDispatcher
     /// <summary>同批合并发布净成员增删与订阅变化：仅出每观察者一条净局部成员流，连续未知格差只读进入格，不重扫未变格，不做区带归约。</summary>
     public MemberDispatchStatus ApplyVersion(long version, ReadOnlySpan<CellMemberDelta> deltas, ReadOnlySpan<ObserverSubscriptionUpdate> subscriptionUpdates)
     {
-        if (notifying)
+        if (notifying || readingSnapshot)
         {
             return MemberDispatchStatus.Reentrant;
         }
@@ -218,7 +400,7 @@ public sealed class ObserverChangeDispatcher
             }
         }
         handles.Sort(CompareObservers);
-        long snapshotVersion = snapshotSource.Version;
+        long snapshotVersion = ReadSourceVersion();
         Dictionary<ObserverHandle, List<CellKey>> requests = new();
         foreach (ObserverHandle handle in handles)
         {
@@ -292,11 +474,12 @@ public sealed class ObserverChangeDispatcher
         Dictionary<ObserverHandle, Dictionary<CellKey, HashSet<EntityHandle>>> snapshots = new();
         foreach (KeyValuePair<ObserverHandle, List<CellKey>> pair in requests)
         {
-            if (!TryReadSnapshotCells(pair.Value, out Dictionary<CellKey, HashSet<EntityHandle>>? map) || map is null)
+            MemberDispatchStatus readStatus = ReadSnapshotCells(pair.Value, snapshotVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? map);
+            if (readStatus != MemberDispatchStatus.Applied)
             {
-                return MemberDispatchStatus.InvalidInput;
+                return readStatus;
             }
-            snapshots.Add(pair.Key, map);
+            snapshots.Add(pair.Key, map!);
         }
         List<ObserverPlan> plans = new();
         foreach (ObserverHandle handle in handles)
@@ -370,12 +553,20 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (ObserverPlan plan in plans)
         {
+            if (scopeActive)
+            {
+                RememberObserver(plan.Handle);
+            }
             if (plan.State.Version != plan.Version)
             {
                 // 一致的连续版本只写入受影响格。所有快照读取和净差准备完成后才修改已发布状态。
                 foreach (ObserverMemberChange change in plan.Changes)
                 {
                     HashSet<EntityHandle> members = plan.State.CellMembers[change.Cell];
+                    if (scopeActive)
+                    {
+                        RememberMember(plan, change, members);
+                    }
                     if (change.Added)
                     {
                         members.Add(change.Entity);
@@ -404,13 +595,17 @@ public sealed class ObserverChangeDispatcher
     /// <summary>销毁观察者本地记录且不通知其他观察者；未知或失效观察者返回 InvalidObserver。</summary>
     public MemberDispatchStatus RemoveObserver(ObserverHandle observer)
     {
-        if (notifying)
+        if (notifying || readingSnapshot)
         {
             return MemberDispatchStatus.Reentrant;
         }
         if (!IsOwnedObserverHandle(observer))
         {
             return MemberDispatchStatus.InvalidObserver;
+        }
+        if (scopeActive && observers.ContainsKey(observer))
+        {
+            RememberObserver(observer);
         }
         return observers.Remove(observer) ? MemberDispatchStatus.Applied : MemberDispatchStatus.InvalidObserver;
     }
@@ -526,34 +721,55 @@ public sealed class ObserverChangeDispatcher
         return changes.ToArray();
     }
 
-    private bool TryReadSnapshotCells(IEnumerable<CellKey> cells, out Dictionary<CellKey, HashSet<EntityHandle>>? result)
+    private MemberDispatchStatus ReadSnapshotCells(IEnumerable<CellKey> cells, long expectedVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? result)
     {
-        List<CellKey> ordered = new(cells);
-        ordered.Sort(CompareCells);
-        Dictionary<CellKey, HashSet<EntityHandle>> map = new();
-        foreach (CellKey cell in ordered)
+        result = null;
+        readingSnapshot = true;
+        try
         {
-            if (map.ContainsKey(cell))
+            if (snapshotSource.Version != expectedVersion)
             {
-                continue;
+                return MemberDispatchStatus.VersionMismatch;
             }
-            readBuffer.Clear();
-            snapshotSource.ReadCell(cell, readBuffer);
-            SnapshotCellReads++;
-            HashSet<EntityHandle> members = new();
-            foreach (EntityHandle entity in readBuffer)
+            List<CellKey> ordered = new(cells);
+            ordered.Sort(CompareCells);
+            Dictionary<CellKey, HashSet<EntityHandle>> map = new();
+            foreach (CellKey cell in ordered)
             {
-                if (!IsOwnedEntityHandle(entity))
+                if (map.ContainsKey(cell))
                 {
-                    result = null;
-                    return false;
+                    continue;
                 }
-                members.Add(entity);
+                if (snapshotSource.Version != expectedVersion)
+                {
+                    return MemberDispatchStatus.VersionMismatch;
+                }
+                readBuffer.Clear();
+                snapshotSource.ReadCell(cell, readBuffer);
+                SnapshotCellReads++;
+                if (snapshotSource.Version != expectedVersion)
+                {
+                    return MemberDispatchStatus.VersionMismatch;
+                }
+                HashSet<EntityHandle> members = new();
+                foreach (EntityHandle entity in readBuffer)
+                {
+                    if (!IsOwnedEntityHandle(entity))
+                    {
+                        return MemberDispatchStatus.InvalidInput;
+                    }
+                    members.Add(entity);
+                }
+                map.Add(cell, members);
             }
-            map.Add(cell, members);
+            result = map;
+            return MemberDispatchStatus.Applied;
         }
-        result = map;
-        return true;
+        finally
+        {
+            readBuffer.Clear();
+            readingSnapshot = false;
+        }
     }
 
     private static ObserverState BuildState(SubscriptionCellSet cells, Dictionary<CellKey, HashSet<EntityHandle>> map, long version)
@@ -819,7 +1035,19 @@ public sealed class ObserverChangeDispatcher
         notifying = true;
         try
         {
-            MemberFlow?.Invoke(observer, version, kind, changes);
+            if (scopeActive)
+            {
+                if (MemberFlow != null)
+                {
+                    pendingFlows.Add(new PendingFlow(observer, version, kind, changes));
+                }
+                PreparedMemberFlow?.Invoke(observer, version, kind, changes);
+            }
+            else
+            {
+                PreparedMemberFlow?.Invoke(observer, version, kind, changes);
+                MemberFlow?.Invoke(observer, version, kind, changes);
+            }
         }
         finally
         {
@@ -914,6 +1142,51 @@ public sealed class ObserverChangeDispatcher
         public readonly HashSet<CellKey> VisibleCells = new();
         public readonly HashSet<CellKey> PreloadOnlyCells = new();
         public readonly Dictionary<CellKey, HashSet<EntityHandle>> CellMembers = new();
+    }
+
+    /// <summary>观察者首写前的本地记录引用及实际版本；替换新记录时无须复制旧成员。</summary>
+    private readonly struct ObserverUndo
+    {
+        public ObserverUndo(ObserverState? state)
+        {
+            State = state;
+            Version = state?.Version ?? 0;
+        }
+
+        public ObserverState? State { get; }
+        public long Version { get; }
+    }
+
+    /// <summary>同一观察者、格和实体的初始命中关系键，记录原对象真实成员的首写。</summary>
+    private readonly record struct MemberUndoKey
+    {
+        public MemberUndoKey(ObserverHandle observer, CellKey cell, EntityHandle entity)
+        {
+            Observer = observer;
+            Cell = cell;
+            Entity = entity;
+        }
+
+        public ObserverHandle Observer { get; }
+        public CellKey Cell { get; }
+        public EntityHandle Entity { get; }
+    }
+
+    /// <summary>已准备的公开成员流；复用本次计算出的差量数组，正式提交前不调用外部订阅者。</summary>
+    private readonly struct PendingFlow
+    {
+        public PendingFlow(ObserverHandle observer, long version, MemberFlowKind kind, ObserverMemberChange[] changes)
+        {
+            Observer = observer;
+            Version = version;
+            Kind = kind;
+            Changes = changes;
+        }
+
+        public ObserverHandle Observer { get; }
+        public long Version { get; }
+        public MemberFlowKind Kind { get; }
+        public ObserverMemberChange[] Changes { get; }
     }
 
     /// <summary>单格净增删集合，用于抵消同批往返并去重身份。</summary>

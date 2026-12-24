@@ -6,6 +6,7 @@ using WorldSpatial.V1.Deadline.EntityDue;
 using WorldSpatial.V1.DynamicBackend.FatRegion;
 using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Membership.LayerRouter;
 using WorldSpatial.V1.MovementInput;
 using WorldSpatial.V1.ObserverChanges;
 using WorldSpatial.V1.Observers.Reducer;
@@ -132,6 +133,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return inner.TryGetCertificate(entity, out certificate);
         }
 
+        internal void BeginCertificateTransaction() => inner.BeginCertificateTransaction();
+
+        internal void CompleteCertificateTransaction() => inner.CompleteCertificateTransaction();
+
+        internal void RollbackCertificateTransaction() => inner.RollbackCertificateTransaction();
+
         private SafetyOperationResult ApplyMotionChangeWithoutPrediction(EntityHandle entity, MotionPlan plan, long nowTick)
         {
             if (entity.Owner != owner || entity.Slot < 0 || entity.Generation <= 0)
@@ -146,7 +153,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
             {
                 return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
             }
-            if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot) ||
+            if (!movement.TryGetLatest(entity, out EntitySnapshot snapshot) ||
                 !backend.TryGetSnapshot(entity, out _))
             {
                 return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
@@ -262,7 +269,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         subscriptions = new ObserverSubscriptionRegistry(owner, this.options.CellWidth, memberSource, IsLiveEntity, this.options.Layer);
         dispatcher = new ObserverChangeDispatcher(owner, memberSource, 0);
         reducer = new ObserverZoneReducer(owner);
-        dispatcher.MemberFlow += OnMemberFlow;
+        dispatcher.PreparedMemberFlow += OnMemberFlow;
         dueScratch = new EntityDue[Math.Max(4, this.options.Capacity)];
         InitializeSupplementFields();
     }
@@ -396,8 +403,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         movement.Commit();
         denseRows.Append(handle);
-        liveEntities.Add(handle);
-        SyncRouterFromA08(handle);
+        AddLiveEntity(handle);
+        if (!SyncRouterFromA08(handle))
+        {
+            return default;
+        }
         if (!PublishMembershipChanges(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle))))
         {
             return default;
@@ -409,7 +419,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public WriteStatus Remove(EntityHandle entity)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return WriteStatus.InvalidHandle;
         }
@@ -424,10 +434,19 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return removed.Outcome == FatRegionOutcome.InvalidHandle ? WriteStatus.InvalidHandle : WriteStatus.Conflict;
         }
-        dueBook.Cancel(entity);
+        if (!CancelCurrentAppointment(entity))
+        {
+            return WriteStatus.Conflict;
+        }
         safety.RevokeCertificate(entity);
-        layerRouter.Remove(entity);
-        layerStates.Remove(entity);
+        bool hadRoute = layerRouter.TryGetRoute(entity, out _);
+        LayerRouteStatus removedRoute = layerRouter.Remove(entity).Status;
+        if (removedRoute != (hadRoute ? LayerRouteStatus.Applied : LayerRouteStatus.Unchanged)
+            || layerRouter.TryGetRoute(entity, out _))
+        {
+            return WriteStatus.Conflict;
+        }
+        RemoveLayerState(entity);
         if (movement.Remove(entity) != WriteStatus.Queued)
         {
             return WriteStatus.InvalidHandle;
@@ -439,7 +458,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         movement.Commit();
         precision.InvalidateEntity(entity);
-        liveEntities.Remove(entity);
+        RemoveLiveEntity(entity);
         return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
     }
 
@@ -447,7 +466,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public WriteStatus SetPosition(EntityHandle entity, Position position)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return WriteStatus.InvalidHandle;
         }
@@ -462,20 +481,18 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     return WriteStatus.Queued;
                 }
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
+                return SyncRouterFromA08(entity) && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedAndReissued:
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                bool reissuedPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                RearmFromCertificate(entity, result.Certificate);
-                return reissuedPublished ? WriteStatus.Queued : WriteStatus.Conflict;
+                return RearmFromCertificate(entity, result.Certificate)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                bool checkedPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                dueBook.Cancel(entity);
-                return checkedPublished ? WriteStatus.Queued : WriteStatus.Conflict;
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
             case SafetySampleStatus.InvalidHandle:
@@ -489,7 +506,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public WriteStatus SetMotion(EntityHandle entity, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return WriteStatus.InvalidHandle;
         }
@@ -498,15 +515,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
         switch (result.Status)
         {
             case SafetyOperationStatus.Reissued:
-                SyncRouterFromA08(entity);
-                bool motionPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                RearmFromCertificate(entity, result.Certificate);
-                return motionPublished ? WriteStatus.Queued : WriteStatus.Conflict;
+                return RearmFromCertificate(entity, result.Certificate)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetyOperationStatus.AppliedNoWindow:
-                SyncRouterFromA08(entity);
-                bool noWindowPublished = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                dueBook.Cancel(entity);
-                return noWindowPublished ? WriteStatus.Queued : WriteStatus.Conflict;
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetyOperationStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
             case SafetyOperationStatus.InvalidHandle:
@@ -530,11 +545,16 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return default(ObserverHandle);
         }
-        publication.RegisterObserver(observer);
-        MemberDispatchStatus status = dispatcher.RegisterObserver(observer, publication.PublishedVersion, subscription.Cells);
-        if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
+        if (publication.RegisterObserver(observer) != WriteStatus.Queued)
         {
             observerSyncFailures++;
+            return default;
+        }
+        MemberDispatchStatus status = dispatcher.RegisterObserver(observer, publication.PublishedVersion, subscription.Cells);
+        if (status != MemberDispatchStatus.Applied)
+        {
+            observerSyncFailures++;
+            return default;
         }
         return observer;
     }
@@ -709,7 +729,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return;
         }
         disposed = true;
-        dispatcher.MemberFlow -= OnMemberFlow;
+        dispatcher.PreparedMemberFlow -= OnMemberFlow;
         publishedBatches.Clear();
         dueBook.Dispose();
     }
@@ -755,7 +775,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         int processed = 0;
         for (int guard = 0; guard < 1024; guard++)
         {
-            DueCollectResult collected = dueBook.DrainDue(dueScratch);
+            DueCollectResult collected = dueBook.DrainDueForDecision(dueScratch);
             if (collected.Status == DueCollectStatus.InsufficientCapacity)
             {
                 EnsureDueScratchCapacity(collected.Required);
@@ -768,10 +788,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
             for (int i = 0; i < collected.Written; i++)
             {
                 EntityDue due = dueScratch[i];
-                if (!movement.TryGetPublished(due.Entity, out EntitySnapshot state) ||
-                    !backend.TryGetSnapshot(due.Entity, out _))
+                if (!dueBook.TryConsumePendingDue(due) || !movement.Handles.TryResolveWritable(due.Entity, out _))
                 {
                     continue;
+                }
+                if (!movement.TryGetLatest(due.Entity, out EntitySnapshot state))
+                {
+                    throw new InvalidOperationException("Current due entity has no authoritative state.");
                 }
                 if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)
                 {
@@ -784,24 +807,18 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 }
                 RealPose actual = ToRealPose(due.Entity, state);
                 FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
-                if (rechecked.Outcome == FatRegionOutcome.InvalidHandle || rechecked.Outcome == FatRegionOutcome.InvalidInput ||
-                    rechecked.Outcome == FatRegionOutcome.NotRegistered || rechecked.Outcome == FatRegionOutcome.MembershipRejected)
+                if (!IsActualAccepted(rechecked.Outcome))
                 {
-                    continue;
+                    throw new InvalidOperationException("Current due actual coverage was rejected.");
                 }
                 InvalidateExplicitCoverage(due.Entity);
-                SyncRouterFromA08(due.Entity);
+                SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
+                if (!FinishDueAppointment(due.Entity, issued))
+                {
+                    throw new InvalidOperationException("Current due appointment or route was rejected.");
+                }
                 processed++;
                 processedDueCount++;
-                SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
-                if (issued.Status == SafetyIssueStatus.Issued)
-                {
-                    RearmFromCertificate(due.Entity, issued.Certificate);
-                }
-                else
-                {
-                    dueBook.Cancel(due.Entity);
-                }
             }
         }
         List<CellDelta> batchChanges = new();
@@ -819,38 +836,122 @@ public sealed partial class DeadlineAoiHost : IDisposable
         return processed;
     }
 
-    private void RearmFromCertificate(EntityHandle entity, SafetyCertificate certificate)
+    private static bool IsActualAccepted(FatRegionOutcome outcome)
     {
-        if (!certificate.Entity.Equals(entity))
+        return outcome is FatRegionOutcome.Retained or FatRegionOutcome.Rechecked or FatRegionOutcome.Rebuilt;
+    }
+
+    /// <summary>当前合法实体无窗口时只允许确切撤销其旧预约，缺票与物理票冲突不混为一谈。</summary>
+    private bool CancelCurrentAppointment(EntityHandle entity)
+    {
+        bool hadAppointment = dueBook.TryGetAppointment(entity, out EntityAppointment current);
+        if (hadAppointment && (current.AppointmentRevision <= 0
+            || (current.HasProviderTicket && !dueBook.HasCurrentProviderTicket(current))
+            || (!current.HasProviderTicket && current.DueTick > dueBook.NowTick)))
         {
-            return;
+            return false;
+        }
+        DueUpdateResult canceled = dueBook.Cancel(entity, out DueFailureReason reason);
+        return reason == DueFailureReason.None
+            && canceled.Status == (hadAppointment ? DueUpdateStatus.Canceled : DueUpdateStatus.NotFound)
+            && !dueBook.TryGetAppointment(entity, out _);
+    }
+
+    private bool FinishDueAppointment(EntityHandle entity, SafetyIssueResult issued)
+    {
+        if (issued.Status == SafetyIssueStatus.Issued)
+        {
+            return RearmFromCertificate(entity, issued.Certificate);
+        }
+        // 合法不可证明可以无证运行；当前实体的实际几何/状态冲突不能装作未签发。
+        return issued.Status == SafetyIssueStatus.Unproven && CancelCurrentAppointment(entity) && SyncRouterFromA08(entity);
+    }
+
+    private bool IsUsableAppointment(EntityAppointment appointment, SafetyCertificate certificate)
+    {
+        return appointment.Entity == certificate.Entity && appointment.MotionRevision == certificate.MotionRevision
+            && appointment.AppointmentRevision > 0 && appointment.DueTick > dueBook.NowTick
+            && appointment.DueTick <= certificate.ExpiresTick && dueBook.HasCurrentProviderTicket(appointment);
+    }
+
+    /// <summary>签发或保留真实未来票；只有实际容量/序号拒绝允许在真实覆盖成功后进入无证维护。</summary>
+    private bool RearmFromCertificate(EntityHandle entity, SafetyCertificate certificate)
+    {
+        long tick = dueBook.NowTick;
+        if (certificate.Entity != entity || entity.Owner != owner || entity.Slot < 0 || entity.Generation <= 0
+            || certificate.ExpiresTick <= tick || certificate.IssuedTick != tick
+            || !movement.TryGetLatest(entity, out EntitySnapshot state) || !state.HasMotionPlan
+            || state.MotionPlan != certificate.Plan)
+        {
+            return false;
+        }
+        if (atomicHostActive && !movement.Handles.TryResolveWritable(entity, out _))
+        {
+            // 已受理的后续注销使本批末态不再需要未来票；保留实际覆盖，旧票仅按当前完整柄撤销。
+            return movement.Handles.TryResolveRecordedRow(entity, out _) && CancelCurrentAppointment(entity)
+                && safety.RevokeCertificate(entity) && SyncRouterFromA08(entity);
+        }
+        bool hadAppointment = dueBook.TryGetAppointment(entity, out EntityAppointment original);
+        if (hadAppointment && (original.AppointmentRevision <= 0 || original.MotionRevision > certificate.MotionRevision
+            || (original.HasProviderTicket && !dueBook.HasCurrentProviderTicket(original))
+            || (!original.HasProviderTicket && original.DueTick > tick)))
+        {
+            return false;
         }
         if (certificate.Plan.VelocityPerSecond.X == 0 && certificate.Plan.VelocityPerSecond.Z == 0)
         {
-            dueBook.Park(entity);
-            return;
+            DueUpdateResult parked = dueBook.Park(entity, out DueFailureReason parkReason);
+            return parked.Status == DueUpdateStatus.Parked && parkReason == DueFailureReason.None
+                && !dueBook.TryGetAppointment(entity, out _) && SyncRouterFromA08(entity);
         }
-        if (dueBook.TryGetAppointment(entity, out EntityAppointment existing))
+        if (hadAppointment && IsUsableAppointment(original, certificate))
         {
-            if (existing.MotionRevision == certificate.MotionRevision &&
-                existing.DueTick <= certificate.ExpiresTick && existing.DueTick > dueBook.NowTick)
-            {
-                return;
-            }
-            if (existing.MotionRevision == certificate.MotionRevision)
-            {
-                dueBook.Cancel(entity);
-            }
+            return SyncRouterFromA08(entity);
         }
-        DueUpdateResult armed = dueBook.Arm(entity, certificate.MotionRevision, certificate.ExpiresTick);
-        if (armed.Status != DueUpdateStatus.Scheduled && armed.Status != DueUpdateStatus.Rescheduled &&
-            armed.Status != DueUpdateStatus.Unchanged)
+        // 立即到期的逻辑票不可伪装成未来保证。先精确撤掉它，实际未来旧票仍由 Arm 原子改签保留。
+        if (hadAppointment && !original.HasProviderTicket)
         {
-            // 已提交的姿态仍有效，但无可靠到期服务时禁止继续使用预测窗口。
-            safety.RevokeCertificate(entity);
-            dueBook.Cancel(entity);
-            AppointmentFailures++;
+            if (!CancelCurrentAppointment(entity))
+            {
+                return false;
+            }
+            hadAppointment = false;
         }
+        DueUpdateResult armed = dueBook.Arm(entity, certificate.MotionRevision, certificate.ExpiresTick, out DueFailureReason reason);
+        if (armed.Status is DueUpdateStatus.Scheduled or DueUpdateStatus.Rescheduled or DueUpdateStatus.Unchanged)
+        {
+            return reason == DueFailureReason.None && IsUsableAppointment(armed.Appointment, certificate)
+                && SyncRouterFromA08(entity);
+        }
+        if (armed.Status != DueUpdateStatus.Conflict
+            || reason is not (DueFailureReason.Capacity or DueFailureReason.SequenceOrGenerationExhausted))
+        {
+            return false;
+        }
+        bool stillHasAppointment = dueBook.TryGetAppointment(entity, out EntityAppointment stillCurrent);
+        if (stillHasAppointment != hadAppointment || (hadAppointment && stillCurrent != original)
+            || !CancelCurrentAppointment(entity) || !safety.RevokeCertificate(entity))
+        {
+            return false;
+        }
+        // 无可靠到期票时不保留预测证明：作废后端运动预约，按本批权威位置做真正实际重核。
+        FatRegionResult invalidated = backend.InvalidateMotion(entity, tick);
+        if (invalidated.Outcome != FatRegionOutcome.MotionInvalidated)
+        {
+            return false;
+        }
+        FatRegionResult actual = backend.ApplyActual(entity, ToRealPose(entity, state), state.Shape, tick);
+        if (actual.Outcome is not (FatRegionOutcome.Rechecked or FatRegionOutcome.Rebuilt))
+        {
+            return false;
+        }
+        InvalidateExplicitCoverage(entity);
+        if (!SyncRouterFromA08(entity))
+        {
+            return false;
+        }
+        AppointmentFailures++;
+        return true;
     }
 
     private bool PublishMembershipChanges(List<CellDelta> changes)
@@ -880,7 +981,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         for (int i = 0; i < changes.Count; i++)
         {
-            publication.Stage(changes[i]);
+            if (publication.Stage(changes[i]) != WriteStatus.Queued)
+            {
+                return false;
+            }
         }
         PublishStatus status = publication.Commit();
         if (status != PublishStatus.Published)
@@ -899,7 +1003,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
             CellDelta change = changes[i];
             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
         }
-        subscriptions.ApplyMemberChanges(subscriptionChanges);
+        if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
+        {
+            return false;
+        }
         CellMemberDelta[] deltas = BuildMemberDeltas(changes);
         ReadOnlySpan<ObserverSubscriptionUpdate> updateSpan = observerUpdates == null ? ReadOnlySpan<ObserverSubscriptionUpdate>.Empty : observerUpdates.ToArray();
         MemberDispatchStatus status = dispatcher.ApplyVersion(version, deltas, updateSpan);
@@ -966,15 +1073,30 @@ public sealed partial class DeadlineAoiHost : IDisposable
             }
             foreach (KeyValuePair<EntityHandle, List<CellHit>> pair in byEntity)
             {
-                reducer.Establish(observer, pair.Key, pair.Value.ToArray());
+                if (reducer.Establish(observer, pair.Key, pair.Value.ToArray()) != ZoneHitApplyStatus.Applied)
+                {
+                    throw new InvalidOperationException("Observer snapshot could not establish its actual relation.");
+                }
             }
             return;
         }
-        for (int i = 0; i < changes.Length; i++)
+        // A14提供真实净关系；先移出旧band再加入新band，避免同格切换时旧移除被误当幂等成功。
+        for (int phase = 0; phase < 2; phase++)
         {
-            ObserverMemberChange change = changes[i];
-            ZoneHitKind hitKind = change.Band == MemberBand.Visible ? ZoneHitKind.Visible : ZoneHitKind.Preload;
-            reducer.Apply(new ZoneHitDelta(observer, change.Entity, change.Cell, hitKind, change.Added));
+            bool added = phase != 0;
+            for (int i = 0; i < changes.Length; i++)
+            {
+                ObserverMemberChange change = changes[i];
+                if (change.Added != added)
+                {
+                    continue;
+                }
+                ZoneHitKind hitKind = change.Band == MemberBand.Visible ? ZoneHitKind.Visible : ZoneHitKind.Preload;
+                if (reducer.Apply(new ZoneHitDelta(observer, change.Entity, change.Cell, hitKind, added)) != ZoneHitApplyStatus.Applied)
+                {
+                    throw new InvalidOperationException("Observer net member relation does not match the reducer state.");
+                }
+            }
         }
     }
 
@@ -1002,7 +1124,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         for (int i = 0; i < order.Count; i++)
         {
             ObserverHandle observer = order[i];
-            publishedBatches.Add(new PublishedObserverBatch(observer, version, grouped[observer].ToArray()));
+            AddPreparedBatch(new PublishedObserverBatch(observer, version, grouped[observer].ToArray()));
         }
     }
 
@@ -1024,7 +1146,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     private bool IsLiveEntity(EntityHandle entity)
     {
-        return movement.TryGetPublished(entity, out _);
+        return TryGetMaintenanceEntity(entity, out _);
     }
 
     private CellKey[] GetCells(EntityHandle entity)

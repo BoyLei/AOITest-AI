@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
+
+[assembly: InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.Observers.Reducer;
 
@@ -48,8 +52,44 @@ public sealed class ObserverZoneReducer
         }
     }
 
+    /// <summary>同一观察者与实体关系的批初记录引用、计数、发布区带和未结算标记；不复制整份格命中表。</summary>
+    private readonly struct PairUndo
+    {
+        public PairUndo(EntityRecord? record, bool wasTouched)
+        {
+            Record = record;
+            VisibleHits = record?.VisibleHits ?? 0;
+            PreloadHits = record?.PreloadHits ?? 0;
+            PublishedBand = record?.PublishedBand ?? Zone.Hidden;
+            WasTouched = wasTouched;
+        }
+
+        public EntityRecord? Record { get; }
+        public int VisibleHits { get; }
+        public int PreloadHits { get; }
+        public Zone PublishedBand { get; }
+        public bool WasTouched { get; }
+    }
+
+    /// <summary>已存在关系上发生修改的格首写键；只有事务前原记录的格变更需要撤销。</summary>
+    private readonly record struct HitUndoKey
+    {
+        public HitUndoKey(ObserverEntityKey pair, CellKey cell)
+        {
+            Pair = pair;
+            Cell = cell;
+        }
+
+        public ObserverEntityKey Pair { get; }
+        public CellKey Cell { get; }
+    }
+
     private readonly Dictionary<ObserverHandle, Dictionary<EntityHandle, EntityRecord>> observers = new();
     private readonly HashSet<ObserverEntityKey> touched = new();
+    private readonly Dictionary<ObserverHandle, Dictionary<EntityHandle, EntityRecord>?> undoObservers = new();
+    private readonly Dictionary<ObserverEntityKey, PairUndo> undoPairs = new();
+    private readonly Dictionary<HitUndoKey, ZoneHitKind?> undoHits = new();
+    private bool scopeActive;
 
     /// <summary>创建绑定到指定世界/会话的归约器；不启动线程、Tick 或表现订阅。</summary>
     public ObserverZoneReducer(WorldSession owner)
@@ -63,6 +103,140 @@ public sealed class ObserverZoneReducer
 
     /// <summary>本归约器唯一接受的世界与会话归属。</summary>
     public WorldSession Owner { get; }
+
+    /// <summary>宿主联合事务只开启局部首写账；正常无事务调用保持原归约行为。</summary>
+    internal void BeginCommitScope()
+    {
+        if (scopeActive)
+        {
+            throw new InvalidOperationException("观察者归约事务已经开始。");
+        }
+        scopeActive = true;
+    }
+
+    /// <summary>联合提交成功，释放旧态引用并复用写账容量；本归约器不直接发通知。</summary>
+    internal void CompleteCommitScope()
+    {
+        if (!scopeActive)
+        {
+            throw new InvalidOperationException("观察者归约事务尚未开始。");
+        }
+        ResetScope();
+    }
+
+    /// <summary>只撤销本事务实际触及的格、关系及观察者映射，恢复批初计数、区带和未结算集合。</summary>
+    internal void RollbackCommitScope()
+    {
+        if (!scopeActive)
+        {
+            return;
+        }
+
+        // 移除本次新增的格，再恢复原格，避免撤回阶段因恢复顺序而不必要地扩容。
+        foreach (KeyValuePair<HitUndoKey, ZoneHitKind?> change in undoHits)
+        {
+            if (!change.Value.HasValue)
+            {
+                undoPairs[change.Key.Pair].Record!.Hits.Remove(change.Key.Cell);
+            }
+        }
+        foreach (KeyValuePair<HitUndoKey, ZoneHitKind?> change in undoHits)
+        {
+            if (change.Value.HasValue)
+            {
+                undoPairs[change.Key.Pair].Record!.Hits[change.Key.Cell] = change.Value.Value;
+            }
+        }
+
+        // 恢复原观察者局部表内容及记录引用；本事务新建的记录没有旧值。
+        foreach (KeyValuePair<ObserverEntityKey, PairUndo> pair in undoPairs)
+        {
+            if (pair.Value.Record == null)
+            {
+                undoObservers[pair.Key.Observer]?.Remove(pair.Key.Entity);
+            }
+            if (!pair.Value.WasTouched)
+            {
+                touched.Remove(pair.Key);
+            }
+        }
+        foreach (KeyValuePair<ObserverEntityKey, PairUndo> pair in undoPairs)
+        {
+            PairUndo previous = pair.Value;
+            EntityRecord? record = previous.Record;
+            if (record != null)
+            {
+                record.VisibleHits = previous.VisibleHits;
+                record.PreloadHits = previous.PreloadHits;
+                record.PublishedBand = previous.PublishedBand;
+                undoObservers[pair.Key.Observer]![pair.Key.Entity] = record;
+            }
+            if (previous.WasTouched)
+            {
+                touched.Add(pair.Key);
+            }
+        }
+
+        // 观察者可能在同批清除后又建立，原局部表引用必须回到主映射。
+        foreach (KeyValuePair<ObserverHandle, Dictionary<EntityHandle, EntityRecord>?> previous in undoObservers)
+        {
+            if (previous.Value == null)
+            {
+                observers.Remove(previous.Key);
+            }
+        }
+        foreach (KeyValuePair<ObserverHandle, Dictionary<EntityHandle, EntityRecord>?> previous in undoObservers)
+        {
+            if (previous.Value != null)
+            {
+                observers[previous.Key] = previous.Value;
+            }
+        }
+        ResetScope();
+    }
+
+    private void ResetScope()
+    {
+        undoHits.Clear();
+        undoPairs.Clear();
+        undoObservers.Clear();
+        scopeActive = false;
+    }
+
+    private void RememberObserver(ObserverHandle observer)
+    {
+        if (!undoObservers.ContainsKey(observer))
+        {
+            observers.TryGetValue(observer, out Dictionary<EntityHandle, EntityRecord>? previous);
+            undoObservers.Add(observer, previous);
+        }
+    }
+
+    private PairUndo RememberPair(ObserverEntityKey key)
+    {
+        if (undoPairs.TryGetValue(key, out PairUndo previous))
+        {
+            return previous;
+        }
+        RememberObserver(key.Observer);
+        EntityRecord? record = null;
+        if (observers.TryGetValue(key.Observer, out Dictionary<EntityHandle, EntityRecord>? records))
+        {
+            records.TryGetValue(key.Entity, out record);
+        }
+        previous = new PairUndo(record, touched.Contains(key));
+        undoPairs.Add(key, previous);
+        return previous;
+    }
+
+    private void RememberHit(ObserverEntityKey key, EntityRecord entry, CellKey cell, ZoneHitKind? kind)
+    {
+        PairUndo previous = RememberPair(key);
+        if (ReferenceEquals(previous.Record, entry))
+        {
+            undoHits.TryAdd(new HitUndoKey(key, cell), kind);
+        }
+    }
 
     /// <summary>按已发布局部格结果装载某观察者×实体的批初基线；不产生通知，用于首次建立或版本断裂重建。</summary>
     public ZoneHitApplyStatus Establish(ObserverHandle observer, EntityHandle entity, ReadOnlySpan<CellHit> hits)
@@ -89,7 +263,12 @@ public sealed class ObserverZoneReducer
             }
             unique.Add(hit.Cell, hit.Kind);
         }
-        touched.Remove(new ObserverEntityKey(observer, entity));
+        ObserverEntityKey key = new ObserverEntityKey(observer, entity);
+        if (scopeActive)
+        {
+            RememberPair(key);
+        }
+        touched.Remove(key);
         if (unique.Count == 0)
         {
             if (observers.TryGetValue(observer, out Dictionary<EntityHandle, EntityRecord>? existing))
@@ -129,11 +308,16 @@ public sealed class ObserverZoneReducer
         {
             return ZoneHitApplyStatus.InvalidInput;
         }
+        ObserverEntityKey key = new ObserverEntityKey(delta.Observer, delta.Entity);
         if (!observers.TryGetValue(delta.Observer, out Dictionary<EntityHandle, EntityRecord>? records))
         {
             if (!delta.Added)
             {
                 return ZoneHitApplyStatus.Unchanged;
+            }
+            if (scopeActive)
+            {
+                RememberPair(key);
             }
             records = new Dictionary<EntityHandle, EntityRecord>();
             observers.Add(delta.Observer, records);
@@ -144,9 +328,17 @@ public sealed class ObserverZoneReducer
             {
                 if (records.Count == 0)
                 {
+                    if (scopeActive)
+                    {
+                        RememberObserver(delta.Observer);
+                    }
                     observers.Remove(delta.Observer);
                 }
                 return ZoneHitApplyStatus.Unchanged;
+            }
+            if (scopeActive)
+            {
+                RememberPair(key);
             }
             entry = new EntityRecord { PublishedBand = Zone.Hidden };
             records.Add(delta.Entity, entry);
@@ -159,12 +351,20 @@ public sealed class ObserverZoneReducer
                 {
                     return ZoneHitApplyStatus.Unchanged;
                 }
+                if (scopeActive)
+                {
+                    RememberHit(key, entry, delta.Cell, prior);
+                }
                 Decrement(entry, prior);
                 Increment(entry, delta.Kind);
                 entry.Hits[delta.Cell] = delta.Kind;
             }
             else
             {
+                if (scopeActive)
+                {
+                    RememberHit(key, entry, delta.Cell, null);
+                }
                 entry.Hits.Add(delta.Cell, delta.Kind);
                 Increment(entry, delta.Kind);
             }
@@ -175,10 +375,14 @@ public sealed class ObserverZoneReducer
             {
                 return ZoneHitApplyStatus.Unchanged;
             }
+            if (scopeActive)
+            {
+                RememberHit(key, entry, delta.Cell, prior);
+            }
             entry.Hits.Remove(delta.Cell);
             Decrement(entry, prior);
         }
-        touched.Add(new ObserverEntityKey(delta.Observer, delta.Entity));
+        touched.Add(key);
         return ZoneHitApplyStatus.Applied;
     }
 
@@ -188,6 +392,14 @@ public sealed class ObserverZoneReducer
         if (!IsValidObserver(observer))
         {
             return false;
+        }
+        if (scopeActive && observers.TryGetValue(observer, out Dictionary<EntityHandle, EntityRecord>? records))
+        {
+            RememberObserver(observer);
+            foreach (EntityHandle entity in records.Keys)
+            {
+                RememberPair(new ObserverEntityKey(observer, entity));
+            }
         }
         return observers.Remove(observer);
     }
@@ -221,6 +433,11 @@ public sealed class ObserverZoneReducer
         var changes = new List<ObserverZoneChange>(touched.Count);
         foreach (ObserverEntityKey key in touched)
         {
+            if (scopeActive)
+            {
+                // 结算消耗所有本次 touched，即使当前关系已被 ClearObserver 清除。
+                RememberPair(key);
+            }
             if (!observers.TryGetValue(key.Observer, out Dictionary<EntityHandle, EntityRecord>? records) ||
                 !records.TryGetValue(key.Entity, out EntityRecord? entry))
             {
