@@ -25,10 +25,7 @@ internal static partial class Program
     {
         WorldSession owner = new WorldSession(nextWorldId, 1);
         nextWorldId++;
-        DeadlineProviderKind actual = fault == "wrong-fish" && provider == DeadlineProviderKind.FishMMO
-            ? DeadlineProviderKind.Reference
-            : provider;
-        return new FaultWorld(new PublicAoiWorld(owner, actual, options), fault);
+        return new FaultWorld(new PublicAoiWorld(owner, DeadlineProviderKind.FishMMO, options), fault);
     }
 
     private static DeadlineHostOptions DefaultOptions()
@@ -351,24 +348,103 @@ internal static partial class Program
         Console.WriteLine("A24 provider " + DeadlineProviders.GetProviderId(provider) + " PASS checks=" + (checks - before));
     }
 
+    private static bool IsKnownFault(string fault)
+    {
+        switch (fault)
+        {
+            case "lookup-empty":
+            case "lookup-stale":
+            case "old-generation-alias":
+            case "bucket-bypass":
+            case "static-dynamic":
+            case "bulk-truncate":
+            case "early-notify":
+            case "duplicate-notify":
+            case "borrow-tamper":
+            case "reentrant-pollute":
+            case "reentrant-nested-tick":
+            case "reentrant-abort-drop":
+            case "callback-layer-immediate":
+            case "wrong-fish":
+            case "silent-fallback":
+            case "precision-layer-mismatch":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsKnownGroup(string group)
+    {
+        switch (group)
+        {
+            case "failure-boundary":
+            case "due-order":
+            case "static":
+            case "identity":
+            case "pose":
+            case "observer":
+            case "query":
+            case "notify":
+            case "callback-layer":
+            case "callback-fallback":
+            case "callback-create":
+            case "tick":
+            case "layer":
+            case "precision":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static int RejectUsage(string message)
+    {
+        Console.Error.WriteLine("A24 invalid arguments: " + message);
+        return 2;
+    }
+
     private static int Main(string[] args)
     {
         string fault = "none";
         string group = null;
+        bool faultSpecified = false;
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--assertions")
+            string argument = args[i];
+            if (argument == "--assertions")
             {
+                if (printAssertions)
+                {
+                    return RejectUsage("duplicate --assertions");
+                }
                 printAssertions = true;
             }
-            else if (args[i] == "--group" && i + 1 < args.Length)
+            else if (argument == "--group")
             {
+                if (group != null || i + 1 >= args.Length)
+                {
+                    return RejectUsage("--group requires one value");
+                }
                 group = args[++i];
+                if (!IsKnownGroup(group))
+                {
+                    return RejectUsage("unknown group: " + group);
+                }
+            }
+            else if ((argument == "none" || IsKnownFault(argument)) && !faultSpecified)
+            {
+                fault = argument;
+                faultSpecified = true;
             }
             else
             {
-                fault = args[i];
+                return RejectUsage("unexpected argument: " + argument);
             }
+        }
+        if (fault != "none" && group != null)
+        {
+            return RejectUsage("fault cannot be combined with --group");
         }
         if (fault == "none")
         {
@@ -376,12 +452,10 @@ internal static partial class Program
             {
                 if (group == null)
                 {
-                    RunProvider(DeadlineProviderKind.Reference);
                     RunProvider(DeadlineProviderKind.FishMMO);
                 }
                 else
                 {
-                    RunGroup(group, DeadlineProviderKind.Reference);
                     RunGroup(group, DeadlineProviderKind.FishMMO);
                 }
                 if (printAssertions)
@@ -391,7 +465,7 @@ internal static partial class Program
                         Console.WriteLine("ASSERT " + (i + 1) + " " + assertionLog[i]);
                     }
                 }
-                Console.WriteLine("A24 developer self-test PASS: " + checks + " assertions; providers=2; group=" + (group ?? "all"));
+                Console.WriteLine("A24 developer self-test PASS: " + checks + " assertions; providers=1; group=" + (group ?? "all"));
                 return 0;
             }
             catch (Exception exception)
@@ -400,9 +474,7 @@ internal static partial class Program
                 return 1;
             }
         }
-        DeadlineProviderKind negativeProvider = fault == "wrong-fish" || fault == "silent-fallback"
-            ? DeadlineProviderKind.FishMMO
-            : DeadlineProviderKind.Reference;
+        DeadlineProviderKind negativeProvider = DeadlineProviderKind.FishMMO;
         string expected = ExpectedLabel(fault);
         try
         {

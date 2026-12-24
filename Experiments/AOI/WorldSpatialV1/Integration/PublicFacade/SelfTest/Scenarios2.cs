@@ -303,6 +303,13 @@ internal static partial class Program
         Ok(ContainsHandle(cellMembers, e), "tick.publishedBucketConsistent");
 
         long versionBeforeAbort = world.PublishedVersion;
+        long nowBeforeAbort = world.NowTick;
+        DeadlineProviderKind kindBeforeAbort = world.ProviderKind;
+        string providerIdBeforeAbort = world.ProviderId;
+        EntityAppointment appointmentBeforeAbort;
+        Ok(world.TryGetAppointment(e, out appointmentBeforeAbort) &&
+            appointmentBeforeAbort.HasProviderTicket &&
+            appointmentBeforeAbort.Entity == e, "continuity.abortOldAppointmentIssued");
         HostEntitySnapshot snapBefore;
         Ok(world.TryGetPublishedEntity(e, out snapBefore), "tick.snapshotBeforeAbort");
         Ok(world.StageSetPosition(e, new Position(4, 0, 4)) == WriteStatus.Queued, "tick.stagePosition");
@@ -310,13 +317,15 @@ internal static partial class Program
         Ok(world.PendingStagedCount == 0 && world.PublishedVersion == versionBeforeAbort, "tick.abortNoVersionSideEffect");
         HostEntitySnapshot snapAfter;
         Ok(world.TryGetPublishedEntity(e, out snapAfter) && snapAfter.X == snapBefore.X, "tick.abortStateUnchanged");
-
-        if (provider == DeadlineProviderKind.FishMMO)
-        {
-            DueFallbackResult fallback = world.FallbackToReference();
-            Ok(fallback.Status == FallbackStatus.Rebuilt && fallback.ProviderId == DeadlineProviders.ReferenceProviderId, "tick.explicitFallbackRebuilt");
-            Ok(world.ProviderKind == DeadlineProviderKind.Reference && world.ProviderId == DeadlineProviders.ReferenceProviderId, "tick.fallbackProviderSwitched");
-        }
+        EntityAppointment appointmentAfterAbort;
+        Ok(world.TryGetAppointment(e, out appointmentAfterAbort) &&
+            appointmentAfterAbort == appointmentBeforeAbort &&
+            appointmentAfterAbort.HasProviderTicket, "continuity.abortOldAppointmentPreserved");
+        Ok(world.NowTick == nowBeforeAbort && world.PublishedVersion == versionBeforeAbort &&
+            snapAfter.X == snapBefore.X && snapAfter.Z == snapBefore.Z, "continuity.abortWorldUnchanged");
+        Ok(world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderKind == kindBeforeAbort &&
+            world.ProviderId == providerIdBeforeAbort &&
+            world.ProviderId == DeadlineProviders.GetProviderId(DeadlineProviderKind.FishMMO), "continuity.abortSameFishProvider");
 
         using (FaultWorld strict = NewWorld(provider, StrictOptions(120, 300, 500), fault))
         {

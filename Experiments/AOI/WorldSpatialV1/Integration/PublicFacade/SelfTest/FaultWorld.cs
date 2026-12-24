@@ -18,6 +18,9 @@ namespace A24SelfTest;
 /// <summary>测试侧可撤故障包装：正常时透传真实公共宿主；指定故障时在测试边界注入症状以验证断言能判红。</summary>
 internal sealed class FaultWorld : IAoiWorld, IDisposable
 {
+    // 显式无效观察哨兵：仅模拟错误观察值，不伪造 provider，也不使用已退休的 0 兼容值。
+    private static readonly DeadlineProviderKind invalidObservedProviderKind = (DeadlineProviderKind)(-1);
+    private const string InvalidObservedProviderId = "invalid-observed-provider";
     private readonly PublicAoiWorld inner;
     private readonly string fault;
     private readonly List<CallbackFailure> localFailures = new();
@@ -45,9 +48,11 @@ internal sealed class FaultWorld : IAoiWorld, IDisposable
 
     public long TicksPerSecond => inner.TicksPerSecond;
 
-    public DeadlineProviderKind ProviderKind => fault == "silent-fallback" ? DeadlineProviderKind.Reference : inner.ProviderKind;
+    public DeadlineProviderKind ProviderKind =>
+        fault == "wrong-fish" || fault == "silent-fallback" ? invalidObservedProviderKind : inner.ProviderKind;
 
-    public string ProviderId => fault == "silent-fallback" ? DeadlineProviders.ReferenceProviderId : inner.ProviderId;
+    public string ProviderId =>
+        fault == "wrong-fish" || fault == "silent-fallback" ? InvalidObservedProviderId : inner.ProviderId;
 
     public long NowTick => inner.NowTick;
 
@@ -317,11 +322,6 @@ internal sealed class FaultWorld : IAoiWorld, IDisposable
             return;
         }
         inner.AbortPending();
-    }
-
-    public DueFallbackResult FallbackToReference()
-    {
-        return inner.FallbackToReference();
     }
 
     public bool TryGetPublishedEntity(EntityHandle handle, out HostEntitySnapshot snapshot)
