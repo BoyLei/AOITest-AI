@@ -345,24 +345,11 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>提交一个已合并的坐标段：真实写入一次，姿态版本保留每次有效受理的增量。</summary>
         internal WriteStatus SetPosition(EntityHandle handle, Position position, int acceptedWriteCount)
         {
-            if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
-                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+            if (!transactionMode && !handles.TryResolveWritable(handle, out _))
             {
                 return WriteStatus.InvalidHandle;
             }
-            if (acceptedWriteCount <= 0 || !IsFinite(position))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            Touch(handle, in previous);
-            EntitySnapshot state = previous with
-            {
-                Position = position,
-                PoseVersion = previous.PoseVersion + acceptedWriteCount
-            };
-            stagedStates[handle] = state;
-            RecordPending(handle, MaintenanceReason.Position, true, state);
-            return WriteStatus.Queued;
+            return WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: false);
         }
 
         /// <summary>只替换有限单位四元数朝向；固定位置也推进姿态版本，并保留原坐标、体型与运动计划。</summary>
@@ -471,24 +458,43 @@ namespace WorldSpatial.V1.MovementInput
                 return invalidated;
             }
 
-            if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+            return WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: true);
+        }
+
+        /// <summary>先保留完整句柄的首写前像，再写入末坐标。仅实际重核要求撤销计划时清除运动信息。</summary>
+        private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount, bool clearMotion)
+        {
+            EntitySnapshot state;
             {
-                return WriteStatus.InvalidHandle;
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                // 借用期间不增删 stagedStates，也不调用外部代码。Touch 只向独立的 backup 表记账。
+                ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
+                if (Unsafe.IsNullRef(ref previous))
+#else
+                if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+#endif
+                {
+                    return WriteStatus.InvalidHandle;
+                }
+                if (acceptedWriteCount <= 0 || !IsFinite(position))
+                {
+                    return WriteStatus.InvalidInput;
+                }
+                Touch(handle, in previous);
+                state = previous with
+                {
+                    Position = position,
+                    PoseVersion = previous.PoseVersion + acceptedWriteCount,
+                    HasMotionPlan = !clearMotion && previous.HasMotionPlan,
+                    MotionPlan = clearMotion ? default : previous.MotionPlan
+                };
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                previous = state;
+#else
+                stagedStates[handle] = state;
+#endif
             }
-            if (acceptedWriteCount <= 0 || !IsFinite(position))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            Touch(handle, in previous);
-            EntitySnapshot state = previous with
-            {
-                Position = position,
-                PoseVersion = previous.PoseVersion + acceptedWriteCount,
-                HasMotionPlan = false,
-                MotionPlan = default
-            };
-            stagedStates[handle] = state;
-            RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
+            RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
             return WriteStatus.Queued;
         }
 
