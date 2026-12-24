@@ -15,8 +15,17 @@ public sealed class ObserverZoneReducer
     /// <summary>一个观察者×实体的局部有效关系及批初已发布区带。</summary>
     private sealed class EntityRecord
     {
+        public EntityRecord() : this(new Dictionary<CellKey, ZoneHitKind>())
+        {
+        }
+
+        public EntityRecord(Dictionary<CellKey, ZoneHitKind> hits)
+        {
+            Hits = hits;
+        }
+
         /// <summary>按格保存唯一粗区带类别，同格 V/U 互斥且不同层各算一格。</summary>
-        public Dictionary<CellKey, ZoneHitKind> Hits { get; } = new();
+        public Dictionary<CellKey, ZoneHitKind> Hits { get; }
 
         /// <summary>可见格有效命中数，只由 Hits 增删同步。</summary>
         public int VisibleHits { get; set; }
@@ -320,13 +329,18 @@ public sealed class ObserverZoneReducer
             records = new Dictionary<EntityHandle, EntityRecord>();
             observers.Add(observer, records);
         }
-        var entry = new EntityRecord();
+        // 单命中时直接接管本次校验新建的独占表。多命中沿用原路径，避免长期保留重复输入的预留容量。
+        bool singleHit = hits.Length == 1;
+        var entry = singleHit ? new EntityRecord(unique) : new EntityRecord();
         foreach (KeyValuePair<CellKey, ZoneHitKind> pair in unique)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverZoneReducer.290", 1);
 #endif
-            entry.Hits.Add(pair.Key, pair.Value);
+            if (!singleHit)
+            {
+                entry.Hits.Add(pair.Key, pair.Value);
+            }
             Increment(entry, pair.Value);
         }
         entry.PublishedBand = CurrentBand(entry);
