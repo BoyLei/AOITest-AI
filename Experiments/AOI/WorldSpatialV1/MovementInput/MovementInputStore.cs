@@ -218,7 +218,7 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>查询当前批内指定身份的待维护项；已合并时返回最新原因与真实值。</summary>
         public bool TryGetPending(EntityHandle handle, out PendingMaintenance item)
         {
-            if (pendingIndex.TryGetValue(handle, out int index))
+            if (pendingIndex.Count != 0 && pendingIndex.TryGetValue(handle, out int index))
             {
                 item = pending[index];
                 return true;
@@ -594,7 +594,7 @@ namespace WorldSpatial.V1.MovementInput
 
         private void RecordPending(EntityHandle handle, MaintenanceReason reason, bool alive, EntitySnapshot state)
         {
-            if (pendingIndex.TryGetValue(handle, out int index))
+            if (pendingIndex.Count != 0 && pendingIndex.TryGetValue(handle, out int index))
             {
                 PendingMaintenance previous = pending[index];
                 MaintenanceReason merged = (int)reason > (int)previous.Reason ? reason : previous.Reason;
