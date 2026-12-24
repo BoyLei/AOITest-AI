@@ -1,12 +1,13 @@
 using System;
+using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
 
 namespace WorldSpatial.V1.StaticObservers
 {
     /// <summary>
-    /// 解析零原点的世界 XZ 静态网格，仅负责点、闭格域和单格世界包围盒之间的坐标换算。
-    /// 不读取实体、观察者或成员，不执行视域分类。
+    /// 解析零原点的世界 XZ 静态网格及单视域的粗关注格。
+    /// 只做格坐标与外部只读 footprint 分类，不读取实体、观察者或成员，不执行三维精判。
     /// </summary>
     public static class StaticCellResolver
     {
@@ -79,6 +80,66 @@ namespace WorldSpatial.V1.StaticObservers
             }
 
             rect = new ViewRect(minX, minZ, maxX, maxZ);
+            return true;
+        }
+
+        /// <summary>
+        /// 解析一个闭合粗视域内的静态关注格。非矩形 footprint 只排除明确 Outside 的格；
+        /// Inside、Boundary 或无法证明全外的结果均保留，null 表示闭矩形。
+        /// 只解析世界 XZ，不判定实体真实形状和 Y，不做可见/预载差集。
+        /// destination 是调用方独占的可复用工作集合，不可传入已提交集合；
+        /// 每次清空旧工作内容，输入或候选域不可表示时返回 false，分类器异常传播。
+        /// 失败或异常时保留空工作集合，不输出部分结果。
+        /// </summary>
+        public static bool TryResolveRegion(ViewRect rect, IViewFootprint? footprint, double cellWidth,
+            HashSet<CellKey> destination)
+        {
+            ArgumentNullException.ThrowIfNull(destination);
+            destination.Clear();
+            if (!TryGetClosedRange(rect, cellWidth, out CellKey minCell, out CellKey maxCell) ||
+                !TryGetCellRect(minCell, cellWidth, out _) || !TryGetCellRect(maxCell, cellWidth, out _))
+            {
+                return false;
+            }
+
+            long xCount = (long)maxCell.X - minCell.X + 1;
+            long zCount = (long)maxCell.Z - minCell.Z + 1;
+            if (xCount > int.MaxValue / zCount)
+            {
+                return false;
+            }
+
+            try
+            {
+                // 使用 long 迭代闭格域，int.MaxValue 的最后一格不会发生回绕。
+                for (long z = minCell.Z; z <= maxCell.Z; z++)
+                {
+                    for (long x = minCell.X; x <= maxCell.X; x++)
+                    {
+                        CellKey cell = new CellKey(IndexLayer.Static, (int)x, (int)z);
+                        if (footprint is not null)
+                        {
+                            if (!TryGetCellRect(cell, cellWidth, out ViewRect cellRect))
+                            {
+                                destination.Clear();
+                                return false;
+                            }
+                            if (footprint.ClassifyCell(cellRect) == RegionCellRelation.Outside)
+                            {
+                                continue;
+                            }
+                        }
+
+                        destination.Add(cell);
+                    }
+                }
+            }
+            catch
+            {
+                destination.Clear();
+                throw;
+            }
+
             return true;
         }
     }
