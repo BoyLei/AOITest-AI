@@ -373,6 +373,13 @@ public sealed class ObserverChangeDispatcher
     /// <summary>同批合并发布净成员增删与订阅变化：仅出每观察者一条净局部成员流，连续未知格差只读进入格，不重扫未变格，不做区带归约。</summary>
     public MemberDispatchStatus ApplyVersion(long version, ReadOnlySpan<CellMemberDelta> deltas, ReadOnlySpan<ObserverSubscriptionUpdate> subscriptionUpdates)
     {
+        return ApplyVersionCore(version, deltas, subscriptionUpdates, frozenSubscriptions: false);
+    }
+
+    /// <summary>仅当宿主独占本批订阅且快照源读取版本时不会调用外部代码，才可复用已校验的进入格。</summary>
+    internal MemberDispatchStatus ApplyVersionCore(long version, ReadOnlySpan<CellMemberDelta> deltas,
+        ReadOnlySpan<ObserverSubscriptionUpdate> subscriptionUpdates, bool frozenSubscriptions)
+    {
         if (notifying || readingSnapshot)
         {
             return MemberDispatchStatus.Reentrant;
@@ -389,7 +396,7 @@ public sealed class ObserverChangeDispatcher
         {
             return MemberDispatchStatus.InvalidInput;
         }
-        Dictionary<ObserverHandle, ObserverSubscriptionUpdate> updates = new();
+        Dictionary<ObserverHandle, (ObserverSubscriptionUpdate Update, List<CellKey>? Entering)> updates = new();
         for (int i = 0; i < subscriptionUpdates.Length; i++)
         {
 #if C2_ATOMIC_TEST
@@ -408,6 +415,7 @@ public sealed class ObserverChangeDispatcher
             {
                 return MemberDispatchStatus.InvalidInput;
             }
+            List<CellKey>? validatedEntering = null;
             if (observers.TryGetValue(update.Observer, out ObserverState? existing))
             {
                 Dictionary<CellKey, SubscriptionCellChange> transitions = ComputeTransitions(existing, update.Cells);
@@ -415,12 +423,16 @@ public sealed class ObserverChangeDispatcher
                 {
                     return MemberDispatchStatus.InvalidInput;
                 }
+                if (frozenSubscriptions && existing.Version == version - 1)
+                {
+                    validatedEntering = CollectEnteringCells(transitions);
+                }
             }
             else if (update.Diff is not null && update.Diff.Count != 0)
             {
                 return MemberDispatchStatus.InvalidInput;
             }
-            updates.Add(update.Observer, update);
+            updates.Add(update.Observer, (update, validatedEntering));
         }
         List<ObserverHandle> handles = new(observers.Keys);
 #if C2_ATOMIC_TEST
@@ -444,7 +456,8 @@ public sealed class ObserverChangeDispatcher
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
 #endif
-            bool hasUpdate = updates.TryGetValue(handle, out ObserverSubscriptionUpdate update);
+            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate);
+            ObserverSubscriptionUpdate update = preparedUpdate.Update;
             ObserverState? old = observers.TryGetValue(handle, out ObserverState? found) ? found : null;
             if (old is not null)
             {
@@ -479,9 +492,8 @@ public sealed class ObserverChangeDispatcher
                 {
                     if (hasUpdate)
                     {
-                        SubscriptionCellSet cells = update.Cells!;
-                        Dictionary<CellKey, SubscriptionCellChange> transitions = ComputeTransitions(old, cells);
-                        List<CellKey> entering = CollectEnteringCells(transitions);
+                        List<CellKey> entering = preparedUpdate.Entering
+                            ?? CollectEnteringCells(ComputeTransitions(old, update.Cells!));
                         if (entering.Count > 0)
                         {
                             if (snapshotVersion != version)
@@ -530,7 +542,8 @@ public sealed class ObserverChangeDispatcher
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
 #endif
-            bool hasUpdate = updates.TryGetValue(handle, out ObserverSubscriptionUpdate update);
+            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate);
+            ObserverSubscriptionUpdate update = preparedUpdate.Update;
             if (observers.TryGetValue(handle, out ObserverState? old))
             {
                 if (old.Version > version)

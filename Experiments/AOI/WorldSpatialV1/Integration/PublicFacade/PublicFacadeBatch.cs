@@ -1016,7 +1016,7 @@ public sealed partial class DeadlineAoiHost
         CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
             ? Array.Empty<CellMemberDelta>()
             : BuildMemberDeltas(changes);
-        MemberDispatchStatus dispatch = dispatcher.ApplyVersion(version, deltas, pendingUpdates.ToArray());
+        MemberDispatchStatus dispatch = dispatcher.ApplyVersionCore(version, deltas, pendingUpdates.ToArray(), frozenSubscriptions: true);
         if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
         {
             observerSyncFailures++;
