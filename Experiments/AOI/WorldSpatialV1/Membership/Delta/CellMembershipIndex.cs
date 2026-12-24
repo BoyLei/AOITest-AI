@@ -12,6 +12,44 @@ namespace WorldSpatial.V1.Membership.Delta;
 /// </summary>
 public sealed class CellMembershipIndex
 {
+    /// <summary>成员事务单条真实写入的逆操作类别。</summary>
+    private enum MembershipUndoKind : byte
+    {
+        /// <summary>本次写入新建桶字典项，撤销时移除该项。</summary>
+        BucketCreated,
+        /// <summary>本次写入向桶加入成员，撤销时从同一桶移除。</summary>
+        BucketMemberAdded,
+        /// <summary>本次写入从桶移除成员，撤销时向同一桶加回。</summary>
+        BucketMemberRemoved,
+        /// <summary>本次写入因桶清空移除字典项，撤销时恢复同一桶引用。</summary>
+        BucketRemoved,
+        /// <summary>本次写入向正向成员集合加入格，撤销时从同一集合移除。</summary>
+        ForwardCellAdded,
+        /// <summary>本次写入从正向成员集合移除格，撤销时向同一集合加回。</summary>
+        ForwardCellRemoved,
+        /// <summary>本次写入创建正向成员字典项，撤销时移除该项。</summary>
+        ForwardEntryCreated,
+        /// <summary>本次写入移除正向成员字典项，撤销时恢复同一集合引用。</summary>
+        ForwardEntryRemoved
+    }
+
+    /// <summary>成员事务中一次真实写入的可回收逆操作记录，只保存完整句柄、格键与真实集合引用。</summary>
+    private struct MembershipUndoEntry
+    {
+        public MembershipUndoKind Kind;
+        public EntityHandle Entity;
+        public CellKey Cell;
+        public HashSet<EntityHandle>? Bucket;
+        public HashSet<CellKey>? Forward;
+    }
+
+    /// <summary>单槽世代水位的首写前像：是否曾存在及原世代。</summary>
+    private struct WatermarkBackup
+    {
+        public bool Existed;
+        public long Generation;
+    }
+
     private readonly WorldSession owner;
     private readonly Dictionary<CellKey, HashSet<EntityHandle>> buckets = new();
     private readonly Dictionary<EntityHandle, HashSet<CellKey>> memberships = new();
@@ -20,6 +58,18 @@ public sealed class CellMembershipIndex
     private readonly HashSet<CellKey> scratchTarget = new();
     private readonly List<CellKey> scratchAdded = new();
     private readonly List<CellKey> scratchRemoved = new();
+    private readonly List<MembershipUndoEntry> transactionUndo = new();
+    private readonly Dictionary<int, WatermarkBackup> watermarkBackups = new();
+    private bool membershipTransactionActive;
+    private long transactionVersion;
+    private long transactionBucketAdds;
+    private long transactionBucketRemoves;
+    private long transactionBucketVisits;
+
+#if C2_ATOMIC_TEST
+    /// <summary>仅供测试在单个真实桶写入开始前请求拒绝；返回 true 时当前调用以 Conflict 拒绝，已发生的真实写入留待显式回滚。</summary>
+    internal Func<CellKey, EntityHandle, bool>? BeforeBucketWrite { get; set; }
+#endif
 
     /// <summary>创建仅属于指定世界会话的成员索引，初始为空版本。</summary>
     public CellMembershipIndex(WorldSession owner)
@@ -52,6 +102,65 @@ public sealed class CellMembershipIndex
     /// <summary>单格读取定位桶的累计探测次数；每次合法单格读取增加一，用于核对未扫描全场。</summary>
     public long BucketVisits { get; private set; }
 
+    /// <summary>开启本索引局部成员事务；已有活动事务时抛异常拒绝，普通无事务调用保持原行为。</summary>
+    internal void BeginMembershipTransaction()
+    {
+        if (membershipTransactionActive)
+        {
+            throw new InvalidOperationException("成员事务已处于活动状态。");
+        }
+        membershipTransactionActive = true;
+        transactionUndo.Clear();
+        watermarkBackups.Clear();
+        transactionVersion = Version;
+        transactionBucketAdds = BucketAdds;
+        transactionBucketRemoves = BucketRemoves;
+        transactionBucketVisits = BucketVisits;
+    }
+
+    /// <summary>提交当前局部成员事务并丢弃逆操作账；无活动事务时抛异常拒绝。</summary>
+    internal void CompleteMembershipTransaction()
+    {
+        if (!membershipTransactionActive)
+        {
+            throw new InvalidOperationException("没有活动的成员事务可完成。");
+        }
+        membershipTransactionActive = false;
+        transactionUndo.Clear();
+        watermarkBackups.Clear();
+    }
+
+    /// <summary>逆序撤销当前事务的真实桶、正向集合、水位与四计数写入；无活动事务时抛异常拒绝。</summary>
+    internal void RollbackMembershipTransaction()
+    {
+        if (!membershipTransactionActive)
+        {
+            throw new InvalidOperationException("没有活动的成员事务可回滚。");
+        }
+        for (int i = transactionUndo.Count - 1; i >= 0; i--)
+        {
+            UndoMembershipWrite(transactionUndo[i]);
+        }
+        foreach (KeyValuePair<int, WatermarkBackup> item in watermarkBackups)
+        {
+            if (item.Value.Existed)
+            {
+                generationWatermarks[item.Key] = item.Value.Generation;
+            }
+            else
+            {
+                generationWatermarks.Remove(item.Key);
+            }
+        }
+        Version = transactionVersion;
+        BucketAdds = transactionBucketAdds;
+        BucketRemoves = transactionBucketRemoves;
+        BucketVisits = transactionBucketVisits;
+        membershipTransactionActive = false;
+        transactionUndo.Clear();
+        watermarkBackups.Clear();
+    }
+
     /// <summary>
     /// 把实体正式格集合原子更新为目标集合，只对差量新增与移除写真实桶；
     /// 校验失败时索引、版本、计数和桶均保持调用前完整状态。
@@ -76,53 +185,50 @@ public sealed class CellMembershipIndex
         int removedCount = scratchRemoved.Count;
         if (addedCount == 0 && removedCount == 0)
         {
-            generationWatermarks[entity.Slot] = entity.Generation;
+            WriteWatermark(entity);
             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
         }
         for (int i = 0; i < scratchRemoved.Count; i++)
         {
-            CellKey cell = scratchRemoved[i];
-            HashSet<EntityHandle> bucket = buckets[cell];
-            if (!bucket.Remove(entity))
+            if (!TryRemoveBucketMember(entity, scratchRemoved[i]))
             {
-                throw new InvalidOperationException("当前正式成员与反向桶不一致。");
-            }
-            if (bucket.Count == 0)
-            {
-                buckets.Remove(cell);
+                return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
             }
         }
         for (int i = 0; i < scratchAdded.Count; i++)
         {
-            CellKey cell = scratchAdded[i];
-            if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? bucket))
+            if (!TryAddBucketMember(entity, scratchAdded[i]))
             {
-                bucket = new HashSet<EntityHandle>();
-                buckets.Add(cell, bucket);
-            }
-            if (!bucket.Add(entity))
-            {
-                throw new InvalidOperationException("当前正式成员与反向桶不一致。");
+                return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
             }
         }
         HashSet<CellKey> current = hadMembership && oldCells is not null ? oldCells : new HashSet<CellKey>();
         for (int i = 0; i < scratchRemoved.Count; i++)
         {
-            current.Remove(scratchRemoved[i]);
+            CellKey cell = scratchRemoved[i];
+            current.Remove(cell);
+            RecordUndo(MembershipUndoKind.ForwardCellRemoved, entity, cell, null, current);
         }
         for (int i = 0; i < scratchAdded.Count; i++)
         {
-            current.Add(scratchAdded[i]);
+            CellKey cell = scratchAdded[i];
+            current.Add(cell);
+            RecordUndo(MembershipUndoKind.ForwardCellAdded, entity, cell, null, current);
         }
         if (current.Count == 0)
         {
             memberships.Remove(entity);
+            RecordUndo(MembershipUndoKind.ForwardEntryRemoved, entity, default, null, current);
         }
         else
         {
             memberships[entity] = current;
+            if (!hadMembership)
+            {
+                RecordUndo(MembershipUndoKind.ForwardEntryCreated, entity, default, null, current);
+            }
         }
-        generationWatermarks[entity.Slot] = entity.Generation;
+        WriteWatermark(entity);
         BucketAdds += addedCount;
         BucketRemoves += removedCount;
         Version++;
@@ -145,24 +251,20 @@ public sealed class CellMembershipIndex
         }
         if (!memberships.TryGetValue(entity, out HashSet<CellKey>? existing))
         {
-            generationWatermarks[entity.Slot] = entity.Generation;
+            WriteWatermark(entity);
             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
         }
         int removedCount = existing.Count;
         foreach (CellKey cell in existing)
         {
-            HashSet<EntityHandle> bucket = buckets[cell];
-            if (!bucket.Remove(entity))
+            if (!TryRemoveBucketMember(entity, cell))
             {
-                throw new InvalidOperationException("当前正式成员与反向桶不一致。");
-            }
-            if (bucket.Count == 0)
-            {
-                buckets.Remove(cell);
+                return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
             }
         }
         memberships.Remove(entity);
-        generationWatermarks[entity.Slot] = entity.Generation;
+        RecordUndo(MembershipUndoKind.ForwardEntryRemoved, entity, default, null, existing);
+        WriteWatermark(entity);
         BucketRemoves += removedCount;
         Version++;
         return new MembershipUpdate(Version, MembershipChangeStatus.Applied, 0, removedCount);
@@ -195,6 +297,119 @@ public sealed class CellMembershipIndex
             written++;
         }
         return new CellReadResult(CellReadStatus.Complete, required, written, Version);
+    }
+
+    /// <summary>从真实反向桶移除一个成员并记录实际写入逆操作；测试钩子可在写入前请求拒绝。</summary>
+    private bool TryRemoveBucketMember(EntityHandle entity, CellKey cell)
+    {
+#if C2_ATOMIC_TEST
+        if (BeforeBucketWrite is not null && BeforeBucketWrite(cell, entity))
+        {
+            return false;
+        }
+#endif
+        HashSet<EntityHandle> bucket = buckets[cell];
+        if (!bucket.Remove(entity))
+        {
+            throw new InvalidOperationException("当前正式成员与反向桶不一致。");
+        }
+        RecordUndo(MembershipUndoKind.BucketMemberRemoved, entity, cell, bucket, null);
+        if (bucket.Count == 0)
+        {
+            buckets.Remove(cell);
+            RecordUndo(MembershipUndoKind.BucketRemoved, entity, cell, bucket, null);
+        }
+        return true;
+    }
+
+    /// <summary>向真实反向桶加入一个成员并记录实际写入逆操作；测试钩子可在写入前请求拒绝。</summary>
+    private bool TryAddBucketMember(EntityHandle entity, CellKey cell)
+    {
+#if C2_ATOMIC_TEST
+        if (BeforeBucketWrite is not null && BeforeBucketWrite(cell, entity))
+        {
+            return false;
+        }
+#endif
+        if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? bucket))
+        {
+            bucket = new HashSet<EntityHandle>();
+            buckets.Add(cell, bucket);
+            RecordUndo(MembershipUndoKind.BucketCreated, entity, cell, bucket, null);
+        }
+        if (!bucket.Add(entity))
+        {
+            throw new InvalidOperationException("当前正式成员与反向桶不一致。");
+        }
+        RecordUndo(MembershipUndoKind.BucketMemberAdded, entity, cell, bucket, null);
+        return true;
+    }
+
+    /// <summary>事务活动时记录一次已成功真实写入的逆操作；普通无事务调用不写账。</summary>
+    private void RecordUndo(MembershipUndoKind kind, EntityHandle entity, CellKey cell,
+        HashSet<EntityHandle>? bucket, HashSet<CellKey>? forward)
+    {
+        if (!membershipTransactionActive)
+        {
+            return;
+        }
+        transactionUndo.Add(new MembershipUndoEntry
+        {
+            Kind = kind,
+            Entity = entity,
+            Cell = cell,
+            Bucket = bucket,
+            Forward = forward
+        });
+    }
+
+    /// <summary>写入槽世代水位；事务中首次触及该槽时保存原存在性与原世代。</summary>
+    private void WriteWatermark(EntityHandle entity)
+    {
+        if (membershipTransactionActive && !watermarkBackups.ContainsKey(entity.Slot))
+        {
+            bool existed = generationWatermarks.TryGetValue(entity.Slot, out long generation);
+            watermarkBackups.Add(entity.Slot, new WatermarkBackup
+            {
+                Existed = existed,
+                Generation = generation
+            });
+        }
+        generationWatermarks[entity.Slot] = entity.Generation;
+    }
+
+    /// <summary>按实际写入逆序执行一条成员事务逆操作，保持原集合引用与字典存在性。</summary>
+    private void UndoMembershipWrite(MembershipUndoEntry entry)
+    {
+        switch (entry.Kind)
+        {
+            case MembershipUndoKind.BucketCreated:
+                buckets.Remove(entry.Cell);
+                break;
+            case MembershipUndoKind.BucketMemberAdded:
+                entry.Bucket!.Remove(entry.Entity);
+                break;
+            case MembershipUndoKind.BucketMemberRemoved:
+                entry.Bucket!.Add(entry.Entity);
+                break;
+            case MembershipUndoKind.BucketRemoved:
+                buckets.Add(entry.Cell, entry.Bucket!);
+                break;
+            case MembershipUndoKind.ForwardCellAdded:
+                entry.Forward!.Remove(entry.Cell);
+                break;
+            case MembershipUndoKind.ForwardCellRemoved:
+                entry.Forward!.Add(entry.Cell);
+                break;
+            case MembershipUndoKind.ForwardEntryCreated:
+                memberships.Remove(entry.Entity);
+                break;
+            case MembershipUndoKind.ForwardEntryRemoved:
+                memberships.Add(entry.Entity, entry.Forward!);
+                break;
+            default:
+                throw new InvalidOperationException("未知成员事务逆操作。");
+        }
     }
 
     /// <summary>校验世代水位；旧代或同槽旧代仍有正式成员时拒绝且不修改状态。</summary>
