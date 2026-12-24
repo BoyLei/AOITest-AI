@@ -180,7 +180,7 @@ public sealed class CellMembershipIndex
         {
             return new MembershipUpdate(Version, MembershipChangeStatus.InvalidHandle, 0, 0);
         }
-        if (!TryValidateGeneration(entity, out MembershipChangeStatus failure))
+        if (!TryValidateGeneration(entity, out WatermarkBackup previous, out MembershipChangeStatus failure))
         {
             return new MembershipUpdate(Version, failure, 0, 0);
         }
@@ -194,7 +194,7 @@ public sealed class CellMembershipIndex
         int removedCount = scratchRemoved.Count;
         if (addedCount == 0 && removedCount == 0)
         {
-            WriteWatermark(entity);
+            WriteWatermark(entity, previous);
             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
         }
         for (int i = 0; i < scratchRemoved.Count; i++)
@@ -249,7 +249,7 @@ public sealed class CellMembershipIndex
                 RecordUndo(MembershipUndoKind.ForwardEntryCreated, entity, default, null, current);
             }
         }
-        WriteWatermark(entity);
+        WriteWatermark(entity, previous);
         BucketAdds += addedCount;
         BucketRemoves += removedCount;
         Version++;
@@ -266,13 +266,13 @@ public sealed class CellMembershipIndex
         {
             return new MembershipUpdate(Version, MembershipChangeStatus.InvalidHandle, 0, 0);
         }
-        if (!TryValidateGeneration(entity, out MembershipChangeStatus failure))
+        if (!TryValidateGeneration(entity, out WatermarkBackup previous, out MembershipChangeStatus failure))
         {
             return new MembershipUpdate(Version, failure, 0, 0);
         }
         if (!memberships.TryGetValue(entity, out HashSet<CellKey>? existing))
         {
-            WriteWatermark(entity);
+            WriteWatermark(entity, previous);
             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
         }
         int removedCount = existing.Count;
@@ -288,7 +288,7 @@ public sealed class CellMembershipIndex
         }
         memberships.Remove(entity);
         RecordUndo(MembershipUndoKind.ForwardEntryRemoved, entity, default, null, existing);
-        WriteWatermark(entity);
+        WriteWatermark(entity, previous);
         BucketRemoves += removedCount;
         Version++;
         return new MembershipUpdate(Version, MembershipChangeStatus.Applied, 0, removedCount);
@@ -307,6 +307,15 @@ public sealed class CellMembershipIndex
         BucketVisits++;
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06", 1);
+        // 合法读请求含空桶和容量不足。独立前缀避免重复计入原有 Bucket 汇总。
+        X07StructureDiagnostics.Count(cell.Layer switch
+        {
+            IndexLayer.Static => "Layer.A06.Read.Static",
+            IndexLayer.Fine => "Layer.A06.Read.Fine",
+            IndexLayer.Coarse => "Layer.A06.Read.Coarse",
+            IndexLayer.Large => "Layer.A06.Read.Large",
+            _ => "Layer.A06.Read.Other"
+        }, 1);
 #endif
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Read.A06WriteOrQueryLookup", 1);
@@ -355,6 +364,15 @@ public sealed class CellMembershipIndex
         RecordUndo(MembershipUndoKind.BucketMemberRemoved, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
+        // 只计成功修改的桶成员，事务回滚不扣减。独立前缀避免重复计入原有 Bucket 汇总。
+        X07StructureDiagnostics.Count(cell.Layer switch
+        {
+            IndexLayer.Static => "Layer.A06.Remove.Static",
+            IndexLayer.Fine => "Layer.A06.Remove.Fine",
+            IndexLayer.Coarse => "Layer.A06.Remove.Coarse",
+            IndexLayer.Large => "Layer.A06.Remove.Large",
+            _ => "Layer.A06.Remove.Other"
+        }, 1);
 #endif
         if (bucket.Count == 0)
         {
@@ -395,6 +413,15 @@ public sealed class CellMembershipIndex
         RecordUndo(MembershipUndoKind.BucketMemberAdded, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
+        // 只计成功修改的桶成员，事务回滚不扣减。独立前缀避免重复计入原有 Bucket 汇总。
+        X07StructureDiagnostics.Count(cell.Layer switch
+        {
+            IndexLayer.Static => "Layer.A06.Add.Static",
+            IndexLayer.Fine => "Layer.A06.Add.Fine",
+            IndexLayer.Coarse => "Layer.A06.Add.Coarse",
+            IndexLayer.Large => "Layer.A06.Add.Large",
+            _ => "Layer.A06.Add.Other"
+        }, 1);
 #endif
         return true;
     }
@@ -420,17 +447,16 @@ public sealed class CellMembershipIndex
 #endif
     }
 
-    /// <summary>写入槽世代水位；事务中首次触及该槽时保存原存在性与原世代。</summary>
-    private void WriteWatermark(EntityHandle entity)
+    /// <summary>仅新槽或升代写水位；事务内首次实际写入时保留校验读到的原值。</summary>
+    private void WriteWatermark(EntityHandle entity, WatermarkBackup previous)
     {
+        if (previous.Existed && previous.Generation == entity.Generation)
+        {
+            return;
+        }
         if (membershipTransactionActive && !watermarkBackups.ContainsKey(entity.Slot))
         {
-            bool existed = generationWatermarks.TryGetValue(entity.Slot, out long generation);
-            watermarkBackups.Add(entity.Slot, new WatermarkBackup
-            {
-                Existed = existed,
-                Generation = generation
-            });
+            watermarkBackups.Add(entity.Slot, previous);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.MembershipWatermark", 1);
 #endif
@@ -472,11 +498,17 @@ public sealed class CellMembershipIndex
         }
     }
 
-    /// <summary>校验世代水位；旧代或同槽旧代仍有正式成员时拒绝且不修改状态。</summary>
-    private bool TryValidateGeneration(EntityHandle entity, out MembershipChangeStatus failure)
+    /// <summary>校验并返回槽的写前水位；旧代或同槽旧代仍有正式成员时拒绝且不修改状态。</summary>
+    private bool TryValidateGeneration(EntityHandle entity, out WatermarkBackup previous, out MembershipChangeStatus failure)
     {
         failure = MembershipChangeStatus.Applied;
-        if (!generationWatermarks.TryGetValue(entity.Slot, out long watermark))
+        bool existed = generationWatermarks.TryGetValue(entity.Slot, out long watermark);
+        previous = new WatermarkBackup
+        {
+            Existed = existed,
+            Generation = watermark
+        };
+        if (!existed)
         {
             return true;
         }

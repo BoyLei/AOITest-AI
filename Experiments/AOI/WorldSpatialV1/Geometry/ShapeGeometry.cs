@@ -77,7 +77,6 @@ public static class ShapeGeometry
     {
         ValidateShape(shape);
         ValidatePosition(origin, nameof(origin));
-        ValidateOrientation(orientation);
         Rotation normalized = Normalize(orientation);
         Position center = GeometryMath.Add(origin, RotateNormalized(normalized, shape.LocalCenter));
         switch (shape.Kind)
