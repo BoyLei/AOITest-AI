@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
 
-// 仅允许正式A24消费准备阶段已物化的内部订阅格，不扩大外部API。
+// 仅允许真实A23/A24宿主消费内部提交账及已物化订阅格。
+[assembly: InternalsVisibleTo("WorldSpatial.A23")]
 [assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.ObserverSubscriptions;
@@ -21,7 +23,23 @@ public sealed class ObserverSubscriptionRegistry
     private readonly List<ObserverSlot> slots = new();
     private readonly List<int> freeSlots = new();
     private readonly List<EntityHandle> readBuffer = new();
+    private readonly Dictionary<int, long> generationWatermarks = new();
+    private readonly Dictionary<int, ObserverSlot> slotUndo = new();
+    private readonly List<(int Index, bool Added)> freeUndo = new();
+    private readonly Dictionary<ObserverSlot, long> slotVersionUndo = new();
+    private readonly Dictionary<(ObserverSlot Slot, CellKey Cell), CellUndo> cellUndo = new();
+    private readonly Dictionary<(HashSet<EntityHandle> Members, EntityHandle Entity), bool> memberUndo = new();
+    private readonly Dictionary<(ObserverSlot Slot, EntityHandle Entity), RecordUndo> recordUndo = new();
+    private readonly List<PendingNotice> pendingNotices = new();
     private int observerCount;
+    private bool scopeActive;
+    private bool completing;
+    private int oldSlotCount;
+    private int oldObserverCount;
+    private long oldVersion;
+    private long oldCellMemberReads;
+    private long oldFullRebuilds;
+    private long oldBatchCount;
 
     /// <summary>绑定本世界会话、粗格宽/层、格成员只读源及实体存活判定；无效构造参数立即拒绝。</summary>
     public ObserverSubscriptionRegistry(WorldSession owner, double cellWidth, ICellMemberSource memberSource,
@@ -56,6 +74,237 @@ public sealed class ObserverSubscriptionRegistry
     public long BatchCount { get; private set; }
 
     public event ObserverZoneBatchHandler? BatchCommitted;
+
+    /// <summary>在宿主联合写事务中只记录真实首写，不复制未触及的槽、桶或实体。</summary>
+    internal void BeginCommitScope()
+    {
+        if (scopeActive || completing)
+        {
+            throw new InvalidOperationException("观察者订阅事务当前不可开始。");
+        }
+        scopeActive = true;
+        oldSlotCount = slots.Count;
+        oldObserverCount = observerCount;
+        oldVersion = Version;
+        oldCellMemberReads = CellMemberReads;
+        oldFullRebuilds = FullRebuilds;
+        oldBatchCount = BatchCount;
+    }
+
+    /// <summary>宿主整体成功后释放撤销账；任何观察者事件均发生在已提交之后。</summary>
+    internal void CompleteCommitScope()
+    {
+        if (!scopeActive)
+        {
+            throw new InvalidOperationException("没有待完成的观察者订阅事务。");
+        }
+        ResetUndo();
+        completing = true;
+        Exception? firstError = null;
+        try
+        {
+            foreach (PendingNotice notice in pendingNotices)
+            {
+                if (!TryResolveAlive(notice.Observer, out _))
+                {
+                    continue;
+                }
+                try
+                {
+                    Notify(notice.Observer, notice.Version, notice.Changes);
+                }
+                catch (Exception error)
+                {
+                    firstError ??= error;
+                }
+            }
+        }
+        finally
+        {
+            pendingNotices.Clear();
+            completing = false;
+        }
+        if (firstError is not null)
+        {
+            ExceptionDispatchInfo.Capture(firstError).Throw();
+        }
+    }
+
+    /// <summary>恢复实际变动的槽引用、关注格、成员、命中数和计数；已发代次水位不回拨。</summary>
+    internal void RollbackCommitScope()
+    {
+        if (!scopeActive)
+        {
+            return;
+        }
+        foreach (KeyValuePair<(HashSet<EntityHandle> Members, EntityHandle Entity), bool> item in memberUndo)
+        {
+            if (item.Value)
+            {
+                item.Key.Members.Add(item.Key.Entity);
+            }
+            else
+            {
+                item.Key.Members.Remove(item.Key.Entity);
+            }
+        }
+        foreach (KeyValuePair<(ObserverSlot Slot, EntityHandle Entity), RecordUndo> item in recordUndo)
+        {
+            if (item.Value.Exists)
+            {
+                item.Key.Slot.Records[item.Key.Entity] = item.Value.Hits;
+            }
+            else
+            {
+                item.Key.Slot.Records.Remove(item.Key.Entity);
+            }
+        }
+        foreach (KeyValuePair<(ObserverSlot Slot, CellKey Cell), CellUndo> item in cellUndo)
+        {
+            ObserverSlot slot = item.Key.Slot;
+            CellKey cell = item.Key.Cell;
+            if (item.Value.Members is null)
+            {
+                slot.CellMembers.Remove(cell);
+            }
+            else
+            {
+                slot.CellMembers[cell] = item.Value.Members;
+            }
+            RestoreCellFlag(slot.VisibleCells, cell, item.Value.Visible);
+            RestoreCellFlag(slot.PreloadOnlyCells, cell, item.Value.Preload);
+        }
+        foreach (KeyValuePair<ObserverSlot, long> item in slotVersionUndo)
+        {
+            item.Key.SubscriptionVersion = item.Value;
+        }
+        foreach (KeyValuePair<int, ObserverSlot> item in slotUndo)
+        {
+            slots[item.Key] = item.Value;
+        }
+        if (slots.Count > oldSlotCount)
+        {
+            slots.RemoveRange(oldSlotCount, slots.Count - oldSlotCount);
+        }
+        for (int i = freeUndo.Count - 1; i >= 0; i--)
+        {
+            (int index, bool added) = freeUndo[i];
+            if (added)
+            {
+                if (freeSlots.Count == 0 || freeSlots[^1] != index)
+                {
+                    throw new InvalidOperationException("观察者空槽撤销顺序不一致。");
+                }
+                freeSlots.RemoveAt(freeSlots.Count - 1);
+            }
+            else
+            {
+                freeSlots.Add(index);
+            }
+        }
+        observerCount = oldObserverCount;
+        Version = oldVersion;
+        CellMemberReads = oldCellMemberReads;
+        FullRebuilds = oldFullRebuilds;
+        BatchCount = oldBatchCount;
+        pendingNotices.Clear();
+        ResetUndo();
+    }
+
+    private static void RestoreCellFlag(HashSet<CellKey> cells, CellKey cell, bool oldValue)
+    {
+        if (oldValue)
+        {
+            cells.Add(cell);
+        }
+        else
+        {
+            cells.Remove(cell);
+        }
+    }
+
+    private void ResetUndo()
+    {
+        scopeActive = false;
+        slotUndo.Clear();
+        freeUndo.Clear();
+        slotVersionUndo.Clear();
+        cellUndo.Clear();
+        memberUndo.Clear();
+        recordUndo.Clear();
+    }
+
+    private void StoreSlot(int index, ObserverSlot slot)
+    {
+        if (index < slots.Count)
+        {
+            if (scopeActive && index < oldSlotCount)
+            {
+                slotUndo.TryAdd(index, slots[index]);
+            }
+            slots[index] = slot;
+        }
+        else
+        {
+            slots.Add(slot);
+        }
+    }
+
+    private int TakeFreeSlot()
+    {
+        int index = freeSlots[^1];
+        if (scopeActive)
+        {
+            freeUndo.Add((index, false));
+        }
+        freeSlots.RemoveAt(freeSlots.Count - 1);
+        return index;
+    }
+
+    private void ReturnFreeSlot(int index)
+    {
+        freeSlots.EnsureCapacity(freeSlots.Count + 1);
+        if (scopeActive)
+        {
+            freeUndo.Add((index, true));
+        }
+        freeSlots.Add(index);
+    }
+
+    private void RememberCell(ObserverSlot slot, CellKey cell)
+    {
+        if (scopeActive && !cellUndo.ContainsKey((slot, cell)))
+        {
+            slot.CellMembers.TryGetValue(cell, out HashSet<EntityHandle>? members);
+            cellUndo.Add((slot, cell), new CellUndo(members, slot.VisibleCells.Contains(cell), slot.PreloadOnlyCells.Contains(cell)));
+        }
+    }
+
+    private void RememberMember(HashSet<EntityHandle> members, EntityHandle entity, bool oldValue)
+    {
+        if (scopeActive)
+        {
+            memberUndo.TryAdd((members, entity), oldValue);
+        }
+    }
+
+    private void RememberRecord(ObserverSlot slot, EntityHandle entity)
+    {
+        if (scopeActive && !recordUndo.ContainsKey((slot, entity)))
+        {
+            bool exists = slot.Records.TryGetValue(entity, out EntityHits hits);
+            recordUndo.Add((slot, entity), new RecordUndo(exists, hits));
+        }
+    }
+
+    private void AdvanceSubscriptionVersion(ObserverSlot slot)
+    {
+        if (scopeActive)
+        {
+            slotVersionUndo.TryAdd(slot, slot.SubscriptionVersion);
+        }
+        slot.SubscriptionVersion++;
+    }
 
     /// <summary>按视域注册独立观察者并建立首订快照；输入非法返回默认柄，建立快照不发净变化批次。</summary>
     public ObserverHandle RegisterObserver(ViewSpec view)
@@ -154,21 +403,20 @@ public sealed class ObserverSubscriptionRegistry
                 before[entity] = Zone.Hidden;
             }
         }
-        slot.CellMembers.Clear();
-        foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in fresh)
+        ObserverSlot replacement = new(slot.Handle, slot.Generation)
         {
-            slot.CellMembers.Add(pair.Key, pair.Value);
-        }
-        slot.Records.Clear();
-        foreach (KeyValuePair<EntityHandle, EntityHits> pair in rebuilt)
-        {
-            slot.Records.Add(pair.Key, pair.Value);
-        }
-        slot.SubscriptionVersion++;
+            Alive = true,
+            SubscriptionVersion = slot.SubscriptionVersion + 1
+        };
+        replacement.VisibleCells.UnionWith(slot.VisibleCells);
+        replacement.PreloadOnlyCells.UnionWith(slot.PreloadOnlyCells);
+        replacement.CellMembers = fresh;
+        replacement.Records = rebuilt;
+        StoreSlot(slot.Handle.Slot, replacement);
         Version++;
         FullRebuilds++;
-        ZoneChange[] changes = BuildNetChanges(slot, before);
-        Notify(slot.Handle, slot.SubscriptionVersion, changes);
+        ZoneChange[] changes = BuildNetChanges(replacement, before);
+        Notify(replacement.Handle, replacement.SubscriptionVersion, changes);
         return WriteStatus.Queued;
     }
 
@@ -194,7 +442,7 @@ public sealed class ObserverSubscriptionRegistry
             for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
             {
                 ObserverSlot slot = slots[slotIndex];
-                if (!slot.Alive)
+                if (!slot.Alive || (!slot.VisibleCells.Contains(change.Cell) && !slot.PreloadOnlyCells.Contains(change.Cell)))
                 {
                     continue;
                 }
@@ -238,13 +486,8 @@ public sealed class ObserverSubscriptionRegistry
             return WriteStatus.InvalidHandle;
         }
         int index = observer.Slot;
-        slot.Alive = false;
-        slot.VisibleCells.Clear();
-        slot.PreloadOnlyCells.Clear();
-        slot.CellMembers.Clear();
-        slot.Records.Clear();
-        slot.SubscriptionVersion = 0;
-        freeSlots.Add(index);
+        StoreSlot(index, new ObserverSlot(slot.Handle, slot.Generation));
+        ReturnFreeSlot(index);
         observerCount--;
         Version++;
         return WriteStatus.Queued;
@@ -253,39 +496,37 @@ public sealed class ObserverSubscriptionRegistry
     /// <summary>为待提交观察者登记预留不与现有活体冲突的稳定句柄；提交前对查询保持无效。</summary>
     public ObserverHandle ReserveObserverHandle()
     {
-        int index;
-        if (freeSlots.Count > 0)
+        int index = slots.Count;
+        while (freeSlots.Count > 0)
         {
-            int lastFree = freeSlots[^1];
-            if (slots[lastFree].Generation < long.MaxValue)
+            int candidate = TakeFreeSlot();
+            if (GetGenerationWatermark(candidate) < long.MaxValue)
             {
-                index = lastFree;
-                freeSlots.RemoveAt(freeSlots.Count - 1);
-            }
-            else
-            {
-                freeSlots.RemoveAt(freeSlots.Count - 1);
-                index = slots.Count;
+                index = candidate;
+                break;
             }
         }
-        else
+        // 已烧尽且从回滚中释放的尾槽永久保留空占位，不能重新发出旧代。
+        while (GetGenerationWatermark(index) == long.MaxValue)
         {
+            ObserverHandle exhausted = new(owner, index, long.MaxValue);
+            StoreSlot(index, new ObserverSlot(exhausted, long.MaxValue));
             index = slots.Count;
         }
-        long generation = index < slots.Count && slots[index].Generation > 0
-            ? slots[index].Generation + 1
-            : 1;
-        ObserverHandle handle = new ObserverHandle(owner, index, generation);
-        ObserverSlot placeholder = new ObserverSlot(handle, generation) { Alive = false };
-        if (index < slots.Count)
-        {
-            slots[index] = placeholder;
-        }
-        else
-        {
-            slots.Add(placeholder);
-        }
+        long generation = GetGenerationWatermark(index) + 1;
+        generationWatermarks[index] = generation;
+        ObserverHandle handle = new(owner, index, generation);
+        StoreSlot(index, new ObserverSlot(handle, generation) { Reserved = true });
         return handle;
+    }
+
+    private long GetGenerationWatermark(int index)
+    {
+        if (generationWatermarks.TryGetValue(index, out long generation))
+        {
+            return generation;
+        }
+        return index < slots.Count ? slots[index].Generation : 0;
     }
 
     /// <summary>以当前已提交成员快照完成预留观察者的首订登记；无效或已释放的预留句柄返回 InvalidHandle。</summary>
@@ -338,18 +579,16 @@ public sealed class ObserverSubscriptionRegistry
                 records[entity] = hits;
             }
         }
-        slot.Alive = true;
-        slot.SubscriptionVersion = 1;
-        slot.VisibleCells.UnionWith(cells.VisibleSet);
-        slot.PreloadOnlyCells.UnionWith(cells.PreloadOnlySet);
-        foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in cellMembers)
+        ObserverSlot replacement = new(slot.Handle, slot.Generation)
         {
-            slot.CellMembers.Add(pair.Key, pair.Value);
-        }
-        foreach (KeyValuePair<EntityHandle, EntityHits> pair in records)
-        {
-            slot.Records.Add(pair.Key, pair.Value);
-        }
+            Alive = true,
+            SubscriptionVersion = 1,
+            CellMembers = cellMembers,
+            Records = records
+        };
+        replacement.VisibleCells.UnionWith(cells.VisibleSet);
+        replacement.PreloadOnlyCells.UnionWith(cells.PreloadOnlySet);
+        StoreSlot(slot.Handle.Slot, replacement);
         observerCount++;
         Version++;
         return WriteStatus.Queued;
@@ -363,13 +602,8 @@ public sealed class ObserverSubscriptionRegistry
             return;
         }
         int index = handle.Slot;
-        slot.VisibleCells.Clear();
-        slot.PreloadOnlyCells.Clear();
-        slot.CellMembers.Clear();
-        slot.Records.Clear();
-        slot.SubscriptionVersion = 0;
-        slot.Alive = false;
-        freeSlots.Add(index);
+        StoreSlot(index, new ObserverSlot(slot.Handle, slot.Generation));
+        ReturnFreeSlot(index);
     }
 
     private bool TryResolveReserved(ObserverHandle observer, [NotNullWhen(true)] out ObserverSlot? slot)
@@ -377,7 +611,7 @@ public sealed class ObserverSubscriptionRegistry
         if (observer.Owner == owner && observer.Slot >= 0 && observer.Slot < slots.Count && observer.Generation > 0)
         {
             ObserverSlot candidate = slots[observer.Slot];
-            if (!candidate.Alive && candidate.Handle == observer)
+            if (!candidate.Alive && candidate.Reserved && candidate.Handle == observer)
             {
                 slot = candidate;
                 return true;
@@ -429,78 +663,21 @@ public sealed class ObserverSubscriptionRegistry
 
     private ObserverHandle RegisterCells(SubscriptionCellSet cells)
     {
-        int index;
-        bool reused;
-        if (freeSlots.Count > 0)
+        ObserverHandle handle = ReserveObserverHandle();
+        try
         {
-            int lastFree = freeSlots[^1];
-            if (slots[lastFree].Generation < long.MaxValue)
+            if (CommitReservedObserver(handle, cells) == WriteStatus.Queued)
             {
-                index = lastFree;
-                reused = true;
+                return handle;
             }
-            else
-            {
-                freeSlots.RemoveAt(freeSlots.Count - 1);
-                index = slots.Count;
-                reused = false;
-            }
+            ReleaseReservedObserver(handle);
+            return default;
         }
-        else
+        catch
         {
-            index = slots.Count;
-            reused = false;
+            ReleaseReservedObserver(handle);
+            throw;
         }
-        long generation = reused ? slots[index].Generation + 1 : 1;
-        Dictionary<CellKey, HashSet<EntityHandle>> cellMembers = new();
-        Dictionary<EntityHandle, EntityHits> records = new();
-        foreach (CellKey cell in cells.VisibleSet)
-        {
-            HashSet<EntityHandle> members = ReadCellMembers(cell);
-            cellMembers.Add(cell, members);
-            foreach (EntityHandle entity in members)
-            {
-                records.TryGetValue(entity, out EntityHits hits);
-                hits.VisibleHits++;
-                records[entity] = hits;
-            }
-        }
-        foreach (CellKey cell in cells.PreloadOnlySet)
-        {
-            HashSet<EntityHandle> members = ReadCellMembers(cell);
-            cellMembers.Add(cell, members);
-            foreach (EntityHandle entity in members)
-            {
-                records.TryGetValue(entity, out EntityHits hits);
-                hits.PreloadHits++;
-                records[entity] = hits;
-            }
-        }
-        ObserverSlot slot = new ObserverSlot(new ObserverHandle(owner, index, generation), generation);
-        slot.Alive = true;
-        slot.SubscriptionVersion = 1;
-        slot.VisibleCells.UnionWith(cells.VisibleSet);
-        slot.PreloadOnlyCells.UnionWith(cells.PreloadOnlySet);
-        foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in cellMembers)
-        {
-            slot.CellMembers.Add(pair.Key, pair.Value);
-        }
-        foreach (KeyValuePair<EntityHandle, EntityHits> pair in records)
-        {
-            slot.Records.Add(pair.Key, pair.Value);
-        }
-        if (reused)
-        {
-            slots[index] = slot;
-            freeSlots.RemoveAt(freeSlots.Count - 1);
-        }
-        else
-        {
-            slots.Add(slot);
-        }
-        observerCount++;
-        Version++;
-        return slot.Handle;
     }
 
     private SubscriptionUpdateResult ApplyCells(ObserverSlot slot, SubscriptionCellSet next)
@@ -545,11 +722,7 @@ public sealed class ObserverSubscriptionRegistry
                     throw new InvalidOperationException("Unknown subscription cell change.");
             }
         }
-        slot.VisibleCells.Clear();
-        slot.VisibleCells.UnionWith(next.VisibleSet);
-        slot.PreloadOnlyCells.Clear();
-        slot.PreloadOnlyCells.UnionWith(next.PreloadOnlySet);
-        slot.SubscriptionVersion++;
+        AdvanceSubscriptionVersion(slot);
         Version++;
         ZoneChange[] changes = BuildNetChanges(slot, before);
         Notify(slot.Handle, slot.SubscriptionVersion, changes);
@@ -604,8 +777,9 @@ public sealed class ObserverSubscriptionRegistry
         return SubscriptionCellSet.CompareCells(left.Cell, right.Cell);
     }
 
-    private static void AttachCell(ObserverSlot slot, CellKey cell, HashSet<EntityHandle> members, bool visible, Dictionary<EntityHandle, Zone> before)
+    private void AttachCell(ObserverSlot slot, CellKey cell, HashSet<EntityHandle> members, bool visible, Dictionary<EntityHandle, Zone> before)
     {
+        RememberCell(slot, cell);
         slot.CellMembers.Add(cell, members);
         if (visible)
         {
@@ -628,8 +802,9 @@ public sealed class ObserverSubscriptionRegistry
         }
     }
 
-    private static void DetachCell(ObserverSlot slot, CellKey cell, bool visible, Dictionary<EntityHandle, Zone> before)
+    private void DetachCell(ObserverSlot slot, CellKey cell, bool visible, Dictionary<EntityHandle, Zone> before)
     {
+        RememberCell(slot, cell);
         HashSet<EntityHandle> members = slot.CellMembers[cell];
         slot.CellMembers.Remove(cell);
         if (visible)
@@ -653,8 +828,9 @@ public sealed class ObserverSubscriptionRegistry
         }
     }
 
-    private static void ConvertCell(ObserverSlot slot, CellKey cell, bool toPreload, Dictionary<EntityHandle, Zone> before)
+    private void ConvertCell(ObserverSlot slot, CellKey cell, bool toPreload, Dictionary<EntityHandle, Zone> before)
     {
+        RememberCell(slot, cell);
         HashSet<EntityHandle> members = slot.CellMembers[cell];
         if (toPreload)
         {
@@ -681,7 +857,7 @@ public sealed class ObserverSubscriptionRegistry
         }
     }
 
-    private static bool ApplyMemberChange(ObserverSlot slot, CellMembershipChange change, Dictionary<EntityHandle, Zone> before)
+    private bool ApplyMemberChange(ObserverSlot slot, CellMembershipChange change, Dictionary<EntityHandle, Zone> before)
     {
         bool visible = slot.VisibleCells.Contains(change.Cell);
         bool preload = !visible && slot.PreloadOnlyCells.Contains(change.Cell);
@@ -691,13 +867,18 @@ public sealed class ObserverSubscriptionRegistry
         }
         if (!slot.CellMembers.TryGetValue(change.Cell, out HashSet<EntityHandle>? members))
         {
-            return false;
+            throw new InvalidOperationException("订阅格缺少对应真实成员桶。");
         }
         if (change.Added)
         {
-            if (!members.Add(change.Entity))
+            if (members.Contains(change.Entity))
             {
                 return false;
+            }
+            RememberMember(members, change.Entity, false);
+            if (!members.Add(change.Entity))
+            {
+                throw new InvalidOperationException("订阅成员新增失败。");
             }
             if (visible)
             {
@@ -709,9 +890,14 @@ public sealed class ObserverSubscriptionRegistry
             }
             return true;
         }
-        if (!members.Remove(change.Entity))
+        if (!members.Contains(change.Entity))
         {
             return false;
+        }
+        RememberMember(members, change.Entity, true);
+        if (!members.Remove(change.Entity))
+        {
+            throw new InvalidOperationException("订阅成员删除失败。");
         }
         if (visible)
         {
@@ -724,19 +910,31 @@ public sealed class ObserverSubscriptionRegistry
         return true;
     }
 
-    private static void AdjustVisible(ObserverSlot slot, EntityHandle entity, int delta, Dictionary<EntityHandle, Zone> before)
+    private void AdjustVisible(ObserverSlot slot, EntityHandle entity, int delta, Dictionary<EntityHandle, Zone> before)
     {
         CaptureBefore(slot, entity, before);
+        RememberRecord(slot, entity);
         slot.Records.TryGetValue(entity, out EntityHits hits);
-        hits.VisibleHits += delta;
+        int next = checked(hits.VisibleHits + delta);
+        if (next < 0)
+        {
+            throw new InvalidOperationException("观察者命中数不能为负。");
+        }
+        hits.VisibleHits = next;
         slot.Records[entity] = hits;
     }
 
-    private static void AdjustPreload(ObserverSlot slot, EntityHandle entity, int delta, Dictionary<EntityHandle, Zone> before)
+    private void AdjustPreload(ObserverSlot slot, EntityHandle entity, int delta, Dictionary<EntityHandle, Zone> before)
     {
         CaptureBefore(slot, entity, before);
+        RememberRecord(slot, entity);
         slot.Records.TryGetValue(entity, out EntityHits hits);
-        hits.PreloadHits += delta;
+        int next = checked(hits.PreloadHits + delta);
+        if (next < 0)
+        {
+            throw new InvalidOperationException("观察者命中数不能为负。");
+        }
+        hits.PreloadHits = next;
         slot.Records[entity] = hits;
     }
 
@@ -791,6 +989,7 @@ public sealed class ObserverSubscriptionRegistry
             }
             else
             {
+                RememberRecord(slot, entity);
                 slot.Records.Remove(entity);
                 now = IsOwnedLive(entity) ? Zone.Hidden : Zone.NotFound;
             }
@@ -813,6 +1012,11 @@ public sealed class ObserverSubscriptionRegistry
     {
         if (changes.Length == 0)
         {
+            return;
+        }
+        if (scopeActive)
+        {
+            pendingNotices.Add(new PendingNotice(observer, subscriptionVersion, changes));
             return;
         }
         BatchCount++;
@@ -902,12 +1106,22 @@ public sealed class ObserverSubscriptionRegistry
         public ObserverHandle Handle { get; }
         public long Generation { get; }
         public bool Alive;
+        public bool Reserved;
         public long SubscriptionVersion;
         public readonly HashSet<CellKey> VisibleCells = new();
         public readonly HashSet<CellKey> PreloadOnlyCells = new();
-        public readonly Dictionary<CellKey, HashSet<EntityHandle>> CellMembers = new();
-        public readonly Dictionary<EntityHandle, EntityHits> Records = new();
+        public Dictionary<CellKey, HashSet<EntityHandle>> CellMembers = new();
+        public Dictionary<EntityHandle, EntityHits> Records = new();
     }
+
+    /// <summary>真实关注格首写的旧成员桶引用及互斥带。</summary>
+    private readonly record struct CellUndo(HashSet<EntityHandle>? Members, bool Visible, bool Preload);
+
+    /// <summary>真实观察者实体命中记录的首写旧值。</summary>
+    private readonly record struct RecordUndo(bool Exists, EntityHits Hits);
+
+    /// <summary>已完成的本地净区带批次，仅在联合提交完成后通知。</summary>
+    private readonly record struct PendingNotice(ObserverHandle Observer, long Version, ZoneChange[] Changes);
 
     /// <summary>单实体的可见/预载格命中数，决定 Visible/Preload/Hidden。</summary>
     private struct EntityHits

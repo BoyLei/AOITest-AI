@@ -42,6 +42,7 @@ public sealed class SpatialPublication
     private readonly Dictionary<Touched, bool> pending = new();
     private readonly List<CellDelta> netScratch = new();
     private readonly Dictionary<ObserverState, long> cursorUndo = new();
+    private readonly Dictionary<ObserverHandle, ObserverState?> observerUndo = new();
     private readonly Dictionary<ObserverHandle, ObserverState> observers = new();
     private ICellMembershipStore committed;
     private ICellMembershipStore working;
@@ -321,6 +322,7 @@ public sealed class SpatialPublication
         {
             return WriteStatus.Conflict;
         }
+        RememberObserver(observer);
         observers.Add(observer, new ObserverState { handle = observer, cursor = PublishedVersion, notice = notice });
         return WriteStatus.Queued;
     }
@@ -332,10 +334,12 @@ public sealed class SpatialPublication
         {
             return WriteStatus.Conflict;
         }
-        if (!observers.Remove(observer))
+        if (!observers.ContainsKey(observer))
         {
             return WriteStatus.InvalidHandle;
         }
+        RememberObserver(observer);
+        observers.Remove(observer);
         return WriteStatus.Queued;
     }
 
@@ -473,6 +477,17 @@ public sealed class SpatialPublication
             {
                 journal.Add(evictedVersion, evictedChanges!);
             }
+            foreach (KeyValuePair<ObserverHandle, ObserverState?> item in observerUndo)
+            {
+                if (item.Value is null)
+                {
+                    observers.Remove(item.Key);
+                }
+                else
+                {
+                    observers[item.Key] = item.Value;
+                }
+            }
             syncOldRead = committedAttempts > 0;
             RestoreMembers(committed, committedAttempts);
             RestoreMembers(working, workingAttempts);
@@ -542,6 +557,15 @@ public sealed class SpatialPublication
             evictedChanges = previous;
         }
         // 字典此刻已真实逐出；队列仅在成功封口时移除头、加入尾，撤销无需扫描/复制历史。
+    }
+
+    private void RememberObserver(ObserverHandle observer)
+    {
+        if (scopeActive && !observerUndo.ContainsKey(observer))
+        {
+            observers.TryGetValue(observer, out ObserverState? state);
+            observerUndo.Add(observer, state);
+        }
     }
 
     private void RememberCursor(ObserverState state)
@@ -641,6 +665,7 @@ public sealed class SpatialPublication
         oldLastChanges = Array.Empty<CellDelta>();
         scopeChanges = Array.Empty<CellDelta>();
         cursorUndo.Clear();
+        observerUndo.Clear();
         workingAttempts = 0;
         committedAttempts = 0;
         appendedJournal = false;
