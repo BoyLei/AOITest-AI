@@ -195,7 +195,16 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         {
             return WriteStatus.InvalidInput;
         }
-        WriteStatus status = staticIndex.StageImport(package);
+        WriteStatus status;
+        externalReadDepth++;
+        try
+        {
+            status = staticIndex.StageImport(package);
+        }
+        finally
+        {
+            externalReadDepth--;
+        }
         if (status == WriteStatus.Queued)
         {
             pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.ImportStatic });

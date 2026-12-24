@@ -69,14 +69,14 @@ public sealed class StaticSpatialIndex
         {
             return WriteStatus.Conflict;
         }
-        long sceneId = package.SceneId;
-        if ((scenes.ContainsKey(sceneId) && !stagedUnloads.Contains(sceneId)) || HasStagedImport(sceneId))
-        {
-            return WriteStatus.Conflict;
-        }
         importing = true;
         try
         {
+            long sceneId = package.SceneId;
+            if ((scenes.ContainsKey(sceneId) && !stagedUnloads.Contains(sceneId)) || HasStagedImport(sceneId))
+            {
+                return WriteStatus.Conflict;
+            }
             long epoch = draftEpoch + 1;
             Dictionary<long, StaticObjectView>? records = SceneLoader.Read(package, Owner, sceneId, epoch, threshold);
             if (records is null || records.Count > int.MaxValue - EntityCount)
