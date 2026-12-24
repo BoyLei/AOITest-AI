@@ -7,7 +7,7 @@ using WorldSpatial.V1.Ports;
 
 namespace WorldSpatial.V1.Integration.World;
 
-/// <summary>联合 campaign 定义：同真实时间线上的双相机、静转动、跨多格、Large 迁移、形状朝向、Abort、旧代、静态卸载与参考回退。</summary>
+/// <summary>联合 campaign 定义：同真实时间线上的双相机、静转动、跨多格、Large 迁移、形状朝向、Abort、旧代、静态卸载与同 Fish 连续性。</summary>
 internal static class WorldJointCampaign
 {
     public static WorldCampaignSpec Build()
@@ -114,8 +114,8 @@ internal static class WorldJointCampaign
             }
             else if (tick == 320)
             {
-                kind = "fallback-reference";
-                note = "explicit Reference fallback preserves due bounds";
+                kind = "same-fish-continuity";
+                note = "same FishMMO provider preserves appointment due boundaries";
             }
             else if (tick == 340)
             {
@@ -138,11 +138,6 @@ internal static class WorldJointCampaign
             {
                 frame.Operations.Add(WorldOperation.StageSetPosition("abort", new Position(20, 0, 4)));
                 frame.Operations.Add(WorldOperation.AbortPending());
-            }
-
-            if (tick == 320)
-            {
-                frame.Operations.Add(WorldOperation.FallbackToReference());
             }
 
             if (tick <= 180)
@@ -216,8 +211,8 @@ internal static class WorldJointCampaign
         return new WorldCampaignSpec
         {
             Id = "joint",
-            Version = "1",
-            Description = "joint full timeline: static+dynamic, entity+camera same frame, Large move, turn/shape/due/post-due recheck, abort/batch, old-generation rebirth, static unload, fallback",
+            Version = "2",
+            Description = "joint full timeline: static+dynamic, entity+camera same frame, Large move, turn/shape/due/post-due recheck, abort/batch, old-generation rebirth, static unload, same-provider continuity",
             Owner = new WorldSession(24, 1),
             Options = Options(),
             StaticMaxBucketCells = 32,

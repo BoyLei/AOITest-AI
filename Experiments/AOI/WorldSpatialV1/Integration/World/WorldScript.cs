@@ -9,7 +9,7 @@ using WorldSpatial.V1.Ports;
 
 namespace WorldSpatial.V1.Integration.World;
 
-/// <summary>固定 campaign 脚本可执行的显式世界操作类别；所有操作均在当前帧 Tick 之后按脚本顺序调用真实公开入口。</summary>
+/// <summary>固定 campaign 脚本可执行的显式世界操作类别（合法编号保持 0-19）；每帧先按脚本顺序调用真实公开入口暂存(stage)写入，再由随后的显式 Tick 统一提交并推进时间。</summary>
 internal enum WorldOpKind
 {
     Create,
@@ -31,8 +31,7 @@ internal enum WorldOpKind
     StageLayerCoverage,
     StageObserverUpdate,
     CommitPending,
-    AbortPending,
-    FallbackToReference
+    AbortPending
 }
 
 /// <summary>单条固定脚本操作：引用逻辑实体/观察者键与固定几何输入，不携带运行时句柄。</summary>
@@ -160,11 +159,6 @@ internal sealed class WorldOperation
     public static WorldOperation AbortPending()
     {
         return new WorldOperation { Kind = WorldOpKind.AbortPending };
-    }
-
-    public static WorldOperation FallbackToReference()
-    {
-        return new WorldOperation { Kind = WorldOpKind.FallbackToReference };
     }
 }
 
