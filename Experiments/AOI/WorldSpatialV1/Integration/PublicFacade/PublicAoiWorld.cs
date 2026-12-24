@@ -530,6 +530,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         {
             return TickStatus.Reentrant;
         }
+        host.CheckDeadlineResources();
         long oldTick = host.NowTick;
         if (nowTick < oldTick)
         {

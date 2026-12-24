@@ -174,11 +174,12 @@ public sealed partial class DeadlineAoiHost
     {
         ThrowIfDisposed();
         // 版本已耗尽时不能再安全提交任何潜在变更；先拒绝，不取得或消耗真实到期票。
-        if (publication.PublishedVersion == long.MaxValue || !ValidateBatchGeometry(operations)
+        if (publication.PublishedVersion == long.MaxValue || !ValidateBatchGeometry(operations, out int acceptedCreateCount)
             || !TryPrepareObserverBatch(operations, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, publication.PublishedVersion);
         }
+        ReserveForRegistrations(acceptedCreateCount);
         long oldTick = dueBook.NowTick;
         bool advanced = nowTick > oldTick;
         int processedDue = 0;
@@ -236,8 +237,9 @@ public sealed partial class DeadlineAoiHost
         }
     }
 
-    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations)
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, out int acceptedCreateCount)
     {
+        acceptedCreateCount = 0;
         Dictionary<EntityHandle, ShapeConfig> shapes = new Dictionary<EntityHandle, ShapeConfig>();
         Dictionary<EntityHandle, Rotation> rotations = new Dictionary<EntityHandle, Rotation>();
         Dictionary<EntityHandle, Position> positions = new Dictionary<EntityHandle, Position>();
@@ -267,6 +269,8 @@ public sealed partial class DeadlineAoiHost
                     shapes[op.Entity] = op.Shape;
                     rotations[op.Entity] = Rotation.Identity;
                     positions[op.Entity] = op.Position;
+                    // 净取消、删后重生仍是已受理 Create，保守上界不使用净活体数。
+                    acceptedCreateCount++;
                     break;
                 case PublicBatchKind.SetPosition:
                 {
@@ -618,7 +622,7 @@ public sealed partial class DeadlineAoiHost
             DueCollectResult collected = dueBook.DrainDue(dueScratch);
             if (collected.Status == DueCollectStatus.InsufficientCapacity)
             {
-                dueScratch = new EntityDue[Math.Max(collected.Required, dueScratch.Length * 2)];
+                EnsureDueScratchCapacity(collected.Required);
                 continue;
             }
             for (int i = 0; i < collected.Written; i++)

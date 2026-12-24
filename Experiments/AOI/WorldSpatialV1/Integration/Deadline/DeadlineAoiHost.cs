@@ -239,11 +239,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         this.owner = owner;
         this.options = options ?? new DeadlineHostOptions();
-        if (this.options.Capacity <= 0 || this.options.CellWidth <= 0 || this.options.SafetyMargin < 0 ||
+        if (this.options.Capacity <= 0 || this.options.Capacity > int.MaxValue / 4 ||
+            this.options.CellWidth <= 0 || this.options.SafetyMargin < 0 ||
             this.options.TicksPerSecond <= 0 || this.options.PredictionLimitTicks <= 0 || this.options.FishSpokes <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options));
         }
+        // 历史版本保留长度只取初始提示，必须在任何大容器分配前验证四倍算术。
+        int journalCapacity = Math.Max(64, checked(this.options.Capacity * 4));
         regions = new RegionLimits(this.options.VisibleTicks, this.options.PreloadTicks, this.options.ExternalTicks);
         membership = new CellMembershipIndex(owner);
         geometry = new OnDemandGeometry();
@@ -254,7 +257,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         denseRows = new DenseHandleRows(movement.Handles, this.options.Capacity);
         safety = new SafetyGate(owner, movement, backend, regions, this.options.PredictionEnabled);
         dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes);
-        publication = SpatialPublication.Create(owner, Math.Max(64, this.options.Capacity * 4));
+        publication = SpatialPublication.Create(owner, journalCapacity);
         memberSource = new PublicationMemberSource(publication);
         subscriptions = new ObserverSubscriptionRegistry(owner, this.options.CellWidth, memberSource, IsLiveEntity, this.options.Layer);
         dispatcher = new ObserverChangeDispatcher(owner, memberSource, 0);
@@ -364,7 +367,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public EntityHandle Add(long entityId, Position initialPosition, ShapeConfig shape)
     {
         ThrowIfDisposed();
-        denseRows.Reserve(1);
+        CheckDeadlineResources();
         EntityHandle handle = movement.Create(entityId, initialPosition, shape, denseRows.Count);
         if (handle == default)
         {
@@ -374,6 +377,15 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             movement.AbortPending();
             return default;
+        }
+        try
+        {
+            ReserveForRegistrations(1);
+        }
+        catch
+        {
+            movement.AbortPending();
+            throw;
         }
         RealPose pose = ToRealPose(handle, staged);
         FatRegionResult registered = backend.Register(handle, pose, shape, null, dueBook.NowTick);
@@ -554,6 +566,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public HostTickResult Tick(long nowTick)
     {
         ThrowIfDisposed();
+        CheckDeadlineResources();
         long oldTick = dueBook.NowTick;
         if (nowTick < oldTick)
         {
@@ -701,6 +714,40 @@ public sealed partial class DeadlineAoiHost : IDisposable
         dueBook.Dispose();
     }
 
+    /// <summary>检查真实调度器能否继续服务；零请求不会预留空间，退休后不允许 Tick 以正常状态早退。</summary>
+    internal void CheckDeadlineResources()
+    {
+        dueBook.ReserveForHost(0);
+    }
+
+    /// <summary>仅在合法注册的冷路径预留本批最坏活跃记录数；A12 负责真实物理槽的额外一格。</summary>
+    private void ReserveForRegistrations(int acceptedCount)
+    {
+        if (acceptedCount == 0)
+        {
+            return;
+        }
+        int recordUpperBound = Math.Max(checked(denseRows.Count + acceptedCount), dueBook.AppointmentCount);
+        denseRows.Reserve(acceptedCount);
+        EnsureDueScratchCapacity(recordUpperBound);
+        dueBook.ReserveForHost(recordUpperBound);
+    }
+
+    /// <summary>仅按真实领取需求或冷注册上界增长临时输出；无需复制上次领取内容。</summary>
+    private void EnsureDueScratchCapacity(int required)
+    {
+        if (required <= dueScratch.Length)
+        {
+            return;
+        }
+        if (required > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(required));
+        }
+        int capacity = (int)Math.Min(Array.MaxLength, Math.Max(required, (long)dueScratch.Length * 2));
+        dueScratch = new EntityDue[capacity];
+    }
+
     private int ProcessCurrentDue(long tick, ref int totalChanges)
     {
         Dictionary<EntityHandle, CellKey[]> beforeByEntity = new();
@@ -711,7 +758,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
             DueCollectResult collected = dueBook.DrainDue(dueScratch);
             if (collected.Status == DueCollectStatus.InsufficientCapacity)
             {
-                dueScratch = new EntityDue[Math.Max(collected.Required, dueScratch.Length * 2)];
+                EnsureDueScratchCapacity(collected.Required);
                 continue;
             }
             if (collected.Written == 0)
