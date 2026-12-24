@@ -10,7 +10,7 @@ internal static class M04RevokeCheck
     {
         string tag = "M04.REVOKE.";
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(912, 1), "Reference", SupplementalSupport.Options(200, 200, 300, 500));
+            new WorldSession(912, 1), "FishMMO", SupplementalSupport.Options(200, 200, 300, 500));
         EntityHandle turning = probe.Create(1, SupplementalSupport.Pos(4, 0, 4), SupplementalSupport.Box(1));
         probe.World.SetMotion(turning, SupplementalSupport.Plan(5, 0, 0, 1000, 1));
         probe.Step(0);

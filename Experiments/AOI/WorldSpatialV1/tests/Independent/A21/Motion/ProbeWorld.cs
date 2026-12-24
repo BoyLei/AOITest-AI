@@ -12,10 +12,15 @@ namespace WorldSpatial.V1.Independent.A21Motion;
 /// <summary>补充场景的公开世界驱动器：只用 PublicAoiWorld 公共入口与只读查询，不访问产品内部。</summary>
 internal sealed class ProbeWorld : IDisposable
 {
+    /// <summary>以严格匹配的 FishMMO provider 构造公开世界；其他 providerName（含已退役的 Reference）在构造前抛出 ArgumentOutOfRangeException。</summary>
     public ProbeWorld(WorldSession owner, string providerName, DeadlineHostOptions options)
     {
-        DeadlineProviderKind provider = providerName == "Reference" ? DeadlineProviderKind.Reference : DeadlineProviderKind.FishMMO;
-        World = new PublicAoiWorld(owner, provider, options, 32);
+        if (!string.Equals(providerName, "FishMMO", StringComparison.Ordinal))
+        {
+            throw new ArgumentOutOfRangeException(nameof(providerName), providerName, "only exact FishMMO provider is supported");
+        }
+
+        World = new PublicAoiWorld(owner, DeadlineProviderKind.FishMMO, options, 32);
     }
 
     public PublicAoiWorld World { get; }

@@ -39,8 +39,6 @@ internal sealed class ModelFrame
 
     public string ProviderKind { get; init; } = "";
 
-    public bool FallbackThisFrame { get; init; }
-
     public string[] EntityKeys { get; init; } = Array.Empty<string>();
 
     public string[] ObserverKeys { get; init; } = Array.Empty<string>();

@@ -61,7 +61,6 @@ internal sealed partial class FixedCampaignOracle
             IssuedCertificateCount = issuedCount,
             RebuildCount = rebuildCount,
             ProviderKind = providerKind,
-            FallbackThisFrame = fallbackThisFrame,
             EntityKeys = entityKeys,
             ObserverKeys = observerKeys
         };

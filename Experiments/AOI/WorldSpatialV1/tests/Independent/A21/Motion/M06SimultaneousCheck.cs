@@ -10,7 +10,7 @@ internal static class M06SimultaneousCheck
     {
         string tag = "M06.SIMUL.";
         using ProbeWorld probe = new ProbeWorld(
-            new WorldSession(930, 1), "Reference", SupplementalSupport.Options(200, 200, 300, 500));
+            new WorldSession(930, 1), "FishMMO", SupplementalSupport.Options(200, 200, 300, 500));
         EntityHandle first = probe.Create(1, SupplementalSupport.Pos(7, 0, 4), SupplementalSupport.Box(1));
         EntityHandle second = probe.Create(2, SupplementalSupport.Pos(7, 0, 12), SupplementalSupport.Box(1));
         EntityHandle parked = probe.Create(3, SupplementalSupport.Pos(4, 0, 20), SupplementalSupport.Box(1));

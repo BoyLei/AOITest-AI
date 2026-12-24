@@ -54,18 +54,8 @@ internal static class FrameComparator
         Suite.Equal(expected.ProviderKind, diagnostics.ProviderKind, id, "provider kind");
         Suite.Equal(expected.Tick, diagnostics.NowTick, id, "now tick");
         Suite.True(diagnostics.ProviderId.Length > 0, id + ".PROVIDERID", "provider id recorded");
-        if (expected.ProviderKind == "Reference")
-        {
-            Suite.Equal("reference-deadline-m1", diagnostics.ProviderId, id, "reference provider id");
-        }
-        else
-        {
-            Suite.True(
-                diagnostics.ProviderId.StartsWith("fishmmo", StringComparison.Ordinal) &&
-                diagnostics.ProviderId != "reference-deadline-m1",
-                id + ".PROVIDERID",
-                "fishmmo provider id distinct: " + diagnostics.ProviderId);
-        }
+        Suite.Equal("fishmmo-timerwheel-1155a0dee2f9", diagnostics.ProviderId, id + ".PROVIDERID",
+            "exact FishMMO provider id");
     }
 
     private static void CompareEntities(WorldFrameReadout actual, ModelFrame expected, string tag, CompareState state)
@@ -84,7 +74,7 @@ internal static class FrameComparator
             Suite.Equal(key, actualKeys[index], id + ".ORDER", "entity key order");
             WorldEntityReadout entity = actual.Entities[index];
             ModelEntityState expectedEntity = expected.Entities[key];
-            CompareEntity(entity, expectedEntity, tag + "E[" + key + "].", expected.FallbackThisFrame, state);
+            CompareEntity(entity, expectedEntity, tag + "E[" + key + "].", state);
             state.PreviousHasAppointment[key] = entity.HasAppointment;
             state.PreviousDueTick[key] = entity.HasAppointment ? entity.AppointmentDueTick : 0;
             state.PreviousMotionRevision[key] = entity.HasAppointment ? entity.AppointmentMotionRevision : 0;
@@ -95,7 +85,6 @@ internal static class FrameComparator
         WorldEntityReadout entity,
         ModelEntityState expected,
         string tag,
-        bool fallbackThisFrame,
         CompareState state)
     {
         string id = tag + "STATE";
@@ -137,7 +126,7 @@ internal static class FrameComparator
             Suite.Equal(expected.AppointmentDueTick, entity.AppointmentDueTick, id + ".APPT", "appointment due tick");
             Suite.Equal(expected.AppointmentMotionRevision, entity.AppointmentMotionRevision, id + ".APPT", "appointment motion revision");
             Suite.True(entity.AppointmentRevision > 0, id + ".APPT", "appointment revision positive");
-            CheckAppointmentRevision(entity, entity.Key, tag, fallbackThisFrame, state);
+            CheckAppointmentRevision(entity, entity.Key, tag, state);
         }
     }
 
@@ -145,7 +134,6 @@ internal static class FrameComparator
         WorldEntityReadout entity,
         string key,
         string tag,
-        bool fallbackThisFrame,
         CompareState state)
     {
         long lastRevision = state.LastAppointmentRevision.TryGetValue(key, out long seen) ? seen : 0;
@@ -153,7 +141,7 @@ internal static class FrameComparator
         long previousDue = state.PreviousDueTick.TryGetValue(key, out long due) ? due : 0;
         long previousMotion = state.PreviousMotionRevision.TryGetValue(key, out long motion) ? motion : 0;
         bool rearmed = !previouslyHas || previousDue != entity.AppointmentDueTick ||
-            previousMotion != entity.AppointmentMotionRevision || fallbackThisFrame;
+            previousMotion != entity.AppointmentMotionRevision;
         string id = tag + "E[" + key + "].APPTREV";
         if (rearmed)
         {

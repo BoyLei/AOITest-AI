@@ -35,11 +35,6 @@ internal static class MotionScript
                 frame.Ops.Add(ScriptOps.AbortPending());
             }
 
-            if (tick == 270)
-            {
-                frame.Ops.Add(ScriptOps.FallbackToReference());
-            }
-
             if (tick <= 90)
             {
                 frame.Ops.Add(ScriptOps.SetPosition("edge", CampaignScripts.Pos(7.0 + 5.0 * tick / 1000.0, 0, 4)));
@@ -124,7 +119,7 @@ internal static class MotionScript
             case 200:
                 return "due-world-limit";
             case 270:
-                return "fallback-reference";
+                return "same-fish-continuity";
             case 320:
                 return "due-recheck";
             default:

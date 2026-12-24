@@ -15,7 +15,7 @@ internal static class JointFixedChecks
         AssertLargeMigration(frames, tag);
         AssertOldGenerationRebirth(frames, tag);
         AssertBatchCommitAndAbort(frames, tag);
-        AssertFallback(frames, tag);
+        AssertContinuity(frames, tag);
         AssertProvider(frames, providerName, tag);
     }
 
@@ -152,31 +152,29 @@ internal static class JointFixedChecks
         Suite.True(CountCallbacks(commit, "camB") == 0, tag + "FIXED.BATCH.NOB", "no callback for unchanged camB");
     }
 
-    private static void AssertFallback(Dictionary<long, WorldFrameReadout> frames, string tag)
+    private static void AssertContinuity(Dictionary<long, WorldFrameReadout> frames, string tag)
     {
         WorldFrameReadout before = frames[300];
         WorldFrameReadout after = frames[320];
-        Suite.Equal("Rebuilt", FindOperation(after, "FallbackToReference", "").Status, tag + "FIXED.FALLBACK.STATUS", "fallback rebuilt");
-        Suite.Equal("Reference", after.Diagnostics.ProviderKind, tag + "FIXED.FALLBACK.REFERENCE", "fallback selects reference");
-        Suite.Equal(before.VersionAfter + 1, after.VersionAfter, tag + "FIXED.FALLBACK.PUBLISHVERSION", "fallback precedes regular pose input; only the latter publishes");
+        Suite.Equal("same-fish-continuity", after.Kind, tag + "FIXED.CONTINUITY.KIND", "continuous input frame");
+        Suite.Equal(1, after.Operations.Length, tag + "FIXED.CONTINUITY.OPS", "only actor sample");
+        Suite.Equal("SetPosition", after.Operations[0].Kind, tag + "FIXED.CONTINUITY.OP", "no retired provider transition");
+        Suite.Equal("FishMMO", after.Diagnostics.ProviderKind, tag + "FIXED.CONTINUITY.FISH", "same Fish provider");
+        Suite.Equal("fishmmo-timerwheel-1155a0dee2f9", after.Diagnostics.ProviderId, tag + "FIXED.CONTINUITY.PROVIDERID", "exact same provider identity");
+        Suite.Equal(before.VersionAfter + 1, after.VersionAfter, tag + "FIXED.CONTINUITY.PUBLISHVERSION", "ordinary pose input publishes once");
         WorldEntityReadout actor = Entity(after, "actor");
-        Suite.Equal(240L, actor.Certificate.IssuedTick, tag + "FIXED.FALLBACK.CERT.ISSUED", "certificate issued tick kept");
-        Suite.Equal(440L, actor.Certificate.ExpiresTick, tag + "FIXED.FALLBACK.CERT.EXPIRES", "certificate expiry kept");
-        Suite.Equal(440L, actor.AppointmentDueTick, tag + "FIXED.FALLBACK.DUE", "appointment due preserved");
-        Suite.True(actor.AppointmentRevision > Entity(before, "actor").AppointmentRevision, tag + "FIXED.FALLBACK.REISSUE",
-            "fallback reissues appointment with new revision");
+        Suite.Equal(240L, actor.Certificate.IssuedTick, tag + "FIXED.CONTINUITY.CERT.ISSUED", "certificate issued tick kept");
+        Suite.Equal(440L, actor.Certificate.ExpiresTick, tag + "FIXED.CONTINUITY.CERT.EXPIRES", "certificate expiry kept");
+        Suite.Equal(440L, actor.AppointmentDueTick, tag + "FIXED.CONTINUITY.DUE", "appointment due preserved");
+        Suite.Equal(Entity(before, "actor").AppointmentRevision, actor.AppointmentRevision,
+            tag + "FIXED.CONTINUITY.KEEP", "appointment revision remains identical");
     }
 
     private static void AssertProvider(Dictionary<long, WorldFrameReadout> frames, string providerName, string tag)
     {
         Suite.Equal(providerName, frames[0].Diagnostics.ProviderKind, tag + "FIXED.PROVIDER.INITIAL", "initial provider kind");
-        if (providerName == "FishMMO")
-        {
-            Suite.True(frames[0].Diagnostics.ProviderId != "reference-deadline-m1", tag + "FIXED.PROVIDER.ID",
-                "fish provider id differs from reference");
-        }
-
-        Suite.Equal("Reference", frames[340].Diagnostics.ProviderKind, tag + "FIXED.PROVIDER.FINAL", "final provider reference");
+        Suite.Equal("fishmmo-timerwheel-1155a0dee2f9", frames[0].Diagnostics.ProviderId, tag + "FIXED.PROVIDER.ID", "exact Fish provider");
+        Suite.Equal("FishMMO", frames[340].Diagnostics.ProviderKind, tag + "FIXED.PROVIDER.FINAL", "final same Fish provider");
         Suite.Equal(440L, Entity(frames[340], "actor").AppointmentDueTick, tag + "FIXED.PROVIDER.DUEPRESERVED", "final due preserved");
     }
 
