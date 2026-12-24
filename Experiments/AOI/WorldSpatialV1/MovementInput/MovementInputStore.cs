@@ -43,7 +43,6 @@ namespace WorldSpatial.V1.MovementInput
         private bool transactionMode;
         private SnapshotPhase snapshotPhase;
         private bool mayHaveAdditions;
-        private bool isCommittingSample;
 
 #if C2_ATOMIC_TEST
         /// <summary>仅测试构建：在真实发布快照写入或移除后注入故障。</summary>
@@ -463,7 +462,8 @@ namespace WorldSpatial.V1.MovementInput
         }
 
         /// <summary>先保留完整句柄的首写前像，再写入末坐标。仅实际重核要求撤销计划时清除运动信息。</summary>
-        private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount, bool clearMotion)
+        private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount,
+            bool clearMotion, bool recordPending = true)
         {
             EntitySnapshot state;
             {
@@ -495,7 +495,10 @@ namespace WorldSpatial.V1.MovementInput
                 stagedStates[handle] = state;
 #endif
             }
-            RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
+            if (recordPending)
+            {
+                RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
+            }
             return WriteStatus.Queued;
         }
 
@@ -503,23 +506,19 @@ namespace WorldSpatial.V1.MovementInput
         internal WriteStatus WriteAndCommitSample(EntityHandle handle, Position position, int acceptedWriteCount,
             bool keepMotion, bool hasWorkingSnapshot)
         {
-            // 两个写入口在 Preparing 内均无回调，只登记一次。冷容器仍按原顺序首次分配。
-            isCommittingSample = hasWorkingSnapshot && transactionMode && snapshotPhase == SnapshotPhase.Preparing
-                && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0;
             WriteStatus status;
-            try
+            // 封闭事务中两个写入口都只写一次快照。空且已预热时，在传递整份快照给维护队列前跳过登记。
+            if (hasWorkingSnapshot && transactionMode && snapshotPhase == SnapshotPhase.Preparing
+                && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0)
+            {
+                status = WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: !keepMotion, recordPending: false);
+            }
+            else
             {
                 status = keepMotion
                     ? SetPosition(handle, position, acceptedWriteCount)
                     : SetPositionAndInvalidateMotion(handle, position, acceptedWriteCount);
             }
-            catch
-            {
-                // 在外层异常筛选器执行之前恢复普通登记。
-                isCommittingSample = false;
-                throw;
-            }
-            isCommittingSample = false;
             if (status == WriteStatus.Queued)
             {
                 Commit();
@@ -643,10 +642,6 @@ namespace WorldSpatial.V1.MovementInput
 
         private void RecordPending(EntityHandle handle, MaintenanceReason reason, bool alive, EntitySnapshot state)
         {
-            if (isCommittingSample)
-            {
-                return;
-            }
             if (pendingIndex.Count != 0 && pendingIndex.TryGetValue(handle, out int index))
             {
                 PendingMaintenance previous = pending[index];
