@@ -776,8 +776,8 @@ public sealed partial class DeadlineAoiHost
                 : backend.ReadRegisteredCells(entity);
         }
 
-        Dictionary<EntityHandle, CellKey[]> beforeByEntity = new Dictionary<EntityHandle, CellKey[]>();
-        List<EntityHandle> touched = new List<EntityHandle>();
+        HashSet<EntityHandle> seen = new();
+        List<(EntityHandle Entity, CellKey[] Before)> touched = new();
         for (int i = 0; i < dueItems.Count; i++)
         {
 #if C2_ATOMIC_TEST
@@ -800,15 +800,14 @@ public sealed partial class DeadlineAoiHost
             {
                 continue;
             }
-            if (!beforeByEntity.ContainsKey(due.Entity))
+            if (seen.Add(due.Entity))
             {
                 CellKey[] before = ReadDueCells(due.Entity).ToArray();
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count(
                     layerStates.ContainsKey(due.Entity) ? "Legacy.Copy.LayerCells" : "Legacy.Copy.RegisteredCell", before.Length);
 #endif
-                beforeByEntity.Add(due.Entity, before);
-                touched.Add(due.Entity);
+                touched.Add((due.Entity, before));
             }
             RealPose actual = ToRealPose(due.Entity, state);
             FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
@@ -831,8 +830,8 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
 #endif
-            EntityHandle entity = touched[i];
-            AppendCellChanges(entity, beforeByEntity[entity], ReadDueCells(entity), batchChanges);
+            (EntityHandle entity, CellKey[] before) = touched[i];
+            AppendCellChanges(entity, before, ReadDueCells(entity), batchChanges);
         }
         if (batchChanges.Count > 0)
         {
