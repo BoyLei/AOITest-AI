@@ -1,0 +1,6 @@
+DeadlineHostTypes.cs: OK
+DeadlineAoiHost.cs: OK
+DeadlineLayerPrecision.cs: OK
+WorldSpatial.A23.csproj: OK
+PRODUCT_EXIT=0
+CANDIDATE_LINES= 149

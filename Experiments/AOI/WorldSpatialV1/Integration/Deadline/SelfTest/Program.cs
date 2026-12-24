@@ -58,6 +58,7 @@ internal static class Program
     private static void Ok(bool condition, string label)
     {
         checks++;
+        Console.WriteLine("ASSERT " + checks + " " + label);
         if (!condition)
         {
             throw new InvalidOperationException("A23 self-test failed: " + label);
@@ -83,6 +84,42 @@ internal static class Program
     {
         var options = new DeadlineHostOptions { Capacity = capacity, CellWidth = 8, SafetyMargin = 0.25, TicksPerSecond = 1000, PredictionLimitTicks = 200, VisibleTicks = 200, PreloadTicks = 300, ExternalTicks = 500 };
         return new DeadlineAoiHost(world, provider, options);
+    }
+
+    private static DeadlineAoiHost NewPredictionHost(DeadlineProviderKind provider, bool predictionEnabled)
+    {
+        bool effectiveEnabled = HasFault("fake-off-flag") && !predictionEnabled ? true : predictionEnabled;
+        var options = new DeadlineHostOptions
+        {
+            Capacity = 32, CellWidth = 8, SafetyMargin = 0.25, TicksPerSecond = 1000, PredictionLimitTicks = 200,
+            VisibleTicks = 200, PreloadTicks = 300, ExternalTicks = 500, PredictionEnabled = effectiveEnabled
+        };
+        return new DeadlineAoiHost(world, provider, options);
+    }
+
+    private static int ObservedOffCertificateCount(DeadlineAoiHost host)
+    {
+        return HasFault("off-residual-cert") ? host.CertificateCount + 1 : host.CertificateCount;
+    }
+
+    private static WriteStatus ObservedOffSetPosition(DeadlineAoiHost host, EntityHandle entity, Position position)
+    {
+        if (HasFault("off-no-recheck"))
+        {
+            return WriteStatus.Queued;
+        }
+        return host.SetPosition(entity, position);
+    }
+
+    private static int ObservedOffBatchCount(DeadlineAoiHost host)
+    {
+        return HasFault("off-no-net-diff") ? 0 : host.PublishedBatches.Count;
+    }
+
+    private static bool ObservedOffPosition(DeadlineAoiHost host, EntityHandle entity, Position expected)
+    {
+        return host.TryGetPublishedEntity(entity, out HostEntitySnapshot snapshot) &&
+            snapshot.X == expected.X && snapshot.Y == expected.Y && snapshot.Z == expected.Z;
     }
 
     private static int Main(string[] args)
@@ -119,6 +156,7 @@ internal static class Program
 
     private static void RunFor(DeadlineProviderKind provider)
     {
+        PredictionSwitchOnOff(provider);
         ProviderAndDualObserver(provider);
         ObserverMovementAndFaultTargets(provider);
         LayerCoverageAndBatch(provider);
@@ -627,6 +665,258 @@ internal static class Program
             EntityHandle negative = host.Add(122, new Position(-8.5, 0, 4), box1);
             Ok(host.TryGetPublishedEntity(negative, out HostEntitySnapshot negSnap) && CellsArrayContains(negSnap.RegisteredCells, new CellKey(IndexLayer.Coarse, -2, 0)) && CellsArrayContains(negSnap.RegisteredCells, new CellKey(IndexLayer.Coarse, -1, 0)), "closedEndpoint.negativeMaxTouchesGridIncludesRightCell");
             Ok(host.TryGetPrecisionCoverage(positive, true, out PrecisionCoverage posCoverage) && CoverageContains(posCoverage, new CellKey(IndexLayer.Fine, 1, 0)), "closedEndpoint.precisionIncludesEndpointCell");
+        }
+    }
+
+    private static void PredictionSwitchOnOff(DeadlineProviderKind provider)
+    {
+        Ok(new DeadlineHostOptions().PredictionEnabled, "prediction.defaultOptionTrue");
+        DeadlineHostOptions defaultOptions = HasFault("on-default-changed")
+            ? new DeadlineHostOptions { Capacity = 32, PredictionEnabled = false }
+            : new DeadlineHostOptions { Capacity = 32 };
+        using (DeadlineAoiHost defaultHost = new DeadlineAoiHost(world, provider, defaultOptions))
+        {
+            EntityHandle defaultEntity = defaultHost.Add(301, new Position(4, 0, 4), box1);
+            Ok(defaultHost.SetMotion(defaultEntity, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, "prediction.defaultOnSetMotion");
+            Ok(defaultHost.BoundaryPredictionCount > 0 && defaultHost.IssuedCertificateCount > 0 &&
+                defaultHost.CertificateCount > 0 && defaultHost.TryGetAppointment(defaultEntity, out EntityAppointment defaultApp) &&
+                defaultApp.DueTick == 200 && defaultHost.TryGetCertificate(defaultEntity, out _),
+                "fault.onDefaultChanged.defaultOnPredicts");
+        }
+
+        using (DeadlineAoiHost offHost = NewPredictionHost(provider, false))
+        {
+            Ok(offHost.BoundaryPredictionCount == 0 && offHost.IssuedCertificateCount == 0 && offHost.CertificateCount == 0, "prediction.offInitiallyNoPrediction");
+            EntityHandle off = offHost.Add(311, new Position(4, 0, 4), box1);
+            ObserverHandle west = offHost.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(1, 0)));
+            ObserverHandle east = offHost.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(0, 0)));
+            offHost.ClearPublishedBatches();
+            Ok(off != default(EntityHandle) && offHost.BoundaryPredictionCount == 0 && offHost.CertificateCount == 0, "prediction.offAddNoPrediction");
+            MotionPlan offPlan = HasFault("fake-off-instantaneous")
+                ? new MotionPlan(new Position(5, 0, 0), 1000, 1, MotionTrust.InstantaneousOnly)
+                : Plan(5, 0, 1000, 1);
+            Ok(offHost.SetMotion(off, offPlan) == WriteStatus.Queued, "prediction.offSetMotionQueued");
+            Ok(offHost.TryGetPublishedEntity(off, out HostEntitySnapshot offSnap) && offSnap.HasPlan && offSnap.Plan == offPlan, "prediction.offPlanWritten");
+            Ok(offSnap.Plan.Trust == MotionTrust.GuaranteedLinear, "fault.fakeOffInstantaneous.guaranteedLinearInput");
+            Ok(offHost.BoundaryPredictionCount == 0 && offHost.IssuedCertificateCount == 0 && offHost.CertificateCount == 0 &&
+                !offHost.TryGetCertificate(off, out _) && !offHost.TryGetAppointment(off, out _),
+                "fault.fakeOffFlag.offNoPredictionAfterMotion");
+            Ok(ObservedOffCertificateCount(offHost) == 0, "fault.offResidualCert.offCertificateCountObservedZero");
+            Ok(offHost.RecheckSampleCount == 0 && offHost.PoseOnlySampleCount == 0, "prediction.offNoSamplesYet");
+
+            long versionBeforePath = offHost.PublishedVersion;
+            long recheckSampleBefore = offHost.RecheckSampleCount;
+            long a08RecheckBefore = offHost.RecheckCount;
+            Ok(offHost.SetPosition(off, new Position(4.25, 0, 4)) == WriteStatus.Queued, "prediction.offOnPathSampleAccepted");
+            Ok(offHost.RecheckSampleCount == recheckSampleBefore + 1 && offHost.RecheckCount > a08RecheckBefore && offHost.PoseOnlySampleCount == 0, "prediction.offSampleRechecksNotPoseOnly");
+            Ok(offHost.BoundaryPredictionCount == 0 && offHost.IssuedCertificateCount == 0 && offHost.CertificateCount == 0 &&
+                !offHost.TryGetCertificate(off, out _) && !offHost.TryGetAppointment(off, out _), "prediction.offSampleStillNoPrediction");
+            Ok(offHost.PublishedVersion == versionBeforePath && offHost.PublishedBatches.Count == 0, "prediction.offInCellRecheckNoVersionNoNotice");
+            Ok(offHost.TryGetPublishedEntity(off, out HostEntitySnapshot afterPath) && afterPath.X == 4.25 &&
+                afterPath.RegisteredCells.Length == 1 && afterPath.RegisteredCells[0] == new CellKey(IndexLayer.Coarse, 0, 0), "prediction.offInCellPositionAndG");
+
+            offHost.ClearPublishedBatches();
+            long versionBeforeMove = offHost.PublishedVersion;
+            long sampleBeforeMove = offHost.RecheckSampleCount;
+            long a08BeforeMove = offHost.RecheckCount;
+            Position target = new Position(12, 0, 4);
+            WriteStatus moveStatus = ObservedOffSetPosition(offHost, off, target);
+            Ok(ObservedOffPosition(offHost, off, target), "fault.offNoRecheck.positionPublished");
+            Ok(moveStatus == WriteStatus.Queued && offHost.RecheckSampleCount == sampleBeforeMove + 1 &&
+                offHost.RecheckCount > a08BeforeMove && offHost.PoseOnlySampleCount == 0, "prediction.offMoveRechecked");
+            Ok(offHost.PublishedVersion == versionBeforeMove + 1, "prediction.offMoveVersionAdvanced");
+            Ok(offHost.TryGetPublishedEntity(off, out HostEntitySnapshot moved) &&
+                CellsArrayContains(moved.RegisteredCells, new CellKey(IndexLayer.Coarse, 1, 0)) &&
+                !CellsArrayContains(moved.RegisteredCells, new CellKey(IndexLayer.Coarse, 0, 0)), "prediction.offMoveActualGUpdated");
+            Ok(ObservedOffBatchCount(offHost) == 2, "fault.offNoNetDiff.dualObserversNotified");
+            Ok(offHost.TryGetObserverZone(west, off, out Zone westZone) && westZone == Zone.Preload, "prediction.offMoveWestZone");
+            Ok(offHost.TryGetObserverZone(east, off, out Zone eastZone) && eastZone == Zone.Visible, "prediction.offMoveEastZone");
+            PublishedObserverBatch? westBatch = FindBatch(offHost, west, offHost.PublishedVersion);
+            PublishedObserverBatch? eastBatch = FindBatch(offHost, east, offHost.PublishedVersion);
+            Ok(westBatch != null && westBatch.Changes.Length == 1 && westBatch.Changes[0].Entity == off &&
+                westBatch.Changes[0].Old == Zone.Visible && westBatch.Changes[0].New == Zone.Preload, "prediction.offMoveWestBatch");
+            Ok(eastBatch != null && eastBatch.Changes.Length == 1 && eastBatch.Changes[0].Entity == off &&
+                eastBatch.Changes[0].Old == Zone.Preload && eastBatch.Changes[0].New == Zone.Visible, "prediction.offMoveEastBatch");
+
+            HostTickResult offTick = offHost.Tick(200);
+            Ok(offTick.Status == HostTickStatus.Advanced && offTick.ProcessedDue == 0 && offHost.ProcessedDueCount == 0, "prediction.offTickNoPredictiveDue");
+            Ok(offHost.BoundaryPredictionCount == 0 && offHost.IssuedCertificateCount == 0 && offHost.CertificateCount == 0 &&
+                !offHost.TryGetCertificate(off, out _) && !offHost.TryGetAppointment(off, out _), "prediction.offTickNoResidual");
+            Ok(offHost.Tick(200).Status == HostTickStatus.Unchanged && offHost.Tick(100).Status == HostTickStatus.Backwards, "prediction.offTickContractSame");
+            Ok(offHost.SetMotion(off, new MotionPlan(new Position(double.NaN, 0, 0), 1000, 2, MotionTrust.GuaranteedLinear)) == WriteStatus.InvalidInput, "prediction.offInvalidMotionRejected");
+            Ok(offHost.SetPosition(off, new Position(double.NaN, 0, 0)) == WriteStatus.InvalidInput &&
+                ObservedOffPosition(offHost, off, new Position(12, 0, 4)), "prediction.offInvalidPositionRejectedNoWrite");
+            Ok(offHost.BoundaryPredictionCount == 0 && offHost.IssuedCertificateCount == 0 && offHost.CertificateCount == 0, "prediction.offAfterInvalidStillNoPrediction");
+            offHost.ClearPublishedBatches();
+            long stageBase = offHost.PublishedVersion;
+            Ok(offHost.StageSetPosition(off, new Position(4, 0, 4)) == WriteStatus.Queued && offHost.PendingOperationCount == 1, "prediction.offStagePositionQueued");
+            Ok(offHost.PublishedVersion == stageBase && offHost.PendingOperationCount == 1 &&
+                ObservedOffPosition(offHost, off, new Position(12, 0, 4)), "prediction.offStageNotAppliedBeforeCommit");
+            offHost.AbortPending();
+            Ok(offHost.PendingOperationCount == 0 && offHost.PublishedVersion == stageBase &&
+                ObservedOffPosition(offHost, off, new Position(12, 0, 4)) && offHost.PublishedBatches.Count == 0, "prediction.offAbortKeepsPublished");
+            Ok(offHost.StageSetPosition(off, new Position(4, 0, 4)) == WriteStatus.Queued, "prediction.offStageSecondQueued");
+            HostBatchCommitResult offCommit = offHost.CommitPending();
+            Ok(offCommit.Status == HostBatchStatus.Committed && offCommit.PublishedVersion == stageBase + 1 &&
+                offCommit.MembershipChanges == 2 && offHost.PendingOperationCount == 0 &&
+                ObservedOffPosition(offHost, off, new Position(4, 0, 4)) && offHost.PoseOnlySampleCount == 0 &&
+                offHost.BoundaryPredictionCount == 0 && offHost.CertificateCount == 0, "prediction.offCommitRechecksPublishesNoPrediction");
+            Ok(offHost.Remove(off) == WriteStatus.Queued, "prediction.offRemoveQueued");
+            Ok(!offHost.TryGetPublishedEntity(off, out _) && !offHost.TryGetCertificate(off, out _) &&
+                !offHost.TryGetAppointment(off, out _) && offHost.CertificateCount == 0, "prediction.offRemoveCleared");
+            Ok(offHost.SetPosition(off, new Position(4, 0, 4)) == WriteStatus.InvalidHandle, "prediction.offOldHandleInvalid");
+        }
+        using (DeadlineAoiHost disposable = NewPredictionHost(provider, false))
+        {
+            EntityHandle entity = disposable.Add(312, new Position(4, 0, 4), box1);
+            disposable.Dispose();
+            disposable.Dispose();
+            bool threw = false;
+            try
+            {
+                disposable.SetPosition(entity, new Position(4, 0, 4));
+            }
+            catch (ObjectDisposedException)
+            {
+                threw = true;
+            }
+            Ok(threw, "prediction.offDisposeIdempotent");
+        }
+
+        using DeadlineAoiHost onHost = NewPredictionHost(provider, true);
+        using DeadlineAoiHost compareOffHost = NewPredictionHost(provider, false);
+        ObserverHandle onWest = onHost.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(1, 0)));
+        ObserverHandle onEast = onHost.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(0, 0)));
+        ObserverHandle onFar = onHost.RegisterObserver(new ViewSpec(CellRect(5, 5), CellRect(6, 5)));
+        ObserverHandle offWest = compareOffHost.RegisterObserver(new ViewSpec(CellRect(0, 0), CellRect(1, 0)));
+        ObserverHandle offEast = compareOffHost.RegisterObserver(new ViewSpec(CellRect(1, 0), CellRect(0, 0)));
+        ObserverHandle offFar = compareOffHost.RegisterObserver(new ViewSpec(CellRect(5, 5), CellRect(6, 5)));
+        EntityHandle onEntity = onHost.Add(321, new Position(4, 0, 4), box1);
+        EntityHandle offEntity = compareOffHost.Add(321, new Position(4, 0, 4), box1);
+        Ok(onEntity != default(EntityHandle) && offEntity != default(EntityHandle), "predictCompare.bothAdded");
+        onHost.ClearPublishedBatches();
+        compareOffHost.ClearPublishedBatches();
+        MotionPlan sharedPlan = Plan(5, 0, 1000, 1);
+        Ok(onHost.SetMotion(onEntity, sharedPlan) == WriteStatus.Queued && compareOffHost.SetMotion(offEntity, sharedPlan) == WriteStatus.Queued, "predictCompare.sameGuaranteedSetMotionQueued");
+        Ok(onHost.BoundaryPredictionCount > 0 && onHost.IssuedCertificateCount > 0 && onHost.CertificateCount > 0 &&
+            onHost.TryGetAppointment(onEntity, out EntityAppointment onAppointment) && onHost.TryGetCertificate(onEntity, out _),
+            "predictCompare.onPredictsAndCertifies");
+        Ok(compareOffHost.BoundaryPredictionCount == 0 && compareOffHost.IssuedCertificateCount == 0 &&
+            compareOffHost.CertificateCount == 0 && !compareOffHost.TryGetAppointment(offEntity, out _) &&
+            !compareOffHost.TryGetCertificate(offEntity, out _), "predictCompare.offHasNoPredictionResidual");
+        Ok(onHost.TryGetPublishedEntity(onEntity, out HostEntitySnapshot onPlanSnap) && onPlanSnap.HasPlan && onPlanSnap.Plan == sharedPlan &&
+            compareOffHost.TryGetPublishedEntity(offEntity, out HostEntitySnapshot offPlanSnap) && offPlanSnap.HasPlan && offPlanSnap.Plan == sharedPlan,
+            "predictCompare.bothWriteSamePlan");
+        AssertSameObservable(onHost, onEntity, compareOffHost, offEntity, onWest, offWest, onEast, offEast, onFar, offFar, "afterMotion");
+        onHost.ClearPublishedBatches();
+        compareOffHost.ClearPublishedBatches();
+
+        long[] ticks = new long[] { 50, 80, 120, 160, 199, 200, 250, 300, 450 };
+        double[] sampleX = new double[] { 4.25, 4.40, 4.60, 4.80, 4.995, double.NaN, 5.245, 5.495, 12.0 };
+        for (int i = 0; i < ticks.Length; i++)
+        {
+            long tick = ticks[i];
+            HostTickResult onTick = onHost.Tick(tick);
+            HostTickResult offTick = compareOffHost.Tick(tick);
+            Ok(onTick.Status == offTick.Status && onTick.Status == HostTickStatus.Advanced, "predictCompare.t" + tick + ".tickStatusSame");
+            if (tick == 200 || tick == 450)
+            {
+                Ok(onTick.ProcessedDue == 1 && offTick.ProcessedDue == 0, "predictCompare.t" + tick + ".dueOnlyOnPredictionPath");
+            }
+            else
+            {
+                Ok(onTick.ProcessedDue == 0 && offTick.ProcessedDue == 0, "predictCompare.t" + tick + ".noDueBeforeWindow");
+            }
+            AssertSameObservable(onHost, onEntity, compareOffHost, offEntity, onWest, offWest, onEast, offEast, onFar, offFar, "tick" + tick);
+            onHost.ClearPublishedBatches();
+            compareOffHost.ClearPublishedBatches();
+            if (!double.IsNaN(sampleX[i]))
+            {
+                Position target = new Position(sampleX[i], 0, 4);
+                Ok(onHost.SetPosition(onEntity, target) == WriteStatus.Queued &&
+                    compareOffHost.SetPosition(offEntity, target) == WriteStatus.Queued, "predictCompare.t" + tick + ".positionStatusSame");
+                AssertSameObservable(onHost, onEntity, compareOffHost, offEntity, onWest, offWest, onEast, offEast, onFar, offFar, "sample" + tick);
+                if (tick == 300)
+                {
+                    bool onHasSample = onHost.TryGetPublishedEntity(onEntity, out HostEntitySnapshot onAfterSample);
+                    bool offHasSample = compareOffHost.TryGetPublishedEntity(offEntity, out HostEntitySnapshot offAfterSample);
+                    Ok(onHasSample && offHasSample && onAfterSample.HasPlan && !offAfterSample.HasPlan,
+                        "predictCompare.sample300PlanDifferenceDocumented");
+                    Ok(onHasSample && offHasSample && onAfterSample.FatBounds != offAfterSample.FatBounds,
+                        "predictCompare.sample300AreaBoundsDifferenceDocumented");
+                }
+                onHost.ClearPublishedBatches();
+                compareOffHost.ClearPublishedBatches();
+            }
+        }
+        Ok(onHost.BoundaryPredictionCount > 0 && onHost.IssuedCertificateCount >= 2 && onHost.PoseOnlySampleCount == 7 &&
+            onHost.RecheckSampleCount == 1, "predictCompare.onCountersProvePrediction");
+        Ok(compareOffHost.BoundaryPredictionCount == 0 && compareOffHost.IssuedCertificateCount == 0 &&
+            compareOffHost.CertificateCount == 0 && compareOffHost.PoseOnlySampleCount == 0 && compareOffHost.RecheckSampleCount == 8,
+            "predictCompare.offCountersProveAllRecheck");
+    }
+
+    private static bool CellsArrayEqual(CellKey[] left, CellKey[] right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+        for (int i = 0; i < left.Length; i++)
+        {
+            if (!CellsArrayContains(right, left[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void AssertSameObservable(
+        DeadlineAoiHost onHost,
+        EntityHandle onEntity,
+        DeadlineAoiHost offHost,
+        EntityHandle offEntity,
+        ObserverHandle onWest,
+        ObserverHandle offWest,
+        ObserverHandle onEast,
+        ObserverHandle offEast,
+        ObserverHandle onFar,
+        ObserverHandle offFar,
+        string tag)
+    {
+        bool onLive = onHost.TryGetPublishedEntity(onEntity, out HostEntitySnapshot onSnap);
+        bool offLive = offHost.TryGetPublishedEntity(offEntity, out HostEntitySnapshot offSnap);
+        Ok(onLive && offLive, "predictCompare." + tag + ".presenceSame");
+        Ok(onSnap.X == offSnap.X && onSnap.Y == offSnap.Y && onSnap.Z == offSnap.Z &&
+            onSnap.Orientation == offSnap.Orientation && onSnap.Shape == offSnap.Shape &&
+            onSnap.PoseVersion == offSnap.PoseVersion && onSnap.ShapeVersion == offSnap.ShapeVersion,
+            "predictCompare." + tag + ".poseShapeSame");
+        Ok(CellsArrayEqual(onSnap.RegisteredCells, offSnap.RegisteredCells), "predictCompare." + tag + ".registeredCellsSame");
+        Ok(onHost.PublishedVersion == offHost.PublishedVersion, "predictCompare." + tag + ".publishedVersionSame");
+        Ok(onHost.TryGetObserverZone(onWest, onEntity, out Zone onWestZone) &&
+            offHost.TryGetObserverZone(offWest, offEntity, out Zone offWestZone) && onWestZone == offWestZone,
+            "predictCompare." + tag + ".westZoneSame");
+        Ok(onHost.TryGetObserverZone(onEast, onEntity, out Zone onEastZone) &&
+            offHost.TryGetObserverZone(offEast, offEntity, out Zone offEastZone) && onEastZone == offEastZone,
+            "predictCompare." + tag + ".eastZoneSame");
+        Ok(onHost.TryGetObserverZone(onFar, onEntity, out Zone onFarZone) &&
+            offHost.TryGetObserverZone(offFar, offEntity, out Zone offFarZone) && onFarZone == offFarZone,
+            "predictCompare." + tag + ".farZoneSame");
+        Ok(onHost.PublishedBatches.Count == offHost.PublishedBatches.Count, "predictCompare." + tag + ".batchCountSame");
+        for (int i = 0; i < onHost.PublishedBatches.Count; i++)
+        {
+            PublishedObserverBatch onBatch = onHost.PublishedBatches[i];
+            PublishedObserverBatch offBatch = offHost.PublishedBatches[i];
+            Ok(onBatch.Observer == offBatch.Observer && onBatch.Version == offBatch.Version &&
+                onBatch.Changes.Length == offBatch.Changes.Length, "predictCompare." + tag + ".batchIdentitySame" + i);
+            for (int j = 0; j < onBatch.Changes.Length; j++)
+            {
+                ZoneChange onChange = onBatch.Changes[j];
+                ZoneChange offChange = offBatch.Changes[j];
+                Ok(onChange.Entity == offChange.Entity && onChange.Old == offChange.Old && onChange.New == offChange.New,
+                    "predictCompare." + tag + ".batchChangeSame" + i + "_" + j);
+            }
         }
     }
 

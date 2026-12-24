@@ -1,0 +1,35 @@
+{
+  "taskId": "it-A23-r0",
+  "window": "it-A23-r0",
+  "card": "A23-R0",
+  "productSha": "fd473531003913652412e3522f7ef395f3a0e9f9",
+  "baselineSha": "7d6567ecc1598f2fb1a24d8fa5567eda7976fa02",
+  "providers": [
+    {
+      "kind": "Reference",
+      "id": "reference-deadline-m1"
+    },
+    {
+      "kind": "FishMMO",
+      "id": "fishmmo-timerwheel-1155a0dee2f9",
+      "upstreamCommit": "1155a0dee2f99be82fb358628c88f1bb4c280577"
+    }
+  ],
+  "clock": "FakeClock host explicit Tick only; TicksPerSecond=1000; seed=none deterministic",
+  "assertions": 730,
+  "cases": {
+    "a21": 2,
+    "a24": 26,
+    "compare": 152,
+    "diff": 14,
+    "off": 86,
+    "on": 38,
+    "options": 4,
+    "script": 408
+  },
+  "status": "PASS",
+  "firstFailure": "",
+  "sdk": ".NET 10.0.15",
+  "os": "macOS 27.2.1",
+  "architecture": "Arm64"
+}

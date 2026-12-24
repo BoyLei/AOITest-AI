@@ -52,6 +52,156 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
     }
 
+    /// <summary>
+    /// 按 PredictionEnabled 统一 A23 与 A24 扩展对 A10 安全协调的入口：
+    /// On 原样委托真实安全窗口；Off 不签发证书、不调用预测，只保留无证书普通样本保守重核与运动变更真实写入。
+    /// </summary>
+    private sealed class SafetyGate
+    {
+        private readonly WorldSession owner;
+        private readonly MovementInputStore movement;
+        private readonly FatRegionBackend backend;
+        private readonly SafetyWindowBook inner;
+        private readonly bool predictionEnabled;
+
+        public SafetyGate(WorldSession owner, MovementInputStore movement, FatRegionBackend backend, RegionLimits regions, bool predictionEnabled)
+        {
+            this.owner = owner;
+            this.movement = movement;
+            this.backend = backend;
+            this.inner = new SafetyWindowBook(owner, movement, backend, regions);
+            this.predictionEnabled = predictionEnabled;
+        }
+
+        public int CertificateCount => inner.CertificateCount;
+
+        public long IssuedCertificateCount => inner.IssuedCertificateCount;
+
+        public long BoundaryPredictionCount => inner.BoundaryPredictionCount;
+
+        public long PoseOnlySampleCount => inner.PoseOnlySampleCount;
+
+        public long RecheckSampleCount => inner.RecheckSampleCount;
+
+        public bool RevokeCertificate(EntityHandle entity)
+        {
+            return inner.RevokeCertificate(entity);
+        }
+
+        public SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick)
+        {
+            return inner.ApplyOrdinarySample(entity, position, nowTick);
+        }
+
+        public SafetyOperationResult ApplyMotionChange(EntityHandle entity, MotionPlan plan, long nowTick)
+        {
+            if (predictionEnabled)
+            {
+                return inner.ApplyMotionChange(entity, plan, nowTick);
+            }
+            return ApplyMotionChangeWithoutPrediction(entity, plan, nowTick);
+        }
+
+        public SafetyOperationResult ApplyOrientationChange(EntityHandle entity, Rotation orientation, long nowTick)
+        {
+            return inner.ApplyOrientationChange(entity, orientation, nowTick);
+        }
+
+        public SafetyOperationResult ApplyShapeChange(EntityHandle entity, ShapeConfig shape, long nowTick)
+        {
+            return inner.ApplyShapeChange(entity, shape, nowTick);
+        }
+
+        public SafetyOperationResult NotifyInvalidation(EntityHandle entity, long nowTick)
+        {
+            return inner.NotifyInvalidation(entity, nowTick);
+        }
+
+        public SafetyIssueResult IssueCertificate(EntityHandle entity, long nowTick)
+        {
+            if (!predictionEnabled)
+            {
+                return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+            }
+            return inner.IssueCertificate(entity, nowTick);
+        }
+
+        public bool TryGetCertificate(EntityHandle entity, out SafetyCertificate certificate)
+        {
+            return inner.TryGetCertificate(entity, out certificate);
+        }
+
+        private SafetyOperationResult ApplyMotionChangeWithoutPrediction(EntityHandle entity, MotionPlan plan, long nowTick)
+        {
+            if (entity.Owner != owner || entity.Slot < 0 || entity.Generation <= 0)
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
+            }
+            if (nowTick < 0 || !IsValidMotion(plan))
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
+            }
+            if (movement.TryGetPending(entity, out _))
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
+            }
+            if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot) ||
+                !backend.TryGetSnapshot(entity, out _))
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
+            }
+            FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+            if (IsBackendFailure(invalidated.Outcome))
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+            }
+            RealPose current = new RealPose(
+                entity,
+                snapshot.Position,
+                snapshot.Orientation,
+                snapshot.PoseVersion,
+                snapshot.ShapeVersion);
+            FatRegionResult currentChecked = backend.ApplyActual(entity, current, snapshot.Shape, nowTick);
+            if (IsBackendFailure(currentChecked.Outcome))
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+            }
+            FatRegionResult applied = backend.ApplyMotion(entity, plan, nowTick);
+            if (IsBackendFailure(applied.Outcome))
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+            }
+            WriteStatus write = movement.SetMotion(entity, plan);
+            if (write != WriteStatus.Queued)
+            {
+                return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+            }
+            movement.Commit();
+            return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
+        }
+
+        private static bool IsValidMotion(MotionPlan plan)
+        {
+            return IsFinite(plan.VelocityPerSecond) &&
+                plan.ValidUntilTick >= 0 &&
+                (plan.Trust == MotionTrust.InstantaneousOnly || plan.Trust == MotionTrust.GuaranteedLinear);
+        }
+
+        private static bool IsFinite(Position value)
+        {
+            return double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Z);
+        }
+
+        private static bool IsBackendFailure(FatRegionOutcome outcome)
+        {
+            return outcome == FatRegionOutcome.InvalidHandle ||
+                outcome == FatRegionOutcome.InvalidInput ||
+                outcome == FatRegionOutcome.NotRegistered ||
+                outcome == FatRegionOutcome.AlreadyRegistered ||
+                outcome == FatRegionOutcome.MembershipRejected;
+        }
+    }
+
     private readonly WorldSession owner;
     private readonly DeadlineHostOptions options;
     private readonly RegionLimits regions;
@@ -60,7 +210,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private readonly FatRegionSettings settings;
     private readonly FatRegionBackend backend;
     private readonly MovementInputStore movement;
-    private readonly SafetyWindowBook safety;
+    private readonly SafetyGate safety;
     private readonly EntityDueBook dueBook;
     private readonly SpatialPublication publication;
     private readonly PublicationMemberSource memberSource;
@@ -98,7 +248,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
             this.options.TicksPerSecond, this.options.PredictionLimitTicks);
         backend = new FatRegionBackend(owner, membership, geometry, settings);
         movement = new MovementInputStore(owner, this.options.Capacity);
-        safety = new SafetyWindowBook(owner, movement, backend, regions);
+        safety = new SafetyGate(owner, movement, backend, regions, this.options.PredictionEnabled);
         dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes);
         publication = SpatialPublication.Create(owner, Math.Max(64, this.options.Capacity * 4));
         memberSource = new PublicationMemberSource(publication);
@@ -166,6 +316,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     /// <summary>A10 累计签发（含重签）证书次数。</summary>
     public long IssuedCertificateCount => safety.IssuedCertificateCount;
+
+    /// <summary>当前持有的有效或待重核安全证书数量（Off 模式恒为 0）。</summary>
+    public int CertificateCount => safety.CertificateCount;
 
     /// <summary>A12 累计拒绝的无效/旧票投递数。</summary>
     public long RejectedDue => dueBook.RejectedDue;

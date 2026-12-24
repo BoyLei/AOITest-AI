@@ -1,0 +1,1 @@
+FAULT fake-off HIT off.ref.setMotion.noPredictionAndNoCertificate | actual=status=Queued;pred=1;issued=1;cert=1;poseOnly=0;recheckSamples=0

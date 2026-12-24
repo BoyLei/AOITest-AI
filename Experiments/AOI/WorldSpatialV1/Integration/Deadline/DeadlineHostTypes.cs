@@ -25,6 +25,9 @@ public sealed class DeadlineHostOptions
     /// <summary>世界允许向前预测的最长 tick。</summary>
     public long PredictionLimitTicks { get; init; } = 200;
 
+    /// <summary>是否启用 A09 边界预测、A10 安全证书与预测型 A12 预约；默认 true 保持现有预测行为，false 时普通样本直接按实际几何重核。</summary>
+    public bool PredictionEnabled { get; init; } = true;
+
     /// <summary>调度器/宿主同时未完成实体上限。</summary>
     public int Capacity { get; init; } = 64;
 

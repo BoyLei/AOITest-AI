@@ -1,0 +1,5 @@
+ASSERT 1 PASS off.ref.ordinary.setupInitialGAndZones | actual=version=1;cells=Coarse:0,0;;zones=True;bucket=True
+ASSERT 2 PASS off.ref.ordinary.sameCellRecheckNoVersionNoBatch | actual=status=Queued;x=2.5;pv=2;recheckSamples=1;recheck=1;version=1;batches=0
+ASSERT 3 PASS off.ref.crossCell.gVersionZonesRechecked | actual=status=Queued;version=2;pv=3;recheckSamples=2;recheck=2;rebuild=1;cells=Coarse:1,0;;zones=T:Preload,T:Visible,T:Hidden
+ASSERT 4 FAIL off.ref.crossCell.dualObserversNetBatches | actual=actual=[] records=0 expected=[o:0/1:v:2:e:0/1:Visible>Preload;o:1/1:v:2:e:0/1:Preload>Visible;]
+FAULT off-no-net-diff HIT off.ref.crossCell.dualObserversNetBatches | actual=actual=[] records=0 expected=[o:0/1:v:2:e:0/1:Visible>Preload;o:1/1:v:2:e:0/1:Preload>Visible;]
