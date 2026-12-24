@@ -42,6 +42,7 @@ namespace WorldSpatial.V1.MovementInput
         private readonly List<PendingMaintenance> pending;
         private bool transactionMode;
         private SnapshotPhase snapshotPhase;
+        private bool mayHaveAdditions;
 
 #if C2_ATOMIC_TEST
         /// <summary>仅测试构建：在真实发布快照写入或移除后注入故障。</summary>
@@ -100,22 +101,25 @@ namespace WorldSpatial.V1.MovementInput
                 throw new InvalidOperationException("Snapshot transaction is not ready to install.");
             }
 
-            int additions = 0;
-            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            if (mayHaveAdditions)
             {
-#if C2_ATOMIC_TEST
-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.103", 1);
-#endif
-                if (!item.Value.HadValue && stagedStates.ContainsKey(item.Key))
+                int additions = 0;
+                foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
                 {
-                    additions++;
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.103", 1);
+#endif
+                    if (!item.Value.HadValue && stagedStates.ContainsKey(item.Key))
+                    {
+                        additions++;
+                    }
                 }
-            }
 
-            // 仅预留本次实际新增的键，整个写集安装期间无需扩大已发布容器。
-            if (additions != 0)
-            {
-                publishedStates.EnsureCapacity(checked(publishedStates.Count + additions));
+                // 仅预留本次实际新增的键，整个写集安装期间无需扩大已发布容器。
+                if (additions != 0)
+                {
+                    publishedStates.EnsureCapacity(checked(publishedStates.Count + additions));
+                }
             }
 
             snapshotPhase = SnapshotPhase.Installing;
@@ -184,6 +188,7 @@ namespace WorldSpatial.V1.MovementInput
                 return WriteStatus.Conflict;
             }
             Touch(handle);
+            mayHaveAdditions = true;
             EntitySnapshot state = new EntitySnapshot(
                 initialPosition,
                 Rotation.Identity,
@@ -284,6 +289,7 @@ namespace WorldSpatial.V1.MovementInput
                 return default;
             }
             Touch(handle);
+            mayHaveAdditions = true;
             EntitySnapshot state = new EntitySnapshot(
                 initialPosition,
                 Rotation.Identity,
@@ -550,6 +556,7 @@ namespace WorldSpatial.V1.MovementInput
         private void ClearBatch()
         {
             backup.Clear();
+            mayHaveAdditions = false;
             ClearPending();
         }
 
