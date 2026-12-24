@@ -19,7 +19,7 @@ internal sealed class TestWorld : IDisposable
     internal const int InvalidFallbackProviderKind = -1;
 
     /// <summary>故障注入时对外返回的明显非法 ID 哨兵，不构造或别名为任何真实后端。</summary>
-    internal const string InvalidFallbackProviderId = "invalid-fallback-sentinel-provider-id";
+    internal const string InvalidFallbackProviderId = "invalid-test-provider-id";
 
     private readonly PublicAoiWorld world;
 
@@ -75,6 +75,7 @@ internal sealed class TestWorld : IDisposable
 
     public int PendingOperationCount => world.PendingStagedCount;
 
+    // 负控只篡改观察到的后端标识，不创建或切换调度器。
     public DeadlineProviderKind ProviderKind => FaultState.Has("silent-fallback") && world.ProviderKind == DeadlineProviderKind.FishMMO
         ? (DeadlineProviderKind)InvalidFallbackProviderKind
         : world.ProviderKind;

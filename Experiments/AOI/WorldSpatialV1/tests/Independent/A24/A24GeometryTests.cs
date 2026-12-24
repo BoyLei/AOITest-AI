@@ -12,7 +12,7 @@ using WorldSpatial.V1.Precision;
 
 namespace Independent.A24;
 
-/// <summary>A24 独立套件分册：E03 朝向/体型/运动失效真实几何与净事件、A16 统一层标签精判、E07 同 Fish 续期。</summary>
+/// <summary>A24 独立套件分册：E03 朝向/体型/运动失效真实几何与净事件、A16 统一层标签精判、E07 同 Fish 续期与撤销后交付。</summary>
 internal static partial class PublicFacadeSuite
 {
     private static BakedCell StaticBC(int x, int z)
@@ -235,6 +235,7 @@ internal static partial class PublicFacadeSuite
 
     private static void TestFishRenewal(DeadlineProviderKind provider, string prefix, CheckLog log)
     {
+        TestFishAbortPreservesAppointment(provider, prefix, log);
         using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
         bool providerAlwaysFish = world.ProviderKind == DeadlineProviderKind.FishMMO &&
             world.ProviderId == DeadlineProviders.FishMMOProviderId;
@@ -288,5 +289,39 @@ internal static partial class PublicFacadeSuite
         log.Expect(providerAlwaysFish && world.ProviderKind == DeadlineProviderKind.FishMMO &&
             world.ProviderId == DeadlineProviders.FishMMOProviderId &&
             world.ProviderId != TestWorld.InvalidFallbackProviderId, prefix + ".a24.e07.renewalStaysFish");
+    }
+
+    /// <summary>验证撤销待提交的运动变更后，原 Fish 预约仍按时交付。</summary>
+    private static void TestFishAbortPreservesAppointment(DeadlineProviderKind provider, string prefix, CheckLog log)
+    {
+        using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
+        log.Expect(world.ProviderKind == provider && world.ProviderId == DeadlineProviders.GetProviderId(provider) && world.ProviderId.Length > 0,
+            prefix + ".a24.e07.abort.providerExplicit");
+        log.Expect(world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderId == DeadlineProviders.FishMMOProviderId,
+            prefix + ".a24.e07.abort.fishNoSilentFallback");
+        EntityHandle entity = world.Create(781, new Position(20, 0, 4), A24TestSupport.UnitBox);
+        log.Expect(entity != default && world.SetMotion(entity, A24TestSupport.LinearPlan(1, 0, 1000, 3)) == WriteStatus.Queued, prefix + ".a24.e07.abort.planSetup");
+        world.Tick(0);
+        bool appBefore = world.TryGetAppointment(entity, out EntityAppointment appointment) && appointment.Ticket.IsIssued &&
+            appointment.MotionRevision == 3;
+        long dueTick = appointment.DueTick;
+        log.Expect(appBefore && dueTick == 200, prefix + ".a24.e07.appointmentBeforeAbort");
+        long version = world.PublishedVersion;
+        WriteStatus queued = world.SetMotion(entity, A24TestSupport.LinearPlan(1, 0, 1000, 4));
+        world.AbortPending();
+        log.Expect(queued == WriteStatus.Queued && world.PendingStagedCount == 0 && world.PublishedVersion == version &&
+            world.NowTick == 0 && world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderId == DeadlineProviders.FishMMOProviderId,
+            prefix + ".a24.e07.abortKeepsFish");
+        log.Expect(world.TryGetAppointment(entity, out EntityAppointment afterAbort) && afterAbort.Ticket.IsIssued &&
+            afterAbort.DueTick == dueTick && afterAbort.MotionRevision == 3 && afterAbort == appointment,
+            prefix + ".a24.e07.appointmentPreservedAfterAbort");
+        long processedBefore = world.ProcessedDueCount;
+        world.Tick(199);
+        bool noneAt199 = world.NowTick == 199 && world.ProcessedDueCount == processedBefore;
+        world.Tick(200);
+        log.Expect(noneAt199 && world.NowTick == 200 && world.ProcessedDueCount == processedBefore + 1,
+            prefix + ".a24.e07.fishDeliversDue");
+        log.Expect(world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderId == DeadlineProviders.FishMMOProviderId,
+            prefix + ".a24.e07.fishStaysExplicit");
     }
 }

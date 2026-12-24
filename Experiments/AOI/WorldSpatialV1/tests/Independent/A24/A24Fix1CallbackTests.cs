@@ -57,6 +57,7 @@ internal static partial class PublicFacadeSuite
         int nestedQueueBefore = -1;
         int nestedQueueAfter = -1;
         bool nestedProviderFish = false;
+        bool fishGuardedInside = false;
         int queuedInside = -1;
         world.Changed += (obs, version, changes) =>
         {
@@ -99,6 +100,9 @@ internal static partial class PublicFacadeSuite
             nestedClockAfter = world.NowTick;
             nestedVersionAfter = world.PublishedVersion;
             nestedQueueAfter = world.Diagnostics.QueuedWriteCount;
+            fishGuardedInside = nestedClockBefore == 1 && nestedTickStatus == TickStatus.Reentrant && world.NowTick == 1 &&
+                world.ProviderKind == provider && world.ProviderId == DeadlineProviders.FishMMOProviderId &&
+                world.ProcessedDueCount == 0 && !world.TryGetAppointment(entity, out _);
             queuedInside = world.Diagnostics.QueuedWriteCount;
         };
         long beforeCommit = world.PublishedVersion;
@@ -124,6 +128,8 @@ internal static partial class PublicFacadeSuite
             world.ProviderId == DeadlineProviders.FishMMOProviderId &&
             DeadlineProviders.GetProviderId(world.ProviderKind) == world.ProviderId,
             prefix + ".a24.fix1.callback.nestedTickReentrant");
+        log.Expect(fishGuardedInside && world.NowTick == 1 && world.ProviderKind == provider &&
+            world.ProviderId == DeadlineProviders.FishMMOProviderId, prefix + ".a24.fix1.callback.fishTickGuarded");
         log.Expect(world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap) && snap.X == 4 &&
             world.GetState(observer, entity) == Zone.Visible && world.PublishedVersion == beforeCommit + 1,
             prefix + ".a24.fix1.callback.guardNoSideEffect");
@@ -239,6 +245,10 @@ internal static partial class PublicFacadeSuite
             world.ProviderId == DeadlineProviders.FishMMOProviderId &&
             DeadlineProviders.GetProviderId(world.ProviderKind) == world.ProviderId,
             prefix + ".a24.fix1.queue.sameTickUnchanged");
+        log.Expect(clockBeforeSameTick == 1 && sameTickStatus == TickStatus.Unchanged && world.NowTick == 1 && world.ProcessedDueCount == 0 &&
+            world.ProviderKind == provider && world.ProviderId == DeadlineProviders.FishMMOProviderId &&
+            !world.TryGetAppointment(eA, out _) && !world.TryGetAppointment(probeEntity, out _),
+            prefix + ".a24.fix1.queue.fishTickUnchanged");
         log.Expect(world.Diagnostics.QueuedWriteCount == 18 && world.PublishedVersion == triggerVersion + 1,
             prefix + ".a24.fix1.queue.guardsLeaveQueue");
 
