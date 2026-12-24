@@ -9,5 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="StaticBakeManifest.cs" />
+    <Compile Include="StaticHostContext.cs" />
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../PublicFacade/WorldSpatial.A24.csproj" />
   </ItemGroup>
 </Project>
