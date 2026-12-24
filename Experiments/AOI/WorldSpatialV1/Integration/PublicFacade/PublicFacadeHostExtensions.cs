@@ -29,7 +29,7 @@ public sealed partial class DeadlineAoiHost
 
     internal bool PublicIsValidObserver(ObserverHandle observer)
     {
-        return subscriptions.TryGetSubscription(observer, out _);
+        return subscriptions.IsAlive(observer);
     }
 
     internal bool PublicIsValidView(ViewSpec view)
