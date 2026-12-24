@@ -632,10 +632,16 @@ public static class BoundaryPredictor
 
         private Dyadic(ulong mantissa, int exponent)
         {
-            while (mantissa != 0 && (mantissa & 1UL) == 0)
+            if (mantissa != 0 && (mantissa & 1UL) == 0)
             {
-                mantissa >>= 1;
-                exponent++;
+#if NET5_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                int shift = System.Numerics.BitOperations.TrailingZeroCount(mantissa);
+#else
+                // 非零数减一后，原值为零且变为一的位恰为全部尾零，掩码位长即移位数。
+                int shift = BitLength((mantissa - 1UL) & ~mantissa);
+#endif
+                mantissa >>= shift;
+                exponent += shift;
             }
             Mantissa = mantissa;
             Exponent = mantissa == 0 ? 0 : exponent;
@@ -865,13 +871,26 @@ public static class BoundaryPredictor
 
     private static int BitLength(ulong value)
     {
-        int count = 0;
-        while (value != 0)
+#if NET5_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+        return 64 - System.Numerics.BitOperations.LeadingZeroCount(value);
+#else
+        if (value == 0)
         {
-            count++;
-            value >>= 1;
+            return 0;
         }
-        return count;
+        // Unity 及无目标框架宏的构建以六次二分定位最高有效位。
+        int length = 1;
+        for (int shift = 32; shift > 0; shift >>= 1)
+        {
+            ulong upper = value >> shift;
+            if (upper != 0)
+            {
+                value = upper;
+                length += shift;
+            }
+        }
+        return length;
+#endif
     }
 
     private static void NormalizeWide(ref ulong high, ref ulong low, int shift)
