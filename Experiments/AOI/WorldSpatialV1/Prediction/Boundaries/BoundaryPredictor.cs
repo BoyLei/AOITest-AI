@@ -62,12 +62,12 @@ public static class BoundaryPredictor
             return Fail(request, BoundaryFailure.DeadlineElapsed);
         }
 
-        if (!TryComputeEdgeSeconds(request, shapeBounds, capTicks, out double edgeSeconds, out BoundaryFailure edgeFailure))
+        if (!TryComputeEdgeTicks(request, shapeBounds, capTicks, out long edgeTickLimit, out BoundaryFailure edgeFailure))
         {
             return Fail(request, edgeFailure);
         }
 
-        long horizonTicks = Math.Min(capTicks, FloorTicks(edgeSeconds * request.TicksPerSecond));
+        long horizonTicks = Math.Min(capTicks, edgeTickLimit);
         if (request.ExistingNextCheckTick.HasValue)
         {
             horizonTicks = Math.Min(horizonTicks, request.ExistingNextCheckTick.Value - request.NowTick);
@@ -281,17 +281,17 @@ public static class BoundaryPredictor
     }
 
     /// <summary>
-    /// 先确认当前完整形状占用的连续格全部在旧登记覆盖内，再用逐格边界事件求最早离开覆盖的连续秒数。
-    /// 格按 floor 闭区间规则占用；有洞或对角切入都按真实新进入的格检查，不能用外接矩形替代。
+    /// 先确认当前完整形状占用的连续格全部在旧登记覆盖内，再用逐格边界事件求最早安全整数 tick。
+    /// 格按 floor 闭区间规则占用；同刻闭态和事后态分别验证，近异时不能提前吞掉事件。
     /// </summary>
-    private static bool TryComputeEdgeSeconds(
+    private static bool TryComputeEdgeTicks(
         BoundaryRequest request,
         SweepBounds shape,
         long capTicks,
-        out double edgeSeconds,
+        out long edgeTickLimit,
         out BoundaryFailure failure)
     {
-        edgeSeconds = double.PositiveInfinity;
+        edgeTickLimit = long.MaxValue;
         failure = BoundaryFailure.None;
 
         IReadOnlySet<BakedCell> registered = request.RegisteredCells!;
@@ -337,127 +337,536 @@ public static class BoundaryPredictor
         }
 
         double capSeconds = (double)capTicks / request.TicksPerSecond;
-        int curX0 = x0;
-        int curX1 = x1;
-        int curZ0 = z0;
-        int curZ1 = z1;
+        CellRect current = new CellRect(x0, x1, z0, z1);
+        int stepX = vx > 0 ? 1 : -1;
+        int stepZ = vz > 0 ? 1 : -1;
+        int positiveMask = (vx > 0 ? 3 : 0) | (vz > 0 ? 12 : 0);
+        Span<Crossing> events = stackalloc Crossing[4];
+        Span<ExactCrossing> exact = stackalloc ExactCrossing[4];
         long stepBudget = 4L * registered.Count + 16;
         for (long step = 0; step < stepBudget; step++)
         {
-            double txMin = double.PositiveInfinity;
-            double txMax = double.PositiveInfinity;
-            double tzMin = double.PositiveInfinity;
-            double tzMax = double.PositiveInfinity;
-            if (vx > 0)
-            {
-                txMin = (((double)curX0 + 1.0) * width - shape.MinX) / vx;
-                txMax = (((double)curX1 + 1.0) * width - shape.MaxX) / vx;
-            }
-            else if (vx < 0)
-            {
-                txMin = ((double)curX0 * width - shape.MinX) / vx;
-                txMax = ((double)curX1 * width - shape.MaxX) / vx;
-            }
-
-            if (vz > 0)
-            {
-                tzMin = (((double)curZ0 + 1.0) * width - shape.MinZ) / vz;
-                tzMax = (((double)curZ1 + 1.0) * width - shape.MaxZ) / vz;
-            }
-            else if (vz < 0)
-            {
-                tzMin = ((double)curZ0 * width - shape.MinZ) / vz;
-                tzMax = ((double)curZ1 * width - shape.MaxZ) / vz;
-            }
-
-            double nextTime = Math.Min(Math.Min(txMin, txMax), Math.Min(tzMin, tzMax));
+            events[0] = Crossing.ForCell(current.X0, shape.MinX, vx, width);
+            events[1] = Crossing.ForCell(current.X1, shape.MaxX, vx, width);
+            events[2] = Crossing.ForCell(current.Z0, shape.MinZ, vz, width);
+            events[3] = Crossing.ForCell(current.Z1, shape.MaxZ, vz, width);
+            double nextTime = Math.Min(Math.Min(events[0].Time, events[1].Time), Math.Min(events[2].Time, events[3].Time));
             if (double.IsNaN(nextTime))
             {
                 failure = BoundaryFailure.OutOfRange;
                 return false;
             }
 
+            int eligibleMask = 15;
             if (nextTime > capSeconds)
             {
-                return true;
-            }
-
-            if (nextTime < 0)
-            {
-                if (nextTime < -1e-9)
+                // double 时刻仅触发期限证明；它本身不能证明整数 cap 安全。
+                if (!TryProveCap(events, width, request.TicksPerSecond, capTicks, out eligibleMask))
                 {
                     failure = BoundaryFailure.OutOfRange;
                     return false;
                 }
+                if (eligibleMask == 0)
+                {
+                    return true;
+                }
 
-                nextTime = 0;
+                // 只处理确证早于 cap 的端点。其他端点在 cap 前不发生，不能混入本轮等时/近组。
+                nextTime = double.PositiveInfinity;
+                for (int i = 0; i < events.Length; i++)
+                {
+                    if ((eligibleMask & (1 << i)) != 0)
+                    {
+                        nextTime = Math.Min(nextTime, events[i].Time);
+                    }
+                }
+            }
+
+            if (nextTime < 0)
+            {
+                // 舍入导致的负事件不能证明新的正向安全期。
+                failure = BoundaryFailure.OutOfRange;
+                return false;
             }
 
             double tolerance = EventGroupRelative * Math.Max(1e-12, Math.Abs(nextTime));
-            bool moveXMin = txMin <= nextTime + tolerance;
-            bool moveXMax = txMax <= nextTime + tolerance;
-            bool moveZMin = tzMin <= nextTime + tolerance;
-            bool moveZMax = tzMax <= nextTime + tolerance;
-
-            long nx0 = curX0;
-            long nx1 = curX1;
-            long nz0 = curZ0;
-            long nz1 = curZ1;
-            if (moveXMin)
+            double groupEnd = nextTime + tolerance;
+            int earliestMask = 0;
+            int nearbyMask = 0;
+            int earliestIndex = -1;
+            for (int i = 0; i < events.Length; i++)
             {
-                nx0 += vx > 0 ? 1 : -1;
+                if ((eligibleMask & (1 << i)) == 0)
+                {
+                    continue;
+                }
+                if (events[i].Time == nextTime)
+                {
+                    earliestMask |= 1 << i;
+                    if (earliestIndex < 0)
+                    {
+                        earliestIndex = i;
+                    }
+                }
+                if (events[i].Time <= groupEnd)
+                {
+                    nearbyMask |= 1 << i;
+                }
             }
 
-            if (moveXMax)
+            bool nearDistinct = nearbyMask != earliestMask;
+            bool multipleEarliest = (earliestMask & (earliestMask - 1)) != 0;
+            if (nearDistinct || multipleEarliest)
             {
-                nx1 += vx > 0 ? 1 : -1;
+                for (int i = 0; i < events.Length; i++)
+                {
+                    if ((nearbyMask & (1 << i)) != 0 && !TryExactCrossing(events[i], width, out exact[i]))
+                    {
+                        failure = BoundaryFailure.OutOfRange;
+                        return false;
+                    }
+                }
+
+                // 计算商相等不等于真实比值相等。无法联合推进时，仅返回已证明的最早整数期限。
+                for (int i = 0; i < events.Length; i++)
+                {
+                    int bit = 1 << i;
+                    if ((nearbyMask & bit) == 0)
+                    {
+                        continue;
+                    }
+                    int order = CompareCrossings(exact[i], exact[earliestIndex]);
+                    if (((earliestMask & bit) != 0 && order != 0) || order < 0)
+                    {
+                        return TryBoundaryLimit(events, nearbyMask, width, request.TicksPerSecond, capTicks, out edgeTickLimit, out failure);
+                    }
+                }
             }
 
-            if (moveZMin)
-            {
-                nz0 += vz > 0 ? 1 : -1;
-            }
-
-            if (moveZMax)
-            {
-                nz1 += vz > 0 ? 1 : -1;
-            }
-
-            if (nx0 < int.MinValue || nx0 > int.MaxValue || nx1 < int.MinValue || nx1 > int.MaxValue ||
-                nz0 < int.MinValue || nz0 > int.MaxValue || nz1 < int.MinValue || nz1 > int.MaxValue ||
-                nx0 > nx1 || nz0 > nz1)
+            CellRect instant = current.Advance(earliestMask & positiveMask, stepX, stepZ);
+            CellRect after = current.Advance(earliestMask, stepX, stepZ);
+            if (!instant.IsRepresentable || !after.IsRepresentable)
             {
                 failure = BoundaryFailure.OutOfRange;
                 return false;
             }
 
-            for (long cellX = nx0; cellX <= nx1; cellX++)
+            if (nearDistinct)
             {
-                for (long cellZ = nz0; cellZ <= nz1; cellZ++)
+                // 容差只作保守覆盖证明：每端点至多一次的所有可能中间态必须已登记。
+                // 不超前消费较晚的端点；包络验证通过也只推进真实最早事件 E。
+                CellRect nearAfter = current.Advance(nearbyMask, stepX, stepZ);
+                if (!nearAfter.IsRepresentable)
                 {
-                    bool wasOccupied =
-                        cellX >= curX0 && cellX <= curX1 && cellZ >= curZ0 && cellZ <= curZ1;
-                    if (wasOccupied)
+                    failure = BoundaryFailure.OutOfRange;
+                    return false;
+                }
+                for (int i = 0; i < events.Length; i++)
+                {
+                    if ((nearbyMask & (1 << i)) == 0)
                     {
                         continue;
                     }
-
-                    if (!registered.Contains(new BakedCell((int)cellX, (int)cellZ)))
+                    Crossing next = events[i].Next(width);
+                    if (!TryExactCrossing(next, width, out ExactCrossing exactNext))
                     {
-                        edgeSeconds = nextTime;
-                        return true;
+                        failure = BoundaryFailure.OutOfRange;
+                        return false;
+                    }
+                    if (!(next.Time > groupEnd))
+                    {
+                        return TryBoundaryLimit(events, nearbyMask, width, request.TicksPerSecond, capTicks, out edgeTickLimit, out failure);
+                    }
+                    for (int j = 0; j < events.Length; j++)
+                    {
+                        if ((nearbyMask & (1 << j)) != 0 && CompareCrossings(exactNext, exact[j]) <= 0)
+                        {
+                            return TryBoundaryLimit(events, nearbyMask, width, request.TicksPerSecond, capTicks, out edgeTickLimit, out failure);
+                        }
+                    }
+                }
+
+                CellRect envelope = CellRect.Enclose(current, nearAfter);
+                if (!HasNewCoverage(registered, current, envelope))
+                {
+                    return TryBoundaryLimit(events, nearbyMask, width, request.TicksPerSecond, capTicks, out edgeTickLimit, out failure);
+                }
+            }
+            else
+            {
+                // floor 对正向端点在闭边当刻已切入新高格；负向当刻仍在旧高格。
+                // 完整的事后态必须另查，真正同向同刻不引入并不存在的正交格。
+                if (!HasNewCoverage(registered, current, instant) ||
+                    ((earliestMask & ~positiveMask) != 0 && !HasNewCoverage(registered, current, after)))
+                {
+                    return TryBoundaryLimit(events, earliestMask, width, request.TicksPerSecond, capTicks, out edgeTickLimit, out failure);
+                }
+                if (multipleEarliest)
+                {
+                    for (int i = 0; i < events.Length; i++)
+                    {
+                        if ((earliestMask & (1 << i)) != 0 && !(events[i].Next(width).Time > nextTime))
+                        {
+                            failure = BoundaryFailure.OutOfRange;
+                            return false;
+                        }
                     }
                 }
             }
 
-            curX0 = (int)nx0;
-            curX1 = (int)nx1;
-            curZ0 = (int)nz0;
-            curZ1 = (int)nz1;
+            current = after;
         }
 
         failure = BoundaryFailure.OutOfRange;
         return false;
+    }
+
+    /// <summary>一次单端点格线事件；保留原线号与同刻边点，用于需确证的等时和整数下界。</summary>
+    private readonly struct Crossing
+    {
+        public readonly long GridLine;
+        public readonly double Edge;
+        public readonly double Velocity;
+        public readonly double Time;
+
+        private Crossing(long gridLine, double edge, double velocity, double width)
+        {
+            GridLine = gridLine;
+            Edge = edge;
+            Velocity = velocity;
+            Time = velocity == 0 ? double.PositiveInfinity : ((double)gridLine * width - edge) / velocity;
+        }
+
+        public static Crossing ForCell(long cell, double edge, double velocity, double width)
+        {
+            return new Crossing(velocity > 0 ? cell + 1 : cell, edge, velocity, width);
+        }
+
+        public Crossing Next(double width)
+        {
+            return new Crossing(GridLine + (Velocity > 0 ? 1 : -1), Edge, Velocity, width);
+        }
+    }
+
+    /// <summary>四个真实连续格的端点；仅在本次边界事件内使用，不替代正式G集合。</summary>
+    private readonly struct CellRect
+    {
+        public readonly long X0;
+        public readonly long X1;
+        public readonly long Z0;
+        public readonly long Z1;
+
+        public CellRect(long x0, long x1, long z0, long z1)
+        {
+            X0 = x0;
+            X1 = x1;
+            Z0 = z0;
+            Z1 = z1;
+        }
+
+        public bool IsRepresentable => X0 >= int.MinValue && X0 <= int.MaxValue && X1 >= int.MinValue && X1 <= int.MaxValue &&
+            Z0 >= int.MinValue && Z0 <= int.MaxValue && Z1 >= int.MinValue && Z1 <= int.MaxValue && X0 <= X1 && Z0 <= Z1;
+
+        public CellRect Advance(int mask, int stepX, int stepZ)
+        {
+            return new CellRect(X0 + (((mask & 1) != 0) ? stepX : 0), X1 + (((mask & 2) != 0) ? stepX : 0),
+                Z0 + (((mask & 4) != 0) ? stepZ : 0), Z1 + (((mask & 8) != 0) ? stepZ : 0));
+        }
+
+        public static CellRect Enclose(CellRect first, CellRect second)
+        {
+            return new CellRect(Math.Min(first.X0, second.X0), Math.Max(first.X1, second.X1),
+                Math.Min(first.Z0, second.Z0), Math.Max(first.Z1, second.Z1));
+        }
+    }
+
+    private static bool HasNewCoverage(IReadOnlySet<BakedCell> registered, CellRect before, CellRect current)
+    {
+        if (before.X0 == current.X0 && before.X1 == current.X1 && before.Z0 == current.Z0 && before.Z1 == current.Z1)
+        {
+            return true;
+        }
+        for (long x = current.X0; x <= current.X1; x++)
+        {
+            for (long z = current.Z0; z <= current.Z1; z++)
+            {
+                if (x >= before.X0 && x <= before.X1 && z >= before.Z0 && z <= before.Z1)
+                {
+                    continue;
+                }
+                if (!registered.Contains(new BakedCell((int)x, (int)z)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /// <summary>非负有限二进制数的精确整数有效位与指数；此处只服务边界判等和整数下界。</summary>
+    private readonly struct Dyadic
+    {
+        public readonly ulong Mantissa;
+        public readonly int Exponent;
+
+        private Dyadic(ulong mantissa, int exponent)
+        {
+            while (mantissa != 0 && (mantissa & 1UL) == 0)
+            {
+                mantissa >>= 1;
+                exponent++;
+            }
+            Mantissa = mantissa;
+            Exponent = mantissa == 0 ? 0 : exponent;
+        }
+
+        public static Dyadic FromDouble(double value)
+        {
+            ulong bits = unchecked((ulong)BitConverter.DoubleToInt64Bits(value));
+            int biased = (int)((bits >> 52) & 0x7ffUL);
+            ulong mantissa = bits & 0x000fffffffffffffUL;
+            if (biased != 0)
+            {
+                mantissa |= 1UL << 52;
+            }
+            return new Dyadic(mantissa, biased == 0 ? -1074 : biased - 1075);
+        }
+
+        public static Dyadic FromInteger(ulong value)
+        {
+            return new Dyadic(value, 0);
+        }
+    }
+
+    /// <summary>已确证格线和差精确可表示的一次连续边界距离与速率。</summary>
+    private readonly struct ExactCrossing
+    {
+        public readonly Dyadic Distance;
+        public readonly Dyadic Speed;
+
+        public ExactCrossing(Dyadic distance, Dyadic speed)
+        {
+            Distance = distance;
+            Speed = speed;
+        }
+    }
+
+    private static bool TryExactCrossing(Crossing crossing, double width, out ExactCrossing exact)
+    {
+        exact = default;
+        if (!double.IsFinite(crossing.Velocity) || crossing.Velocity == 0)
+        {
+            return false;
+        }
+        Dyadic grid = Dyadic.FromInteger((ulong)Math.Abs(crossing.GridLine));
+        Dyadic cellWidth = Dyadic.FromDouble(width);
+        const ulong MaxMantissa = (1UL << 53) - 1UL;
+        if (grid.Mantissa != 0 && cellWidth.Mantissa > MaxMantissa / grid.Mantissa)
+        {
+            return false;
+        }
+        double line = (double)crossing.GridLine * width;
+        double distance = line - crossing.Edge;
+        if (!double.IsFinite(line) || !double.IsFinite(distance) || (crossing.Velocity > 0 ? distance < 0 : distance > 0))
+        {
+            return false;
+        }
+        // TwoDiff 保留减法的误差；不精确时不能把相对事件容差误当绝对安全下界。
+        double bVirtual = line - distance;
+        double aVirtual = distance + bVirtual;
+        double residual = (line - aVirtual) + (bVirtual - crossing.Edge);
+        if (!double.IsFinite(residual) || residual != 0)
+        {
+            return false;
+        }
+        exact = new ExactCrossing(Dyadic.FromDouble(Math.Abs(distance)), Dyadic.FromDouble(Math.Abs(crossing.Velocity)));
+        return true;
+    }
+
+    /// <summary>仅证明当前四端点在整数 cap 前是否尚有事件；不能证明的端点不得被当作越界之后。</summary>
+    private static bool TryProveCap(ReadOnlySpan<Crossing> events, double width, long ticksPerSecond,
+        long capTicks, out int beforeCapMask)
+    {
+        beforeCapMask = 0;
+        Dyadic rate = Dyadic.FromInteger((ulong)ticksPerSecond);
+        for (int i = 0; i < events.Length; i++)
+        {
+            Crossing crossing = events[i];
+            if (crossing.Velocity == 0)
+            {
+                continue;
+            }
+            if (TryExactCrossing(crossing, width, out ExactCrossing exact))
+            {
+                if (!IsSafeTick(exact, rate, capTicks))
+                {
+                    beforeCapMask |= 1 << i;
+                }
+                continue;
+            }
+
+            // 非精确乘减仅可用于严格距离下界；两邻值分别覆盖乘法、减法的舍入。
+            double line = (double)crossing.GridLine * width;
+            if (!double.IsFinite(line) || !double.IsFinite(crossing.Velocity))
+            {
+                return false;
+            }
+            bool positive = crossing.Velocity > 0;
+            double boundedLine = Adjacent(line, higher: !positive);
+            if (!double.IsFinite(boundedLine))
+            {
+                return false;
+            }
+            double distance = positive ? boundedLine - crossing.Edge : crossing.Edge - boundedLine;
+            if (!double.IsFinite(distance) || distance <= 0)
+            {
+                return false;
+            }
+            double lower = Adjacent(distance, higher: false);
+            if (lower <= 0)
+            {
+                return false;
+            }
+            ExactCrossing lowerBound = new ExactCrossing(
+                Dyadic.FromDouble(lower), Dyadic.FromDouble(Math.Abs(crossing.Velocity)));
+            if (!IsSafeTick(lowerBound, rate, capTicks))
+            {
+                return false;
+            }
+        }
+        return true;
+
+        // 调用前已验证有限。零和符号的相邻值独立处理，避免命中负零或错误方向。
+        static double Adjacent(double value, bool higher)
+        {
+            if (value == 0)
+            {
+                return higher ? double.Epsilon : -double.Epsilon;
+            }
+            long bits = BitConverter.DoubleToInt64Bits(value);
+            return BitConverter.Int64BitsToDouble(higher == (value > 0) ? bits + 1 : bits - 1);
+        }
+    }
+
+    private static int CompareCrossings(ExactCrossing first, ExactCrossing second)
+    {
+        return CompareProducts(first.Distance, second.Speed, second.Distance, first.Speed);
+    }
+
+    private static bool TryBoundaryLimit(ReadOnlySpan<Crossing> events, int mask, double width, long ticksPerSecond,
+        long capTicks, out long edgeTickLimit, out BoundaryFailure failure)
+    {
+        edgeTickLimit = capTicks;
+        failure = BoundaryFailure.None;
+        for (int i = 0; i < events.Length; i++)
+        {
+            if ((mask & (1 << i)) == 0)
+            {
+                continue;
+            }
+            if (!TryExactCrossing(events[i], width, out ExactCrossing exact))
+            {
+                failure = BoundaryFailure.OutOfRange;
+                return false;
+            }
+            long limit = ExactFloorTicks(exact, events[i].Time, ticksPerSecond, capTicks);
+            edgeTickLimit = Math.Min(edgeTickLimit, limit);
+        }
+        return true;
+    }
+
+    /// <summary>只对已选危险边界验证整数 q×speed ≤ distance×TPS，猜值不承担证明。</summary>
+    private static long ExactFloorTicks(ExactCrossing crossing, double approximateSeconds, long ticksPerSecond, long capTicks)
+    {
+        Dyadic rate = Dyadic.FromInteger((ulong)ticksPerSecond);
+        long guess = Math.Min(capTicks, FloorTicks(approximateSeconds * ticksPerSecond));
+        bool safe = IsSafeTick(crossing, rate, guess);
+        if (safe && (guess == capTicks || !IsSafeTick(crossing, rate, guess + 1)))
+        {
+            return guess;
+        }
+        long low = safe ? guess : 0;
+        long high = safe ? capTicks : guess - 1;
+        while (low < high)
+        {
+            long distance = high - low;
+            long mid = low + distance / 2 + distance % 2;
+            if (IsSafeTick(crossing, rate, mid))
+            {
+                low = mid;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+        return low;
+    }
+
+    private static bool IsSafeTick(ExactCrossing crossing, Dyadic rate, long tick)
+    {
+        return CompareProducts(Dyadic.FromInteger((ulong)tick), crossing.Speed, crossing.Distance, rate) <= 0;
+    }
+
+    /// <summary>双肢整数乘积与指数比较；整数 tick×53位有效数不需要堆分配或128位平台类型。</summary>
+    private static int CompareProducts(Dyadic a, Dyadic b, Dyadic c, Dyadic d)
+    {
+        MultiplyWide(a.Mantissa, b.Mantissa, out ulong firstHigh, out ulong firstLow);
+        MultiplyWide(c.Mantissa, d.Mantissa, out ulong secondHigh, out ulong secondLow);
+        int firstLength = firstHigh == 0 ? BitLength(firstLow) : 64 + BitLength(firstHigh);
+        int secondLength = secondHigh == 0 ? BitLength(secondLow) : 64 + BitLength(secondHigh);
+        if (firstLength == 0 || secondLength == 0)
+        {
+            return firstLength.CompareTo(secondLength);
+        }
+        int firstOrder = firstLength + a.Exponent + b.Exponent;
+        int secondOrder = secondLength + c.Exponent + d.Exponent;
+        if (firstOrder != secondOrder)
+        {
+            return firstOrder.CompareTo(secondOrder);
+        }
+        NormalizeWide(ref firstHigh, ref firstLow, 128 - firstLength);
+        NormalizeWide(ref secondHigh, ref secondLow, 128 - secondLength);
+        return firstHigh != secondHigh ? firstHigh.CompareTo(secondHigh) : firstLow.CompareTo(secondLow);
+    }
+
+    private static void MultiplyWide(ulong a, ulong b, out ulong high, out ulong low)
+    {
+        const ulong Mask = 0xffffffffUL;
+        ulong p00 = (a & Mask) * (b & Mask);
+        ulong p01 = (a & Mask) * (b >> 32);
+        ulong p10 = (a >> 32) * (b & Mask);
+        ulong p11 = (a >> 32) * (b >> 32);
+        ulong mid = (p00 >> 32) + (p01 & Mask) + (p10 & Mask);
+        low = (mid << 32) | (p00 & Mask);
+        high = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+    }
+
+    private static int BitLength(ulong value)
+    {
+        int count = 0;
+        while (value != 0)
+        {
+            count++;
+            value >>= 1;
+        }
+        return count;
+    }
+
+    private static void NormalizeWide(ref ulong high, ref ulong low, int shift)
+    {
+        if (shift == 0)
+        {
+            return;
+        }
+        if (shift >= 64)
+        {
+            high = low << (shift - 64);
+            low = 0;
+            return;
+        }
+        high = (high << shift) | (low >> (64 - shift));
+        low <<= shift;
     }
 
     private static bool TryCell(double value, double width, out int cell)
@@ -474,7 +883,7 @@ public static class BoundaryPredictor
         }
     }
 
-    /// <summary>把连续边界 tick 数严格向较早的可执行整数 tick 取整，不向上吸收接近整数的边界。</summary>
+    /// <summary>保留连续 double 到整数的猜值；真正危险事件由 ExactFloorTicks 的整数乘积比较确证。</summary>
     private static long FloorTicks(double value)
     {
         if (!double.IsFinite(value) || value >= 4.0e18)
