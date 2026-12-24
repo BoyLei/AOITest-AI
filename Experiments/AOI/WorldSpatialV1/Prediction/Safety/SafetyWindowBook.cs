@@ -544,14 +544,14 @@ public sealed class SafetyWindowBook
             }
 
             bool geometryMatches = hasSnapshot
-                ? MatchesCertificateGeometry(snapshot, certificate)
-                : TryReadForMaintenance(entity, certificate, out _);
+                ? MatchesCertificateGeometry(in snapshot, in certificate)
+                : TryReadForMaintenance(entity, in certificate, out _);
             // 刚从当前记录取得预约，直接核对证书引用的修订即可。
             bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
                 reservation.Revision == certificate.ReservationRevision;
-            bool onPath = IsOnPath(certificate, position, nowTick, out bool exactPath);
+            bool onPath = IsOnPath(in certificate, position, nowTick, out bool exactPath);
             if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
-                (exactPath || IsApproximationCovered(entry, position)))
+                (exactPath || IsApproximationCovered(in entry, position)))
             {
                 if (movement.TryGetPending(entity, out _))
                 {
@@ -990,17 +990,17 @@ public sealed class SafetyWindowBook
         return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
     }
 
-    private bool TryReadForMaintenance(EntityHandle entity, SafetyCertificate certificate, out EntitySnapshot snapshot)
+    private bool TryReadForMaintenance(EntityHandle entity, in SafetyCertificate certificate, out EntitySnapshot snapshot)
     {
         if (!TryGetActualForMaintenance(entity, out snapshot))
         {
             return false;
         }
 
-        return MatchesCertificateGeometry(snapshot, certificate);
+        return MatchesCertificateGeometry(in snapshot, in certificate);
     }
 
-    private static bool MatchesCertificateGeometry(EntitySnapshot snapshot, SafetyCertificate certificate)
+    private static bool MatchesCertificateGeometry(in EntitySnapshot snapshot, in SafetyCertificate certificate)
     {
         return snapshot.Orientation == certificate.Orientation &&
             snapshot.Shape == certificate.Shape &&
@@ -1027,7 +1027,7 @@ public sealed class SafetyWindowBook
         return !snapshot.HasMotionPlan || snapshot.MotionPlan == region.Plan!.Value;
     }
 
-    private bool IsOnPath(SafetyCertificate certificate, Position position, long nowTick, out bool exactPath)
+    private bool IsOnPath(in SafetyCertificate certificate, Position position, long nowTick, out bool exactPath)
     {
         exactPath = false;
         if (nowTick < certificate.IssuedTick)
@@ -1053,7 +1053,7 @@ public sealed class SafetyWindowBook
     }
 
     /// <summary>非精确路径须额外证明当前实际B被签发时真实G覆盖的A包含；绝不把扫掠外接矩形当作G。</summary>
-    private static bool IsApproximationCovered(CertificateEntry entry, Position position)
+    private static bool IsApproximationCovered(in CertificateEntry entry, Position position)
     {
         if (!entry.CoveredFatBounds.IsValid)
         {
