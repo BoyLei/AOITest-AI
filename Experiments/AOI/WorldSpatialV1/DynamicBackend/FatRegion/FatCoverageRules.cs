@@ -14,15 +14,8 @@ public static class FatCoverageRules
     /// <summary>按闭区间规则返回盒在该层覆盖的全部唯一格键，按 X、Z 升序排列；非法盒、层或格宽抛异常。</summary>
     public static CellKey[] CellsForBox(WorldBounds bounds, IndexLayer layer, double cellWidth)
     {
-        ValidateArguments(bounds, layer, cellWidth);
-        GetCellRange(bounds, layer, cellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
-        long widthCount = (long)maxX - minX + 1;
-        long depthCount = (long)maxZ - minZ + 1;
-        if (widthCount <= 0 || depthCount <= 0 || widthCount * depthCount > int.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(bounds), "Cell span is too large.");
-        }
-        CellKey[] cells = new CellKey[(int)(widthCount * depthCount)];
+        int count = GetValidatedCellRange(bounds, layer, cellWidth, out int minX, out int maxX, out int minZ, out int maxZ);
+        CellKey[] cells = new CellKey[count];
         int index = 0;
         for (long x = minX; x <= maxX; x++)
         {
@@ -33,6 +26,26 @@ public static class FatCoverageRules
             }
         }
         return cells;
+    }
+
+    /// <summary>仅验证闭区间格范围和可表示的格数；不构造格键集合，不保证资源分配成功。</summary>
+    public static void ValidateCellsForBox(WorldBounds bounds, IndexLayer layer, double cellWidth)
+    {
+        GetValidatedCellRange(bounds, layer, cellWidth, out _, out _, out _, out _);
+    }
+
+    private static int GetValidatedCellRange(WorldBounds bounds, IndexLayer layer, double cellWidth,
+        out int minX, out int maxX, out int minZ, out int maxZ)
+    {
+        GetCellRange(bounds, layer, cellWidth, out minX, out maxX, out minZ, out maxZ);
+        long widthCount = (long)maxX - minX + 1;
+        long depthCount = (long)maxZ - minZ + 1;
+        // 先验证乘积上界，避免两个完整 int 索引范围的格数相乘溢出 long。
+        if (widthCount <= 0 || depthCount <= 0 || widthCount > int.MaxValue / depthCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bounds), "Cell span is too large.");
+        }
+        return (int)(widthCount * depthCount);
     }
 
     /// <summary>

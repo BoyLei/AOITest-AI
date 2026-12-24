@@ -91,7 +91,7 @@ public sealed partial class DeadlineAoiHost
         {
             WorldBounds bounds = ShapeGeometry.ComputeBounds(shape, position, orientation);
             WorldBounds extent = bounds.Expand(options.SafetyMargin);
-            FatCoverageRules.CellsForBox(extent, options.Layer, options.CellWidth);
+            FatCoverageRules.ValidateCellsForBox(extent, options.Layer, options.CellWidth);
             return true;
         }
         catch (ArgumentException)
