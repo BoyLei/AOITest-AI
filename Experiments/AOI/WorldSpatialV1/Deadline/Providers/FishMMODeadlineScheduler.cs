@@ -932,6 +932,9 @@ namespace WorldSpatial.V1.Deadline
         /// <summary>从空位向下筛选子节点，只在最终位置写入待落槽及其反向索引。</summary>
         private void SiftDown(int[] heap, int count, int index, int slot)
         {
+            // 事务起点就绪堆为空时没有旧堆位，槽前像已在转入 Ready 前记录。
+            bool needsJournal = transactionActive &&
+                (transactionStart.ReadyCount != 0 || !ReferenceEquals(heap, readyHeap));
             while (true)
             {
 #if C2_ATOMIC_TEST
@@ -951,14 +954,20 @@ namespace WorldSpatial.V1.Deadline
                 {
                     break;
                 }
-                RememberHeap(heap, index);
-                RememberEntry(heap[best]);
+                if (needsJournal)
+                {
+                    RememberHeap(heap, index);
+                    RememberEntry(heap[best]);
+                }
                 heap[index] = heap[best];
                 entries[heap[index]].HeapIndex = index;
                 index = best;
             }
-            RememberHeap(heap, index);
-            RememberEntry(slot);
+            if (needsJournal)
+            {
+                RememberHeap(heap, index);
+                RememberEntry(slot);
+            }
             heap[index] = slot;
             entries[slot].HeapIndex = index;
         }
