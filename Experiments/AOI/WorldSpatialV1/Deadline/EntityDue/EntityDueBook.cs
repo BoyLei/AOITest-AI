@@ -337,7 +337,7 @@ public sealed class EntityDueBook : IDisposable
 
     private void RemoveImmediateSlot(int slot)
     {
-        if (!immediateIndex.TryGetValue(slot, out int row))
+        if (immediateIndex.Count == 0 || !immediateIndex.TryGetValue(slot, out int row))
         {
             return;
         }
