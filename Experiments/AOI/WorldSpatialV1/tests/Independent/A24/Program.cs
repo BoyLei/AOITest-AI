@@ -12,48 +12,68 @@ using WorldSpatial.V1.Prediction.Safety;
 
 namespace Independent.A24;
 
-/// <summary>A23 非作者独立黑盒测试：真实 Reference/FishMMO 两臂、真实 A03/A07/A08/A10/A11/A12/A13/A14/A15/A16/A18 依赖、公开宿主入口、独立集合/时间/格映射真值与可撤故障负控。</summary>
+/// <summary>A24 非作者独立黑盒测试：真实 FishMMO 单臂、真实 A03/A07/A08/A10/A11/A12/A13/A14/A15/A16/A18 依赖、公开宿主入口、独立集合/时间/格映射真值与可撤故障负控。</summary>
 internal static class Program
 {
     private static readonly ShapeConfig boxUnit = new(ShapeKind.Box, default, new Position(1, 1, 1), 0, 0);
     private static int nextWorldId = 1001;
 
+    private const string WrongFishSentinelId = "invalid-test-provider-id";
+
     private static int Main(string[] args)
     {
-        FaultState.Active = args.Length > 0 ? args[0] : "none";
-        bool normal = FaultState.Active == "none";
-        CheckLog log = new(normal);
-        foreach (DeadlineProviderKind provider in new[] { DeadlineProviderKind.Reference, DeadlineProviderKind.FishMMO })
+        if (args.Length > 2)
         {
-            string prefix = provider == DeadlineProviderKind.Reference ? "ref" : "fish";
-            try
+            Console.Error.WriteLine("A24 rejects more than two arguments.");
+            return 2;
+        }
+        string fault = args.Length > 0 ? args[0] : "none";
+        if (fault != "none" && !IsKnownFault(fault))
+        {
+            Console.Error.WriteLine("A24 rejects unknown fault: " + fault);
+            return 2;
+        }
+        string block = args.Length > 1 ? args[1] : null;
+        if (block != null && !IsKnownBlock(block))
+        {
+            Console.Error.WriteLine("A24 rejects unknown block: " + block);
+            return 2;
+        }
+
+        FaultState.Active = fault;
+        bool normal = fault == "none";
+        CheckLog log = new(normal);
+        DeadlineProviderKind provider = DeadlineProviderKind.FishMMO;
+        string prefix = "fish";
+        bool unhandled = false;
+        try
+        {
+            if (block != null)
             {
-                if (args.Length > 1)
+                if (block == "layer")
                 {
-                    if (args[1] == "layer")
-                    {
-                        TestLayerCoverageAndBatches(provider, prefix, log);
-                    }
-                    else
-                    {
-                        PublicFacadeSuite.RunBlock(args[1], provider, prefix, log);
-                    }
+                    TestLayerCoverageAndBatches(provider, prefix, log);
                 }
                 else
                 {
-                    RunProvider(provider, prefix, log);
+                    PublicFacadeSuite.RunBlock(block, provider, prefix, log);
                 }
             }
-            catch (Exception error)
+            else
             {
-                log.Expect(false, prefix + ".unhandled." + error.GetType().Name);
-                Console.Error.WriteLine(prefix + " " + error);
+                RunProvider(provider, prefix, log);
             }
+        }
+        catch (Exception error)
+        {
+            unhandled = true;
+            log.Expect(false, prefix + ".unhandled." + error.GetType().Name);
+            Console.Error.WriteLine(prefix + " " + error);
         }
         if (!normal)
         {
-            List<string> expected = ExpectedFaultRed(FaultState.Active);
-            bool hit = expected.Count > 0;
+            List<string> expected = ExpectedFaultRed(fault);
+            bool hit = expected.Count > 0 && !unhandled;
             foreach (string id in expected)
             {
                 if (!log.RedIds.Contains(id))
@@ -64,7 +84,7 @@ internal static class Program
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 kind = "faultResult",
-                fault = FaultState.Active,
+                fault = fault,
                 expectedRed = expected,
                 redIds = log.RedIds,
                 hit,
@@ -80,10 +100,21 @@ internal static class Program
             checks = log.Checks,
             failures = log.Failures,
             firstError = log.FirstError,
-            providers = 2,
+            providers = 1,
             result = log.Failures == 0 ? "PASS" : "FAIL"
         }));
         return log.Failures == 0 ? 0 : 1;
+    }
+
+    private static bool IsKnownFault(string fault)
+    {
+        return ExpectedFaultRed(fault).Count > 0;
+    }
+
+    private static bool IsKnownBlock(string block)
+    {
+        return block == "layer" || block == "entity" || block == "static" || block == "observer" ||
+            block == "geometry" || block == "atomic" || block == "callback" || block == "staged";
     }
 
     private static List<string> ExpectedFaultRed(string fault)
@@ -95,99 +126,79 @@ internal static class Program
         }
         else if (fault == "noop-motion")
         {
-            ids.Add("ref.observer.targetPosition");
             ids.Add("fish.observer.targetPosition");
         }
         else if (fault == "bucket-bypass")
         {
-            ids.Add("ref.observer.publishedCells");
             ids.Add("fish.observer.publishedCells");
         }
         else if (fault == "missing-endpoint")
         {
-            ids.Add("ref.precision.endpointFallback");
             ids.Add("fish.precision.endpointFallback");
         }
         else if (fault == "large-representative")
         {
-            ids.Add("ref.precision.largeFullCoverage");
             ids.Add("fish.precision.largeFullCoverage");
         }
         else if (fault == "ignore-incomplete")
         {
-            ids.Add("ref.precision.incompleteFallback");
             ids.Add("fish.precision.incompleteFallback");
         }
         else if (fault == "wrong-coverage-scale")
         {
-            ids.Add("ref.p1_1.ratio2Zones");
             ids.Add("fish.p1_1.ratio2Zones");
         }
         else if (fault == "stale-explicit-coverage")
         {
-            ids.Add("ref.p1_2.positionZones");
             ids.Add("fish.p1_2.positionZones");
         }
         else if (fault == "due-recheck-stale-coverage")
         {
-            ids.Add("ref.p1_2.dueVersion");
             ids.Add("fish.p1_2.dueVersion");
         }
         else if (fault == "lookup-empty")
         {
-            ids.Add("ref.a24.identity.findAfterCreate");
             ids.Add("fish.a24.identity.findAfterCreate");
         }
         else if (fault == "lookup-stale")
         {
-            ids.Add("ref.a24.identity.respawnFindNewGeneration");
             ids.Add("fish.a24.identity.respawnFindNewGeneration");
         }
         else if (fault == "old-generation-alias")
         {
-            ids.Add("ref.a24.identity.oldGenerationRejected");
             ids.Add("fish.a24.identity.oldGenerationRejected");
         }
         else if (fault == "static-dynamic")
         {
-            ids.Add("ref.a24.static.noDynamicEntity");
             ids.Add("fish.a24.static.noDynamicEntity");
         }
         else if (fault == "bulk-truncate")
         {
-            ids.Add("ref.a24.e05.visibleInsufficientAtomic");
             ids.Add("fish.a24.e05.visibleInsufficientAtomic");
         }
         else if (fault == "early-notify")
         {
-            ids.Add("ref.a24.notify.callbackSameVersion");
             ids.Add("fish.a24.notify.callbackSameVersion");
-            ids.Add("ref.observer.batchVersion");
             ids.Add("fish.observer.batchVersion");
         }
         else if (fault == "duplicate-notify")
         {
-            ids.Add("ref.a24.notify.singleCallbackPerObserver");
             ids.Add("fish.a24.notify.singleCallbackPerObserver");
         }
         else if (fault == "borrow-tamper")
         {
-            ids.Add("ref.a24.notify.spanStableAcrossTicks");
             ids.Add("fish.a24.notify.spanStableAcrossTicks");
         }
         else if (fault == "reentrant-pollute")
         {
-            ids.Add("ref.a24.notify.callbackSeesCommittedState");
             ids.Add("fish.a24.notify.callbackSeesCommittedState");
         }
         else if (fault == "reentrant-nested-tick")
         {
-            ids.Add("ref.a24.notify.nestedTickReentrant");
             ids.Add("fish.a24.notify.nestedTickReentrant");
         }
         else if (fault == "reentrant-abort-drop")
         {
-            ids.Add("ref.a24.notify.abortedQueuedNotApplied");
             ids.Add("fish.a24.notify.abortedQueuedNotApplied");
         }
         else if (fault == "silent-fallback")
@@ -197,22 +208,18 @@ internal static class Program
         }
         else if (fault == "precision-layer-mismatch")
         {
-            ids.Add("ref.a24.a16.layerAlignedInsideNoBody");
             ids.Add("fish.a24.a16.layerAlignedInsideNoBody");
         }
         else if (fault == "callback-layer-immediate")
         {
-            ids.Add("ref.a24.fix1.callback.layerConflict");
             ids.Add("fish.a24.fix1.callback.layerConflict");
         }
         else if (fault == "staged-create-early-visible")
         {
-            ids.Add("ref.a24.fix1.create.invisibleBeforeTick");
             ids.Add("fish.a24.fix1.create.invisibleBeforeTick");
         }
         else if (fault == "staged-create-abort-alive")
         {
-            ids.Add("ref.a24.fix1.create.abortPermanentInvalid");
             ids.Add("fish.a24.fix1.create.abortPermanentInvalid");
         }
         return ids;
@@ -381,7 +388,7 @@ internal static class Program
     {
         if (FaultState.Has("wrong-fish") && provider == DeadlineProviderKind.FishMMO)
         {
-            return DeadlineProviders.ReferenceProviderId;
+            return WrongFishSentinelId;
         }
         return host.ProviderId;
     }
@@ -451,7 +458,7 @@ internal static class Program
         log.Expect(host.ProviderKind == provider, prefix + ".provider.kind");
         if (provider == DeadlineProviderKind.FishMMO)
         {
-            log.Expect(host.ProviderId == DeadlineProviders.FishMMOProviderId && host.ProviderId != DeadlineProviders.ReferenceProviderId, prefix + ".provider.explicitFish");
+            log.Expect(host.ProviderId == DeadlineProviders.FishMMOProviderId && host.ProviderId != TestWorld.InvalidFallbackProviderId, prefix + ".provider.explicitFish");
         }
         ObserverHandle west = host.RegisterObserver(View(0, 0, 1, 0));
         ObserverHandle east = host.RegisterObserver(View(1, 0, 0, 0));
@@ -723,18 +730,44 @@ internal static class Program
             EntityHandle entity = host.Add(91, new Position(4, 0, 4), boxUnit);
             log.Expect(host.SetMotion(entity, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".fallback.plan");
             host.Tick(0);
-            log.Expect(host.TryGetAppointment(entity, out EntityAppointment before) && before.DueTick == 200, prefix + ".fallback.before");
+            bool beforeOk = host.TryGetAppointment(entity, out EntityAppointment before) && before.Ticket.IsIssued &&
+                before.MotionRevision == 1 && before.AppointmentRevision > 0 && before.DueTick == 200;
+            log.Expect(beforeOk && TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 0, 1000, 200, 200) == 200,
+                prefix + ".fallback.before");
             long version = host.PublishedVersion;
             host.AbortPending();
-            log.Expect(host.PendingOperationCount == 0 && host.PublishedVersion == version && PublishedPosition(host, entity) == new Position(4, 0, 4), prefix + ".fallback.abortIntact");
-            log.Expect(host.TryGetAppointment(entity, out EntityAppointment still) && still.DueTick == 200, prefix + ".fallback.abortKeepsAppointment");
-            DueFallbackResult fallback = host.FallbackToReference();
-            log.Expect(fallback.Status == FallbackStatus.Rebuilt && fallback.ProviderId == DeadlineProviders.ReferenceProviderId, prefix + ".fallback.result");
-            log.Expect(host.ProviderKind == DeadlineProviderKind.Reference && host.ProviderId == DeadlineProviders.ReferenceProviderId, prefix + ".fallback.providerReference");
-            log.Expect(host.TryGetAppointment(entity, out EntityAppointment after) && after.DueTick == before.DueTick &&
-                after.Ticket != before.Ticket, prefix + ".fallback.duePreservedNewTicket");
-            log.Expect(host.Tick(199).ProcessedDue == 0, prefix + ".fallback.notAt199");
-            log.Expect(host.Tick(200).ProcessedDue == 1 && host.ProcessedDueCount == 1, prefix + ".fallback.dueAt200");
+            log.Expect(host.PendingOperationCount == 0 && host.PublishedVersion == version &&
+                PublishedPosition(host, entity) == new Position(4, 0, 4), prefix + ".fallback.abortIntact");
+            bool abortKeepsOk = host.TryGetAppointment(entity, out EntityAppointment still) && still == before &&
+                still.Entity == entity && still.Ticket.IsIssued && still.Ticket == before.Ticket &&
+                still.MotionRevision == 1 && still.AppointmentRevision == before.AppointmentRevision &&
+                still.DueTick == 200;
+            log.Expect(abortKeepsOk, prefix + ".fallback.abortKeepsAppointment");
+            long renewalDue = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 1, 200, 200, 200);
+            WriteStatus renewalStatus = host.SetMotion(entity, Plan(2, 0, 200, 2));
+            HostTickResult renewalTick = host.Tick(1);
+            bool renewedOk = host.TryGetAppointment(entity, out EntityAppointment renewed) && renewed.Ticket.IsIssued &&
+                renewed.Ticket != before.Ticket && renewed.MotionRevision == 2 &&
+                renewed.AppointmentRevision > before.AppointmentRevision && renewed.DueTick == 200;
+            log.Expect(renewalStatus == WriteStatus.Queued && renewalTick.Status == HostTickStatus.Advanced &&
+                renewalTick.ProcessedDue == 0 && host.NowTick == 1 && renewalDue == 200 && renewedOk,
+                prefix + ".fallback.renewalAccepted");
+            log.Expect(host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId &&
+                host.ProviderKind == provider && host.ProviderId == DeadlineProviders.GetProviderId(provider),
+                prefix + ".fallback.renewalStaysFish");
+            log.Expect(renewedOk && renewed.DueTick == before.DueTick &&
+                renewed.Ticket != before.Ticket && renewed.AppointmentRevision > before.AppointmentRevision &&
+                renewed.MotionRevision == 2, prefix + ".fallback.renewalDuePreservedNewTicket");
+            HostTickResult at199 = host.Tick(199);
+            log.Expect(at199.ProcessedDue == 0 && host.NowTick == 199 && host.ProcessedDueCount == 0, prefix + ".fallback.notAt199");
+            HostTickResult at200 = host.Tick(200);
+            log.Expect(at200.ProcessedDue == 1 && host.NowTick == 200 && host.ProcessedDueCount == 1, prefix + ".fallback.dueAt200");
+            long versionAt200 = host.PublishedVersion;
+            HostTickResult repeat200 = host.Tick(200);
+            log.Expect(repeat200.Status == HostTickStatus.Unchanged && repeat200.ProcessedDue == 0 &&
+                host.NowTick == 200 && host.ProcessedDueCount == 1 && host.PublishedVersion == versionAt200 &&
+                host.ProviderKind == DeadlineProviderKind.FishMMO && host.ProviderId == DeadlineProviders.FishMMOProviderId,
+                prefix + ".fallback.repeat200NoRedeliver");
         }
     }
 
