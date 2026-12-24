@@ -1,6 +1,6 @@
-# T04/T06 统一门禁：P00 + I01 + P01
+# T04/T06 统一门禁：P00 + I01 + P01 + I02
 
-V3 原子 47 卡 SHA efec2c41ddf460cf7039ecc19c8452fee5dcae55fa4578352bbf4bd7d01fa726；Growth V2 SHA b379d96889b0ba6bebde65b7db3645841f50a84b07d3f7cc72839cac1ab910c8。原 S00/S01 活动参考提供器任务退役（仅历史），P05 的旧 Fallback 分项未来改为入口不存在，其他 P/I/G/O/X 状态域不变。当前仅连接P00、I01、P01，其他42张活动卡和2张已退役卡拒绝，P00通过仅工具冻结，旧T04保留实际FAIL，不可提前宣布原子修复。
+V3 原子 47 卡 SHA efec2c41ddf460cf7039ecc19c8452fee5dcae55fa4578352bbf4bd7d01fa726；Growth V2 SHA b379d96889b0ba6bebde65b7db3645841f50a84b07d3f7cc72839cac1ab910c8。原 S00/S01 活动参考提供器任务退役（仅历史），P05 的旧 Fallback 分项未来改为入口不存在，其他 P/I/G/O/X 状态域不变。当前仅连接P00、I01、P01、I02，其他41张活动卡和2张已退役卡拒绝，P00通过仅工具冻结，旧T04保留实际FAIL，不可提前宣布原子修复。
 
 历史 v1 28断言10红、v2 30断言10红，读取已被冻结在 A11Growth/history 的原始文件，5 Fish 与5 Reference 红均保存，Reference仅作为原始史料、不运行。实际活动唯一 Fish 工厂实例一个，仅证真实类型、provider、初始时钟、上游链接与DLL身份，不执行预约/到期/性能，也不创建世界。排除 Vendor 历史源与测试；PRODUCT.sha256绑定当前实际运行源码（最终产品变化必须重新冻结）。SUITE.sha256绑定当前连接的独立测试文件，不包含自哈希，外部已审预期SHA由调用者提供。不是恶意本地替换者的安全边界。
 
@@ -15,3 +15,6 @@ I01负控不是CLI探针：对隔离副本真实EntityHandleStore源分别注入
 
 
 P01 使用同样命令只将 --card 改为 P01；唯一实际入口为已提交的独立 T04P01/Independent.csproj 原样编译并执行其 all 参数，17组（其中16个真实已受理后的故障/版本边界检查）。共享项目以 ReferenceOutputAssembly=false 建立编译依赖，不复制、不修改原独立四叶及其断言。SUITE扩展绑定原四叶；子执行体与实际A24/A11 DLL的SHA写入报告。由原夹具真实世界报告17个Fish实例标识及16组真实原生Fish票和注入标记，统一门禁拒缺失/重复、错provider或零断言等；仅全部503唯一断言实际通过且子进程exit0为PASS，实际断言失败exit1为FAIL，不能把入口拒绝当真故障。P01已包含全部真实负向检查，--mode negative或--probe不另开假入口。先以 -c Release -p:DefineConstants=C2_ATOMIC_TEST 编译共享项目及同一原测试依赖；P01自身故障触发通过真实pending反射，未增加生产hook。只证明P01前置可判失败不消耗，不验证后置T04原子回滚；原v1两个Create误目标红证据保留，历史T04=UNRESOLVED_FAIL。
+
+
+I02 使用同一命令将 --card 改为 I02：直接执行原样已独测/单审通过的I02Case.Run，真A01实体句柄存储。实际provider=N/A，未启动世界/调度器；统一输入仍必须FishMMO。使用 -p:DefineConstants=C2_ATOMIC_TEST 的真实条件化internal AfterCommitWrite hook，原测试证明MAP_REMOVE、MAP_ADD、SLOT_INSTALL及真实TryAdd冲突四个实际故障命中、恢复和不倒退代次。82唯一断言且四个实际命中标记均通过才有PASS；实际断言红exit1，门禁拒exit2，不把CLI探针当产品故障。I02同时不验证I03密集行、P01全事务或T04晚期回滚；当前产品SHA与上一P01冻结相同，只扩suite。普通Release hook缺失已由原I02独测保留编译反证，统一CLI没有测试符号仍拒；四种真实源码变异原独测精确红保留。
