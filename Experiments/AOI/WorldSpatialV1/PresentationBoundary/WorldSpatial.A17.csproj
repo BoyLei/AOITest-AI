@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems><TreatWarningsAsErrors>true</TreatWarningsAsErrors><Deterministic>true</Deterministic></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj"/><Compile Include="ZoneTransition.cs"/><Compile Include="IZoneTransitionConsumer.cs"/><Compile Include="ZonePresentationBoundary.cs"/><Compile Include="ZoneTransitionRecorder.cs"/></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj"/><Compile Include="ZoneTransition.cs"/><Compile Include="IZoneTransitionConsumer.cs"/><Compile Include="ZonePresentationBoundary.cs"/><Compile Include="ZoneTransitionRecorder.cs"/><Compile Include="StaticZoneTransition.cs"/><Compile Include="IStaticZoneTransitionConsumer.cs"/><Compile Include="StaticZonePresentationBoundary.cs"/><Compile Include="StaticZoneTransitionRecorder.cs"/></ItemGroup>
 </Project>
