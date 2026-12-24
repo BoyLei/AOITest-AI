@@ -573,7 +573,7 @@ public sealed class EntityDueBook : IDisposable
                 reason = DueFailureReason.TokenMismatch;
                 return new DueUpdateResult(DueUpdateStatus.StaleMotion, default);
             }
-            return ScheduleNew(entity, motionRevision, dueTick, watermark == 0, out reason);
+            return ScheduleNew(entity, motionRevision, dueTick, watermark, out reason);
         }
 
         if (existing.Entity != entity)
@@ -1031,7 +1031,7 @@ public sealed class EntityDueBook : IDisposable
         EntityHandle entity,
         long motionRevision,
         long dueTick,
-        bool isNewSlot,
+        long watermark,
         out DueFailureReason reason)
     {
         reason = DueFailureReason.None;
@@ -1043,7 +1043,7 @@ public sealed class EntityDueBook : IDisposable
 
         // 逻辑记录按真实新增数量预留，水位按累计曾见的不同槽位增长；不按最大槽ID分配。
         appointments.EnsureCapacity(checked(appointments.Count + 1));
-        if (isNewSlot)
+        if (watermark == 0)
         {
             generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
         }
@@ -1067,7 +1067,10 @@ public sealed class EntityDueBook : IDisposable
 
         SlotAppointment created = new SlotAppointment(entity, motionRevision, revision, dueTick, ticket);
         SetAppointment(entity.Slot, created);
-        SetWatermark(entity.Slot, entity.Generation);
+        if (watermark != entity.Generation)
+        {
+            SetWatermark(entity.Slot, entity.Generation);
+        }
         appointmentSequence = revision;
         return new DueUpdateResult(DueUpdateStatus.Scheduled, Snapshot(created));
     }
