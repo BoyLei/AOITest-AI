@@ -22,7 +22,7 @@ internal sealed class StaticObserverTransaction
     private readonly StaticAffectedMemberLookup lookup = new();
     private readonly List<ObserverHandle> reverseObservers = new();
     private readonly List<ObserverHandle> retiredObservers = new();
-    private readonly List<StaticZoneChange> netChanges = new();
+    private readonly List<StaticZoneChange> publishedChanges = new();
     private readonly Dictionary<ObserverHandle, WorkRow> work = new();
     private readonly HashSet<int> preparedSlots = new();
     private readonly List<WorkRow> rows = new();
@@ -57,9 +57,9 @@ internal sealed class StaticObserverTransaction
 
     internal void Begin()
     {
-        if (active)
+        if (active || publishedChanges.Count != 0)
         {
-            throw new InvalidOperationException("The static observer transaction is already active.");
+            throw new InvalidOperationException("The static observer transaction is active or still has borrowed published changes.");
         }
 
         active = true;
@@ -235,6 +235,7 @@ internal sealed class StaticObserverTransaction
         }
 
         destination.Clear();
+        publishedChanges.Clear();
         for (int i = 0; i < usedRows; i++)
         {
             WorkRow row = rows[i];
@@ -243,22 +244,33 @@ internal sealed class StaticObserverTransaction
                 continue;
             }
 
-            netChanges.Clear();
+            int start = publishedChanges.Count;
             foreach (KeyValuePair<StaticKey, StaticContributionCounts> entry in row.Reduced)
             {
                 Zone oldState = row.AddedKeys.Contains(entry.Key) ? Zone.NotFound : row.Before[entry.Key].State;
                 Zone newState = index.TryGet(entry.Key, out _) ? entry.Value.State : Zone.NotFound;
                 if (oldState != newState && (IsRelevant(oldState) || IsRelevant(newState)))
                 {
-                    netChanges.Add(new StaticZoneChange(entry.Key, oldState, newState));
+                    publishedChanges.Add(new StaticZoneChange(entry.Key, oldState, newState));
                 }
             }
-            if (netChanges.Count > 0)
+            int count = publishedChanges.Count - start;
+            if (count != 0)
             {
-                destination.Add(new StaticObserverChangeBatch(row.Observer, netChanges.ToArray()));
+                destination.Add(new StaticObserverChangeBatch(row.Observer, publishedChanges, start, count));
             }
         }
-        netChanges.Clear();
+    }
+
+    /// <summary>整体发布及两条流的所有回调结束后释放借用段；保留容量供下一批复用。</summary>
+    internal void ReleasePublishedChanges()
+    {
+        if (active)
+        {
+            throw new InvalidOperationException("Cannot release published static changes during installation.");
+        }
+
+        publishedChanges.Clear();
     }
 
     private static bool IsRelevant(Zone state) => state == Zone.Visible || state == Zone.Preload;
@@ -297,6 +309,7 @@ internal sealed class StaticObserverTransaction
         }
 
         Directory.FinishHostMutations();
+        publishedChanges.Clear();
         ClearWork();
     }
 
@@ -338,7 +351,6 @@ internal sealed class StaticObserverTransaction
         preparedSlots.Clear();
         reverseObservers.Clear();
         retiredObservers.Clear();
-        netChanges.Clear();
         installed = false;
         active = false;
     }
@@ -380,4 +392,22 @@ internal sealed class StaticObserverTransaction
 }
 
 /// <summary>同一实际观察者的非空静态净变化；版本由统一世界在真实成功后提供。</summary>
-internal readonly record struct StaticObserverChangeBatch(ObserverHandle Observer, StaticZoneChange[] Changes);
+internal readonly struct StaticObserverChangeBatch
+{
+    private readonly List<StaticZoneChange> changes;
+    private readonly int start;
+    private readonly int count;
+
+    internal StaticObserverChangeBatch(ObserverHandle observer, List<StaticZoneChange> changes, int start, int count)
+    {
+        Observer = observer;
+        this.changes = changes;
+        this.start = start;
+        this.count = count;
+    }
+
+    internal ObserverHandle Observer { get; }
+
+    /// <summary>自统一事务完成直到宿主所有已提交回调结束，借用同一平坦净差缓冲。</summary>
+    internal ReadOnlySpan<StaticZoneChange> Changes => CollectionsMarshal.AsSpan(changes).Slice(start, count);
+}

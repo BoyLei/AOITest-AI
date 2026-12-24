@@ -14,6 +14,7 @@ namespace WorldSpatial.V1.StaticObservers
     {
         private readonly WorldSession owner;
         private readonly Dictionary<ObserverHandle, ObserverRow> rows = new();
+        private readonly Stack<ObserverRow> freeRows = new();
 
         public StaticObserverReadStore(WorldSession owner)
         {
@@ -101,7 +102,7 @@ namespace WorldSpatial.V1.StaticObservers
 
                 if (row is null)
                 {
-                    row = new ObserverRow();
+                    row = freeRows.TryPop(out ObserverRow? reused) ? reused : new ObserverRow();
                     rows.Add(observer, row);
                 }
 
@@ -110,7 +111,9 @@ namespace WorldSpatial.V1.StaticObservers
 
             if (row is not null && row.Counts.Count == 0)
             {
+                freeRows.EnsureCapacity(checked(freeRows.Count + 1));
                 rows.Remove(observer);
+                freeRows.Push(row);
             }
         }
 
@@ -145,7 +148,18 @@ namespace WorldSpatial.V1.StaticObservers
         /// <summary>注销一个完整观察者生命周期；不清理其他观察者或复用槽位的新代。</summary>
         public bool RemoveObserver(ObserverHandle observer)
         {
-            return observer.Owner == owner && rows.Remove(observer);
+            if (observer.Owner != owner || !rows.TryGetValue(observer, out ObserverRow? row))
+            {
+                return false;
+            }
+
+            freeRows.EnsureCapacity(checked(freeRows.Count + 1));
+            rows.Remove(observer);
+            row.Counts.Clear();
+            row.Visible.Clear();
+            row.Preload.Clear();
+            freeRows.Push(row);
+            return true;
         }
 
         /// <summary>一个观察者的独立稀疏贡献和互斥结果集合。</summary>

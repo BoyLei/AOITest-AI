@@ -168,7 +168,10 @@ namespace WorldSpatial.V1.StaticObservers
                     return false;
                 }
 
-                preloadOnlyCells.ExceptWith(visibleCells);
+                foreach (CellKey cell in visibleCells)
+                {
+                    preloadOnlyCells.Remove(cell);
+                }
                 return true;
             }
             catch

@@ -608,7 +608,10 @@ public sealed class StaticSpatialIndex
         {
             if (buckets.TryGetValue(cell, out var members))
             {
-                destination.UnionWith(members);
+                foreach (StaticKey key in members)
+                {
+                    destination.Add(key);
+                }
             }
         }
         return cells.Length;

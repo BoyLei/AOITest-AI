@@ -23,28 +23,42 @@ public sealed partial class PublicAoiWorld
     private readonly List<StaticObserverChangeBatch> preparedStaticBatches = new();
     private readonly List<StaticKey> staticReadScratch = new();
     private StaticZoneBatch staticChanged;
+    private Delegate[] staticChangedCallbacks = Array.Empty<Delegate>();
     private long staticCallbackBatchCount;
     private long staticCallbackChangeCount;
 
-    // The typed facade remains internal until the approved Z01 public gate.
-    internal event StaticZoneBatch StaticChanged
+    /// <summary>同一公共发布版本的静态净区带差量；借用区间仅在当前订阅者回调中有效。</summary>
+    public event StaticZoneBatch StaticChanged
     {
         add
         {
             RejectExternalControl();
-            staticChanged += value;
+            SetStaticHandlers(staticChanged + value);
         }
         remove
         {
             RejectExternalControl();
-            staticChanged -= value;
+            SetStaticHandlers(staticChanged - value);
         }
     }
 
-    internal bool TryFindStatic(long sceneId, long localId, out StaticKey key) =>
+    // Cold subscription changes materialize one immutable invocation snapshot; delivery does not allocate it.
+    private void SetStaticHandlers(StaticZoneBatch handlers)
+    {
+        if (ReferenceEquals(staticChanged, handlers))
+        {
+            return;
+        }
+
+        Delegate[] snapshot = handlers?.GetInvocationList() ?? Array.Empty<Delegate>();
+        staticChanged = handlers;
+        staticChangedCallbacks = snapshot;
+    }
+
+    public bool TryFindStatic(long sceneId, long localId, out StaticKey key) =>
         TryGetStatic(sceneId, localId, out key);
 
-    internal Zone GetStaticState(ObserverHandle observer, StaticKey key)
+    public Zone GetStaticState(ObserverHandle observer, StaticKey key)
     {
         ThrowIfDisposed();
         if (!host.PublicIsValidObserver(observer) || !staticObservers.Directory.HasObserver(observer)
@@ -57,10 +71,10 @@ public sealed partial class PublicAoiWorld
             ? counts.State : Zone.Hidden;
     }
 
-    internal ReadCount GetStaticVisible(ObserverHandle observer, Span<StaticKey> destination) =>
+    public ReadCount GetStaticVisible(ObserverHandle observer, Span<StaticKey> destination) =>
         CopyStaticKeys(observer, Zone.Visible, destination);
 
-    internal ReadCount GetStaticPreload(ObserverHandle observer, Span<StaticKey> destination) =>
+    public ReadCount GetStaticPreload(ObserverHandle observer, Span<StaticKey> destination) =>
         CopyStaticKeys(observer, Zone.Preload, destination);
 
     private ReadCount CopyStaticKeys(ObserverHandle observer, Zone state, Span<StaticKey> destination)
@@ -171,8 +185,8 @@ public sealed partial class PublicAoiWorld
     {
         foreach (StaticObserverChangeBatch batch in preparedStaticBatches)
         {
-            StaticZoneBatch handler = staticChanged;
-            if (handler == null || batch.Changes.Length == 0)
+            Delegate[] callbacks = staticChangedCallbacks;
+            if (callbacks.Length == 0 || batch.Changes.Length == 0)
             {
                 continue;
             }
@@ -185,7 +199,6 @@ public sealed partial class PublicAoiWorld
                 ReadOnlySpan<StaticZoneChange> span = lease.Items;
                 staticCallbackBatchCount++;
                 staticCallbackChangeCount += batch.Changes.Length;
-                Delegate[] callbacks = handler.GetInvocationList();
                 foreach (Delegate callback in callbacks)
                 {
                     try

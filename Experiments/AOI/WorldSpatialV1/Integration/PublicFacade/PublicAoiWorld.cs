@@ -18,7 +18,7 @@ namespace WorldSpatial.V1.Integration.PublicFacade;
 /// A24 七个外部接入能力的真实公共宿主外观：内部持有 A23 DeadlineAoiHost 活世界与真实 FishMMO 调度接线，
 /// 以及 A04 静态场景索引；所有外部写先受理到待提交批，仅由一次有效 Tick 统一提交并发布单个可见版本。
 /// </summary>
-public sealed partial class PublicAoiWorld : IAoiWorld, IDisposable
+public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisposable
 {
     private readonly DeadlineAoiHost host;
     private readonly StaticSpatialIndex staticIndex;
@@ -897,6 +897,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IDisposable
             dispatchDepth--;
             host.ClearPublishedBatches();
             preparedStaticBatches.Clear();
+            staticObservers.ReleasePublishedChanges();
         }
     }
 

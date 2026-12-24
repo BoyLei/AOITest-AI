@@ -212,6 +212,7 @@ namespace WorldSpatial.V1.StaticObservers
         private readonly bool hostIdentity;
         private readonly Dictionary<int, ObserverSlot> hostSlots = new();
         private readonly HashSet<CellKey> emptyHostCells = new();
+        private readonly Stack<HashSet<ObserverHandle>> freeHostBuckets = new();
         private int observerCount;
         private int reverseCellCount;
         private int reverseEntryCount;
@@ -534,6 +535,7 @@ namespace WorldSpatial.V1.StaticObservers
                 if (cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers) && observers.Count == 0)
                 {
                     cellObservers.Remove(cell);
+                    freeHostBuckets.Push(observers);
                 }
             }
             emptyHostCells.Clear();
@@ -558,7 +560,9 @@ namespace WorldSpatial.V1.StaticObservers
                 bool created = !cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers);
                 if (created)
                 {
-                    observers = new HashSet<ObserverHandle>();
+                    ReserveHostBucketReturn();
+                    observers = freeHostBuckets.TryPop(out HashSet<ObserverHandle>? reused)
+                        ? reused : new HashSet<ObserverHandle>();
                 }
                 if (observers!.Contains(slot.Handle))
                 {
@@ -586,6 +590,10 @@ namespace WorldSpatial.V1.StaticObservers
                     {
                         observers.Remove(slot.Handle);
                     }
+                    if (created)
+                    {
+                        freeHostBuckets.Push(observers);
+                    }
                     throw;
                 }
 
@@ -605,6 +613,7 @@ namespace WorldSpatial.V1.StaticObservers
 
             if (existing.Count == 1)
             {
+                ReserveHostBucketReturn();
                 emptyHostCells.Add(cell);
                 reverseCellCount--;
             }
@@ -612,6 +621,12 @@ namespace WorldSpatial.V1.StaticObservers
             existing.Remove(slot.Handle);
             slot.Cells.Remove(cell);
             reverseEntryCount--;
+        }
+
+        // 在真实局部写前留出本事务的归还上界，确认阶段只归还，避免迟到的冷增长。
+        private void ReserveHostBucketReturn()
+        {
+            freeHostBuckets.EnsureCapacity(checked(freeHostBuckets.Count + emptyHostCells.Count + 1));
         }
 
         internal enum HostMutationKind { Register, Update, Remove }
@@ -827,8 +842,14 @@ namespace WorldSpatial.V1.StaticObservers
                 ReadOnlySpan<BakedCell> cells = CollectionsMarshal.AsSpan(changedCells);
                 ordinaryReads = index.QueryOrdinaryCells(cells, ordinary);
                 largeScans = index.QueryLargeCells(cells, large);
-                destination.UnionWith(ordinary);
-                destination.UnionWith(large);
+                foreach (StaticKey key in ordinary)
+                {
+                    destination.Add(key);
+                }
+                foreach (StaticKey key in large)
+                {
+                    destination.Add(key);
+                }
             }
             stats = new StaticCandidateReadStats(ordinaryReads, largeScans, relevant);
             return true;
