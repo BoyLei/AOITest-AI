@@ -222,14 +222,14 @@ public sealed partial class DeadlineAoiHost
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<StaticCommitStatus> beginStatic,
-        StaticObserverTransaction staticObservers)
+        StaticObserverTransaction staticObservers, int transformCapacityHint)
     {
         ThrowIfDisposed();
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !ValidateBatchGeometry(operations, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -309,8 +309,8 @@ public sealed partial class DeadlineAoiHost
         public Position Position;
     }
 
-    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, out int acceptedCreateCount,
-        out bool hasLayerCoverage, out bool hasObserverOperations)
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, int transformCapacityHint,
+        out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
     {
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
@@ -329,7 +329,10 @@ public sealed partial class DeadlineAoiHost
                 publishedOnly = batch[i]?.Kind == kind;
             }
         }
-        Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly ? null : new Dictionary<EntityHandle, SimulatedTransform>();
+        // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
+        Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly
+            ? null
+            : new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
         HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
         {

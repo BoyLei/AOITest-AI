@@ -611,7 +611,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             try
             {
                 staticObservers.Begin();
-                result = host.PublicCommitTick(nowTick, pending, BeginStaticDomain, staticObservers);
+                result = host.PublicCommitTick(nowTick, pending, BeginStaticDomain, staticObservers, validationTransforms.Count);
                 if (result.Succeeded)
                 {
                     CompleteStaticDomain();
