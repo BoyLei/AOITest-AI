@@ -75,7 +75,9 @@ internal static class ScenariosFacade
         ObserverHandle obsA = world.RegisterObserver(Fixture.ViewVisibleCell0Preload01());
         ObserverHandle obsB = world.RegisterObserver(Fixture.ViewVisibleCell1Preload01());
         ObserverHandle obsFar = world.RegisterObserver(Fixture.ViewFarCell55());
-        callbacks.Clear();
+        Check.Assert(world.PublishedVersion == 0 && !world.TryGetPublishedEntity(entity, out _) && world.GetState(obsA, entity) == Zone.NotFound && callbacks.Count == 0,
+            "a24.off." + tag + ".beforeFirstTick", "pending handles are not published");
+        Check.Assert(world.Tick(0) == TickStatus.Published, "a24.off." + tag + ".firstTick", "publish initial batch");
         HashSet<CellKey> cell0 = Oracle.RegistrationCells(new Position(7.0, 0.0, 4.0), box);
         bool initialSnap = world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap0);
         bool initialZones = world.TryGetObserverZone(obsA, entity, out Zone za0) && za0 == Zone.Visible
@@ -95,26 +97,31 @@ internal static class ScenariosFacade
 
         MotionPlan plan = Fixture.Plan1();
         WriteStatus motion = world.SetMotion(entity, Fixture.PlanForOffApply(plan));
+        Check.Assert(world.TryGetPublishedEntity(entity, out var prior) && !prior.HasPlan && world.PublishedVersion == 1 && callbacks.Count == 0,
+            "a24.off." + tag + ".planNotYetPublished", "plan queued");
+        Check.Assert(world.Tick(1) == TickStatus.Published, "a24.off." + tag + ".planTick", "only the new plan changes");
         bool snapMotion = world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap1);
         Check.Assert(motion == WriteStatus.Queued && snapMotion && snap1.HasPlan && Oracle.SamePlan(snap1.Plan, plan)
-            && snap1.Plan.Trust == MotionTrust.GuaranteedLinear && snap1.ReservationDueTick == 100 && snap1.ReservationRevision > 0
+            && snap1.Plan.Trust == MotionTrust.GuaranteedLinear && snap1.ReservationDueTick == 101 && snap1.ReservationRevision > 0
             && world.BoundaryPredictionCount == 0 && world.IssuedCertificateCount == 0 && world.PoseOnlySampleCount == 0
             && world.ProcessedDueCount == 0 && world.RecheckCount == 1 && !world.TryGetCertificate(entity, out _)
             && !world.TryGetAppointment(entity, out _) && world.ExpansionCount == 0 && world.TruncationCount == 1
-            && world.PublishedVersion == 1 && callbacks.Count == 0 && Oracle.SameCells(snap1.RegisteredCells, cell0),
+            && world.PublishedVersion == 2 && callbacks.Count == 0 && Oracle.SameCells(snap1.RegisteredCells, cell0),
             "a24.off." + tag + ".setMotion.noPredictionRealPlan",
             "status=" + motion + ";hasPlan=" + (snapMotion && snap1.HasPlan) + ";plan=" + (snapMotion ? Format.PlanText(snap1.Plan) : "missing")
             + ";resDue=" + (snapMotion ? snap1.ReservationDueTick.ToString(CultureInfo.InvariantCulture) : "0")
             + ";pred=" + world.BoundaryPredictionCount.ToString(CultureInfo.InvariantCulture) + ";recheck=" + world.RecheckCount.ToString(CultureInfo.InvariantCulture));
 
-        TickStatus tick10 = world.Tick(10);
         WriteStatus sample10 = world.SetPosition(entity, new Position(7.05, 0.0, 4.0));
+        Check.Assert(world.TryGetPublishedEntity(entity, out var oldSample) && oldSample.X == 7.0 && callbacks.Count == 0,
+            "a24.off." + tag + ".sampleBeforeTick", "old coordinate is still readable");
+        TickStatus tick10 = world.Tick(10);
         bool snapSample = world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap2);
-        Check.Assert(tick10 == TickStatus.Unchanged && sample10 == WriteStatus.Queued && snapSample
+        Check.Assert(tick10 == TickStatus.Published && sample10 == WriteStatus.Queued && snapSample
             && Math.Abs(snap2.X - 7.05) <= 1e-9 && snap2.PoseVersion == 2 && !snap2.HasPlan
             && world.RecheckCount == 2 && world.PoseOnlySampleCount == 0 && world.BoundaryPredictionCount == 0
             && world.IssuedCertificateCount == 0 && world.ProcessedDueCount == 0 && !world.TryGetCertificate(entity, out _)
-            && !world.TryGetAppointment(entity, out _) && world.PublishedVersion == 1 && callbacks.Count == 0
+            && !world.TryGetAppointment(entity, out _) && world.PublishedVersion == 3 && callbacks.Count == 0
             && Oracle.SameCells(snap2.RegisteredCells, cell0) && world.GetState(obsA, entity) == Zone.Visible
             && world.GetState(obsB, entity) == Zone.Preload,
             "a24.off." + tag + ".ordinarySample.rechecksWithoutPrediction",
@@ -129,7 +136,7 @@ internal static class ScenariosFacade
         Check.Assert(tick100 == TickStatus.Unchanged && world.NowTick == 100 && world.ProcessedDueCount == 0
             && world.BoundaryPredictionCount == 0 && world.IssuedCertificateCount == 0 && world.PoseOnlySampleCount == 0
             && !world.TryGetCertificate(entity, out _) && !world.TryGetAppointment(entity, out _)
-            && snapTick && callbacks.Count == 0 && world.PublishedVersion == 1,
+            && snapTick && callbacks.Count == 0 && world.PublishedVersion == 3,
             "a24.off." + tag + ".tick.noDueNoRenewal",
             "tick100=" + tick100 + ";now=" + world.NowTick.ToString(CultureInfo.InvariantCulture) + ";due=" + world.ProcessedDueCount.ToString(CultureInfo.InvariantCulture)
             + ";pred=" + world.BoundaryPredictionCount.ToString(CultureInfo.InvariantCulture) + ";issued=" + world.IssuedCertificateCount.ToString(CultureInfo.InvariantCulture));
@@ -138,12 +145,15 @@ internal static class ScenariosFacade
         HashSet<CellKey> crossG = Oracle.NextRegisteredCells(cell0, crossPos, box);
         callbacks.Clear();
         WriteStatus cross = world.SetPosition(entity, crossPos);
+        Check.Assert(world.GetState(obsB, entity) == Zone.Preload && world.PublishedVersion == 3 && callbacks.Count == 0,
+            "a24.off." + tag + ".crossQueued", "no eager cross");
+        Check.Assert(world.Tick(101) == TickStatus.Published, "a24.off." + tag + ".crossTick", "publish cross");
         bool snapCross = world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap3);
-        string expectedCallback = Oracle.BatchKey(obsB, 2, entity, Zone.Preload, Zone.Visible);
+        string expectedCallback = Oracle.BatchKey(obsB, 4, entity, Zone.Preload, Zone.Visible);
         string actualCallback = CallbackCanonical(callbacks);
         bool crossOk = cross == WriteStatus.Queued && snapCross && Math.Abs(snap3.X - crossPos.X) <= 1e-9 && snap3.PoseVersion == 3
             && Oracle.SameCells(snap3.RegisteredCells, crossG) && !snap3.HasPlan && !snap3.HasCertificate
-            && world.PublishedVersion == 2 && world.NowTick == 100 && world.RecheckCount == 3
+            && world.PublishedVersion == 4 && world.NowTick == 101 && world.RecheckCount == 3
             && world.BoundaryPredictionCount == 0 && world.IssuedCertificateCount == 0 && world.PoseOnlySampleCount == 0
             && world.ProcessedDueCount == 0 && !world.TryGetCertificate(entity, out _) && !world.TryGetAppointment(entity, out _)
             && world.GetState(obsA, entity) == Zone.Visible && world.GetState(obsB, entity) == Zone.Visible
@@ -159,7 +169,7 @@ internal static class ScenariosFacade
         bool stagedBefore = world.PendingStagedCount == 1;
         world.AbortPending();
         bool afterAbort = world.PendingStagedCount == 0 && world.TryGetPublishedEntity(entity, out HostEntitySnapshot snapAbort)
-            && Math.Abs(snapAbort.X - 7.5) <= 1e-9 && snapAbort.PoseVersion == 3 && world.PublishedVersion == 2;
+            && Math.Abs(snapAbort.X - 7.5) <= 1e-9 && snapAbort.PoseVersion == 3 && world.PublishedVersion == 4;
         Check.Assert(stage == WriteStatus.Queued && stagedBefore && afterAbort,
             "a24.off." + tag + ".abortPending.noStagedSideEffect",
             "stage=" + stage + ";staged=" + stagedBefore + ";pending=" + world.PendingStagedCount.ToString(CultureInfo.InvariantCulture)
@@ -167,14 +177,16 @@ internal static class ScenariosFacade
 
         callbacks.Clear();
         WriteStatus removed = world.Remove(entity);
+        Check.Assert(world.GetState(obsA, entity) == Zone.Visible && world.Tick(102) == TickStatus.Published,
+            "a24.off." + tag + ".removeTick", "before tick still visible");
         bool removedSnap = !world.TryGetPublishedEntity(entity, out _);
         string expectedRemove = CombineSorted(new[]
         {
-            Oracle.BatchKey(obsA, 3, entity, Zone.Visible, Zone.Hidden),
-            Oracle.BatchKey(obsB, 3, entity, Zone.Visible, Zone.Hidden)
+            Oracle.BatchKey(obsA, 5, entity, Zone.Visible, Zone.Hidden),
+            Oracle.BatchKey(obsB, 5, entity, Zone.Visible, Zone.Hidden)
         });
         string actualRemove = CallbackCanonical(callbacks);
-        Check.Assert(removed == WriteStatus.Queued && removedSnap && world.PublishedVersion == 3
+        Check.Assert(removed == WriteStatus.Queued && removedSnap && world.PublishedVersion == 5
             && world.GetState(obsA, entity) == Zone.NotFound && world.GetState(obsB, entity) == Zone.NotFound
             && world.GetState(obsFar, entity) == Zone.NotFound && world.BoundaryPredictionCount == 0
             && world.IssuedCertificateCount == 0 && world.PoseOnlySampleCount == 0 && world.ProcessedDueCount == 0
@@ -215,6 +227,9 @@ internal static class ScenariosFacade
 
         MotionPlan plan = Fixture.Plan1();
         WriteStatus motion = world.SetMotion(entity, plan);
+        Check.Assert(!world.TryGetPublishedEntity(entity, out _) && !world.TryGetAppointment(entity, out _) && callbacks.Count == 0 && world.PublishedVersion == 0,
+            "a24.on." + tag + ".setupDeferred", "no leaked entity or ticket");
+        Check.Assert(world.Tick(0) == TickStatus.Published, "a24.on." + tag + ".firstTick", "publish entity and plan");
         bool appt = world.TryGetAppointment(entity, out EntityAppointment appointment0);
         bool cert = world.TryGetCertificate(entity, out SafetyCertificate certificate0);
         Check.Assert(motion == WriteStatus.Queued && world.ProviderId == DeadlineProviders.GetProviderId(provider)
@@ -230,15 +245,17 @@ internal static class ScenariosFacade
             + ";certExp=" + certificate0.ExpiresTick.ToString(CultureInfo.InvariantCulture)
             + ";apptDue=" + appointment0.DueTick.ToString(CultureInfo.InvariantCulture) + ";ticket=" + appointment0.Ticket.IsIssued);
 
-        TickStatus tick10 = world.Tick(10);
         WriteStatus sample10 = world.SetPosition(entity, new Position(7.05, 0.0, 4.0));
+        Check.Assert(world.TryGetPublishedEntity(entity, out var oldSample) && oldSample.X == 7.0 && callbacks.Count == 0,
+            "a24.on." + tag + ".sampleBeforeTick", "old coordinate is still readable");
+        TickStatus tick10 = world.Tick(10);
         bool certKept = world.TryGetCertificate(entity, out SafetyCertificate certificate1) && certificate1 == certificate0;
         bool apptKept = world.TryGetAppointment(entity, out EntityAppointment appointment1) && appointment1.DueTick == 100
             && appointment1.AppointmentRevision == appointment0.AppointmentRevision && appointment1.Ticket == appointment0.Ticket;
-        Check.Assert(tick10 == TickStatus.Unchanged && sample10 == WriteStatus.Queued && world.PoseOnlySampleCount == 1
+        Check.Assert(tick10 == TickStatus.Published && sample10 == WriteStatus.Queued && world.PoseOnlySampleCount == 1
             && world.RecheckCount == 1 && world.BoundaryPredictionCount == 1 && world.IssuedCertificateCount == 1
             && certKept && apptKept && world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap2)
-            && Math.Abs(snap2.X - 7.05) <= 1e-9 && snap2.PoseVersion == 2 && snap2.HasPlan && world.PublishedVersion == 1
+            && Math.Abs(snap2.X - 7.05) <= 1e-9 && snap2.PoseVersion == 2 && snap2.HasPlan && world.PublishedVersion == 2
             && callbacks.Count == 0,
             "a24.on." + tag + ".ordinarySample.poseOnlyRetained",
             "poseOnly=" + world.PoseOnlySampleCount.ToString(CultureInfo.InvariantCulture) + ";recheck=" + world.RecheckCount.ToString(CultureInfo.InvariantCulture)
@@ -248,9 +265,9 @@ internal static class ScenariosFacade
         bool cert110 = world.TryGetCertificate(entity, out SafetyCertificate certificate2) && certificate2.IssuedTick == 100 && certificate2.ExpiresTick == 190;
         bool appt110 = world.TryGetAppointment(entity, out EntityAppointment appointment2) && appointment2.DueTick == 190
             && appointment2.Ticket.IsIssued && appointment2.Ticket != appointment1.Ticket && appointment2.AppointmentRevision > appointment1.AppointmentRevision;
-        Check.Assert(tick100 == TickStatus.Unchanged && world.ProcessedDueCount == 1 && world.BoundaryPredictionCount == 2
+        Check.Assert(tick100 == TickStatus.Published && world.ProcessedDueCount == 1 && world.BoundaryPredictionCount == 2
             && world.IssuedCertificateCount == 2 && cert110 && appt110 && world.RecheckCount == 2
-            && world.PublishedVersion == 1 && callbacks.Count == 0 && world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap3)
+            && world.PublishedVersion == 3 && callbacks.Count == 0 && world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap3)
             && snap3.PoseVersion == 2,
             "a24.on." + tag + ".tick100.dueRenewsCertificate",
             "processed=" + world.ProcessedDueCount.ToString(CultureInfo.InvariantCulture)
@@ -262,12 +279,15 @@ internal static class ScenariosFacade
         HashSet<CellKey> crossG = Oracle.NextRegisteredCells(cell0, crossPos, box);
         callbacks.Clear();
         WriteStatus cross = world.SetPosition(entity, crossPos);
+        Check.Assert(world.GetState(obsB, entity) == Zone.Preload && world.PublishedVersion == 3 && callbacks.Count == 0,
+            "a24.on." + tag + ".crossQueued", "no eager cross");
+        Check.Assert(world.Tick(101) == TickStatus.Published, "a24.on." + tag + ".crossTick", "publish cross");
         bool crossSnap = world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap4);
-        string expectedCallback = Oracle.BatchKey(obsB, 2, entity, Zone.Preload, Zone.Visible);
+        string expectedCallback = Oracle.BatchKey(obsB, 4, entity, Zone.Preload, Zone.Visible);
         string actualCallback = CallbackCanonical(callbacks);
         Check.Assert(cross == WriteStatus.Queued && crossSnap && Math.Abs(snap4.X - crossPos.X) <= 1e-9 && snap4.PoseVersion == 3
             && Oracle.SameCells(snap4.RegisteredCells, crossG) && !snap4.HasPlan && !snap4.HasCertificate
-            && world.PublishedVersion == 2 && world.RecheckCount == 3 && world.PoseOnlySampleCount == 1
+            && world.PublishedVersion == 4 && world.RecheckCount == 3 && world.PoseOnlySampleCount == 1
             && world.BoundaryPredictionCount == 2 && world.IssuedCertificateCount == 2 && world.ProcessedDueCount == 1
             && !world.TryGetCertificate(entity, out _) && !world.TryGetAppointment(entity, out _)
             && world.GetState(obsA, entity) == Zone.Visible && world.GetState(obsB, entity) == Zone.Visible
@@ -307,13 +327,15 @@ internal static class ScenariosFacade
         world.RegisterObserver(Fixture.ViewVisibleCell1Preload01());
         callbacks.Clear();
         world.SetMotion(entity, Fixture.PlanForOffApply(Fixture.Plan1()));
-        world.Tick(10);
+        Check.Assert(world.Tick(0) == TickStatus.Published && !reentered,"a24.off."+tag+".reentrant.silentBaseline","create/observer/plan");
         world.SetPosition(entity, new Position(7.05, 0.0, 4.0));
-        world.Tick(100);
+        Check.Assert(world.Tick(10) == TickStatus.Published,"a24.off."+tag+".reentrant.sampleTick","ordinary sample");
         callbacks.Clear();
         WriteStatus cross = world.SetPosition(entity, new Position(7.5, 0.0, 4.0));
+        Check.Assert(!reentered && world.GetState(obsA,entity) == Zone.Visible && world.Tick(100) == TickStatus.Published,
+            "a24.off."+tag+".reentrant.publishCross", "callback belongs to tick, not setter");
         bool beforeNext = world.TryGetPublishedEntity(entity, out HostEntitySnapshot snapBefore)
-            && Math.Abs(snapBefore.X - 7.5) <= 1e-9 && snapBefore.PoseVersion == 3 && world.PublishedVersion == 2;
+            && Math.Abs(snapBefore.X - 7.5) <= 1e-9 && snapBefore.PoseVersion == 3 && world.PublishedVersion == 3;
         Check.Assert(cross == WriteStatus.Queued && reentered && nestedStatus == TickStatus.Reentrant && queuedStatus == WriteStatus.Queued
             && callbacks.Count == 1 && beforeNext && world.NowTick == 100 && world.BoundaryPredictionCount == 0
             && world.IssuedCertificateCount == 0 && world.PoseOnlySampleCount == 0 && world.ProcessedDueCount == 0
@@ -324,8 +346,8 @@ internal static class ScenariosFacade
 
         TickStatus nextTick = world.Tick(101);
         bool afterNext = world.TryGetPublishedEntity(entity, out HostEntitySnapshot snapAfter)
-            && Math.Abs(snapAfter.X - 7.0) <= 1e-9 && snapAfter.PoseVersion == 4 && world.PublishedVersion == 2;
-        Check.Assert(nextTick == TickStatus.Unchanged && afterNext && world.NowTick == 101 && callbacks.Count == 1
+            && Math.Abs(snapAfter.X - 7.0) <= 1e-9 && snapAfter.PoseVersion == 4 && world.PublishedVersion == 4;
+        Check.Assert(nextTick == TickStatus.Published && afterNext && world.NowTick == 101 && callbacks.Count == 1
             && world.RecheckCount == 4 && world.BoundaryPredictionCount == 0 && world.IssuedCertificateCount == 0
             && world.PoseOnlySampleCount == 0 && world.ProcessedDueCount == 0 && !world.TryGetCertificate(entity, out _)
             && !world.TryGetAppointment(entity, out _) && world.GetState(obsA, entity) == Zone.Visible,
@@ -347,6 +369,7 @@ internal static class ScenariosFacade
         bool f100Found = false;
         WorldFrameReadout f40 = null;
         WorldFrameReadout f100 = null;
+        long dueBeforeBoundary = -1;
         for (int i = 0; i < frames.Count; i++)
         {
             if (frames[i].Tick == 40)
@@ -356,6 +379,7 @@ internal static class ScenariosFacade
             }
             if (frames[i].Tick == 100)
             {
+                dueBeforeBoundary = i == 0 ? -1 : frames[i-1].Diagnostics.ProcessedDueCount;
                 f100 = frames[i];
                 f100Found = true;
             }
@@ -368,8 +392,11 @@ internal static class ScenariosFacade
             && edge.PoseVersion == 1 && edge.ShapeVersion == 1
             && f40Found && f40.Diagnostics.PoseOnlySampleCount > 0
             && f40.Diagnostics.BoundaryPredictionCount == f0.Diagnostics.BoundaryPredictionCount
-            && edge100Ok && f100.Diagnostics.ProcessedDueCount > 0
-            && !edge100.HasPlan && !edge100.HasCertificate && driver.FramesHash.Length == 64;
+            && edge100Ok && dueBeforeBoundary == 1 && f100.Diagnostics.ProcessedDueCount == dueBeforeBoundary
+            && edge100.HasPlan && edge100.HasCertificate && edge100.HasAppointment
+            && edge100.X == 7.5 && edge100.Certificate.IssuedTick == 100 && edge100.AppointmentDueTick == 300
+            && edge100.Certificate.ExpiresTick == edge100.AppointmentDueTick
+            && edge100.AppointmentMotionRevision == edge.AppointmentMotionRevision && edge100.AppointmentRevision > edge.AppointmentRevision && driver.FramesHash.Length == 64;
         Check.Assert(defaultOn,
             "a21." + tag + ".motionDefaultOn.predictionAndDueThroughPublicFacade",
             "frames=" + frames.Count.ToString(CultureInfo.InvariantCulture) + ";provider=" + f0.Diagnostics.ProviderId

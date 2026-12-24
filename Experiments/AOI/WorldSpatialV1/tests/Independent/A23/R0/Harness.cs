@@ -128,7 +128,7 @@ internal static class Check
         Dictionary<string, object> receipt = new()
         {
             ["taskId"] = "it-A23-r0",
-            ["window"] = "it-A23-r0",
+            ["window"] = Fixture.WindowId,
             ["card"] = "A23-R0",
             ["productSha"] = Fixture.ProductSha,
             ["baselineSha"] = Fixture.BaselineSha,
@@ -207,7 +207,8 @@ internal static class Check
 /// <summary>固定夹具：仓库冻结格宽/时基/形状/运动计划/观察者视域与真实 provider 标识；On/Off 使用同一输入。</summary>
 internal static class Fixture
 {
-    public const string ProductSha = "fd473531003913652412e3522f7ef395f3a0e9f9";
+    public const string WindowId = "c2-resume-20261224-r0-functional";
+    public const string ProductSha = "4d8c66caf6a8b7e5484232595901ebe82012966f";
     public const string BaselineSha = "7d6567ecc1598f2fb1a24d8fa5567eda7976fa02";
     public const double CellWidth = 8.0;
     public const double SafetyMargin = 0.25;
