@@ -33,6 +33,9 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     private int dispatchDepth;
     // 外部视域受理及封闭提交期间拒绝普通写；与正式通知深度独立。
     private int externalReadDepth;
+    private bool readingPrecision;
+    private long precisionEvaluationBefore;
+    private long precisionBodyBuildBefore;
     private long callbackBatchCount;
     private long callbackChangeCount;
     private bool disposed;
@@ -124,9 +127,9 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     public long BodyBuildCount => host.BodyBuildCount;
 
-    public long PrecisionEvaluationCount => host.PrecisionEvaluationCount;
+    public long PrecisionEvaluationCount => readingPrecision ? precisionEvaluationBefore : host.PrecisionEvaluationCount;
 
-    public long PrecisionBodyBuildCount => host.PrecisionBodyBuildCount;
+    public long PrecisionBodyBuildCount => readingPrecision ? precisionBodyBuildBefore : host.PrecisionBodyBuildCount;
 
     public long PrecisionBodyDirtyWriteCount => host.PrecisionBodyDirtyWriteCount;
 
@@ -757,7 +760,25 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         out PrecisionResult result)
     {
         ThrowIfDisposed();
-        return host.PublicTryEvaluatePrecision(observer, entity, view, coverageProved, out result);
+        result = default;
+        if (readingPrecision)
+        {
+            return false;
+        }
+        bool temporary = externalReadDepth > 0;
+        precisionEvaluationBefore = host.PrecisionEvaluationCount;
+        precisionBodyBuildBefore = host.PrecisionBodyBuildCount;
+        readingPrecision = true;
+        externalReadDepth++;
+        try
+        {
+            return host.PublicTryEvaluatePrecision(observer, entity, view, coverageProved, temporary, out result);
+        }
+        finally
+        {
+            externalReadDepth--;
+            readingPrecision = false;
+        }
     }
 
     internal bool TryGetDenseRowIndex(EntityHandle handle, out int denseIndex)

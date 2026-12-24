@@ -274,6 +274,7 @@ public sealed partial class DeadlineAoiHost
         EntityHandle entity,
         IPrecisionView view,
         bool coverageProved,
+        bool temporary,
         out PrecisionResult result)
     {
         ThrowIfDisposed();
@@ -293,7 +294,7 @@ public sealed partial class DeadlineAoiHost
         RealPose pose = new RealPose(entity, state.Position, state.Orientation, state.PoseVersion, state.ShapeVersion);
         try
         {
-            result = precision.EvaluateDynamic(observer, entity, view, coverage, pose, state.Shape);
+            result = precision.EvaluateDynamic(observer, entity, view, coverage, pose, state.Shape, temporary);
             return true;
         }
         catch (ArgumentOutOfRangeException)

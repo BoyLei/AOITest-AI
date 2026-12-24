@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
 
+// 仅授权 A16 精判生产程序集使用局部读账的 internal 入口；不新增公开接口。
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A16")]
+
 namespace WorldSpatial.V1.Geometry;
 
 /// <summary>由权威姿态、冷形状与余量直接算出的保守登记外接盒标量；不物化也不缓存精确 B。</summary>
@@ -25,6 +28,7 @@ public readonly record struct RegistrationExtent
 public sealed class OnDemandGeometry
 {
     private readonly Dictionary<EntityHandle, BodyGeometry> bodies = new();
+    private readonly PrecisionReadLedger precisionRead = new();
 
     /// <summary>已物化精确 B 的累计次数；仅计算保守标量不计入。</summary>
     public long BodyBuildCount { get; private set; }
@@ -84,9 +88,19 @@ public sealed class OnDemandGeometry
         }
         if (hasExisting)
         {
+            if (precisionRead.IsActive)
+            {
+                precisionRead.RecordFirstTouch(pose.Owner, existing);
+            }
+
             bodies.Remove(pose.Owner);
             BodyInvalidationCount++;
         }
+        else if (precisionRead.IsActive)
+        {
+            precisionRead.RecordFirstTouch(pose.Owner, null);
+        }
+
         bodies.Add(pose.Owner, body);
         BodyBuildCount++;
         return body;
@@ -99,12 +113,61 @@ public sealed class OnDemandGeometry
         {
             throw new ArgumentOutOfRangeException(nameof(entity));
         }
+        if (precisionRead.IsActive && bodies.TryGetValue(entity, out BodyGeometry? previous))
+        {
+            precisionRead.RecordFirstTouch(entity, previous);
+        }
+
         if (!bodies.Remove(entity))
         {
             return false;
         }
         BodyInvalidationCount++;
         return true;
+    }
+
+    /// <summary>
+    /// 开始一次精判读账：备份当前 BodyBuildCount、BodyReuseCount、BodyInvalidationCount、RegistrationScalarCount，
+    /// 此后到结束前只记录被实际新建、替换或删除的实体及其原只读 B 引用。同一实例同时只允许一次活动读账，重入抛出
+    /// InvalidOperationException 且不改变已有账目；读账不复制缓存，也不改变普通调用的结果。
+    /// </summary>
+    internal void BeginPrecisionRead()
+    {
+        precisionRead.Begin(BodyBuildCount, BodyReuseCount, BodyInvalidationCount, RegistrationScalarCount);
+    }
+
+    /// <summary>
+    /// 结束当前精判读账。keep 为 true 时只丢弃账目，保留期间的写入与计数；为 false 时把四个计数写回开始时的值，
+    /// 并把账内每个实体恢复为原引用，原本没有缓存的实体移除。无活动读账时抛出 InvalidOperationException。
+    /// 调用方失败时负责在 finally 中以 keep=false 结束。
+    /// </summary>
+    internal void EndPrecisionRead(bool keep)
+    {
+        if (!precisionRead.IsActive)
+        {
+            throw new InvalidOperationException("Precision read is not active.");
+        }
+
+        if (!keep)
+        {
+            BodyBuildCount = precisionRead.BodyBuildCount;
+            BodyReuseCount = precisionRead.BodyReuseCount;
+            BodyInvalidationCount = precisionRead.BodyInvalidationCount;
+            RegistrationScalarCount = precisionRead.RegistrationScalarCount;
+            foreach (KeyValuePair<EntityHandle, BodyGeometry?> entry in precisionRead.Touched)
+            {
+                if (entry.Value is null)
+                {
+                    bodies.Remove(entry.Key);
+                }
+                else
+                {
+                    bodies[entry.Key] = entry.Value;
+                }
+            }
+        }
+
+        precisionRead.End();
     }
 
     private static GeometryVersionKey CreateKey(RealPose pose)
@@ -117,6 +180,47 @@ public sealed class OnDemandGeometry
         if (!ShapeGeometry.IsValidPose(pose))
         {
             throw new ArgumentOutOfRangeException(nameof(pose));
+        }
+    }
+
+    /// <summary>
+    /// 单次精判读账的账目：保存进入时的四个计数，并按实体记录首次被写入或删除前的原只读 B 引用（null 表示原先没有缓存）。
+    /// 只在活动期间记录，同一实体只保留第一次的原值；由 OnDemandGeometry 协调开始、结束与还原。
+    /// </summary>
+    private sealed class PrecisionReadLedger
+    {
+        private readonly Dictionary<EntityHandle, BodyGeometry?> touched = new();
+
+        public bool IsActive { get; private set; }
+        public long BodyBuildCount { get; private set; }
+        public long BodyReuseCount { get; private set; }
+        public long BodyInvalidationCount { get; private set; }
+        public long RegistrationScalarCount { get; private set; }
+        public IReadOnlyDictionary<EntityHandle, BodyGeometry?> Touched => touched;
+
+        public void Begin(long bodyBuildCount, long bodyReuseCount, long bodyInvalidationCount, long registrationScalarCount)
+        {
+            if (IsActive)
+            {
+                throw new InvalidOperationException("A precision read is already active.");
+            }
+
+            BodyBuildCount = bodyBuildCount;
+            BodyReuseCount = bodyReuseCount;
+            BodyInvalidationCount = bodyInvalidationCount;
+            RegistrationScalarCount = registrationScalarCount;
+            IsActive = true;
+        }
+
+        public void RecordFirstTouch(EntityHandle entity, BodyGeometry? previous)
+        {
+            touched.TryAdd(entity, previous);
+        }
+
+        public void End()
+        {
+            touched.Clear();
+            IsActive = false;
         }
     }
 }
