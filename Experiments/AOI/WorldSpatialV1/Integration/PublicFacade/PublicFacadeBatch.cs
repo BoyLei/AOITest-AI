@@ -41,7 +41,24 @@ internal sealed class PublicBatchOperation
     public PublicBatchKind Kind { get; init; }
     public EntityHandle Entity { get; init; }
     public long EntityId { get; init; }
-    public Position Position { get; init; }
+    private Position position;
+
+    public Position Position
+    {
+        get => position;
+        init => position = value;
+    }
+
+    public int PositionWriteCount { get; private set; } = 1;
+
+    /// <summary>受理阶段覆盖同一坐标命令末值，并保留实际受理次数。</summary>
+    public void MergePosition(Position latest)
+    {
+        int count = checked(PositionWriteCount + 1);
+        position = latest;
+        PositionWriteCount = count;
+    }
+
     public MotionPlan Plan { get; init; }
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
@@ -434,11 +451,11 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetPosition:
-                    if (SetPosition(op.Entity, op.Position) != WriteStatus.Queued)
+                    if (SetPositionCore(op.Entity, op.Position, op.PositionWriteCount) != WriteStatus.Queued)
                     {
                         return false;
                     }
-                    applied++;
+                    applied += op.PositionWriteCount;
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetMotion:

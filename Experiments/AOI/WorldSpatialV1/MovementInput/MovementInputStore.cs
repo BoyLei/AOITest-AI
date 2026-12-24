@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Storage.Handles;
 
+[assembly: InternalsVisibleTo("WorldSpatial.A10")]
 [assembly: InternalsVisibleTo("WorldSpatial.A23")]
 [assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
@@ -318,11 +319,17 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>只写实际坐标并保留原运动计划；每次受理推进姿态版本，同一身份同批合并为一项 Position 待维护。</summary>
         public WriteStatus SetPosition(EntityHandle handle, Position position)
         {
+            return SetPosition(handle, position, 1);
+        }
+
+        /// <summary>提交一个已合并的坐标段：真实写入一次，姿态版本保留每次有效受理的增量。</summary>
+        internal WriteStatus SetPosition(EntityHandle handle, Position position, int acceptedWriteCount)
+        {
             if (!IsLive(handle))
             {
                 return WriteStatus.InvalidHandle;
             }
-            if (!IsFinite(position))
+            if (acceptedWriteCount <= 0 || !IsFinite(position))
             {
                 return WriteStatus.InvalidInput;
             }
@@ -331,7 +338,7 @@ namespace WorldSpatial.V1.MovementInput
             EntitySnapshot state = previous with
             {
                 Position = position,
-                PoseVersion = previous.PoseVersion + 1
+                PoseVersion = previous.PoseVersion + acceptedWriteCount
             };
             stagedStates[handle] = state;
             RecordPending(handle, MaintenanceReason.Position, true, state);

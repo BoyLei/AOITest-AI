@@ -478,12 +478,18 @@ public sealed class SafetyWindowBook
     /// </summary>
     public SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick)
     {
+        return ApplyOrdinarySample(entity, position, nowTick, 1);
+    }
+
+    /// <summary>普通坐标段仅实际维护末值一次，保留原逻辑姿态版本增量。</summary>
+    internal SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
+    {
         if (!IsOwned(entity))
         {
             return SampleResult(SafetySampleStatus.InvalidHandle);
         }
 
-        if (nowTick < 0 || !IsFinite(position))
+        if (acceptedWriteCount <= 0 || nowTick < 0 || !IsFinite(position))
         {
             return SampleResult(SafetySampleStatus.InvalidInput);
         }
@@ -510,7 +516,7 @@ public sealed class SafetyWindowBook
                     return SampleResult(SafetySampleStatus.Conflict);
                 }
 
-                WriteStatus write = movement.SetPosition(entity, position);
+                WriteStatus write = movement.SetPosition(entity, position, acceptedWriteCount);
                 if (write == WriteStatus.Queued)
                 {
                     movement.Commit();
@@ -529,10 +535,10 @@ public sealed class SafetyWindowBook
             }
 
             bool keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
-            return RecheckAndPublish(entity, position, nowTick, keepMotion);
+            return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount);
         }
 
-        return RecheckAndPublish(entity, position, nowTick, false);
+        return RecheckAndPublish(entity, position, nowTick, false, acceptedWriteCount);
     }
 
     /// <summary>
@@ -551,7 +557,7 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidInput);
         }
 
-        return RecheckAndPublish(entity, position, nowTick, false);
+        return RecheckAndPublish(entity, position, nowTick, false, 1);
     }
 
     /// <summary>
@@ -826,7 +832,8 @@ public sealed class SafetyWindowBook
         EntityHandle entity,
         Position position,
         long nowTick,
-        bool keepMotion)
+        bool keepMotion,
+        int acceptedWriteCount)
     {
         if (movement.TryGetPending(entity, out _))
         {
@@ -855,7 +862,7 @@ public sealed class SafetyWindowBook
             entity,
             position,
             snapshot.Orientation,
-            snapshot.PoseVersion + 1,
+            snapshot.PoseVersion + acceptedWriteCount,
             snapshot.ShapeVersion);
         FatRegionResult checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
         if (IsBackendFailure(checkedActual.Outcome))
@@ -864,7 +871,7 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.RecheckRejected);
         }
 
-        WriteStatus write = movement.SetPosition(entity, position);
+        WriteStatus write = movement.SetPosition(entity, position, acceptedWriteCount);
         if (write != WriteStatus.Queued)
         {
             RejectedSampleCount++;

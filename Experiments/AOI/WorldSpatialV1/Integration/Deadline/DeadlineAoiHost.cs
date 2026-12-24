@@ -93,9 +93,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return inner.RevokeCertificate(entity);
         }
 
-        public SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick)
+        public SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
         {
-            return inner.ApplyOrdinarySample(entity, position, nowTick);
+            return inner.ApplyOrdinarySample(entity, position, nowTick, acceptedWriteCount);
         }
 
         public SafetyOperationResult ApplyMotionChange(EntityHandle entity, MotionPlan plan, long nowTick)
@@ -478,6 +478,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
     /// <summary>公开 SetPosition：仅通过 A10 写入权威姿态；窗口内不换格/不续签，窗口外保守重核后发布实际差量。</summary>
     public WriteStatus SetPosition(EntityHandle entity, Position position)
     {
+        return SetPositionCore(entity, position, 1);
+    }
+
+    /// <summary>按同一已受理坐标段的末值维护一次，真实 A03 版本推进保留受理次数。</summary>
+    private WriteStatus SetPositionCore(EntityHandle entity, Position position, int acceptedWriteCount)
+    {
         ThrowIfDisposed();
         if (!TryGetMaintenanceEntity(entity, out _))
         {
@@ -485,7 +491,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : backend.ReadRegisteredCells(entity);
-        SafetySampleResult result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick);
+        SafetySampleResult result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
         switch (result.Status)
         {
             case SafetySampleStatus.PoseOnly:
