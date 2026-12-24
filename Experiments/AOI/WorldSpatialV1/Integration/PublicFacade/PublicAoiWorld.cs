@@ -16,53 +16,34 @@ namespace WorldSpatial.V1.Integration.PublicFacade;
 
 /// <summary>
 /// A24 七个外部接入能力的真实公共宿主外观：内部持有 A23 DeadlineAoiHost 活世界与真实 Reference/FishMMO 调度接线，
-/// 以及 A04 静态场景索引；提供 IAoiWorld 合同入口、公开业务 ID 反查、单查/批读、提交后逐观察者净批通知与回调隔离，
-/// 统一精判覆盖层标签并支持 A16 精判入口。不修改内部空间桶，不另建影子世界，不提供假门面。
+/// 以及 A04 静态场景索引；所有外部写先受理到待提交批，仅由一次有效 Tick 统一提交并发布单个可见版本。
 /// </summary>
 public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 {
-    private enum QueuedKind
-    {
-        SetPosition,
-        SetMotion,
-        SetOrientation,
-        SetShape,
-        InvalidateMotion,
-        Remove,
-        UpdateObserver,
-        RemoveObserver,
-        ImportStatic,
-        UnloadStatic
-    }
-
-    /// <summary>回调期间或存在待发布写时排队到下一个前进 Tick 的单条外部写意图。</summary>
-    private sealed class QueuedWrite
-    {
-        public QueuedKind Kind { get; init; }
-        public EntityHandle Entity { get; init; }
-        public Position Position { get; init; }
-        public MotionPlan Plan { get; init; }
-        public Rotation Orientation { get; init; }
-        public ShapeConfig Shape { get; init; }
-        public ObserverHandle Observer { get; init; }
-        public ViewSpec View { get; init; }
-        public IStaticSceneData Package { get; init; }
-        public long SceneId { get; init; }
-    }
-
     private readonly DeadlineAoiHost host;
     private readonly StaticSpatialIndex staticIndex;
     private readonly ScratchBufferPool<ZoneChange> callbackPool;
-    private readonly List<QueuedWrite> queued = new();
-    private readonly List<EntityHandle> pendingCreates = new();
+    private readonly List<PublicBatchOperation> pending = new();
+    private readonly Dictionary<EntityHandle, PendingTransform> validationTransforms = new();
+    private readonly List<ObserverHandle> reservedObservers = new();
+    private readonly HashSet<ObserverHandle> pendingObservers = new();
+    private readonly HashSet<ObserverHandle> pendingRemovedObservers = new();
     private readonly List<CallbackFailure> callbackFailures = new();
     private readonly long ticksPerSecond;
-    private int dispatchedBatchCount;
     private int dispatchDepth;
     private long callbackBatchCount;
     private long callbackChangeCount;
     private bool disposed;
     private bool disposeRequested;
+    private bool hasTicked;
+
+    /// <summary>受理批内用于输入校验的临时位姿/体型工作副本；不作为已发布或第二套权威状态。</summary>
+    private struct PendingTransform
+    {
+        public Position Position;
+        public ShapeConfig Shape;
+        public Rotation Orientation;
+    }
 
     /// <summary>
     /// 创建真实公共宿主：校验并装配 A23 真实调度后端（Reference 或 FishMMO）、A03/A08/A10/A12/A13/A14/A15/A18 流水线
@@ -98,6 +79,9 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     public WorldSession Owner => host.Owner;
 
     public long PublishedVersion => host.PublishedVersion;
+
+    /// <summary>预约失败后进入无证书重核的累计次数。</summary>
+    public long AppointmentFailures => host.AppointmentFailures;
 
     public long TicksPerSecond => ticksPerSecond;
 
@@ -149,8 +133,8 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     public long LargeObserverDiffCount => host.LargeObserverDiffCount;
 
-    /// <summary>当前暂存批中待提交操作数（Stage* 累计，AbortPending 或 CommitPending 清空）。</summary>
-    public int PendingStagedCount => host.PendingOperationCount;
+    /// <summary>当前待提交批内的已受理写数量（含暂存与普通入口）。</summary>
+    public int PendingStagedCount => pending.Count;
 
     internal int DenseRowCount => host.DenseRowCount;
 
@@ -160,7 +144,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     internal long SubscriptionCellReads => host.SubscriptionCellReads;
 
-    internal int QueuedWriteCount => queued.Count + pendingCreates.Count;
+    internal int QueuedWriteCount => pending.Count;
 
     internal int ActiveCallbackLeaseCount => callbackPool.ActiveLeaseCount;
 
@@ -184,7 +168,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     public int StaticLargeCount => staticIndex.LargeCount;
 
-    /// <summary>导入真实 A04 场景包；静态入口不创建动态实体或观察者。回调排队期间延至下一个前进 Tick。</summary>
+    /// <summary>导入真实 A04 场景包；当场冻结校验并进入待提交静态暂存，仅在成功 Tick 后对外可见。</summary>
     public WriteStatus ImportStatic(IStaticSceneData package)
     {
         ThrowIfDisposed();
@@ -192,24 +176,24 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         {
             return WriteStatus.InvalidInput;
         }
-        if (ShouldQueue)
+        WriteStatus status = staticIndex.StageImport(package);
+        if (status == WriteStatus.Queued)
         {
-            queued.Add(new QueuedWrite { Kind = QueuedKind.ImportStatic, Package = package });
-            return WriteStatus.Queued;
+            pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.ImportStatic });
         }
-        return staticIndex.Import(package);
+        return status;
     }
 
-    /// <summary>卸载指定场景包；只撤销该包静态记录，不影响其他场景包、动态登记或观察者。回调排队期间延至下一前进 Tick。</summary>
+    /// <summary>卸载指定场景包；暂存至下一有效 Tick 统一提交，不影响其他场景包或动态登记。</summary>
     public WriteStatus UnloadStatic(long sceneId)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        WriteStatus status = staticIndex.StageUnload(sceneId);
+        if (status == WriteStatus.Queued)
         {
-            queued.Add(new QueuedWrite { Kind = QueuedKind.UnloadStatic, SceneId = sceneId });
-            return WriteStatus.Queued;
+            pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.UnloadStatic, SceneId = sceneId });
         }
-        return staticIndex.Unload(sceneId);
+        return status;
     }
 
     /// <summary>按真实烘焙格查询静态对象；只走 A04 静态路径，不触碰动态桶。调用方集合先清空后按完整 StaticKey 去重。</summary>
@@ -234,152 +218,166 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     }
 
     /// <summary>
-    /// 公开创建：返回稳定 EntityHandle 并尾插密集热行；重复活体业务 ID、非法位置/体型返回默认句柄且不覆盖旧实体。
-    /// 回调或存在排队写时创建在下一个前进 Tick 提交，期间不可见。
+    /// 公开创建：预留稳定 EntityHandle 并进入本批待提交状态；同批后续写可指向该句柄，提交前不可查询或读值。
+    /// 重复活体业务 ID、非法位置/体型返回默认句柄；撤销后预留句柄永久失效。
     /// </summary>
     public EntityHandle Create(long entityId, Position initialPosition, ShapeConfig shape)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!IsFinite(initialPosition) || !IsValidShape(shape) ||
+            !host.PublicCanPlace(initialPosition, shape, Rotation.Identity))
         {
-            int provisionalRow = host.DenseRowCount + pendingCreates.Count;
-            EntityHandle staged = host.PublicStagePendingCreate(entityId, initialPosition, shape, provisionalRow);
-            if (staged != default)
-            {
-                pendingCreates.Add(staged);
-            }
-            return staged;
+            return default(EntityHandle);
         }
-        EntityHandle created = host.PublicCreate(entityId, initialPosition, shape);
-        DispatchNewBatches();
-        return created;
+        int provisionalRow = host.DenseRowCount + pending.Count;
+        EntityHandle handle = host.PublicReserveCreate(entityId, provisionalRow);
+        if (handle == default(EntityHandle))
+        {
+            return default(EntityHandle);
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.Create,
+            Entity = handle,
+            EntityId = entityId,
+            Position = initialPosition,
+            Shape = shape
+        });
+        validationTransforms[handle] = new PendingTransform
+        {
+            Position = initialPosition,
+            Shape = shape,
+            Orientation = Rotation.Identity
+        };
+        return handle;
     }
 
-    /// <summary>公开注销：真实撤销预约/证书、清除 A08 成员、尾行补位并发布净差量；旧代句柄拒绝。</summary>
+    /// <summary>公开注销：进入本批待提交状态，提交前旧版本仍可读；旧代、异世界或已排队移除句柄拒绝。</summary>
     public WriteStatus Remove(EntityHandle handle)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsWritableEntity(handle))
         {
-            if (!IsWritableEntity(handle))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.Remove, Entity = handle });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.PublicRemove(handle);
-        DispatchNewBatches();
-        return status;
+        if (!host.PublicStageRemoveHandle(handle))
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.Remove, Entity = handle });
+        validationTransforms.Remove(handle);
+        return WriteStatus.Queued;
     }
 
-    /// <summary>只提交权威表现坐标：有效证书窗口内只写 A03 姿态不续签、不换格；窗口外保守重核后发布实际差量。</summary>
+    /// <summary>只提交权威表现坐标：进入本批待提交状态，有效 Tick 时统一校验并发布末值。</summary>
     public WriteStatus SetPosition(EntityHandle handle, Position position)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsWritableEntity(handle))
         {
-            if (!IsWritableEntity(handle))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            if (!IsFinite(position))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.SetPosition, Entity = handle, Position = position });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.SetPosition(handle, position);
-        DispatchNewBatches();
-        return status;
+        if (!IsFinite(position) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
+            !host.PublicCanPlace(position, transform.Shape, transform.Orientation))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.SetPosition,
+            Entity = handle,
+            Position = position
+        });
+        PendingTransform updated = transform;
+        updated.Position = position;
+        validationTransforms[handle] = updated;
+        return WriteStatus.Queued;
     }
 
-    /// <summary>只提交有效刚体朝向：推进姿态版本、撤销旧证书、失效旧计划与旧覆盖证明并按新朝向重算实际 G。</summary>
+    /// <summary>只提交有效刚体朝向：进入本批待提交状态，统一提交时撤销旧证并重算实际覆盖。</summary>
     public WriteStatus SetOrientation(EntityHandle handle, Rotation orientation)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsWritableEntity(handle))
         {
-            if (!IsWritableEntity(handle))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            if (!IsValidRotation(orientation))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.SetOrientation, Entity = handle, Orientation = orientation });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.PublicSetOrientation(handle, orientation);
-        DispatchNewBatches();
-        return status;
+        if (!IsValidRotation(orientation) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
+            !host.PublicCanPlace(transform.Position, transform.Shape, orientation))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.SetOrientation,
+            Entity = handle,
+            Orientation = orientation
+        });
+        PendingTransform updated = transform;
+        updated.Orientation = orientation;
+        validationTransforms[handle] = updated;
+        return WriteStatus.Queued;
     }
 
-    /// <summary>提交有效体型变化：推进形状版本、失效旧计划与旧覆盖证明、按新体型重建实际 G 并发布差量。</summary>
+    /// <summary>提交有效体型变化：进入本批待提交状态，统一提交时失效旧计划并重算实际 G。</summary>
     public WriteStatus SetShape(EntityHandle handle, ShapeConfig shape)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsWritableEntity(handle))
         {
-            if (!IsWritableEntity(handle))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            if (!IsValidShape(shape))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.SetShape, Entity = handle, Shape = shape });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.PublicSetShape(handle, shape);
-        DispatchNewBatches();
-        return status;
+        if (!IsValidShape(shape) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
+            !host.PublicCanPlace(transform.Position, shape, transform.Orientation))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.SetShape,
+            Entity = handle,
+            Shape = shape
+        });
+        PendingTransform updated = transform;
+        updated.Shape = shape;
+        validationTransforms[handle] = updated;
+        return WriteStatus.Queued;
     }
 
-    /// <summary>替换运动计划：撤销旧证书与旧票，按新计划重签并登记 A12；旧票不再有效，同计划无操作仍按真实路径处理。</summary>
+    /// <summary>替换运动计划：进入本批待提交状态，统一提交时替换真实票据并撤销旧证书。</summary>
     public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsWritableEntity(handle))
         {
-            if (!IsWritableEntity(handle))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            if (!IsValidMotionPlan(plan))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.SetMotion, Entity = handle, Plan = plan });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.PublicSetMotion(handle, plan);
-        DispatchNewBatches();
-        return status;
+        if (!IsValidMotionPlan(plan))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.SetMotion,
+            Entity = handle,
+            Plan = plan
+        });
+        return WriteStatus.Queued;
     }
 
-    /// <summary>原子失效运动证据：撤销旧证书与预约，保守重核当前实际值并清除可信计划，无向前安全窗口。</summary>
+    /// <summary>原子失效运动证据：进入本批待提交状态，统一提交时撤销证书与预约并保守重核。</summary>
     public WriteStatus InvalidateMotion(EntityHandle handle)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsWritableEntity(handle))
         {
-            if (!IsWritableEntity(handle))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.InvalidateMotion, Entity = handle });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.PublicInvalidateMotion(handle);
-        DispatchNewBatches();
-        return status;
+        pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.InvalidateMotion, Entity = handle });
+        return WriteStatus.Queued;
     }
 
-    /// <summary>按本世界业务 ID 查询实际已提交的 A01 槽表映射；不返回预存的 Create 结果，死亡后查无，复生返回新代。</summary>
+    /// <summary>按本世界业务 ID 查询实际已提交的 A01 槽表映射；不返回预存或本批预留创建结果。</summary>
     public bool TryFindById(long entityId, out EntityHandle handle)
     {
         ThrowIfDisposed();
@@ -387,60 +385,67 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     }
 
     /// <summary>
-    /// 显式登记独立观察者；只建立本观察者 V/U，不创建任何实体。
-    /// 回调期间或存在待应用排队写时静默拒绝并返回默认句柄且无副作用（合同允许的失败登记语义）；
-    /// 调用方须在回调外且下一前进 Tick 已排空或 AbortPending 后重试。
+    /// 显式登记独立观察者：预留稳定 ObserverHandle 并进入本批待提交状态，同批 Update/Remove 可指向该句柄；
+    /// 提交前查询无效，非法视域返回默认句柄且无副作用。
     /// </summary>
     public ObserverHandle RegisterObserver(ViewSpec view)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsValidView(view))
         {
             return default(ObserverHandle);
         }
-        ObserverHandle observer = host.RegisterObserver(view);
-        DispatchNewBatches();
+        ObserverHandle observer = host.PublicReserveObserver();
+        if (observer == default(ObserverHandle))
+        {
+            return default(ObserverHandle);
+        }
+        reservedObservers.Add(observer);
+        pendingObservers.Add(observer);
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.RegisterObserver,
+            Observer = observer,
+            View = view
+        });
         return observer;
     }
 
-    /// <summary>更新独立观察者视域；只改本观察者 V/U 并归约本人净区带，不改变其他观察者或实体登记。</summary>
+    /// <summary>更新独立观察者视域：仅登记本批待提交状态，统一提交时按最终视域归约净区带。</summary>
     public WriteStatus UpdateObserver(ObserverHandle observer, ViewSpec view)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!IsObserverWritable(observer) || pendingRemovedObservers.Contains(observer))
         {
-            if (!host.PublicIsValidObserver(observer))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            if (!host.PublicIsValidView(view))
-            {
-                return WriteStatus.InvalidInput;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.UpdateObserver, Observer = observer, View = view });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.UpdateObserver(observer, view);
-        DispatchNewBatches();
-        return status;
+        if (!host.PublicIsValidView(view))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.UpdateObserver,
+            Observer = observer,
+            View = view
+        });
+        return WriteStatus.Queued;
     }
 
-    /// <summary>销毁独立观察者；不影响其他观察者、世界登记或已发布版本，旧柄永久失效。</summary>
+    /// <summary>销毁独立观察者：仅登记本批待提交状态，统一提交时清除其本地状态；旧柄永久失效。</summary>
     public WriteStatus RemoveObserver(ObserverHandle observer)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!IsObserverWritable(observer) || pendingRemovedObservers.Contains(observer))
         {
-            if (!host.PublicIsValidObserver(observer))
-            {
-                return WriteStatus.InvalidHandle;
-            }
-            queued.Add(new QueuedWrite { Kind = QueuedKind.RemoveObserver, Observer = observer });
-            return WriteStatus.Queued;
+            return WriteStatus.InvalidHandle;
         }
-        WriteStatus status = host.PublicRemoveObserver(observer);
-        DispatchNewBatches();
-        return status;
+        if (!pendingObservers.Remove(observer))
+        {
+            pendingRemovedObservers.Add(observer);
+        }
+        pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.RemoveObserver, Observer = observer });
+        return WriteStatus.Queued;
     }
 
     /// <summary>单查已提交区带：活体无关注 Hidden，实体失效/旧代/异世界或无效观察者 NotFound。</summary>
@@ -450,14 +455,14 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return host.PublicGetState(observer, entity);
     }
 
-    /// <summary>批量读取可见实体：只读本观察者局部记录不扫描世界；容量不足返回 Required 且 Written=0、目标不变；版本为当前发布版本。</summary>
+    /// <summary>批量读取已提交可见实体：只读本观察者局部记录；容量不足原子返回 Required 且 Written=0、目标不变。</summary>
     public ReadCount GetVisible(ObserverHandle observer, Span<EntityHandle> destination)
     {
         ThrowIfDisposed();
         return host.PublicGetVisible(observer, destination);
     }
 
-    /// <summary>批量读取仅预载实体（不含可见）：只读局部记录；容量不足原子返回 Required 且 Written=0、目标不变。</summary>
+    /// <summary>批量读取已提交仅预载实体（排除 Visible）：容量不足原子返回 Required 且 Written=0、目标不变。</summary>
     public ReadCount GetPreload(ObserverHandle observer, Span<EntityHandle> destination)
     {
         ThrowIfDisposed();
@@ -465,8 +470,8 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
     }
 
     /// <summary>
-    /// 显式推进宿主时钟：倒退返回 Backwards 无副作用；同刻返回 Unchanged 不重投；回调内嵌套返回 Reentrant 不消费排队写；
-    /// 前进时先在下一事务应用排队写，再推进真实 A11/A12 到期与发布，只有版本前进时才返回 Published。
+    /// 显式推进宿主时钟并统一提交待提交批：首帧可等于 StartTick，之后需前进；重复或倒退时刻不消费新输入；
+    /// 回调内嵌套返回 Reentrant；每次成功前进至多发布一个完整版本并交付一次净通知。
     /// </summary>
     public TickStatus Tick(long nowTick)
     {
@@ -480,52 +485,55 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         {
             return TickStatus.Backwards;
         }
-        if (nowTick == oldTick)
+        if (hasTicked && nowTick == oldTick)
         {
             return TickStatus.Unchanged;
         }
-        long versionBefore = host.PublishedVersion;
-        ApplyQueued();
-        HostTickResult result = host.Tick(nowTick);
-        if (result.Status == HostTickStatus.Backwards)
+        PublicBatchTickResult result = host.PublicCommitTick(nowTick, pending, staticIndex.CommitStaged);
+        if (!result.Succeeded)
         {
-            return TickStatus.Backwards;
+            ClearPendingState();
+            return TickStatus.Unchanged;
         }
+        hasTicked = true;
+        pending.Clear();
+        validationTransforms.Clear();
+        pendingObservers.Clear();
+        pendingRemovedObservers.Clear();
+        for (int i = 0; i < reservedObservers.Count; i++)
+        {
+            ObserverHandle observer = reservedObservers[i];
+            if (!host.PublicIsValidObserver(observer))
+            {
+                host.PublicReleaseObserverReservation(observer);
+            }
+        }
+        reservedObservers.Clear();
         DispatchNewBatches();
-        return host.PublishedVersion > versionBefore ? TickStatus.Published : TickStatus.Unchanged;
+        return result.VersionChanged ? TickStatus.Published : TickStatus.Unchanged;
     }
 
     /// <summary>
-    /// 丢弃未发布操作：回调外清空全部排队写、暂存批与 A23 未提交候选，保留已提交版本/时间/观察者；
-    /// 回调内只影响回调内已受理的排队写与暂存创建（不触碰回调前暂存批），不回拨已提交版本。
+    /// 丢弃未发布操作：清空待提交批与预留身份/观察者，丢弃暂存静态与 A23 未提交候选；
+    /// 回调内仅撤回调中受理的下一批写，不回拨已提交版本也不截断借用窗。
     /// </summary>
     public void AbortPending()
     {
         ThrowIfDisposed();
-        queued.Clear();
-        pendingCreates.Clear();
-        if (dispatchDepth > 0)
-        {
-            host.PublicAbortStagedCreates();
-            return;
-        }
-        host.AbortPending();
+        ClearPendingState();
     }
 
     /// <summary>
-    /// 在事务边界以真实参考调度器重建当前有效预约，返回回退结果；不改变 AOI 已发布版本。
-    /// 回调期间或存在待应用排队写/待发布创建时拒绝：返回 Status=Failed 且 ProviderId/预约/当前版本不变，调用方须稍后重试。
+    /// 在事务边界以真实参考调度器重建当前有效预约；存在待提交写或回调期间拒绝且不改变状态。
     /// </summary>
     public DueFallbackResult FallbackToReference()
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (dispatchDepth > 0 || pending.Count > 0)
         {
             return new DueFallbackResult(FallbackStatus.Failed, host.ProviderId, 0, 0, 0, host.NowTick);
         }
-        DueFallbackResult result = host.FallbackToReference();
-        DispatchNewBatches();
-        return result;
+        return host.FallbackToReference();
     }
 
     /// <summary>读取已提交实体的姿态/形状/实际 G/计划与证书快照，用于外部核对真实空间；旧代或未登记返回 false。</summary>
@@ -556,7 +564,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return host.TryGetCertificate(handle, out certificate);
     }
 
-    /// <summary>查询 A15 归约后的观察者粗区带（用于与 GetState 交叉核对）；无效观察者或失效实体返回 false。</summary>
+    /// <summary>查询 A15 归约后的观察者粗区带；无效观察者或失效实体返回 false。</summary>
     public bool TryGetObserverZone(ObserverHandle observer, EntityHandle entity, out Zone zone)
     {
         ThrowIfDisposed();
@@ -570,92 +578,83 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return host.TryGetDynamicRoute(entity, out route);
     }
 
-    /// <summary>暂存实体完整实际细格覆盖更新到 A07；提交前不改变路由、观察者或发布版本。</summary>
+    /// <summary>暂存实体完整实际细格覆盖到统一待提交批，仅由下一次有效 Tick 应用。</summary>
     public WriteStatus StageLayerCoverage(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        if (!host.PublicIsWritableEntity(entity))
         {
-            return WriteStatus.Conflict;
+            return WriteStatus.InvalidHandle;
         }
-        return host.StageLayerCoverage(entity, coverage);
+        if (coverage.IsEmpty || !HasUniqueCells(coverage))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.LayerCoverage,
+            Entity = entity,
+            Coverage = coverage.ToArray()
+        });
+        return WriteStatus.Queued;
     }
 
-    /// <summary>暂存精确姿态写入，待 CommitPending 与其他暂存操作合并为一次发布。</summary>
+    /// <summary>暂存精确姿态写入，与普通写共用同一待提交批与受理顺序。</summary>
     public WriteStatus StageSetPosition(EntityHandle entity, Position position)
     {
-        ThrowIfDisposed();
-        if (ShouldQueue)
-        {
-            return WriteStatus.Conflict;
-        }
-        return host.StageSetPosition(entity, position);
+        return SetPosition(entity, position);
     }
 
-    /// <summary>暂存运动计划替换，待 CommitPending 统一提交。</summary>
+    /// <summary>暂存运动计划替换，与普通写共用同一待提交批与受理顺序。</summary>
     public WriteStatus StageSetMotion(EntityHandle entity, MotionPlan plan)
     {
-        ThrowIfDisposed();
-        if (ShouldQueue)
-        {
-            return WriteStatus.Conflict;
-        }
-        return host.StageSetMotion(entity, plan);
+        return SetMotion(entity, plan);
     }
 
-    /// <summary>暂存实体注销，待 CommitPending 统一提交；整批预检失败时整批不应用。</summary>
+    /// <summary>暂存实体注销，与普通写共用同一待提交批与受理顺序。</summary>
     public WriteStatus StageRemove(EntityHandle entity)
     {
-        ThrowIfDisposed();
-        if (ShouldQueue)
-        {
-            return WriteStatus.Conflict;
-        }
-        return host.StageRemove(entity);
+        return Remove(entity);
     }
 
-    /// <summary>暂存同批观察者视域更新，与同批成员/覆盖变化合并一次归约。</summary>
+    /// <summary>暂存同批观察者视域更新，与普通写共用同一待提交批与受理顺序。</summary>
     public WriteStatus StageObserverUpdate(ObserverHandle observer, ViewSpec view)
     {
-        ThrowIfDisposed();
-        if (ShouldQueue)
-        {
-            return WriteStatus.Conflict;
-        }
-        return host.StageObserverUpdate(observer, view);
+        return UpdateObserver(observer, view);
     }
 
-    /// <summary>提交全部暂存操作为单个完整版本并交付净批次；回调内或存在排队写/待发布创建时拒绝，避免跨事务提前提交。</summary>
+    /// <summary>A24 延迟发布下只做无副作用兼容检查，不发布版本；返回 Unchanged、零变更与当前已发布版本。</summary>
     public HostBatchCommitResult CommitPending()
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
-        {
-            return new HostBatchCommitResult(HostBatchStatus.InvalidInput, 0, host.PublishedVersion);
-        }
-        HostBatchCommitResult result = host.CommitPending();
-        DispatchNewBatches();
-        return result;
+        return new HostBatchCommitResult(HostBatchStatus.Unchanged, 0, host.PublishedVersion);
     }
 
     /// <summary>
-    /// 显式应用实体完整实际细格覆盖到 A07，经装配层发布粗格差量；Large 覆盖移动仍触发双观察者净变化。
-    /// 回调期间或存在待应用排队写/待发布创建时不立即生效：返回 Status=Conflict 的 LayerDecision（Version 为当前
-    /// A07 版本、Route 为当前路由或 None、其余计数为 0），不修改路由/观察者/发布版本、不触发嵌套通知；调用方须在
-    /// 回调外且下一前进 Tick 已排空或 AbortPending 后重试。
+    /// 显式分层覆盖写入：受理后仅进入待提交批，不立即发布；返回当前路由与版本的 Unchanged 决策，
+    /// 实际路由与成员变化须在下一有效 Tick 提交后读取；无效句柄或覆盖原地拒绝。
     /// </summary>
     public LayerDecision UpdateLayerCoverage(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
         ThrowIfDisposed();
-        if (ShouldQueue)
+        DynamicRoute currentRoute = default(DynamicRoute);
+        bool hasRoute = host.TryGetDynamicRoute(entity, out currentRoute);
+        DynamicRoute routeForDecision = hasRoute ? currentRoute : DynamicRoute.None;
+        if (!host.PublicIsWritableEntity(entity))
         {
-            DynamicRoute currentRoute;
-            DynamicRoute route = host.TryGetDynamicRoute(entity, out currentRoute) ? currentRoute : DynamicRoute.None;
-            return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.Conflict, route, false, 0, 0, 0, 0);
+            return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.InvalidHandle, DynamicRoute.None, false, 0, 0, 0, 0);
         }
-        LayerDecision decision = host.UpdateLayerCoverage(entity, coverage);
-        DispatchNewBatches();
-        return decision;
+        if (coverage.IsEmpty || !HasUniqueCells(coverage))
+        {
+            return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.InvalidInput, routeForDecision, false, 0, 0, 0, 0);
+        }
+        pending.Add(new PublicBatchOperation
+        {
+            Kind = PublicBatchKind.LayerCoverage,
+            Entity = entity,
+            Coverage = coverage.ToArray()
+        });
+        return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.Unchanged, routeForDecision, false, 0, 0, 0, 0);
     }
 
     /// <summary>
@@ -693,148 +692,55 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return host.PublicTryGetDenseHandle(denseIndex, out handle);
     }
 
-    private bool ShouldQueue => dispatchDepth > 0 || queued.Count > 0 || pendingCreates.Count > 0;
-
-    private bool IsWritableEntity(EntityHandle handle)
+    private bool TryGetValidationTransform(EntityHandle handle, out PendingTransform transform)
     {
-        if (host.PublicIsLiveEntity(handle))
+        if (validationTransforms.TryGetValue(handle, out transform))
         {
             return true;
         }
-        for (int i = 0; i < pendingCreates.Count; i++)
+        if (host.PublicTryGetPublishedTransform(handle, out Position position, out ShapeConfig shape, out Rotation orientation))
         {
-            if (pendingCreates[i] == handle)
-            {
-                return true;
-            }
+            transform = new PendingTransform { Position = position, Shape = shape, Orientation = orientation };
+            validationTransforms[handle] = transform;
+            return true;
         }
+        transform = default(PendingTransform);
         return false;
     }
 
-    private void ApplyQueued()
+    private bool IsObserverWritable(ObserverHandle observer)
     {
-        if (queued.Count == 0 && pendingCreates.Count == 0)
+        return pendingObservers.Contains(observer) || host.PublicIsValidObserver(observer);
+    }
+
+    private void ClearPendingState()
+    {
+        pending.Clear();
+        validationTransforms.Clear();
+        pendingObservers.Clear();
+        pendingRemovedObservers.Clear();
+        for (int i = 0; i < reservedObservers.Count; i++)
         {
-            return;
+            host.PublicReleaseObserverReservation(reservedObservers[i]);
         }
-        QueuedWrite[] operations = queued.ToArray();
-        queued.Clear();
-        if (pendingCreates.Count > 0)
-        {
-            EntityHandle[] creates = pendingCreates.ToArray();
-            pendingCreates.Clear();
-            if (host.PublicFinalizePendingCreates(creates) > 0)
-            {
-                DispatchNewBatches();
-            }
-        }
-        for (int i = 0; i < operations.Length; i++)
-        {
-            if (pendingCreates.Count > 0)
-            {
-                for (int j = operations.Length - 1; j >= i; j--)
-                {
-                    queued.Insert(0, operations[j]);
-                }
-                break;
-            }
-            ApplyQueuedOperation(operations[i]);
-        }
-    }
-
-    private void ApplyQueuedOperation(QueuedWrite operation)
-    {
-        switch (operation.Kind)
-        {
-            case QueuedKind.SetPosition:
-                ExecuteSetPosition(operation.Entity, operation.Position);
-                break;
-            case QueuedKind.SetMotion:
-                ExecuteSetMotion(operation.Entity, operation.Plan);
-                break;
-            case QueuedKind.SetOrientation:
-                ExecuteSetOrientation(operation.Entity, operation.Orientation);
-                break;
-            case QueuedKind.SetShape:
-                ExecuteSetShape(operation.Entity, operation.Shape);
-                break;
-            case QueuedKind.InvalidateMotion:
-                ExecuteInvalidateMotion(operation.Entity);
-                break;
-            case QueuedKind.Remove:
-                ExecuteRemove(operation.Entity);
-                break;
-            case QueuedKind.UpdateObserver:
-                ExecuteUpdateObserver(operation.Observer, operation.View);
-                break;
-            case QueuedKind.RemoveObserver:
-                ExecuteRemoveObserver(operation.Observer);
-                break;
-            case QueuedKind.ImportStatic:
-                staticIndex.Import(operation.Package);
-                break;
-            case QueuedKind.UnloadStatic:
-                staticIndex.Unload(operation.SceneId);
-                break;
-        }
-    }
-
-    private void ExecuteSetPosition(EntityHandle entity, Position position)
-    {
-        host.SetPosition(entity, position);
-        DispatchNewBatches();
-    }
-
-    private void ExecuteSetMotion(EntityHandle entity, MotionPlan plan)
-    {
-        host.PublicSetMotion(entity, plan);
-        DispatchNewBatches();
-    }
-
-    private void ExecuteSetOrientation(EntityHandle entity, Rotation orientation)
-    {
-        host.PublicSetOrientation(entity, orientation);
-        DispatchNewBatches();
-    }
-
-    private void ExecuteSetShape(EntityHandle entity, ShapeConfig shape)
-    {
-        host.PublicSetShape(entity, shape);
-        DispatchNewBatches();
-    }
-
-    private void ExecuteInvalidateMotion(EntityHandle entity)
-    {
-        host.PublicInvalidateMotion(entity);
-        DispatchNewBatches();
-    }
-
-    private void ExecuteRemove(EntityHandle entity)
-    {
-        host.PublicRemove(entity);
-        DispatchNewBatches();
-    }
-
-    private void ExecuteUpdateObserver(ObserverHandle observer, ViewSpec view)
-    {
-        host.UpdateObserver(observer, view);
-        DispatchNewBatches();
-    }
-
-    private void ExecuteRemoveObserver(ObserverHandle observer)
-    {
-        host.PublicRemoveObserver(observer);
-        DispatchNewBatches();
+        reservedObservers.Clear();
+        staticIndex.AbortStaged();
+        host.PublicAbortBatchReservations();
     }
 
     private void DispatchNewBatches()
     {
         IReadOnlyList<PublishedObserverBatch> batches = host.PublishedBatches;
-        while (dispatchedBatchCount < batches.Count)
+        try
         {
-            PublishedObserverBatch batch = batches[dispatchedBatchCount];
-            dispatchedBatchCount++;
-            DispatchBatch(batch);
+            for (int i = 0; i < batches.Count; i++)
+            {
+                DispatchBatch(batches[i]);
+            }
+        }
+        finally
+        {
+            host.ClearPublishedBatches();
         }
     }
 
@@ -930,6 +836,23 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         return plan.Trust == MotionTrust.InstantaneousOnly || plan.Trust == MotionTrust.GuaranteedLinear;
     }
 
+    private static bool HasUniqueCells(ReadOnlySpan<BakedCell> coverage)
+    {
+        if (coverage.IsEmpty)
+        {
+            return false;
+        }
+        HashSet<BakedCell> unique = new HashSet<BakedCell>();
+        for (int i = 0; i < coverage.Length; i++)
+        {
+            if (!unique.Add(coverage[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void ThrowIfDisposed()
     {
         if (!disposed && disposeRequested && dispatchDepth == 0)
@@ -944,7 +867,7 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
 
     /// <summary>
     /// 释放真实调度器并停止接收外部调用；重复释放安全。回调内调用不立即释放（延后到当前回调批次结束后的
-    /// 下一次非回调公开入口执行），保证本批后续订阅者仍看到完整已提交世界；未提交排队写在延后释放时丢弃。
+    /// 下一次非回调公开入口执行），保证本批后续订阅者仍看到完整已提交世界；未提交待提交批在延后释放时丢弃。
     /// </summary>
     public void Dispose()
     {
@@ -968,8 +891,17 @@ public sealed class PublicAoiWorld : IAoiWorld, IDisposable
         }
         disposed = true;
         disposeRequested = false;
-        queued.Clear();
-        pendingCreates.Clear();
+        pending.Clear();
+        validationTransforms.Clear();
+        pendingObservers.Clear();
+        pendingRemovedObservers.Clear();
+        for (int i = 0; i < reservedObservers.Count; i++)
+        {
+            host.PublicReleaseObserverReservation(reservedObservers[i]);
+        }
+        reservedObservers.Clear();
+        staticIndex.AbortStaged();
+        host.PublicAbortBatchReservations();
         host.Dispose();
     }
 }

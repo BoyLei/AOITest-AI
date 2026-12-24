@@ -388,6 +388,17 @@ public static class WorldCampaignCatalog
                 frame.PrecisionProbes.Add(Probe("west", "edge", 12, Bounds(100, 0, 100, 124, 8, 124), true));
             }
 
+            if (tick == 140)
+            {
+                frame.Operations.Add(WorldOperation.StageSetPosition("batch", new Position(20.5, 0, 4)));
+                frame.Operations.Add(WorldOperation.AbortPending());
+            }
+
+            if (tick == 270)
+            {
+                frame.Operations.Add(WorldOperation.FallbackToReference());
+            }
+
             if (tick <= 90)
             {
                 frame.Operations.Add(WorldOperation.SetPosition("edge", new Position(7.0 + 5.0 * tick / 1000.0, 0, 4)));
@@ -438,12 +449,6 @@ public static class WorldCampaignCatalog
                 frame.Operations.Add(WorldOperation.SetPosition("wake", new Position(4, 0, 8.0 + 2.0 * (tick - 120) / 1000.0)));
             }
 
-            if (tick == 140)
-            {
-                frame.Operations.Add(WorldOperation.StageSetPosition("batch", new Position(20.5, 0, 4)));
-                frame.Operations.Add(WorldOperation.AbortPending());
-            }
-
             if (tick == 150)
             {
                 frame.Operations.Add(WorldOperation.InvalidateMotion("inv"));
@@ -454,11 +459,6 @@ public static class WorldCampaignCatalog
             {
                 double x = 15.0 + (tick - 150) / 1000.0;
                 frame.Operations.Add(WorldOperation.SetPosition("inv", new Position(x, 0, 12)));
-            }
-
-            if (tick == 270)
-            {
-                frame.Operations.Add(WorldOperation.FallbackToReference());
             }
 
             frames.Add(frame);

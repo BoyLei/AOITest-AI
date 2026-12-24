@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.Membership.LayerRouter;
 using WorldSpatial.V1.MovementInput;
 using WorldSpatial.V1.ObserverChanges;
@@ -605,6 +606,9 @@ public sealed partial class DeadlineAoiHost
     {
         HashSet<EntityHandle> removed = new();
         HashSet<ObserverHandle> updatedObservers = new();
+        Dictionary<EntityHandle, ShapeConfig> shapes = new();
+        Dictionary<EntityHandle, Rotation> rotations = new();
+        Dictionary<EntityHandle, Position> positions = new();
         for (int i = 0; i < pendingOps.Count; i++)
         {
             PendingOperation op = pendingOps[i];
@@ -624,11 +628,23 @@ public sealed partial class DeadlineAoiHost
             switch (op.Kind)
             {
                 case PendingKind.SetPosition:
+                {
                     if (!IsFinite(op.Position))
                     {
                         return HostBatchStatus.InvalidInput;
                     }
+                    if (!ResolvePendingGeometry(op.Entity, movement.TryGetPublished(op.Entity, out EntitySnapshot current), current,
+                            ref shapes, ref rotations, ref positions, out ShapeConfig currentShape, out Rotation currentRotation))
+                    {
+                        break;
+                    }
+                    if (!CanPlacePending(op.Position, currentShape, currentRotation))
+                    {
+                        return HostBatchStatus.InvalidInput;
+                    }
+                    positions[op.Entity] = op.Position;
                     break;
+                }
                 case PendingKind.SetMotion:
                     if (!IsValidMotionPlan(op.Plan))
                     {
@@ -647,6 +663,55 @@ public sealed partial class DeadlineAoiHost
             }
         }
         return HostBatchStatus.Committed;
+    }
+
+    private bool ResolvePendingGeometry(EntityHandle entity, bool hasPublished, EntitySnapshot snapshot,
+        ref Dictionary<EntityHandle, ShapeConfig> shapes, ref Dictionary<EntityHandle, Rotation> rotations,
+        ref Dictionary<EntityHandle, Position> positions, out ShapeConfig shape, out Rotation rotation)
+    {
+        if (shapes.TryGetValue(entity, out shape) && rotations.TryGetValue(entity, out rotation) &&
+            positions.ContainsKey(entity))
+        {
+            return true;
+        }
+        if (!hasPublished)
+        {
+            shape = default(ShapeConfig);
+            rotation = Rotation.Identity;
+            return false;
+        }
+        shape = shapes.TryGetValue(entity, out ShapeConfig existingShape) ? existingShape : snapshot.Shape;
+        rotation = rotations.TryGetValue(entity, out Rotation existingRotation) ? existingRotation : snapshot.Orientation;
+        if (!positions.ContainsKey(entity))
+        {
+            positions[entity] = snapshot.Position;
+        }
+        shapes[entity] = shape;
+        rotations[entity] = rotation;
+        return true;
+    }
+
+    private bool CanPlacePending(Position position, ShapeConfig shape, Rotation orientation)
+    {
+        if (!IsFinite(position))
+        {
+            return false;
+        }
+        try
+        {
+            WorldBounds bounds = ShapeGeometry.ComputeBounds(shape, position, orientation);
+            WorldBounds extent = bounds.Expand(options.SafetyMargin);
+            FatCoverageRules.CellsForBox(extent, options.Layer, options.CellWidth);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
     }
 
     private static bool HasUniqueCells(ReadOnlySpan<BakedCell> coverage)

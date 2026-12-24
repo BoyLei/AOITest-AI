@@ -13,6 +13,7 @@
     <Compile Include="../Deadline/DeadlineLayerPrecision.cs" Link="ReusedA23/DeadlineLayerPrecision.cs" />
     <Compile Include="PublicFacadeTypes.cs" />
     <Compile Include="PublicFacadeHostExtensions.cs" />
+    <Compile Include="PublicFacadeBatch.cs" />
     <Compile Include="PublicAoiWorld.cs" />
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
     <ProjectReference Include="../../Storage/Rows/WorldSpatial.A02.csproj" />

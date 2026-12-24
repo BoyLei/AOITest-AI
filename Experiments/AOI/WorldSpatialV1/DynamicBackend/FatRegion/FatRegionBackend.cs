@@ -27,11 +27,12 @@ public sealed class FatRegionBackend
     private sealed class EntityRegion
     {
         /// <summary>以初建结果创建记录；后续 A/G 与预约由后端单写者维护。</summary>
-        public EntityRegion(WorldBounds fatBounds, WorldBounds tightBounds, HashSet<CellKey> cells, RealPose pose, ShapeConfig shape, MotionPlan? plan)
+        public EntityRegion(WorldBounds fatBounds, WorldBounds tightBounds, CellKey[] cells, RealPose pose, ShapeConfig shape, MotionPlan? plan)
         {
             FatBounds = fatBounds;
             TightBounds = tightBounds;
-            Cells = cells;
+            OrderedCells = cells;
+            Cells = new HashSet<CellKey>(cells);
             LastPose = pose;
             Shape = shape;
             Plan = plan;
@@ -45,6 +46,9 @@ public sealed class FatRegionBackend
 
         /// <summary>当前正式登记在 A06 的完整格集合 G；始终完整覆盖 A 与真实 B。</summary>
         public HashSet<CellKey> Cells { get; set; }
+
+        // 保留初建或重建时已排序的数组，只替换不原地写入，供位姿采样借读变更前的覆盖。
+        public CellKey[] OrderedCells { get; set; }
 
         /// <summary>最近一次权威实际位姿。</summary>
         public RealPose LastPose { get; set; }
@@ -160,7 +164,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, MapMembershipFailure(update.Status));
         }
-        var region = new EntityRegion(fatBounds, tightBounds, new HashSet<CellKey>(targetCells), pose, shape, plan);
+        var region = new EntityRegion(fatBounds, tightBounds, targetCells, pose, shape, plan);
         regions.Add(entity, region);
         RegistrationCount++;
         Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
@@ -306,6 +310,7 @@ public sealed class FatRegionBackend
         region.TightBounds = tightBounds;
         region.FatBounds = rebuiltBounds;
         region.Cells = new HashSet<CellKey>(targetCells);
+        region.OrderedCells = targetCells;
         RebuildCount++;
         Reschedule(region, nowTick, out ExpansionKind rebuiltExpansion, out long rebuiltDue);
         return new FatRegionResult(
@@ -376,6 +381,12 @@ public sealed class FatRegionBackend
             false,
             0,
             update.RemovedCount);
+    }
+
+    /// <summary>借读当前正式覆盖；重建只替换数组，先前取得的跨度仍表示原版本。</summary>
+    public ReadOnlySpan<CellKey> ReadRegisteredCells(EntityHandle entity)
+    {
+        return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlySpan<CellKey>.Empty;
     }
 
     /// <summary>读取指定实体的只读快照；句柄不属于本世界或未登记返回 false。</summary>

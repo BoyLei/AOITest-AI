@@ -51,26 +51,30 @@ internal static partial class Program
             world.Changed += (observer, version, changes) => callbacks.Add((observer, version, changes.ToArray()));
             EntityHandle entity = world.Create(1, new Position(0, 0, 0), UnitBox());
             Expect(entity != default, "boundary499.create");
-            Expect(world.GetState(left, entity) == Zone.Visible && world.GetState(east, entity) == Zone.Hidden, "boundary499.initialZones");
             Expect(world.SetMotion(entity, new MotionPlan(new Position(justFaster, 0, 0), 1000, 1, MotionTrust.GuaranteedLinear)) == WriteStatus.Queued, "boundary499.setMotion");
+            Expect(world.Tick(0) == TickStatus.Published, "boundary499.initialCommit");
+            Expect(world.GetState(left, entity) == Zone.Visible && world.GetState(east, entity) == Zone.Hidden, "boundary499.initialZones");
             Expect(world.TryGetCertificate(entity, out SafetyCertificate cert0) && cert0.ExpiresTick == 499 && cert0.EffectiveHorizonTicks == 499, "boundary499.cert499");
             Expect(world.TryGetAppointment(entity, out var appt0) && appt0.DueTick == 499, "boundary499.appointment499");
-            long versionBeforeSamples = world.PublishedVersion;
             long poseOnlyBefore = world.PoseOnlySampleCount;
-            Expect(world.Tick(498) == TickStatus.Unchanged, "boundary499.tick498");
+            long versionBeforeSamples = world.PublishedVersion;
             Expect(world.SetPosition(entity, new Position(justFaster * 0.498, 0, 0)) == WriteStatus.Queued, "boundary499.sample498");
-            Expect(world.PoseOnlySampleCount == poseOnlyBefore + 1 && world.PublishedVersion == versionBeforeSamples, "boundary499.poseOnly498");
+            Expect(world.Tick(498) == TickStatus.Published, "boundary499.tick498");
+            Expect(world.PoseOnlySampleCount == poseOnlyBefore + 1 && world.PublishedVersion == versionBeforeSamples + 1, "boundary499.poseOnly498");
+            Expect(world.ProcessedDueCount == 0, "boundary499.noDueAt498");
             Expect(world.TryGetCertificate(entity, out SafetyCertificate certStill) && certStill.ExpiresTick == 499, "boundary499.stillCertAt498");
-            Expect(world.Tick(499) == TickStatus.Unchanged, "boundary499.tick499");
+            Expect(world.Tick(499) == TickStatus.Published, "boundary499.tick499");
             Expect(world.ProcessedDueCount == 1, "boundary499.dueProcessedAt499");
-            Expect(world.TryGetCertificate(entity, out SafetyCertificate reissued) && reissued.IssuedTick == 499 && reissued.ExpiresTick == 500, "boundary499.recheckReissue501");
+            Expect(world.TryGetCertificate(entity, out SafetyCertificate reissued) && reissued.IssuedTick == 499 && reissued.ExpiresTick == 500, "boundary499.recheckReissue500");
+            Expect(world.TryGetAppointment(entity, out var appt499) && appt499.DueTick == 500, "boundary499.appointment500");
             Expect(world.SetPosition(entity, new Position(justFaster * 0.499, 0, 0)) == WriteStatus.Queued, "boundary499.sample499");
+            Expect(world.Tick(500) == TickStatus.Published, "boundary499.tick500");
             Expect(!world.TryGetCertificate(entity, out _), "boundary499.noStaleCertAfterBoundarySample");
-            Expect(world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap499) && !snap499.HasPlan && Math.Abs(snap499.X - justFaster * 0.499) < 1e-12, "boundary499.publishedWithoutPlan");
+            Expect(world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap499) && snap499.HasPlan && Math.Abs(snap499.X - justFaster * 0.499) < 1e-12, "boundary499.publishedWithoutWindow");
             long versionBeforeCross = world.PublishedVersion;
             int callbackBeforeCross = callbacks.Count;
-            Expect(world.Tick(500) == TickStatus.Unchanged, "boundary499.tick500");
             Expect(world.SetPosition(entity, new Position(justFaster * 0.5, 0, 0)) == WriteStatus.Queued, "boundary499.crossSample500");
+            Expect(world.Tick(501) == TickStatus.Published, "boundary499.tick501");
             Expect(world.PublishedVersion == versionBeforeCross + 1, "boundary499.crossPublishes");
             Expect(world.GetState(left, entity) == Zone.Hidden && world.GetState(east, entity) == Zone.Visible, "boundary499.crossZones");
             bool eastNet = false;
@@ -95,6 +99,7 @@ internal static partial class Program
             Expect(world.PublishFailures == 0 && world.ObserverSyncFailures == 0, "boundary499.noFailures");
         }
     }
+
     private static void RunConservativeBoundary79()
     {
         DeadlineHostOptions options79 = new DeadlineHostOptions
@@ -123,26 +128,31 @@ internal static partial class Program
             ShapeConfig narrow = new ShapeConfig(ShapeKind.Box, default, new Position(0.8, 1, 1), 0, 0);
             EntityHandle entity = world.Create(1, new Position(7.2, 0, 0), narrow);
             Expect(entity != default, "boundary79.create");
-            Expect(world.GetState(west, entity) == Zone.Visible && world.GetState(east, entity) == Zone.Hidden, "boundary79.initialZones");
             Expect(world.SetMotion(entity, new MotionPlan(new Position(5, 0, 0), 1000, 1, MotionTrust.GuaranteedLinear)) == WriteStatus.Queued, "boundary79.setMotion");
+            Expect(world.Tick(0) == TickStatus.Published, "boundary79.initialCommit");
+            Expect(world.GetState(west, entity) == Zone.Visible && world.GetState(east, entity) == Zone.Hidden, "boundary79.initialZones");
             Expect(world.TryGetCertificate(entity, out SafetyCertificate cert0) && cert0.ExpiresTick == 79 && cert0.EffectiveHorizonTicks == 79, "boundary79.cert79");
             Expect(world.TryGetAppointment(entity, out var appt0) && appt0.DueTick == 79, "boundary79.appointment79");
-            long versionBeforeSamples = world.PublishedVersion;
             long poseOnlyBefore = world.PoseOnlySampleCount;
-            Expect(world.Tick(78) == TickStatus.Unchanged, "boundary79.tick78");
+            long versionBeforeSamples = world.PublishedVersion;
             Expect(world.SetPosition(entity, new Position(7.2 + 5.0 * 0.078, 0, 0)) == WriteStatus.Queued, "boundary79.sample78");
-            Expect(world.PoseOnlySampleCount == poseOnlyBefore + 1 && world.PublishedVersion == versionBeforeSamples, "boundary79.poseOnly78");
+            Expect(world.Tick(78) == TickStatus.Published, "boundary79.tick78");
+            Expect(world.PoseOnlySampleCount == poseOnlyBefore + 1 && world.PublishedVersion == versionBeforeSamples + 1, "boundary79.poseOnly78");
             Expect(world.TryGetCertificate(entity, out SafetyCertificate certStill) && certStill.ExpiresTick == 79, "boundary79.stillCertAt78");
-            Expect(world.Tick(79) == TickStatus.Unchanged, "boundary79.tick79");
+            Expect(world.Tick(79) == TickStatus.Published, "boundary79.tick79");
             Expect(world.ProcessedDueCount == 1, "boundary79.dueProcessedAt79");
-            Expect(world.TryGetCertificate(entity, out SafetyCertificate reissued) && reissued.IssuedTick == 79 && reissued.ExpiresTick == 80, "boundary79.recheckReissue81");
+            Expect(world.TryGetCertificate(entity, out SafetyCertificate reissued) && reissued.IssuedTick == 79 && reissued.ExpiresTick == 80, "boundary79.recheckReissue80");
+            Expect(world.TryGetAppointment(entity, out var appt79) && appt79.DueTick == 80, "boundary79.appointment80");
+            long versionBeforeBoundarySample = world.PublishedVersion;
             Expect(world.SetPosition(entity, new Position(7.2 + 5.0 * 0.079, 0, 0)) == WriteStatus.Queued, "boundary79.sample79");
+            Expect(world.Tick(80) == TickStatus.Published, "boundary79.tick80");
+            Expect(world.PublishedVersion == versionBeforeBoundarySample + 1, "boundary79.boundarySampleSingleVersion");
             Expect(!world.TryGetCertificate(entity, out _), "boundary79.noStaleCertAfterBoundarySample");
-            Expect(world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap79) && !snap79.HasPlan && Math.Abs(snap79.X - (7.2 + 5.0 * 0.079)) < 1e-12, "boundary79.publishedWithoutPlan");
+            Expect(world.TryGetPublishedEntity(entity, out HostEntitySnapshot snap79) && snap79.HasPlan && Math.Abs(snap79.X - (7.2 + 5.0 * 0.079)) < 1e-12, "boundary79.publishedWithoutWindow");
             long versionBeforeCross = world.PublishedVersion;
             int callbackBeforeCross = callbacks.Count;
-            Expect(world.Tick(80) == TickStatus.Unchanged, "boundary79.tick80");
             Expect(world.SetPosition(entity, new Position(7.61, 0, 0)) == WriteStatus.Queued, "boundary79.crossSample80");
+            Expect(world.Tick(81) == TickStatus.Published, "boundary79.tick81");
             Expect(world.PublishedVersion == versionBeforeCross + 1, "boundary79.crossPublishes");
             Expect(world.GetState(west, entity) == Zone.Visible && world.GetState(east, entity) == Zone.Visible, "boundary79.crossZones");
             bool westNet = false;

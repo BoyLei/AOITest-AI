@@ -43,7 +43,8 @@ internal static partial class Program
             EntityHandle e2 = world.Create(2, new Position(4, 0, 5), UnitBox());
             EntityHandle e3 = world.Create(3, new Position(4, 0, 12), UnitBox());
             Expect(e1 != default && e2 != default && e3 != default, "callback.setup");
-            Expect(world.PublishedVersion == 3 && world.GetState(observer, e1) == Zone.Visible && world.GetState(observer, e3) == Zone.Preload, "callback.baseline");
+            Expect(world.Tick(0) == TickStatus.Published, "callback.setupCommit");
+            Expect(world.PublishedVersion == 1 && world.GetState(observer, e1) == Zone.Visible && world.GetState(observer, e3) == Zone.Preload, "callback.baseline");
 
             List<(ObserverHandle Observer, long Version, ZoneChange[] Changes)> delivered = new();
             int leaseInside = -1;
@@ -66,6 +67,8 @@ internal static partial class Program
             };
             long versionBeforeMove = world.PublishedVersion;
             Expect(world.SetPosition(e1, new Position(12, 0, 12)) == WriteStatus.Queued, "callback.moveTrigger");
+            Expect(world.PublishedVersion == versionBeforeMove, "callback.queuedNotPublishedBeforeTick");
+            Expect(world.Tick(world.NowTick + 1) == TickStatus.Published, "callback.triggerTickPublished");
             long movedVersion = world.PublishedVersion;
             Expect(movedVersion == versionBeforeMove + 1, "callback.publishedOneVersion");
             Expect(world.CallbackFailures.Count == 1 && world.CallbackFailures[0].Observer == observer && world.CallbackFailures[0].Version == movedVersion && world.CallbackFailures[0].Message.Contains("callback-boom", StringComparison.Ordinal), "callback.exceptionIsolatedAndRecorded");
@@ -89,6 +92,7 @@ internal static partial class Program
             EntityHandle e1 = world.Create(1, new Position(4, 0, 4), UnitBox());
             EntityHandle e2 = world.Create(2, new Position(4, 0, 5), UnitBox());
             EntityHandle e3 = world.Create(3, new Position(4, 0, 12), UnitBox());
+            Expect(world.Tick(0) == TickStatus.Published, "abortCallback.setupCommit");
             bool abortedInside = false;
             WriteStatus innerStatus = WriteStatus.InvalidInput;
             int callbacks = 0;
@@ -104,6 +108,7 @@ internal static partial class Program
             };
             long versionBefore = world.PublishedVersion;
             Expect(world.SetPosition(e1, new Position(12, 0, 12)) == WriteStatus.Queued, "abortCallback.trigger");
+            Expect(world.Tick(world.NowTick + 1) == TickStatus.Published, "abortCallback.tickPublished");
             Expect(innerStatus == WriteStatus.Queued && abortedInside, "abortCallback.queuedInside");
             Expect(callbacks == 1 && world.PublishedVersion == versionBefore + 1 && world.Diagnostics.ActiveCallbackLeaseCount == 0, "abortCallback.oneVersionAndLeaseReleased");
             Expect(world.Tick(world.NowTick + 1) == TickStatus.Unchanged, "abortCallback.queuedWriteDiscardedNoPublish");
@@ -112,6 +117,7 @@ internal static partial class Program
 
             EntityHandle e4 = world.Create(4, new Position(4, 0, 6), UnitBox());
             Expect(e4 != default, "capacity.secondVisibleCreated");
+            Expect(world.Tick(world.NowTick + 1) == TickStatus.Published, "capacity.secondVisibleCommitted");
             EntityHandle[] one = new EntityHandle[1];
             EntityHandle sentinel = new EntityHandle(new WorldSession(999, 1), 77, 9);
             one[0] = sentinel;
@@ -138,12 +144,13 @@ internal static partial class Program
         EntityHandle entityA = worldA.Create(7, new Position(4, 0, 4), UnitBox());
         EntityHandle entityB = worldB.Create(7, new Position(4, 0, 4), UnitBox());
         Expect(entityA.Owner == worldA.Owner && entityB.Owner == worldB.Owner && entityA != entityB, "cross.identitySeparated");
+        Expect(worldA.Tick(0) == TickStatus.Published && worldB.Tick(0) == TickStatus.Published, "cross.bothCommitted");
         Expect(worldA.GetState(observerA, entityB) == Zone.NotFound && worldB.GetState(observerB, entityA) == Zone.NotFound, "cross.stateNotFound");
         Expect(worldA.GetState(observerB, entityA) == Zone.NotFound && worldB.GetState(observerA, entityB) == Zone.NotFound, "cross.foreignObserverNotFound");
         Expect(worldA.SetPosition(entityB, new Position(12, 0, 4)) == WriteStatus.InvalidHandle, "cross.writeRejected");
         Expect(worldA.Remove(entityB) == WriteStatus.InvalidHandle, "cross.removeRejected");
         Expect(worldB.TryGetPublishedEntity(entityB, out HostEntitySnapshot snapB) && Math.Abs(snapB.X - 4) < 1e-9, "cross.otherWorldIntact");
-        Expect(worldA.SetPosition(entityA, new Position(12, 0, 4)) == WriteStatus.Queued && worldA.GetState(observerA, entityA) == Zone.Hidden, "cross.ownWorldWritable");
+        Expect(worldA.SetPosition(entityA, new Position(12, 0, 4)) == WriteStatus.Queued && worldA.Tick(worldA.NowTick + 1) == TickStatus.Published && worldA.GetState(observerA, entityA) == Zone.Hidden, "cross.ownWorldWritableAfterTick");
         Expect(worldB.GetState(observerB, entityB) == Zone.Visible && worldB.ObserverCount == 1 && worldA.ObserverCount == 1, "cross.otherWorldReadable");
         Expect(worldA.ProviderKind == DeadlineProviderKind.Reference && worldB.ProviderKind == DeadlineProviderKind.FishMMO, "cross.providersIndependent");
 

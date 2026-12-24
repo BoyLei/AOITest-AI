@@ -19,16 +19,11 @@ namespace WorldSpatial.V1.Integration.Deadline;
 /// </summary>
 public sealed partial class DeadlineAoiHost
 {
-    private EntityHandle[] denseRows = new EntityHandle[16];
-    private int denseCount;
-    private long denseTailSwaps;
-    private long denseRemapFailures;
+    internal int DenseRowCount => denseRows.Count;
 
-    internal int DenseRowCount => denseCount;
+    internal long DenseTailSwapCount => denseRows.TailSwaps;
 
-    internal long DenseTailSwapCount => denseTailSwaps;
-
-    internal long DenseRemapFailureCount => denseRemapFailures;
+    internal long DenseRemapFailureCount => denseRows.RemapFailures;
 
     internal long SubscriptionCellReads => subscriptions.CellMemberReads;
 
@@ -45,81 +40,6 @@ public sealed partial class DeadlineAoiHost
     internal bool PublicIsLiveEntity(EntityHandle entity)
     {
         return movement.TryGetPublished(entity, out _);
-    }
-
-    /// <summary>
-    /// A24 公共创建：复用 A23 Add 的同一分配/初建登记/发布路径，并把实体尾插到密集热行绑定；
-    /// 非法输入或重复活体业务 ID 返回默认句柄且不产生记录。发布失败返回默认句柄，但 A03/A08 已提交状态不回滚，
-    /// 实体仍留在活动集合（与 A23 Add 相同的残余风险；公开入口当前无法稳定触发发布失败，调用方不得据此假定撤销）。
-    /// </summary>
-    internal EntityHandle PublicCreate(long entityId, Position initialPosition, ShapeConfig shape)
-    {
-        ThrowIfDisposed();
-        EnsureDenseCapacity(denseCount + 1);
-        EntityHandle handle = movement.Create(entityId, initialPosition, shape, denseCount);
-        if (handle == default)
-        {
-            return default;
-        }
-        if (!movement.TryGetLatest(handle, out EntitySnapshot staged))
-        {
-            movement.AbortPending();
-            return default;
-        }
-        RealPose pose = ToRealPose(handle, staged);
-        FatRegionResult registered = backend.Register(handle, pose, shape, null, dueBook.NowTick);
-        if (registered.Outcome != FatRegionOutcome.Registered)
-        {
-            movement.AbortPending();
-            return default;
-        }
-        movement.Commit();
-        liveEntities.Add(handle);
-        denseRows[denseCount] = handle;
-        denseCount++;
-        SyncRouterFromA08(handle);
-        if (!PublishMembershipChanges(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle))))
-        {
-            return default;
-        }
-        return handle;
-    }
-
-    /// <summary>
-    /// A24 公共移除：复用 A23 Remove 的撤销预约/证书、A08 清除与发布顺序，并在提交槽表时把尾行补入被删行，
-    /// 只更新行绑定不改外部 Handle。
-    /// </summary>
-    internal WriteStatus PublicRemove(EntityHandle entity)
-    {
-        ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
-        {
-            return WriteStatus.InvalidHandle;
-        }
-        int removedRow = -1;
-        bool hasDenseRow = movement.Handles.TryResolveCommitted(entity, out removedRow) &&
-            removedRow >= 0 && removedRow < denseCount && denseRows[removedRow] == entity;
-        CellKey[] before = GetObserverCells(entity);
-        FatRegionResult removed = backend.Remove(entity);
-        if (removed.Outcome != FatRegionOutcome.Removed)
-        {
-            return removed.Outcome == FatRegionOutcome.InvalidHandle ? WriteStatus.InvalidHandle : WriteStatus.Conflict;
-        }
-        dueBook.Cancel(entity);
-        safety.RevokeCertificate(entity);
-        layerRouter.Remove(entity);
-        layerStates.Remove(entity);
-        if (movement.Remove(entity) != WriteStatus.Queued)
-        {
-            return WriteStatus.InvalidHandle;
-        }
-        if (hasDenseRow)
-        {
-            SwapDenseTailInto(removedRow);
-        }
-        movement.Commit();
-        liveEntities.Remove(entity);
-        return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
     }
 
     /// <summary>真实朝向变更：经 A10 撤旧证/失效旧计划并重算 A08，失效旧分层覆盖证明，发布实际差量，无向前窗口。</summary>
@@ -268,6 +188,7 @@ public sealed partial class DeadlineAoiHost
         publication.UnregisterObserver(observer);
         dispatcher.RemoveObserver(observer);
         reducer.ClearObserver(observer);
+        precision.InvalidateObserver(observer);
         subscriptions.RemoveObserver(observer);
         return WriteStatus.Queued;
     }
@@ -422,15 +343,14 @@ public sealed partial class DeadlineAoiHost
             }
             registered++;
         }
-        EnsureDenseCapacity(denseCount + handles.Length);
+        denseRows.Reserve(handles.Length);
         movement.Commit();
         List<CellDelta> changes = new();
         for (int i = 0; i < handles.Length; i++)
         {
             EntityHandle handle = handles[i];
             liveEntities.Add(handle);
-            denseRows[denseCount] = handle;
-            denseCount++;
+            denseRows.Append(handle);
             SyncRouterFromA08(handle);
             changes.AddRange(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle)));
         }
@@ -449,7 +369,7 @@ public sealed partial class DeadlineAoiHost
         {
             return false;
         }
-        if (!movement.Handles.TryResolveCommitted(handle, out int row) || row < 0 || row >= denseCount || denseRows[row] != handle)
+        if (!movement.Handles.TryResolveCommitted(handle, out int row) || row < 0 || row >= denseRows.Count || denseRows[row] != handle)
         {
             return false;
         }
@@ -460,7 +380,7 @@ public sealed partial class DeadlineAoiHost
     internal bool PublicTryGetDenseHandle(int denseIndex, out EntityHandle handle)
     {
         ThrowIfDisposed();
-        if ((uint)denseIndex >= (uint)denseCount)
+        if ((uint)denseIndex >= (uint)denseRows.Count)
         {
             handle = default;
             return false;
@@ -483,46 +403,5 @@ public sealed partial class DeadlineAoiHost
             backend.Remove(handles[i]);
         }
         movement.AbortPending();
-    }
-
-    /// <summary>
-    /// 把密集尾行补入被删行；尾部 Handle 必为已提交且未脏的活体（调用前已校验），StageRemap 失败在公开路径不可达，
-    /// 若发生则计数 DenseRemapFailureCount 并保持索引连续性（该尾实体热行诊断随之为 false，需由调用方按失败诊断）。
-    /// </summary>
-    private void SwapDenseTailInto(int removedRow)
-    {
-        int last = denseCount - 1;
-        EntityHandle tail = denseRows[last];
-        if (removedRow != last)
-        {
-            if (!movement.Handles.StageRemap(tail, removedRow))
-            {
-                denseRemapFailures++;
-                denseRows[last] = default;
-                denseCount = last;
-                return;
-            }
-            denseRows[removedRow] = tail;
-            denseRows[last] = default;
-            denseCount = last;
-            denseTailSwaps++;
-            return;
-        }
-        denseRows[last] = default;
-        denseCount = last;
-    }
-
-    private void EnsureDenseCapacity(int needed)
-    {
-        if (needed <= denseRows.Length)
-        {
-            return;
-        }
-        int capacity = denseRows.Length == 0 ? 16 : denseRows.Length;
-        while (capacity < needed)
-        {
-            capacity *= 2;
-        }
-        Array.Resize(ref denseRows, capacity);
     }
 }

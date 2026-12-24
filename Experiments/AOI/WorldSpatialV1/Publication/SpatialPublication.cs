@@ -41,6 +41,7 @@ public sealed class SpatialPublication
     private ICellMembershipStore working;
     private bool publishing;
     private bool faulted;
+    private CellDelta[] lastPublishedChanges = Array.Empty<CellDelta>();
 
     /// <summary>用两个互异且初始内容一致的存储建立发布边界；已提交副本只读，工作副本承接候选批。</summary>
     public SpatialPublication(WorldSession owner, ICellMembershipStore committed, ICellMembershipStore working,
@@ -81,6 +82,12 @@ public sealed class SpatialPublication
 
     /// <summary>对外可读的最近完整版本；未提交的工作副本和失败事务不改变它。</summary>
     public long PublishedVersion { get; private set; }
+
+    /// <summary>是否已有待提交的候选成员写入；仅表示暂存区非空。</summary>
+    public bool HasPending => pending.Count > 0;
+
+    /// <summary>最近一次发布版本的净成员差量副本；空版本或未发布时为空数组。</summary>
+    public CellDelta[] LastPublishedChanges => lastPublishedChanges;
 
     /// <summary>登记本批候选成员增删；只写待提交序列，不触碰任一快照。</summary>
     public WriteStatus Stage(in CellDelta change)
@@ -140,12 +147,14 @@ public sealed class SpatialPublication
         if (changes.Length == 0)
         {
             ClearPending();
+            LastEmptyPublish();
             return PublishStatus.Unchanged;
         }
         ICellMembershipStore previous = committed;
         committed = working;
         working = previous;
         PublishedVersion++;
+        lastPublishedChanges = changes;
         AppendJournal(PublishedVersion, changes);
         ClearPending();
         try
@@ -158,6 +167,31 @@ public sealed class SpatialPublication
             throw new InvalidOperationException("Published snapshot is readable, but the next working copy could not be synchronized.", error);
         }
         Dispatch();
+        return PublishStatus.Published;
+    }
+
+    /// <summary>在状态有更新但无净成员差量时只推进一次已发布版本；不修改任何桶成员。</summary>
+    public PublishStatus CommitEmptyVersion()
+    {
+        if (publishing)
+        {
+            return PublishStatus.Reentrant;
+        }
+        if (faulted)
+        {
+            return PublishStatus.Conflict;
+        }
+        if (PublishedVersion == long.MaxValue)
+        {
+            return PublishStatus.Conflict;
+        }
+        if (pending.Count > 0)
+        {
+            return PublishStatus.Conflict;
+        }
+        PublishedVersion++;
+        lastPublishedChanges = Array.Empty<CellDelta>();
+        AppendJournal(PublishedVersion, lastPublishedChanges);
         return PublishStatus.Published;
     }
 
@@ -393,6 +427,11 @@ public sealed class SpatialPublication
                 firstError = error;
             }
         }
+    }
+
+    private void LastEmptyPublish()
+    {
+        lastPublishedChanges = Array.Empty<CellDelta>();
     }
 
     private void ClearPending()

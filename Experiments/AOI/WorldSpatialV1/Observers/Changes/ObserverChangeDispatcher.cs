@@ -337,9 +337,9 @@ public sealed class ObserverChangeDispatcher
                     }
                     else
                     {
-                        next = CloneState(old);
-                        ApplyDelta(next, net);
-                        next.Version = version;
+                        ObserverMemberChange[] delta = PlanDelta(old, net);
+                        plans.Add(new ObserverPlan(handle, old, delta, MemberFlowKind.Delta, version, false));
+                        continue;
                     }
                     ObserverMemberChange[] mergedChanges = BuildNetChanges(old, next);
                     plans.Add(new ObserverPlan(handle, next, mergedChanges, MemberFlowKind.Delta, version, false));
@@ -370,6 +370,23 @@ public sealed class ObserverChangeDispatcher
         }
         foreach (ObserverPlan plan in plans)
         {
+            if (plan.State.Version != plan.Version)
+            {
+                // 一致的连续版本只写入受影响格。所有快照读取和净差准备完成后才修改已发布状态。
+                foreach (ObserverMemberChange change in plan.Changes)
+                {
+                    HashSet<EntityHandle> members = plan.State.CellMembers[change.Cell];
+                    if (change.Added)
+                    {
+                        members.Add(change.Entity);
+                    }
+                    else
+                    {
+                        members.Remove(change.Entity);
+                    }
+                }
+                plan.State.Version = plan.Version;
+            }
             observers[plan.Handle] = plan.State;
             if (plan.Rebuild)
             {
@@ -474,23 +491,39 @@ public sealed class ObserverChangeDispatcher
         return true;
     }
 
-    private static void ApplyDelta(ObserverState state, Dictionary<CellKey, CellNetChange> net)
+    private static ObserverMemberChange[] PlanDelta(ObserverState state, Dictionary<CellKey, CellNetChange> net)
     {
-        foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in state.CellMembers)
+        List<ObserverMemberChange>? changes = null;
+        foreach (KeyValuePair<CellKey, CellNetChange> pair in net)
         {
-            if (!net.TryGetValue(pair.Key, out CellNetChange? change))
+            if (!state.CellMembers.TryGetValue(pair.Key, out HashSet<EntityHandle>? members))
             {
                 continue;
             }
-            foreach (EntityHandle entity in change.Removed)
+            MemberBand band = state.VisibleCells.Contains(pair.Key) ? MemberBand.Visible : MemberBand.PreloadOnly;
+            foreach (EntityHandle entity in pair.Value.Removed)
             {
-                pair.Value.Remove(entity);
+                if (members.Contains(entity))
+                {
+                    changes ??= new List<ObserverMemberChange>();
+                    changes.Add(new ObserverMemberChange(pair.Key, entity, band, false));
+                }
             }
-            foreach (EntityHandle entity in change.Added)
+            foreach (EntityHandle entity in pair.Value.Added)
             {
-                pair.Value.Add(entity);
+                if (!members.Contains(entity))
+                {
+                    changes ??= new List<ObserverMemberChange>();
+                    changes.Add(new ObserverMemberChange(pair.Key, entity, band, true));
+                }
             }
         }
+        if (changes is null)
+        {
+            return Array.Empty<ObserverMemberChange>();
+        }
+        changes.Sort(CompareMemberChanges);
+        return changes.ToArray();
     }
 
     private bool TryReadSnapshotCells(IEnumerable<CellKey> cells, out Dictionary<CellKey, HashSet<EntityHandle>>? result)
@@ -627,24 +660,6 @@ public sealed class ObserverChangeDispatcher
             state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
         }
         return state;
-    }
-
-    private static ObserverState CloneState(ObserverState source)
-    {
-        ObserverState copy = new ObserverState { Version = source.Version };
-        foreach (CellKey cell in source.VisibleCells)
-        {
-            copy.VisibleCells.Add(cell);
-        }
-        foreach (CellKey cell in source.PreloadOnlyCells)
-        {
-            copy.PreloadOnlyCells.Add(cell);
-        }
-        foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in source.CellMembers)
-        {
-            copy.CellMembers.Add(pair.Key, new HashSet<EntityHandle>(pair.Value));
-        }
-        return copy;
     }
 
     private static Dictionary<CellKey, SubscriptionCellChange> ComputeTransitions(ObserverState old, SubscriptionCellSet nextCells)

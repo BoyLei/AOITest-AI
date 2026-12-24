@@ -13,7 +13,7 @@
 
 - `WorldFrameDriver.Create(string campaignId, DeadlineProviderKind provider, WorldSession? owner = null)`：按固定 campaign 与真实 Reference/FishMMO provider 建立唯一 A24 宿主；`owner` 可显式覆盖以验证双世界同输入不共享状态。
 - `WorldFrameDriver.World`：唯一真实 `PublicAoiWorld`，可做额外只读/公开接口探针。
-- `WorldFrameDriver.Run()`：一次性按固定 tick 顺序执行全部帧；每帧顺序固定为 **先 `World.Tick(t)` 真实推进/处理到期，再按脚本顺序执行该帧写与观察入口，最后采集只读探针**。重复调用返回同一结果不重放。
+- `WorldFrameDriver.Run()`：一次性按固定 tick 顺序执行全部帧；每帧顺序固定为 **先按脚本顺序受理该帧写与观察入口，再调用一次 `World.Tick(t)` 统一提交本批输入与到期，最后采集只读探针**。回调监听在写入前就位；批内预留柄与已发布身份分开，撤销/失败后不进入已发布映射，死亡/复生按完整世代归档。重复调用返回同一结果不重放。
 - 只读摘要：`Frames`（`WorldFrameReadout` 数组）、`Callbacks`（外部回调完整独立副本）、`CampaignHash`、`FixtureHash`、`FramesHash`、`ManifestJson()`、`ToNdjson()`。
 - `WorldCampaignCatalog`：`Ids`（geometry/motion/observer/joint）、`SchemaVersion`、`FixtureHash`、`CampaignHash(id)`、`Describe(id)`。
 - 每帧 `WorldFrameReadout` 包含：显式 Tick 结果与前后发布版本；每条脚本操作的真实返回（`Status/Route/MembershipChanges/VersionAfter`）；所有已出现逻辑实体的已提交快照（真实坐标、姿态、形状、Pose/ShapeVersion、计划、A08 G 格集合、A07 路由、A12 预约、A10 证书、Fat/Tight 包围）；观察者独立区带、A15 归约交叉、Visible/Preload 批读；探针格发布桶成员；静态场景查询与身份视图；A16 精判覆盖/结论/缓存/建 B；独立回调净批副本；A08/A09/A10/A12/A16/A18/A20/A24 诊断计数；规范 JSON 摘要与帧哈希。
@@ -47,10 +47,10 @@
 - 测试侧可撤负控（仅测试视图注入症状，不改产品；用于证明断言敏感，不冒充产品变异测试）：
   `... -- --fault <miss-due|wrong-zone|fake-bucket|borrow-tamper|layer-label|callback-reentry-pollute>`
   每项命中指定断言时打印 `A21 NEGATIVE <fault> HIT FAIL neg.<fault>...` 并退出 1；撤除后（无参数全量自测）恢复绿。原始红/绿日志见 `evidence/`。
-- 作者自测不替代调度将另行派发的三名非作者 Geometry/Motion/Observer 独立验收。
+- 作者自测及三席独立测试按 T12 另开干净窗口复跑；性能测试继续暂停。
 ## 5. 交接边界确认与决定（A21 责任范围）
 
-1. **同 Tick 多次发布（A24 对 CONTRACT 第 10 行解释）**：A21 **明确接受** A24 的解释：时钟驱动的到期/推进至多发布一次；同 Tick 内的显式写操作/排队写各自是可完整提交的事务与版本。证据：`observer` tick0 四次 Create 产生版本 0→4，`joint` tick0 产生 0→6，各版本均完整可读；`RunCallbackIsolationAndReentry` 验证回调内写排队到下一 Tick 并在下一 Tick 发布；`Tick` 到期批次自身至多一个版本。未改合同、未要求合并为单版本。
+1. **A00 延迟发布与单版本 Tick（2026-12-24 用户定案）**：覆盖早期“同 Tick 多版本”解释。A21 每帧先受理脚本操作再一次 `Tick(frame.Tick)`；同批创建/写入/删除/观察者/覆盖/静态与到期合并为至多一个已发布版本（版本增量 0 或 1），首次 `Tick(0)` 合法，之后重复同刻不消费输入。`CommitPending` 仅检查并返回 `Unchanged`，`UpdateLayerCoverage` 受理返回当前路由的 `Unchanged` 决策、实际结果在 Tick 后读取；批内往返净状态不变时不推进版本。回调内写入排队到下一前进 Tick，回调内 `AbortPending` 仅撤销下一批，不触碰当前版本/借用。旧断言已按此迁移并记录语义原因。
 2. **A24 `AbortPending` 回调内措辞修正**：A24 `INTERFACE.md` 曾写“清空回调内已受理的排队写”，而代码清空全部排队写。A21 确认实际行为与合同一致并在此更正措辞：**回调内 `AbortPending` 丢弃全部尚未应用的排队写与暂存创建（包括更早回调留下、尚未应用的写），不触碰已提交版本/时间/观察者，也不回拨回调前已暂存批**。证据：`AbortInsideCallback...`（回调内排队写随后被丢弃，下一 Tick 不应用/不发布，世界版本与其余状态保持）。
 3. **A02 行存储共享槽表**：保持既有边界：A02 `DynamicRowStore` 未接入 A01/A24 权威句柄槽表；A21 不新增 A02 共享槽表、不改 A02；密集行尾换使用 A24/A01 同一存储。证据：geometry/observer/joint 诊断 `DenseRemapFailureCount==0`、observer 中间移除 `DenseTailSwapCount==1` 且业务 ID 反查与稳定 Handle 正确。
 4. **A20 借用寿命/不读半批**：回调内 `ActiveCallbackLeaseCount>0`（实测 1），回调返回后为 0；异常订阅者不影响其余订阅者收到完整净批副本；容量不足 E05 返回 `InsufficientCapacity` 且目标缓冲零写入，恰满返回完整结果。证据：`RunCallbackIsolationAndReentry`、`RunAbortInsideCallbackAndCapacity`、`RunObserver`。

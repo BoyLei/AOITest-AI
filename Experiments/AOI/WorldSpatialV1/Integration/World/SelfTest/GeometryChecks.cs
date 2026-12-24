@@ -65,9 +65,9 @@ internal static partial class Program
 
         Expect(Entity(f100, "multi").Route == "Coarse" && Entity(f100, "ball").Route == "Coarse", tag + "f100PromoteCoarse");
         Expect(Entity(f100, "big").Route == "Large" && Entity(f100, "lbox").Route == "Large", tag + "f100StayLarge");
-        Expect(f100.VersionAfter == f100.VersionBefore + 4, tag + "f100PublishCount");
-        Expect(HasCallback(f100, "west", 10, "big", "Hidden", "Visible"), tag + "f100WestNet");
-        Expect(HasCallback(f100, "east", 11, "lbox", "Visible", "Hidden"), tag + "f100EastLBoxNet");
+        Expect(f100.VersionAfter == f100.VersionBefore + 1, tag + "f100PublishCount");
+        Expect(HasCallback(f100, "west", 2, "big", "Hidden", "Visible"), tag + "f100WestNet");
+        Expect(HasCallback(f100, "east", 2, "lbox", "Visible", "Hidden"), tag + "f100EastLBoxNet");
         Expect(ZonesEqual(BucketOf(f100, "Coarse:0:0"), "ball", "big", "fine", "lbox", "multi"), tag + "f100Bucket0");
         Expect(ZonesEqual(BucketOf(f100, "Coarse:1:0"), "ball", "multi"), tag + "f100BucketCoarse1");
         Expect(ZonesEqual(BucketOf(f100, "Coarse:0:1"), "multi") && ZonesEqual(BucketOf(f100, "Coarse:1:1"), "multi"), tag + "f100BucketCoarseEdge");
@@ -76,22 +76,22 @@ internal static partial class Program
 
         Expect(f200.Operations[0].Status == "Unchanged" && f200.Operations[0].Route == "Large", tag + "f200A07LargeUnchanged");
         Expect(f200.VersionAfter == f200.VersionBefore + 1, tag + "f200AssemblyPublishes");
-        Expect(HasCallback(f200, "west", 12, "big", "Visible", "Hidden"), tag + "f200WestNet");
-        Expect(HasCallback(f200, "east", 12, "big", "Hidden", "Visible"), tag + "f200EastNet");
-        Expect(CountCallbackRecords(f200, "west", 12) == 1 && CountCallbackRecords(f200, "east", 12) == 1, tag + "f200OneNetEach");
+        Expect(HasCallback(f200, "west", 3, "big", "Visible", "Hidden"), tag + "f200WestNet");
+        Expect(HasCallback(f200, "east", 3, "big", "Hidden", "Visible"), tag + "f200EastNet");
+        Expect(CountCallbackRecords(f200, "west", 3) == 1 && CountCallbackRecords(f200, "east", 3) == 1, tag + "f200OneNetEach");
         Expect(ZonesEqual(BucketOf(f200, "Coarse:1:0"), "ball", "big", "multi") && ZonesEqual(BucketOf(f200, "Coarse:3:0"), "big"), tag + "f200EastBuckets");
         Expect(BucketOf(f200, "Coarse:-2:0").Length == 0 && BucketOf(f200, "Coarse:0:0").Length == 4, tag + "f200WestBucketCleared");
         Expect(f200.Diagnostics.LargeObserverDiffCount >= 2 && f150.Diagnostics.LayerRouterVersion == f200.Diagnostics.LayerRouterVersion, tag + "f200LargeTrackedVersionStable");
 
         Expect(f300.VersionAfter == f300.VersionBefore + 1, tag + "f300SingleVersion");
-        Expect(f300.Operations[2].Status == "Committed", tag + "f300Committed");
+        Expect(f300.Operations[2].Status == "Unchanged", tag + "f300Committed");
         Expect(ZoneOf(f300, "west", "big") == "Visible" && ZoneOf(f300, "east", "big") == "Visible", tag + "f300FinalBothVisible");
-        Expect(HasCallback(f300, "west", 13, "big", "Hidden", "Visible"), tag + "f300WestNet");
-        Expect(CountCallbackRecords(f300, "east", 13) == 0, tag + "f300ViewChangeCancelsTransient");
+        Expect(HasCallback(f300, "west", 4, "big", "Hidden", "Visible"), tag + "f300WestNet");
+        Expect(CountCallbackRecords(f300, "east", 4) == 0, tag + "f300ViewChangeCancelsTransient");
         Expect(ZonesEqual(BucketOf(f300, "Coarse:-2:0"), "big") && !Contains(BucketOf(f300, "Coarse:1:0"), "big"), tag + "f300BatchBuckets");
 
         Expect(f340.VersionAfter == f340.VersionBefore, tag + "f340RoundtripVersionStable");
-        Expect(f340.Operations[2].Status == "Committed" && f340.Callbacks.Length == 0, tag + "f340RoundtripNoNet");
+        Expect(f340.Operations[2].Status == "Unchanged" && f340.Callbacks.Length == 0, tag + "f340RoundtripNoNet");
         Expect(Entity(f340, "multi").RegisteredCells.Length == 1 && Entity(f340, "big").Route == "Large", tag + "f340StateStable");
 
         Expect(f400.VersionAfter == f400.VersionBefore && f400.Callbacks.Length == 0, tag + "f400AbortAtomic");
@@ -100,7 +100,7 @@ internal static partial class Program
 
         Expect(!Entity(f450, "kid").Present && Entity(f450, "reborn").Present, tag + "f450OldGoneRebornLive");
         Expect(f450.Operations[1].Status == "InvalidHandle" && f450.Operations[1].Route == "None", tag + "f450OldCoverageRejected");
-        Expect(f450.Operations[3].Status == "Applied" && f450.Operations[3].Route == "Fine" && Entity(f450, "reborn").Route == "Fine", tag + "f450RebornRoute");
+        Expect(f450.Operations[3].Status == "Unchanged" && f450.Operations[3].Route == "None" && Entity(f450, "reborn").Route == "Fine", tag + "f450RebornRoute");
         Expect(Contains(BucketOf(f450, "Coarse:0:0"), "reborn") && BucketOf(f450, "Coarse:4:2").Length == 0, tag + "f450BucketRebornOnly");
         Expect(ZoneOf(f450, "east", "kid") == "NotFound" && ZoneOf(f450, "east", "reborn") == "Hidden", tag + "f450OldZoneGone");
         Expect(driver.World.TryFindById(107, out EntityHandle rebornHandle) && driver.World.TryGetPublishedEntity(rebornHandle, out WorldSpatial.V1.Integration.Deadline.HostEntitySnapshot rebornSnap) &&

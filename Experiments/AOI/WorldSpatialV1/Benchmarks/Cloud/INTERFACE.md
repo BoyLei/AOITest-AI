@@ -20,8 +20,8 @@
 
 - 臂目录：R0（预测关+Reference，Blocked）；R1（预测开+Reference，Available，期望 providerId=`reference-deadline-m1`）；F1（预测开+FishMMO，Available，期望 providerId=`fishmmo-timerwheel-1155a0dee2f9`）。
 - 顺序：预热轮按请求顺序运行全部臂且不计入统计；测量轮按固定种子/轮次轮换正反序：`start=(round/2)%n` 前向旋转，奇数轮反转；实际运行清单写入 `session.json` 的 `runs`（预热 + 每轮每臂一条）。
-- 每个非空运行目录写入 `receipt.json`、`trace.jsonl`、`run.log`。`trace.jsonl` 每帧记录：
-  - 计时 `durationTicks` 与当前线程分配 `allocatedBytes`（`Stopwatch.GetTimestamp`、`GC.GetAllocatedBytesForCurrentThread`）；计时区只含 `world.Tick`、公开写/观察入口与公开只读访问，排除快照/摘要/日志/复算/oracle/文件写入。仅测量当前线程分配；GC 收集采样与跨线程分配未验证。
+- 每个非空运行目录写入 `receipt.json`、`trace.jsonl`、`run.log`。A00 延迟发布迁移：每帧先按脚本受理输入（预留身份/观察者句柄同批可写），随后一次 `world.Tick(plan.Tick)` 统一提交输入与到期，再执行公开只读探针；独立预期按批末最终状态重算，不把 Tick 前半成品当真值。`trace.jsonl` 每帧记录：
+  - 计时 `durationTicks` 与当前线程分配 `allocatedBytes`（`Stopwatch.GetTimestamp`、`GC.GetAllocatedBytesForCurrentThread`）；计时区覆盖公开写/观察受理、一次 `world.Tick` 与公开只读访问，排除快照/摘要/日志/复算/oracle/文件写入。本阶段仅源码调整/编译与静态检查，不运行基准。仅测量当前线程分配；GC 收集采样与跨线程分配未验证。
   - 输入与实际写：各操作种类计数、`actualWrites`、`operationRejectCount`、操作返回状态摘要；公开访问：GetVisible/GetPreload/GetState/ReadPublishedCell 调用与写入数；回调批/变化数与无序校验和；`expectedDue/processedDueDelta/rejectedDueDelta`；公开诊断增量：PoseOnly、IssuedCertificates、BoundaryPrediction、A08 Recheck/Rebuild/Expansion/Truncation、RegistrationScalar、BodyBuild、Precision*、LayerCoverage、LargeObserverDiff、SubscriptionCellReads、DenseTailSwap、PublishFailures/ObserverSyncFailures。
   - 独立输入真值与语义摘要：逐实体公开快照与脚本最近写入位置/形状/存在性核对计数；观察者区带/Visible/Preload 批读排序摘要；`frameDigest` 仅含用户可观察语义与到期/操作状态，不含 provider、耗时或绝对路径。
 - R1 与 F1 逐帧同义核对：要求同夹具/脚本/源哈希、同为预测开、不同真实 provider、各帧 tick/segment/expectedDue/processedDueDelta/operationStatusDigest/entityDigest/observerDigest/frameDigest/coverageDigest 相等；否则标记不可比及首个差异，不做单因归因。R0 路径额外记录 `inputSetMotionGuaranteedLinear`、`certificatePresentCount`、`appointmentPresentCount`、`coverageDigest`、`expectedDue=0`（Off 无预测到期），R0/R1 的注册覆盖与可观察语义差异由复算器 `r0r1` 段单独披露；只称策略工作范围净差，不称等义加速。

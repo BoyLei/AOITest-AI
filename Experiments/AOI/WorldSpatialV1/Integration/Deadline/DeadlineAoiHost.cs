@@ -14,6 +14,7 @@ using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Boundaries;
 using WorldSpatial.V1.Prediction.Safety;
 using WorldSpatial.V1.Publication;
+using WorldSpatial.V1.Storage.Rows;
 
 namespace WorldSpatial.V1.Integration.Deadline;
 
@@ -210,6 +211,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private readonly FatRegionSettings settings;
     private readonly FatRegionBackend backend;
     private readonly MovementInputStore movement;
+    private readonly DenseHandleRows denseRows;
     private readonly SafetyGate safety;
     private readonly EntityDueBook dueBook;
     private readonly SpatialPublication publication;
@@ -219,6 +221,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private readonly ObserverZoneReducer reducer;
     private readonly List<PublishedObserverBatch> publishedBatches = new();
     private EntityDue[] dueScratch;
+    private bool transactionStaging;
     private long processedDueCount;
     private long observerSyncFailures;
     private bool disposed;
@@ -248,6 +251,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
             this.options.TicksPerSecond, this.options.PredictionLimitTicks);
         backend = new FatRegionBackend(owner, membership, geometry, settings);
         movement = new MovementInputStore(owner, this.options.Capacity);
+        denseRows = new DenseHandleRows(movement.Handles, this.options.Capacity);
         safety = new SafetyGate(owner, movement, backend, regions, this.options.PredictionEnabled);
         dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes);
         publication = SpatialPublication.Create(owner, Math.Max(64, this.options.Capacity * 4));
@@ -323,6 +327,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
     /// <summary>A12 累计拒绝的无效/旧票投递数。</summary>
     public long RejectedDue => dueBook.RejectedDue;
 
+    /// <summary>预约未被后端接收并已退回逐次重核的次数。</summary>
+    public long AppointmentFailures { get; private set; }
+
     /// <summary>A18 已发布版本内当前成员格读取（供外部核对已提交快照）。</summary>
     public ReadCount ReadPublishedCell(CellKey cell, Span<EntityHandle> destination)
     {
@@ -339,7 +346,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
     public EntityHandle Add(long entityId, Position initialPosition, ShapeConfig shape)
     {
         ThrowIfDisposed();
-        EntityHandle handle = movement.Create(entityId, initialPosition, shape);
+        denseRows.Reserve(1);
+        EntityHandle handle = movement.Create(entityId, initialPosition, shape, denseRows.Count);
         if (handle == default)
         {
             return default;
@@ -357,6 +365,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return default;
         }
         movement.Commit();
+        denseRows.Append(handle);
         liveEntities.Add(handle);
         SyncRouterFromA08(handle);
         if (!PublishMembershipChanges(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle))))
@@ -375,6 +384,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return WriteStatus.InvalidHandle;
         }
         CellKey[] before = GetObserverCells(entity);
+        if (!movement.Handles.TryResolveRecordedRow(entity, out int row) ||
+            (uint)row >= (uint)denseRows.Count || denseRows[row] != entity)
+        {
+            return WriteStatus.Conflict;
+        }
         FatRegionResult removed = backend.Remove(entity);
         if (removed.Outcome != FatRegionOutcome.Removed)
         {
@@ -388,7 +402,13 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return WriteStatus.InvalidHandle;
         }
+        if (!denseRows.TryRemove(entity, row))
+        {
+            movement.AbortPending();
+            return WriteStatus.Conflict;
+        }
         movement.Commit();
+        precision.InvalidateEntity(entity);
         liveEntities.Remove(entity);
         return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
     }
@@ -401,11 +421,16 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return WriteStatus.InvalidHandle;
         }
-        CellKey[] before = GetObserverCells(entity);
+        bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
+        ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : backend.ReadRegisteredCells(entity);
         SafetySampleResult result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick);
         switch (result.Status)
         {
             case SafetySampleStatus.PoseOnly:
+                if (!explicitCoverage)
+                {
+                    return WriteStatus.Queued;
+                }
                 InvalidateExplicitCoverage(entity);
                 SyncRouterFromA08(entity);
                 return PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity))) ? WriteStatus.Queued : WriteStatus.Conflict;
@@ -518,12 +543,43 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         int totalProcessed = 0;
         int totalChanges = 0;
-        totalProcessed += ProcessCurrentDue(oldTick, ref totalChanges);
         bool advanced = nowTick > oldTick;
-        if (advanced)
+        bool previousStaging = transactionStaging;
+        transactionStaging = true;
+        try
         {
-            dueBook.AdvanceTo(nowTick);
-            totalProcessed += ProcessCurrentDue(nowTick, ref totalChanges);
+            totalProcessed += ProcessCurrentDue(oldTick, ref totalChanges);
+            if (advanced)
+            {
+                dueBook.AdvanceTo(nowTick);
+                totalProcessed += ProcessCurrentDue(nowTick, ref totalChanges);
+            }
+            transactionStaging = previousStaging;
+            if (publication.HasPending)
+            {
+                PublishStatus publish = publication.Commit();
+                if (publish == PublishStatus.Published)
+                {
+                    CellDelta[] net = publication.LastPublishedChanges;
+                    List<CellDelta> netChanges = new List<CellDelta>(net.Length);
+                    for (int i = 0; i < net.Length; i++)
+                    {
+                        netChanges.Add(net[i]);
+                    }
+                    if (!SyncObservers(publication.PublishedVersion, netChanges, null))
+                    {
+                        PublishFailures++;
+                    }
+                }
+                else if (publish != PublishStatus.Unchanged)
+                {
+                    PublishFailures++;
+                }
+            }
+        }
+        finally
+        {
+            transactionStaging = previousStaging;
         }
         HostTickStatus status = advanced ? HostTickStatus.Advanced : HostTickStatus.Unchanged;
         return new HostTickResult(status, totalProcessed, totalChanges, publication.PublishedVersion);
@@ -630,6 +686,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
         disposed = true;
         dispatcher.MemberFlow -= OnMemberFlow;
+        publishedBatches.Clear();
         dueBook.Dispose();
     }
 
@@ -727,11 +784,34 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 dueBook.Cancel(entity);
             }
         }
-        dueBook.Arm(entity, certificate.MotionRevision, certificate.ExpiresTick);
+        DueUpdateResult armed = dueBook.Arm(entity, certificate.MotionRevision, certificate.ExpiresTick);
+        if (armed.Status != DueUpdateStatus.Scheduled && armed.Status != DueUpdateStatus.Rescheduled &&
+            armed.Status != DueUpdateStatus.Unchanged)
+        {
+            // 已提交的姿态仍有效，但无可靠到期服务时禁止继续使用预测窗口。
+            safety.RevokeCertificate(entity);
+            dueBook.Cancel(entity);
+            AppointmentFailures++;
+        }
     }
 
     private bool PublishMembershipChanges(List<CellDelta> changes)
     {
+        if (transactionStaging)
+        {
+            if (changes.Count == 0)
+            {
+                return true;
+            }
+            for (int i = 0; i < changes.Count; i++)
+            {
+                if (publication.Stage(changes[i]) != WriteStatus.Queued)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (batchApplying)
         {
             return true;
@@ -903,39 +983,27 @@ public sealed partial class DeadlineAoiHost : IDisposable
         return cells;
     }
 
-    private static List<CellDelta> DiffCells(EntityHandle entity, CellKey[] before, CellKey[] after)
+    private static List<CellDelta> DiffCells(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)
     {
         List<CellDelta> changes = new();
-        for (int i = 0; i < before.Length; i++)
+        // 两侧均按层、X、Z 排序且唯一；归并时只报告真正离开或进入的格。
+        int i = 0;
+        int j = 0;
+        while (i < before.Length || j < after.Length)
         {
-            bool found = false;
-            for (int j = 0; j < after.Length; j++)
+            int order = i == before.Length ? 1 : j == after.Length ? -1 : CompareCells(before[i], after[j]);
+            if (order < 0)
             {
-                if (before[i] == after[j])
-                {
-                    found = true;
-                    break;
-                }
+                changes.Add(new CellDelta(entity, before[i++], false));
             }
-            if (!found)
+            else if (order > 0)
             {
-                changes.Add(new CellDelta(entity, before[i], false));
+                changes.Add(new CellDelta(entity, after[j++], true));
             }
-        }
-        for (int i = 0; i < after.Length; i++)
-        {
-            bool found = false;
-            for (int j = 0; j < before.Length; j++)
+            else
             {
-                if (after[i] == before[j])
-                {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found)
-            {
-                changes.Add(new CellDelta(entity, after[i], true));
+                i++;
+                j++;
             }
         }
         return changes;

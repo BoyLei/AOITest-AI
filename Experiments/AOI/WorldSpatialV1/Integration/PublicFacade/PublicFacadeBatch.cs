@@ -1,0 +1,812 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.ObserverChanges;
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Safety;
+using WorldSpatial.V1.Publication;
+
+namespace WorldSpatial.V1.Integration.Deadline;
+
+/// <summary>A24 延迟发布批次中的单条已受理输入种类。</summary>
+internal enum PublicBatchKind
+{
+    Create,
+    Remove,
+    SetPosition,
+    SetMotion,
+    SetOrientation,
+    SetShape,
+    InvalidateMotion,
+    LayerCoverage,
+    RegisterObserver,
+    UpdateObserver,
+    RemoveObserver,
+    ImportStatic,
+    UnloadStatic
+}
+
+/// <summary>A24 对外写入口受理后的待提交命令；Tick 按受理顺序统一提交。</summary>
+internal sealed class PublicBatchOperation
+{
+    public PublicBatchKind Kind { get; init; }
+    public EntityHandle Entity { get; init; }
+    public long EntityId { get; init; }
+    public Position Position { get; init; }
+    public MotionPlan Plan { get; init; }
+    public Rotation Orientation { get; init; }
+    public ShapeConfig Shape { get; init; }
+    public BakedCell[] Coverage { get; init; }
+    public ObserverHandle Observer { get; init; }
+    public ViewSpec View { get; init; }
+    public long SceneId { get; init; }
+}
+
+/// <summary>一次 A24 Tick 批提交的结果摘要。</summary>
+internal readonly struct PublicBatchTickResult
+{
+    /// <summary>以显式 camelCase 参数保存提交结果摘要。</summary>
+    public PublicBatchTickResult(bool succeeded, bool versionChanged, int processedDue, int appliedOperations, long publishedVersion)
+    {
+        Succeeded = succeeded;
+        VersionChanged = versionChanged;
+        ProcessedDue = processedDue;
+        AppliedOperations = appliedOperations;
+        PublishedVersion = publishedVersion;
+    }
+
+    public bool Succeeded { get; }
+    public bool VersionChanged { get; }
+    public int ProcessedDue { get; }
+    public int AppliedOperations { get; }
+    public long PublishedVersion { get; }
+}
+
+/// <summary>A24 公共外观的延迟发布批引擎：统一提交创建、写入、静态、观察者与到期并只发布一次。</summary>
+public sealed partial class DeadlineAoiHost
+{
+    /// <summary>校验当前句柄是否可作为本批或已发布实体写入目标；含工作层预留创建与移除。</summary>
+    internal bool PublicIsWritableEntity(EntityHandle entity)
+    {
+        return movement.Handles.TryResolveWritable(entity, out _);
+    }
+
+    /// <summary>校验给定实际位姿/体型能否映射到有限动态格索引，不改变任何状态。</summary>
+    internal bool PublicCanPlace(Position position, ShapeConfig shape, Rotation orientation)
+    {
+        if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
+        {
+            return false;
+        }
+        try
+        {
+            WorldBounds bounds = ShapeGeometry.ComputeBounds(shape, position, orientation);
+            WorldBounds extent = bounds.Expand(options.SafetyMargin);
+            FatCoverageRules.CellsForBox(extent, options.Layer, options.CellWidth);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>读取已提交实体的权威姿态/体型用于待提交批的输入校验，不泄漏未提交预留状态。</summary>
+    internal bool PublicTryGetPublishedTransform(EntityHandle entity, out Position position, out ShapeConfig shape, out Rotation orientation)
+    {
+        if (movement.TryGetPublished(entity, out EntitySnapshot state))
+        {
+            position = state.Position;
+            shape = state.Shape;
+            orientation = state.Orientation;
+            return true;
+        }
+        position = default(Position);
+        shape = default(ShapeConfig);
+        orientation = Rotation.Identity;
+        return false;
+    }
+
+    /// <summary>结合实体当前已提交几何校验待写入坐标/朝向/体型；尚未登记的预留创建返回 true 交由批提交预检。</summary>
+    internal bool PublicCanPlaceEntity(EntityHandle entity, Position? positionOverride, ShapeConfig? shapeOverride, Rotation? rotationOverride)
+    {
+        if (!movement.TryGetPublished(entity, out EntitySnapshot state))
+        {
+            return true;
+        }
+        ShapeConfig shape = shapeOverride ?? state.Shape;
+        Rotation orientation = rotationOverride ?? state.Orientation;
+        Position position = positionOverride ?? state.Position;
+        return PublicCanPlace(position, shape, orientation);
+    }
+
+    /// <summary>为待提交创建预留稳定句柄；不在 A03/A08 或任何可读版本发布实体。</summary>
+    internal EntityHandle PublicReserveCreate(long entityId, int provisionalRow)
+    {
+        ThrowIfDisposed();
+        return movement.Handles.StageCreate(entityId, provisionalRow);
+    }
+
+    /// <summary>在句柄槽表工作层登记本批移除；提交前公开读仍见旧版身份。</summary>
+    internal bool PublicStageRemoveHandle(EntityHandle entity)
+    {
+        ThrowIfDisposed();
+        return movement.Handles.StageRemove(entity);
+    }
+
+    /// <summary>为待提交观察者预留独立稳定句柄；提交前查询保持无效。</summary>
+    internal ObserverHandle PublicReserveObserver()
+    {
+        ThrowIfDisposed();
+        return subscriptions.ReserveObserverHandle();
+    }
+
+    /// <summary>释放尚未提交的观察者预留句柄，已发代次不回绕。</summary>
+    internal void PublicReleaseObserverReservation(ObserverHandle observer)
+    {
+        ThrowIfDisposed();
+        subscriptions.ReleaseReservedObserver(observer);
+    }
+
+    /// <summary>丢弃尚未提交的身份与观察者预留，不影响任何已发布版本。</summary>
+    internal void PublicAbortBatchReservations()
+    {
+        ThrowIfDisposed();
+        movement.AbortPending();
+    }
+
+    /// <summary>
+    /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
+    /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
+    /// </summary>
+    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<bool> commitStatic)
+    {
+        ThrowIfDisposed();
+        if (!ValidateBatchGeometry(operations))
+        {
+            return new PublicBatchTickResult(false, false, 0, 0, publication.PublishedVersion);
+        }
+        long versionBefore = publication.PublishedVersion;
+        long oldTick = dueBook.NowTick;
+        bool advanced = nowTick > oldTick;
+        int processedDue = 0;
+        int applied = 0;
+        bool staticChanged = false;
+        List<EntityDue> dueItems = new List<EntityDue>();
+        bool previousStaging = transactionStaging;
+        transactionStaging = true;
+        movement.BeginTransaction();
+        try
+        {
+            DrainDueInto(dueItems);
+            if (advanced)
+            {
+                dueBook.AdvanceTo(nowTick);
+            }
+            bool entityChanged;
+            if (!ApplyEntityOperations(operations, ref applied, out entityChanged))
+            {
+                return new PublicBatchTickResult(false, false, 0, applied, publication.PublishedVersion);
+            }
+            if (commitStatic != null)
+            {
+                staticChanged = commitStatic();
+            }
+            DrainDueInto(dueItems);
+            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
+            {
+                return new PublicBatchTickResult(false, false, processedDue, applied, publication.PublishedVersion);
+            }
+            bool observerChanged = HasEffectiveObserverChange(operations);
+            bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+            bool versionChanged = false;
+            if (stateChanged || publication.HasPending)
+            {
+                if (!PublishBatchState(stateChanged, out versionChanged))
+                {
+                    return new PublicBatchTickResult(false, false, processedDue, applied, publication.PublishedVersion);
+                }
+            }
+            movement.EndTransaction();
+            movement.Handles.Commit();
+            transactionStaging = previousStaging;
+            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+            if (versionChanged && !SyncBatchObservers(operations, netChanges, publication.PublishedVersion))
+            {
+                return new PublicBatchTickResult(false, versionChanged, processedDue, applied, publication.PublishedVersion);
+            }
+            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+        }
+        finally
+        {
+            movement.EndTransaction();
+            transactionStaging = previousStaging;
+        }
+    }
+
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations)
+    {
+        Dictionary<EntityHandle, ShapeConfig> shapes = new Dictionary<EntityHandle, ShapeConfig>();
+        Dictionary<EntityHandle, Rotation> rotations = new Dictionary<EntityHandle, Rotation>();
+        Dictionary<EntityHandle, Position> positions = new Dictionary<EntityHandle, Position>();
+        for (int i = 0; i < operations.Count; i++)
+        {
+            PublicBatchOperation op = operations[i];
+            switch (op.Kind)
+            {
+                case PublicBatchKind.Create:
+                    if (!PublicCanPlace(op.Position, op.Shape, Rotation.Identity))
+                    {
+                        return false;
+                    }
+                    shapes[op.Entity] = op.Shape;
+                    rotations[op.Entity] = Rotation.Identity;
+                    positions[op.Entity] = op.Position;
+                    break;
+                case PublicBatchKind.SetPosition:
+                {
+                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
+                        out ShapeConfig shape, out Rotation rotation, out Position position))
+                    {
+                        break;
+                    }
+                    position = op.Position;
+                    if (!PublicCanPlace(position, shape, rotation))
+                    {
+                        return false;
+                    }
+                    positions[op.Entity] = position;
+                    break;
+                }
+                case PublicBatchKind.SetShape:
+                {
+                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
+                        out ShapeConfig shape, out Rotation rotation, out Position position))
+                    {
+                        break;
+                    }
+                    shape = op.Shape;
+                    if (!PublicCanPlace(position, shape, rotation))
+                    {
+                        return false;
+                    }
+                    shapes[op.Entity] = shape;
+                    break;
+                }
+                case PublicBatchKind.SetOrientation:
+                {
+                    if (!ResolveSimulated(op.Entity, ref shapes, ref rotations, ref positions,
+                        out ShapeConfig shape, out Rotation rotation, out Position position))
+                    {
+                        break;
+                    }
+                    rotation = op.Orientation;
+                    if (!PublicCanPlace(position, shape, rotation))
+                    {
+                        return false;
+                    }
+                    rotations[op.Entity] = rotation;
+                    break;
+                }
+                case PublicBatchKind.Remove:
+                    shapes.Remove(op.Entity);
+                    rotations.Remove(op.Entity);
+                    positions.Remove(op.Entity);
+                    break;
+                default:
+                    break;
+            }
+        }
+        return true;
+    }
+
+    private bool ResolveSimulated(EntityHandle entity, ref Dictionary<EntityHandle, ShapeConfig> shapes,
+        ref Dictionary<EntityHandle, Rotation> rotations, ref Dictionary<EntityHandle, Position> positions,
+        out ShapeConfig shape, out Rotation rotation, out Position position)
+    {
+        if (shapes.TryGetValue(entity, out shape!) && rotations.TryGetValue(entity, out rotation) &&
+            positions.TryGetValue(entity, out position))
+        {
+            return true;
+        }
+        if (movement.TryGetPublished(entity, out EntitySnapshot state))
+        {
+            shape = state.Shape;
+            rotation = state.Orientation;
+            position = state.Position;
+            shapes[entity] = shape;
+            rotations[entity] = rotation;
+            positions[entity] = position;
+            return true;
+        }
+        shape = default(ShapeConfig);
+        rotation = Rotation.Identity;
+        position = default(Position);
+        return false;
+    }
+
+    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchOperation> operations, ref int applied, out bool stateChanged)
+    {
+        stateChanged = false;
+        Dictionary<EntityHandle, LayerSnapshot> coverageBefore = new Dictionary<EntityHandle, LayerSnapshot>();
+        List<EntityHandle> coverageEntities = new List<EntityHandle>();
+        for (int i = 0; i < operations.Count; i++)
+        {
+            if (operations[i].Kind == PublicBatchKind.LayerCoverage && !coverageBefore.ContainsKey(operations[i].Entity))
+            {
+                coverageBefore.Add(operations[i].Entity, CaptureLayerSnapshot(operations[i].Entity));
+                coverageEntities.Add(operations[i].Entity);
+            }
+        }
+        for (int i = 0; i < operations.Count; i++)
+        {
+            PublicBatchOperation op = operations[i];
+            switch (op.Kind)
+            {
+                case PublicBatchKind.Create:
+                    if (!ApplyReservedCreate(op))
+                    {
+                        return false;
+                    }
+                    applied++;
+                    stateChanged = true;
+                    break;
+                case PublicBatchKind.Remove:
+                    if (Remove(op.Entity) != WriteStatus.Queued)
+                    {
+                        return false;
+                    }
+                    applied++;
+                    stateChanged = true;
+                    break;
+                case PublicBatchKind.SetPosition:
+                    if (SetPosition(op.Entity, op.Position) != WriteStatus.Queued)
+                    {
+                        return false;
+                    }
+                    applied++;
+                    stateChanged = true;
+                    break;
+                case PublicBatchKind.SetMotion:
+                    if (PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
+                    {
+                        return false;
+                    }
+                    applied++;
+                    stateChanged = true;
+                    break;
+                case PublicBatchKind.SetOrientation:
+                    if (PublicSetOrientation(op.Entity, op.Orientation) != WriteStatus.Queued)
+                    {
+                        return false;
+                    }
+                    applied++;
+                    stateChanged = true;
+                    break;
+                case PublicBatchKind.SetShape:
+                    if (PublicSetShape(op.Entity, op.Shape) != WriteStatus.Queued)
+                    {
+                        return false;
+                    }
+                    applied++;
+                    stateChanged = true;
+                    break;
+                case PublicBatchKind.InvalidateMotion:
+                    if (PublicInvalidateMotion(op.Entity) != WriteStatus.Queued)
+                    {
+                        return false;
+                    }
+                    applied++;
+                    stateChanged = true;
+                    break;
+                case PublicBatchKind.LayerCoverage:
+                    LayerDecision decision = UpdateLayerCoverage(op.Entity, op.Coverage);
+                    if (decision.Status != LayerRouteStatus.Applied && decision.Status != LayerRouteStatus.Unchanged)
+                    {
+                        return false;
+                    }
+                    applied++;
+                    break;
+                case PublicBatchKind.ImportStatic:
+                case PublicBatchKind.UnloadStatic:
+                    break;
+                default:
+                    break;
+            }
+        }
+        for (int i = 0; i < coverageEntities.Count; i++)
+        {
+            EntityHandle entity = coverageEntities[i];
+            if (!SameLayerSnapshot(coverageBefore[entity], CaptureLayerSnapshot(entity)))
+            {
+                stateChanged = true;
+            }
+        }
+        return true;
+    }
+
+    private bool HasEffectiveObserverChange(IReadOnlyList<PublicBatchOperation> operations)
+    {
+        HashSet<ObserverHandle> pendingNew = new HashSet<ObserverHandle>();
+        for (int i = 0; i < operations.Count; i++)
+        {
+            PublicBatchOperation op = operations[i];
+            if (op.Kind == PublicBatchKind.RegisterObserver)
+            {
+                pendingNew.Add(op.Observer);
+            }
+            else if (op.Kind == PublicBatchKind.UpdateObserver)
+            {
+                if (pendingNew.Contains(op.Observer))
+                {
+                    continue;
+                }
+                return true;
+            }
+            else if (op.Kind == PublicBatchKind.RemoveObserver)
+            {
+                if (pendingNew.Remove(op.Observer))
+                {
+                    continue;
+                }
+                return true;
+            }
+        }
+        return pendingNew.Count > 0;
+    }
+
+    /// <summary>单实体分层覆盖与路由的批前或批后快照。</summary>
+    private readonly struct LayerSnapshot
+    {
+        public LayerSnapshot(CellKey[] cells, DynamicRoute route, BakedCell[] coverage)
+        {
+            Cells = cells;
+            Route = route;
+            Coverage = coverage;
+        }
+
+        public CellKey[] Cells { get; }
+        public DynamicRoute Route { get; }
+        public BakedCell[] Coverage { get; }
+    }
+
+    private LayerSnapshot CaptureLayerSnapshot(EntityHandle entity)
+    {
+        CellKey[] cells = GetObserverCells(entity);
+        bool hasRoute = layerRouter.TryGetRoute(entity, out DynamicRoute route);
+        BakedCell[] coverage = layerStates.TryGetValue(entity, out LayerCoverageState state)
+            ? (BakedCell[])state.Coverage.Clone()
+            : Array.Empty<BakedCell>();
+        return new LayerSnapshot(cells, hasRoute ? route : DynamicRoute.None, coverage);
+    }
+
+    private static bool SameLayerSnapshot(LayerSnapshot left, LayerSnapshot right)
+    {
+        if (left.Route != right.Route || left.Cells.Length != right.Cells.Length ||
+            left.Coverage.Length != right.Coverage.Length)
+        {
+            return false;
+        }
+        for (int i = 0; i < left.Cells.Length; i++)
+        {
+            if (left.Cells[i] != right.Cells[i])
+            {
+                return false;
+            }
+        }
+        for (int i = 0; i < left.Coverage.Length; i++)
+        {
+            if (left.Coverage[i] != right.Coverage[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private bool ApplyReservedCreate(PublicBatchOperation op)
+    {
+        if (op.Entity == default(EntityHandle))
+        {
+            return false;
+        }
+        if (movement.CreateReserved(op.Entity, op.Position, op.Shape) != WriteStatus.Queued)
+        {
+            return false;
+        }
+        if (!movement.TryGetLatest(op.Entity, out EntitySnapshot staged))
+        {
+            movement.AbortPending();
+            return false;
+        }
+        RealPose pose = ToRealPose(op.Entity, staged);
+        FatRegionResult registered = backend.Register(op.Entity, pose, op.Shape, null, dueBook.NowTick);
+        if (registered.Outcome != FatRegionOutcome.Registered)
+        {
+            movement.AbortPending();
+            return false;
+        }
+        int row = denseRows.Count;
+        if (!movement.Handles.StageRemap(op.Entity, row))
+        {
+            backend.Remove(op.Entity);
+            movement.AbortPending();
+            return false;
+        }
+        movement.Commit();
+        denseRows.Append(op.Entity);
+        liveEntities.Add(op.Entity);
+        SyncRouterFromA08(op.Entity);
+        return PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, GetCells(op.Entity)));
+    }
+
+    private bool PublishBatchState(bool stateChanged, out bool versionChanged)
+    {
+        versionChanged = false;
+        if (publication.HasPending)
+        {
+            PublishStatus status = publication.Commit();
+            if (status == PublishStatus.Published)
+            {
+                versionChanged = true;
+                return true;
+            }
+            if (status != PublishStatus.Unchanged)
+            {
+                PublishFailures++;
+                return false;
+            }
+        }
+        if (stateChanged)
+        {
+            PublishStatus empty = publication.CommitEmptyVersion();
+            if (empty == PublishStatus.Published)
+            {
+                versionChanged = true;
+                return true;
+            }
+            PublishFailures++;
+            return false;
+        }
+        return true;
+    }
+
+    private void DrainDueInto(List<EntityDue> destination)
+    {
+        for (int guard = 0; guard < 1024; guard++)
+        {
+            DueCollectResult collected = dueBook.DrainDue(dueScratch);
+            if (collected.Status == DueCollectStatus.InsufficientCapacity)
+            {
+                dueScratch = new EntityDue[Math.Max(collected.Required, dueScratch.Length * 2)];
+                continue;
+            }
+            for (int i = 0; i < collected.Written; i++)
+            {
+                destination.Add(dueScratch[i]);
+            }
+            return;
+        }
+    }
+
+    private bool ProcessDueItems(List<EntityDue> dueItems, long tick, ref int processedDue)
+    {
+        if (dueItems.Count == 0)
+        {
+            return true;
+        }
+        Dictionary<EntityHandle, long> latestAppointment = new Dictionary<EntityHandle, long>();
+        for (int i = 0; i < dueItems.Count; i++)
+        {
+            EntityDue item = dueItems[i];
+            if (!latestAppointment.TryGetValue(item.Entity, out long revision) || item.AppointmentRevision > revision)
+            {
+                latestAppointment[item.Entity] = item.AppointmentRevision;
+            }
+        }
+        Dictionary<EntityHandle, CellKey[]> beforeByEntity = new Dictionary<EntityHandle, CellKey[]>();
+        List<EntityHandle> touched = new List<EntityHandle>();
+        for (int i = 0; i < dueItems.Count; i++)
+        {
+            EntityDue due = dueItems[i];
+            if (due.AppointmentRevision < latestAppointment[due.Entity])
+            {
+                continue;
+            }
+            if (!movement.TryGetPublished(due.Entity, out EntitySnapshot state) ||
+                !backend.TryGetSnapshot(due.Entity, out _))
+            {
+                continue;
+            }
+            if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)
+            {
+                continue;
+            }
+            if (!beforeByEntity.ContainsKey(due.Entity))
+            {
+                beforeByEntity.Add(due.Entity, GetObserverCells(due.Entity));
+                touched.Add(due.Entity);
+            }
+            RealPose actual = ToRealPose(due.Entity, state);
+            FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
+            if (rechecked.Outcome == FatRegionOutcome.InvalidHandle || rechecked.Outcome == FatRegionOutcome.InvalidInput ||
+                rechecked.Outcome == FatRegionOutcome.NotRegistered || rechecked.Outcome == FatRegionOutcome.MembershipRejected)
+            {
+                continue;
+            }
+            InvalidateExplicitCoverage(due.Entity);
+            SyncRouterFromA08(due.Entity);
+            processedDue++;
+            processedDueCount++;
+            SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
+            if (issued.Status == SafetyIssueStatus.Issued)
+            {
+                RearmFromCertificate(due.Entity, issued.Certificate);
+            }
+            else
+            {
+                dueBook.Cancel(due.Entity);
+            }
+        }
+        List<CellDelta> batchChanges = new List<CellDelta>();
+        for (int i = 0; i < touched.Count; i++)
+        {
+            EntityHandle entity = touched[i];
+            batchChanges.AddRange(DiffCells(entity, beforeByEntity[entity], GetObserverCells(entity)));
+        }
+        if (batchChanges.Count > 0)
+        {
+            return PublishMembershipChanges(batchChanges);
+        }
+        return true;
+    }
+
+    private static bool HasObserverOperation(IReadOnlyList<PublicBatchOperation> operations)
+    {
+        for (int i = 0; i < operations.Count; i++)
+        {
+            PublicBatchKind kind = operations[i].Kind;
+            if (kind == PublicBatchKind.RegisterObserver || kind == PublicBatchKind.UpdateObserver ||
+                kind == PublicBatchKind.RemoveObserver)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool SyncBatchObservers(IReadOnlyList<PublicBatchOperation> operations, CellDelta[] netChanges, long version)
+    {
+        Dictionary<ObserverHandle, ViewSpec> updates = new Dictionary<ObserverHandle, ViewSpec>();
+        List<ObserverHandle> updateOrder = new List<ObserverHandle>();
+        List<ObserverHandle> removals = new List<ObserverHandle>();
+        HashSet<ObserverHandle> removed = new HashSet<ObserverHandle>();
+        Dictionary<ObserverHandle, ViewSpec> newViews = new Dictionary<ObserverHandle, ViewSpec>();
+        List<ObserverHandle> newOrder = new List<ObserverHandle>();
+        for (int i = 0; i < operations.Count; i++)
+        {
+            PublicBatchOperation op = operations[i];
+            switch (op.Kind)
+            {
+                case PublicBatchKind.RegisterObserver:
+                    if (!newViews.ContainsKey(op.Observer))
+                    {
+                        newViews.Add(op.Observer, op.View);
+                        newOrder.Add(op.Observer);
+                    }
+                    break;
+                case PublicBatchKind.UpdateObserver:
+                    if (newViews.ContainsKey(op.Observer))
+                    {
+                        newViews[op.Observer] = op.View;
+                    }
+                    else if (PublicIsValidObserver(op.Observer) && !removed.Contains(op.Observer))
+                    {
+                        if (!updates.ContainsKey(op.Observer))
+                        {
+                            updateOrder.Add(op.Observer);
+                        }
+                        updates[op.Observer] = op.View;
+                    }
+                    break;
+                case PublicBatchKind.RemoveObserver:
+                    if (newViews.Remove(op.Observer))
+                    {
+                        newOrder.Remove(op.Observer);
+                    }
+                    else if (PublicIsValidObserver(op.Observer) && removed.Add(op.Observer))
+                    {
+                        removals.Add(op.Observer);
+                        updates.Remove(op.Observer);
+                        updateOrder.Remove(op.Observer);
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        for (int i = 0; i < removals.Count; i++)
+        {
+            ObserverHandle observer = removals[i];
+            publication.UnregisterObserver(observer);
+            dispatcher.RemoveObserver(observer);
+            reducer.ClearObserver(observer);
+            precision.InvalidateObserver(observer);
+            subscriptions.RemoveObserver(observer);
+        }
+        List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
+        for (int i = 0; i < netChanges.Length; i++)
+        {
+            changes.Add(netChanges[i]);
+        }
+        CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
+        for (int i = 0; i < changes.Count; i++)
+        {
+            CellDelta change = changes[i];
+            subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
+        }
+        subscriptions.ApplyMemberChanges(subscriptionChanges);
+        List<ObserverSubscriptionUpdate> pendingUpdates = new List<ObserverSubscriptionUpdate>();
+        for (int i = 0; i < updateOrder.Count; i++)
+        {
+            ObserverHandle observer = updateOrder[i];
+            SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, updates[observer]);
+            if ((update.Status == WriteStatus.Queued) && subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
+            {
+                pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
+            }
+            else if (update.Status != WriteStatus.Queued)
+            {
+                observerSyncFailures++;
+            }
+        }
+        CellMemberDelta[] deltas = BuildMemberDeltas(changes);
+        MemberDispatchStatus dispatch = dispatcher.ApplyVersion(version, deltas, pendingUpdates.ToArray());
+        if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
+        {
+            observerSyncFailures++;
+            PublishFailures++;
+            return false;
+        }
+        for (int i = 0; i < newOrder.Count; i++)
+        {
+            ObserverHandle observer = newOrder[i];
+            if (!newViews.TryGetValue(observer, out ViewSpec view))
+            {
+                continue;
+            }
+            if (subscriptions.CommitReservedObserver(observer, view) != WriteStatus.Queued)
+            {
+                observerSyncFailures++;
+                PublishFailures++;
+                return false;
+            }
+            if (!subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
+            {
+                observerSyncFailures++;
+                PublishFailures++;
+                return false;
+            }
+            publication.RegisterObserver(observer);
+            MemberDispatchStatus registered = dispatcher.RegisterObserver(observer, version, snapshot.Cells);
+            if (registered != MemberDispatchStatus.Applied && registered != MemberDispatchStatus.Unchanged)
+            {
+                observerSyncFailures++;
+                PublishFailures++;
+                return false;
+            }
+        }
+        ReduceCurrentBatch(version);
+        return true;
+    }
+}

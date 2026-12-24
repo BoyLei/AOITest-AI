@@ -126,12 +126,12 @@ public sealed class WorldFrameDriver : IDisposable
             frameCallbacks = new List<WorldCallbackRecord>();
             pendingFrameCallbacks.Clear();
             long versionBefore = world.PublishedVersion;
-            TickStatus tickStatus = world.Tick(frame.Tick);
             List<WorldOpReadout> opReadouts = new();
             for (int i = 0; i < frame.Operations.Count; i++)
             {
                 opReadouts.Add(Execute(frame.Operations[i], i));
             }
+            TickStatus tickStatus = world.Tick(frame.Tick);
 
             WorldFrameReadout readout = CaptureFrame(frame, tickStatus, versionBefore, opReadouts);
             readout.Digest = WorldCanon.Sha256(SerializeFrame(readout, false));

@@ -37,8 +37,8 @@ internal static partial class Program
 
         Expect(f100.Operations[1].Status == "Unchanged" && f100.Operations[1].Route == "Large", tag + "largeMoveA07Unchanged");
         Expect(f100.VersionAfter == f100.VersionBefore + 1, tag + "largeMoveVersion");
-        Expect(HasCallback(f100, "camA", 7, "large", "Visible", "Hidden") && HasCallback(f100, "camB", 7, "large", "Hidden", "Visible"), tag + "largeMoveNet");
-        Expect(CountCallbackRecords(f100, "camA", 7) == 1 && CountCallbackRecords(f100, "camB", 7) == 1, tag + "largeMoveOneEach");
+        Expect(HasCallback(f100, "camA", 6, "large", "Visible", "Hidden") && HasCallback(f100, "camB", 6, "large", "Hidden", "Visible"), tag + "largeMoveNet");
+        Expect(CountCallbackRecords(f100, "camA", 6) == 1 && CountCallbackRecords(f100, "camB", 6) == 1, tag + "largeMoveOneEach");
         Expect(ZoneOf(f100, "camA", "actor") == "Visible" && ZoneOf(f100, "camB", "rotator") == "Visible", tag + "staticCamerasAfterMove");
 
         Expect(f120.Operations[1].Status == "Queued", tag + "turnQueued");
@@ -57,35 +57,35 @@ internal static partial class Program
         ExpectNear(Entity(f220, "actor").X, 4.22, tag + "postDueSampleWritten");
         Expect(!Entity(f220, "actor").HasPlan && !Entity(f220, "actor").HasCertificate, tag + "postDueConservativeRecheck");
         ExpectNear(Entity(f220, "abort").X, 28.0, tag + "abortLeaksNothing");
-        Expect(f220.VersionAfter == f220.VersionBefore && f220.Callbacks.Length == 0, tag + "postDueAbortNoPublish");
+        Expect(f220.VersionAfter == f220.VersionBefore + 1 && f220.Callbacks.Length == 0, tag + "postDueSampleAndRegularWritePublishOnce");
 
         WorldEntityReadout actor240 = Entity(f240, "actor");
         Expect(actor240.Plan.Revision == 2 && actor240.HasCertificate && actor240.Certificate.IssuedTick == 240 && actor240.AppointmentDueTick >= 440, tag + "actorReplanRev2");
         ExpectNear(Entity(f240, "abort").X, 20.0, tag + "abortMoveApplied");
         Expect(f240.VersionAfter == f240.VersionBefore + 1, tag + "abortMovePublished");
-        Expect(HasCallback(f240, "camA", 8, "abort", "Hidden", "Preload") && HasCallback(f240, "camB", 8, "abort", "Preload", "Hidden"), tag + "abortMoveNet");
+        Expect(HasCallback(f240, "camA", 13, "abort", "Hidden", "Preload") && HasCallback(f240, "camB", 13, "abort", "Preload", "Hidden"), tag + "abortMoveNet");
 
-        Expect(f260.Operations[f260.Operations.Length - 1].Status == "Committed" && f260.VersionAfter == f260.VersionBefore + 1, tag + "batchSingleVersion");
+        Expect(f260.Operations[f260.Operations.Length - 1].Status == "Unchanged" && f260.VersionAfter == f260.VersionBefore + 1, tag + "batchSingleVersion");
         ExpectNear(Entity(f260, "abort").X, 12.0, tag + "batchMoveApplied");
         ExpectNear(Entity(f260, "abort").Z, 12.0, tag + "batchMoveAppliedZ");
-        Expect(HasCallback(f260, "camA", 9, "abort", "Preload", "Hidden") && HasCallback(f260, "camC", 9, "abort", "Hidden", "Visible"), tag + "batchFinalNet");
-        Expect(CountCallbackRecords(f260, "camA", 9) == 1 && CountCallbackRecords(f260, "camB", 9) == 0 && CountCallbackRecords(f260, "camC", 9) == 1, tag + "batchMergedOnlyNet");
-        Expect(f260.Diagnostics.LargeObserverDiffCount == 3, tag + "batchCoverageCounted");
+        Expect(HasCallback(f260, "camA", 14, "abort", "Preload", "Hidden") && HasCallback(f260, "camC", 14, "abort", "Hidden", "Visible"), tag + "batchFinalNet");
+        Expect(CountCallbackRecords(f260, "camA", 14) == 1 && CountCallbackRecords(f260, "camB", 14) == 0 && CountCallbackRecords(f260, "camC", 14) == 1, tag + "batchMergedOnlyNet");
+        Expect(f260.Diagnostics.LargeObserverDiffCount == 2, tag + "batchCoverageCounted");
 
         Expect(!Entity(f280, "large").Present && Entity(f280, "rebornLarge").Present, tag + "largeDeathRebirth");
         Expect(Op(f280, "UpdateLayerCoverage").Status == "InvalidHandle" && Op(f280, "UpdateLayerCoverage").Route == "None", tag + "oldLargeCoverageRejected");
-        Expect(f280.VersionAfter == f280.VersionBefore + 2, tag + "largeDeathTwoVersions");
-        Expect(HasCallback(f280, "camB", 10, "large", "Visible", "Hidden") && HasCallback(f280, "camA", 11, "rebornLarge", "Hidden", "Visible"), tag + "rebirthNetSeparate");
+        Expect(f280.VersionAfter == f280.VersionBefore + 1, tag + "largeDeathSingleVersion");
+        Expect(HasCallback(f280, "camB", 15, "large", "Visible", "Hidden") && HasCallback(f280, "camA", 15, "rebornLarge", "Hidden", "Visible"), tag + "rebirthNetSeparate");
         Expect(ZoneOf(f280, "camA", "large") == "NotFound" && ZoneOf(f280, "camA", "rebornLarge") == "Visible", tag + "oldLargeNotFound");
         Expect(!f280.Precision[1].Built, tag + "oldLargePrecisionRejected");
         Expect(f280.Precision[0].Built && f280.Precision[0].Layer == "Coarse" && f280.Precision[0].Decision == "FullInsideProof", tag + "rebornPrecision");
 
-        Expect(f300.VersionAfter == f300.VersionBefore && f300.Operations[1].Status == "Queued", tag + "unloadNoWorldVersion");
+        Expect(f300.VersionAfter == f300.VersionBefore + 1 && f300.Operations[1].Status == "Queued", tag + "unloadAdvancesWorldVersion");
         Expect(f300.StaticState.Scenes == 1 && f300.StaticState.Entities == 4, tag + "unloadCounts");
         Expect(Contains(f300.StaticState.Queries, "5,1=>") && Contains(f300.StaticState.Queries, "1,1=>s1:l1:e1,s1:l2:e1"), tag + "unloadQueries");
         Expect(FindIdentity(f300, "2:1") == "2:1=>absent" && FindIdentity(f300, "1:3").StartsWith("1:3=>s1:l3:e1", StringComparison.Ordinal), tag + "unloadIdentities");
 
-        Expect(f320.Operations[f320.Operations.Length - 1].Status == "Rebuilt" && f320.Diagnostics.ProviderKind == "Reference" && driver.World.ProviderKind == DeadlineProviderKind.Reference, tag + "fallbackReference");
+        Expect(Op(f320, "FallbackToReference").Status == "Rebuilt" && f320.Diagnostics.ProviderKind == "Reference" && driver.World.ProviderKind == DeadlineProviderKind.Reference, tag + "fallbackReference");
         Expect(f340.Diagnostics.ProviderKind == "Reference" && Entity(f340, "actor").HasCertificate && Entity(f340, "actor").AppointmentDueTick == 440, tag + "finalProviderAndDuePreserved");
         ExpectNear(Entity(f340, "actor").X, 4.38, tag + "actorTrajectoryContinuous");
         Expect(f340.Precision[0].Layer == "Coarse" && f340.Precision[0].Decision == "FullInsideProof", tag + "finalPrecision");

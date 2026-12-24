@@ -170,8 +170,6 @@ public static class BenchmarkWorldRunner
 
                     long start = Stopwatch.GetTimestamp();
                     long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
-                    TickStatus tickStatus = world.Tick(plan.Tick);
-                    operationDigest = A22Canon.FnvAdd(operationDigest, (long)tickStatus);
                     for (int i = 0; i < plan.Operations.Length; i++)
                     {
                         BenchmarkScriptOp op = plan.Operations[i];
@@ -285,6 +283,8 @@ public static class BenchmarkWorldRunner
                         }
                     }
 
+                    TickStatus tickStatus = world.Tick(plan.Tick);
+                    operationDigest = A22Canon.FnvAdd(operationDigest, (long)tickStatus);
                     int queryVisibleCalls = 0;
                     int queryVisibleWritten = 0;
                     int queryPreloadCalls = 0;

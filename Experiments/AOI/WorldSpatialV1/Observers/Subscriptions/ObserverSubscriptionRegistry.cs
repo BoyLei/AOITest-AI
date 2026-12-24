@@ -236,6 +236,128 @@ public sealed class ObserverSubscriptionRegistry
         return WriteStatus.Queued;
     }
 
+    /// <summary>为待提交观察者登记预留不与现有活体冲突的稳定句柄；提交前对查询保持无效。</summary>
+    public ObserverHandle ReserveObserverHandle()
+    {
+        int index;
+        if (freeSlots.Count > 0)
+        {
+            int lastFree = freeSlots[^1];
+            if (slots[lastFree].Generation < long.MaxValue)
+            {
+                index = lastFree;
+                freeSlots.RemoveAt(freeSlots.Count - 1);
+            }
+            else
+            {
+                freeSlots.RemoveAt(freeSlots.Count - 1);
+                index = slots.Count;
+            }
+        }
+        else
+        {
+            index = slots.Count;
+        }
+        long generation = index < slots.Count && slots[index].Generation > 0
+            ? slots[index].Generation + 1
+            : 1;
+        ObserverHandle handle = new ObserverHandle(owner, index, generation);
+        ObserverSlot placeholder = new ObserverSlot(handle, generation) { Alive = false };
+        if (index < slots.Count)
+        {
+            slots[index] = placeholder;
+        }
+        else
+        {
+            slots.Add(placeholder);
+        }
+        return handle;
+    }
+
+    /// <summary>以当前已提交成员快照完成预留观察者的首订登记；无效或已释放的预留句柄返回 InvalidHandle。</summary>
+    public WriteStatus CommitReservedObserver(ObserverHandle handle, ViewSpec view)
+    {
+        if (!TryResolveReserved(handle, out ObserverSlot? slot) || slot is null)
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        if (!SubscriptionCellResolver.TryResolveView(view, cellWidth, layer, out SubscriptionCellSet? cells) || cells is null)
+        {
+            return WriteStatus.InvalidInput;
+        }
+        Dictionary<CellKey, HashSet<EntityHandle>> cellMembers = new();
+        Dictionary<EntityHandle, EntityHits> records = new();
+        foreach (CellKey cell in cells.VisibleSet)
+        {
+            HashSet<EntityHandle> members = ReadCellMembers(cell);
+            cellMembers.Add(cell, members);
+            foreach (EntityHandle entity in members)
+            {
+                records.TryGetValue(entity, out EntityHits hits);
+                hits.VisibleHits++;
+                records[entity] = hits;
+            }
+        }
+        foreach (CellKey cell in cells.PreloadOnlySet)
+        {
+            HashSet<EntityHandle> members = ReadCellMembers(cell);
+            cellMembers.Add(cell, members);
+            foreach (EntityHandle entity in members)
+            {
+                records.TryGetValue(entity, out EntityHits hits);
+                hits.PreloadHits++;
+                records[entity] = hits;
+            }
+        }
+        slot.Alive = true;
+        slot.SubscriptionVersion = 1;
+        slot.VisibleCells.UnionWith(cells.VisibleSet);
+        slot.PreloadOnlyCells.UnionWith(cells.PreloadOnlySet);
+        foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> pair in cellMembers)
+        {
+            slot.CellMembers.Add(pair.Key, pair.Value);
+        }
+        foreach (KeyValuePair<EntityHandle, EntityHits> pair in records)
+        {
+            slot.Records.Add(pair.Key, pair.Value);
+        }
+        observerCount++;
+        Version++;
+        return WriteStatus.Queued;
+    }
+
+    /// <summary>释放尚未提交的预留句柄；已发世代保留耗尽，不回收给旧柄。</summary>
+    public void ReleaseReservedObserver(ObserverHandle handle)
+    {
+        if (!TryResolveReserved(handle, out ObserverSlot? slot) || slot is null)
+        {
+            return;
+        }
+        int index = handle.Slot;
+        slot.VisibleCells.Clear();
+        slot.PreloadOnlyCells.Clear();
+        slot.CellMembers.Clear();
+        slot.Records.Clear();
+        slot.SubscriptionVersion = 0;
+        slot.Alive = false;
+        freeSlots.Add(index);
+    }
+
+    private bool TryResolveReserved(ObserverHandle observer, [NotNullWhen(true)] out ObserverSlot? slot)
+    {
+        if (observer.Owner == owner && observer.Slot >= 0 && observer.Slot < slots.Count && observer.Generation > 0)
+        {
+            ObserverSlot candidate = slots[observer.Slot];
+            if (!candidate.Alive && candidate.Handle == observer)
+            {
+                slot = candidate;
+                return true;
+            }
+        }
+        slot = null;
+        return false;
+    }
+
     /// <summary>读取缺陷观察者当前互斥 V/U 快照副本；失效或非本世界观察者返回 false。</summary>
     public bool TryGetSubscription(ObserverHandle observer, [NotNullWhen(true)] out SubscriptionSnapshot? snapshot)
     {

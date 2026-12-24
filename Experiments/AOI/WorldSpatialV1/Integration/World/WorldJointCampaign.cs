@@ -134,6 +134,17 @@ internal static class WorldJointCampaign
                 };
             }
 
+            if (tick == 220)
+            {
+                frame.Operations.Add(WorldOperation.StageSetPosition("abort", new Position(20, 0, 4)));
+                frame.Operations.Add(WorldOperation.AbortPending());
+            }
+
+            if (tick == 320)
+            {
+                frame.Operations.Add(WorldOperation.FallbackToReference());
+            }
+
             if (tick <= 180)
             {
                 frame.Operations.Add(WorldOperation.SetPosition("actor", new Position(4.0 + tick / 1000.0, 0, 4)));
@@ -175,12 +186,6 @@ internal static class WorldJointCampaign
                 };
             }
 
-            if (tick == 220)
-            {
-                frame.Operations.Add(WorldOperation.StageSetPosition("abort", new Position(20, 0, 4)));
-                frame.Operations.Add(WorldOperation.AbortPending());
-            }
-
             if (tick == 260)
             {
                 frame.Operations.Add(WorldOperation.StageSetPosition("abort", new Position(12, 0, 12)));
@@ -203,11 +208,6 @@ internal static class WorldJointCampaign
             if (tick == 300)
             {
                 frame.Operations.Add(WorldOperation.UnloadStatic(2));
-            }
-
-            if (tick == 320)
-            {
-                frame.Operations.Add(WorldOperation.FallbackToReference());
             }
 
             frames.Add(frame);

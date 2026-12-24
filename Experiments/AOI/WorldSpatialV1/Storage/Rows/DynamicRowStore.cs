@@ -41,8 +41,7 @@ public sealed class DynamicRowStore
     private readonly ICommittedPoseReader poses;
     private readonly EntityHandleStore handles;
     private readonly Dictionary<EntityHandle, ColdRecord> coldRows;
-    private EntityHandle[] hotRows;
-    private int count;
+    private readonly DenseHandleRows hotRows;
     private long coldShapeReads;
 
     /// <summary>创建绑定世界、会话与权威只读姿态视图的存储；身份分配和校验复用 A01 槽表。</summary>
@@ -69,7 +68,7 @@ public sealed class DynamicRowStore
         this.owner = owner;
         this.poses = poses;
         handles = new EntityHandleStore(owner, initialCapacity, generationLimit);
-        hotRows = new EntityHandle[initialCapacity];
+        hotRows = new DenseHandleRows(handles, initialCapacity);
         coldRows = new Dictionary<EntityHandle, ColdRecord>(initialCapacity);
     }
 
@@ -77,7 +76,7 @@ public sealed class DynamicRowStore
     public WorldSession Owner => owner;
 
     /// <summary>当前有效密集热行数；有效行连续位于 [0, Count)。</summary>
-    public int Count => count;
+    public int Count => hotRows.Count;
 
     /// <summary>成功读取冷体型配置的累计次数，用于核对普通热读不访问冷区。</summary>
     public long ColdShapeReads => coldShapeReads;
@@ -95,8 +94,8 @@ public sealed class DynamicRowStore
         {
             return default;
         }
-        int row = count;
-        EnsureCapacity(row + 1);
+        int row = hotRows.Count;
+        hotRows.Reserve(1);
         EntityHandle handle = handles.StageCreate(entityId, row);
         if (handle == default)
         {
@@ -107,9 +106,8 @@ public sealed class DynamicRowStore
         {
             coldRows.Add(handle, new ColdRecord(shape, 1));
             added = true;
-            hotRows[row] = handle;
-            count = row + 1;
             handles.Commit();
+            hotRows.Append(handle);
             return handle;
         }
         catch
@@ -118,8 +116,6 @@ public sealed class DynamicRowStore
             {
                 coldRows.Remove(handle);
             }
-            hotRows[row] = default;
-            count = row;
             handles.AbortPending();
             throw;
         }
@@ -128,28 +124,20 @@ public sealed class DynamicRowStore
     /// <summary>按稳定 Handle 移除行并解除冷配置；中项由当前尾行补位，仅修改行关联，不读取或改写冷体型。</summary>
     public WriteStatus Remove(EntityHandle handle)
     {
-        if (!handles.TryResolveCommitted(handle, out int row) || (uint)row >= (uint)count || hotRows[row] != handle)
+        if (!handles.TryResolveCommitted(handle, out int row) || (uint)row >= (uint)hotRows.Count || hotRows[row] != handle)
         {
             return WriteStatus.InvalidHandle;
         }
-        int last = count - 1;
         if (!handles.StageRemove(handle))
         {
             return WriteStatus.InvalidHandle;
         }
-        EntityHandle tail = hotRows[last];
-        if (row != last)
+        if (!hotRows.TryRemove(handle, row))
         {
-            if (!handles.StageRemap(tail, row))
-            {
-                handles.AbortPending();
-                return WriteStatus.Conflict;
-            }
-            hotRows[row] = tail;
+            handles.AbortPending();
+            return WriteStatus.Conflict;
         }
-        hotRows[last] = default;
         coldRows.Remove(handle);
-        count = last;
         handles.Commit();
         return WriteStatus.Queued;
     }
@@ -157,7 +145,7 @@ public sealed class DynamicRowStore
     /// <summary>按稳定 Handle 更新冷体型；即使位置未动也递增形状版本使旧几何结论失效，旧代与无效形状无副作用。</summary>
     public WriteStatus SetShape(EntityHandle handle, ShapeConfig shape)
     {
-        if (!handles.TryResolveCommitted(handle, out int row) || (uint)row >= (uint)count || hotRows[row] != handle)
+        if (!handles.TryResolveCommitted(handle, out int row) || (uint)row >= (uint)hotRows.Count || hotRows[row] != handle)
         {
             return WriteStatus.InvalidHandle;
         }
@@ -185,7 +173,7 @@ public sealed class DynamicRowStore
     public bool TryGetHot(EntityHandle handle, out HotRow row)
     {
         if (handle == default || !handles.TryResolveCommitted(handle, out int index) ||
-            (uint)index >= (uint)count || hotRows[index] != handle)
+            (uint)index >= (uint)hotRows.Count || hotRows[index] != handle)
         {
             row = default;
             return false;
@@ -197,7 +185,7 @@ public sealed class DynamicRowStore
     /// <summary>按连续行下标读取热行；下标只在当前读取版本内有效，越界或空槽返回 false。</summary>
     public bool TryGetHotAt(int denseIndex, out HotRow row)
     {
-        if ((uint)denseIndex >= (uint)count || hotRows[denseIndex] == default)
+        if ((uint)denseIndex >= (uint)hotRows.Count || hotRows[denseIndex] == default)
         {
             row = default;
             return false;
@@ -251,18 +239,56 @@ public sealed class DynamicRowStore
     {
         return double.IsFinite(point.X) && double.IsFinite(point.Y) && double.IsFinite(point.Z);
     }
+}
 
-    private void EnsureCapacity(int needed)
+/// <summary>在创建方的同一张句柄槽表上维护密集行。调用方负责暂存创建或删除并提交，尾行重映射失败时不改变行表。</summary>
+public sealed class DenseHandleRows
+{
+    private readonly EntityHandleStore handles;
+    private readonly List<EntityHandle> rows;
+
+    public DenseHandleRows(EntityHandleStore handles, int capacity)
     {
-        if (needed <= hotRows.Length)
+        this.handles = handles ?? throw new ArgumentNullException(nameof(handles));
+        rows = new List<EntityHandle>(capacity);
+    }
+
+    public int Count => rows.Count;
+
+    public EntityHandle this[int index] => rows[index];
+
+    public long TailSwaps { get; private set; }
+
+    public long RemapFailures { get; private set; }
+
+    public void Reserve(int additional)
+    {
+        rows.EnsureCapacity(checked(rows.Count + additional));
+    }
+
+    public void Append(EntityHandle handle)
+    {
+        rows.Add(handle);
+    }
+
+    public bool TryRemove(EntityHandle handle, int row)
+    {
+        if ((uint)row >= (uint)rows.Count || rows[row] != handle)
         {
-            return;
+            return false;
         }
-        int length = (int)Math.Min(Array.MaxLength, Math.Max(needed, Math.Max(4L, 2L * hotRows.Length)));
-        if (needed > length)
+        int last = rows.Count - 1;
+        if (row != last)
         {
-            throw new InvalidOperationException("The dense row store is full.");
+            if (!handles.StageRemap(rows[last], row))
+            {
+                RemapFailures++;
+                return false;
+            }
+            rows[row] = rows[last];
+            TailSwaps++;
         }
-        Array.Resize(ref hotRows, length);
+        rows.RemoveAt(last);
+        return true;
     }
 }

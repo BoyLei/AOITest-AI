@@ -53,7 +53,7 @@ internal static partial class Program
         }
 
         WorldEntityReadout slow = Entity(frame, "slow");
-        return frame.Diagnostics.ProcessedDueCount == 3 && slow.HasPlan && slow.HasCertificate &&
+        return frame.Diagnostics.ProcessedDueCount == 2 && slow.HasPlan && slow.HasCertificate &&
             slow.Certificate.IssuedTick == 200 && slow.Certificate.ExpiresTick == 400 &&
             slow.HasAppointment && slow.AppointmentDueTick == 400;
     }

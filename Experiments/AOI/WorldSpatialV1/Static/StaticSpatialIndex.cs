@@ -13,8 +13,28 @@ public sealed class StaticSpatialIndex
     private readonly Dictionary<BakedCell, HashSet<StaticKey>> buckets = new();
     private readonly HashSet<StaticKey> large = new();
     private readonly int threshold;
+    private readonly List<StagedImport> stagedImports = new();
+    private readonly HashSet<long> stagedUnloads = new();
     private long nextEpoch;
+    private long draftEpoch;
     private bool importing;
+
+    /// <summary>一次已校验并冻结的待提交场景包导入；不提前暴露身份或占格。</summary>
+    private readonly struct StagedImport
+    {
+        public StagedImport(long sceneId, Dictionary<long, StaticObjectView> records, long epoch)
+        {
+            SceneId = sceneId;
+            Records = records;
+            Epoch = epoch;
+        }
+
+        public long SceneId { get; }
+
+        public Dictionary<long, StaticObjectView> Records { get; }
+
+        public long Epoch { get; }
+    }
 
     public StaticSpatialIndex(WorldSession owner, int maxBucketCells)
     {
@@ -37,6 +57,127 @@ public sealed class StaticSpatialIndex
     public long BucketRemoves { get; private set; }
     public long LargeAdds { get; private set; }
     public long LargeRemoves { get; private set; }
+
+    /// <summary>暂存一次场景包导入：当场读取并冻结全部几何/占格，不改变任何已提交可见状态。</summary>
+    public WriteStatus StageImport(IStaticSceneData package)
+    {
+        if (package is null)
+        {
+            return WriteStatus.InvalidInput;
+        }
+        if (importing || nextEpoch == long.MaxValue || draftEpoch == long.MaxValue || Version == long.MaxValue)
+        {
+            return WriteStatus.Conflict;
+        }
+        long sceneId = package.SceneId;
+        if ((scenes.ContainsKey(sceneId) && !stagedUnloads.Contains(sceneId)) || HasStagedImport(sceneId))
+        {
+            return WriteStatus.Conflict;
+        }
+        importing = true;
+        try
+        {
+            long epoch = draftEpoch + 1;
+            Dictionary<long, StaticObjectView>? records = SceneLoader.Read(package, Owner, sceneId, epoch, threshold);
+            if (records is null || records.Count > int.MaxValue - EntityCount)
+            {
+                return WriteStatus.InvalidInput;
+            }
+            draftEpoch = epoch;
+            stagedImports.Add(new StagedImport(sceneId, records, epoch));
+            return WriteStatus.Queued;
+        }
+        finally
+        {
+            importing = false;
+        }
+    }
+
+    /// <summary>暂存一次按场景整包卸载；仅当场景已提交或同批暂存导入存在时受理。</summary>
+    public WriteStatus StageUnload(long sceneId)
+    {
+        if (importing || Version == long.MaxValue)
+        {
+            return WriteStatus.Conflict;
+        }
+        if (stagedUnloads.Contains(sceneId))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        int staged = IndexOfStagedImport(sceneId);
+        if (staged >= 0)
+        {
+            stagedImports.RemoveAt(staged);
+            return WriteStatus.Queued;
+        }
+        if (!scenes.ContainsKey(sceneId))
+        {
+            return WriteStatus.InvalidInput;
+        }
+        stagedUnloads.Add(sceneId);
+        return WriteStatus.Queued;
+    }
+
+    /// <summary>丢弃全部暂存静态操作及候选世代；已提交静态索引保持不变。</summary>
+    public void AbortStaged()
+    {
+        if (stagedImports.Count == 0 && stagedUnloads.Count == 0)
+        {
+            return;
+        }
+        stagedImports.Clear();
+        stagedUnloads.Clear();
+        if (draftEpoch > nextEpoch)
+        {
+            nextEpoch = draftEpoch;
+        }
+    }
+
+    /// <summary>一次提交全部暂存静态操作并仅递增一次静态版本；无实际变化时返回 false。</summary>
+    public bool CommitStaged()
+    {
+        if (stagedImports.Count == 0 && stagedUnloads.Count == 0)
+        {
+            return false;
+        }
+        if (Version == long.MaxValue)
+        {
+            return false;
+        }
+        foreach (long sceneId in stagedUnloads)
+        {
+            if (scenes.Remove(sceneId, out Dictionary<long, StaticObjectView>? scene))
+            {
+                foreach (StaticObjectView item in scene.Values)
+                {
+                    RemoveMembership(item);
+                }
+                EntityCount -= scene.Count;
+            }
+        }
+        for (int i = 0; i < stagedImports.Count; i++)
+        {
+            StagedImport pending = stagedImports[i];
+            if (scenes.ContainsKey(pending.SceneId))
+            {
+                continue;
+            }
+            scenes.Add(pending.SceneId, pending.Records);
+            foreach (StaticObjectView item in pending.Records.Values)
+            {
+                AddMembership(item);
+            }
+            EntityCount += pending.Records.Count;
+            if (pending.Epoch > nextEpoch)
+            {
+                nextEpoch = pending.Epoch;
+            }
+        }
+        stagedImports.Clear();
+        stagedUnloads.Clear();
+        Version++;
+        return true;
+    }
 
     /// <summary>主事务内安装完整场景。Queued 表示当前后端已接受，外观仅于整帧提交后对外发布。</summary>
     public WriteStatus Import(IStaticSceneData package)
@@ -172,6 +313,23 @@ public sealed class StaticSpatialIndex
                 }
             }
         }
+    }
+
+    private bool HasStagedImport(long sceneId)
+    {
+        return IndexOfStagedImport(sceneId) >= 0;
+    }
+
+    private int IndexOfStagedImport(long sceneId)
+    {
+        for (int i = 0; i < stagedImports.Count; i++)
+        {
+            if (stagedImports[i].SceneId == sceneId)
+            {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void AddMembership(StaticObjectView item)

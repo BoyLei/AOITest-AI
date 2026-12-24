@@ -27,6 +27,7 @@ namespace WorldSpatial.V1.MovementInput
         private readonly Dictionary<EntityHandle, BackupEntry> backup;
         private readonly Dictionary<EntityHandle, int> pendingIndex;
         private readonly List<PendingMaintenance> pending;
+        private bool transactionMode;
 
         /// <summary>共享既有稳定身份槽表；调用方仍须通过本类提交或撤销本批写入，行映射由 A02 负责。</summary>
         public MovementInputStore(EntityHandleStore handles)
@@ -48,6 +49,46 @@ namespace WorldSpatial.V1.MovementInput
 
         /// <summary>共享的真实身份槽表；外部读取身份可经此访问，不要绕过本类单独 Commit 或 AbortPending。</summary>
         public EntityHandleStore Handles => handles;
+
+        /// <summary>进入外部批事务：本阶段仅按已受理顺序写入姿态/计划数据，句柄生命周期由调用方统一提交。</summary>
+        public void BeginTransaction()
+        {
+            transactionMode = true;
+        }
+
+        /// <summary>退出外部批事务；调用方须在此后提交共享句柄槽表。</summary>
+        public void EndTransaction()
+        {
+            transactionMode = false;
+        }
+
+        /// <summary>
+        /// 为调用方已预留稳定句柄的待创建实体写入初始实际快照；只进入本批暂存区，不发布查询，不重复分配身份。
+        /// </summary>
+        public WriteStatus CreateReserved(EntityHandle handle, Position initialPosition, ShapeConfig shape)
+        {
+            if (handle == default || handles.Owner != handle.Owner || handle.Slot < 0 || handle.Generation <= 0 ||
+                !IsFinite(initialPosition) || !IsValidShape(shape))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            if (stagedStates.ContainsKey(handle))
+            {
+                return WriteStatus.Conflict;
+            }
+            Touch(handle);
+            EntitySnapshot state = new EntitySnapshot(
+                initialPosition,
+                Rotation.Identity,
+                shape,
+                false,
+                default,
+                1,
+                1);
+            stagedStates[handle] = state;
+            RecordPending(handle, MaintenanceReason.Created, true, state);
+            return WriteStatus.Queued;
+        }
 
         /// <summary>当前批内不同稳定身份的数量，每个身份至多一项。</summary>
         public int PendingCount => pending.Count;
@@ -146,7 +187,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
-            if (!handles.StageRemove(handle))
+            if (!transactionMode && !handles.StageRemove(handle))
             {
                 return WriteStatus.InvalidHandle;
             }
@@ -271,7 +312,10 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>发布本批工作值并提交身份槽表；清空已被本批消费的待维护项，下一批写入从新边界重新登记。</summary>
         public void Commit()
         {
-            handles.Commit();
+            if (!transactionMode)
+            {
+                handles.Commit();
+            }
             foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
             {
                 if (stagedStates.TryGetValue(item.Key, out EntitySnapshot current))
@@ -336,6 +380,10 @@ namespace WorldSpatial.V1.MovementInput
 
         private bool IsLive(EntityHandle handle)
         {
+            if (transactionMode)
+            {
+                return stagedStates.ContainsKey(handle);
+            }
             return handles.TryResolveWritable(handle, out _) && stagedStates.ContainsKey(handle);
         }
 

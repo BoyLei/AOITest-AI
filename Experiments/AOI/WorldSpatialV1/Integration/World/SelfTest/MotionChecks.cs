@@ -41,7 +41,7 @@ internal static partial class Program
 
         Expect(f40.Diagnostics.PoseOnlySampleCount == 12, tag + "poseOnlyCountGrows");
         Expect(f40.Diagnostics.BoundaryPredictionCount == 5 && f40.Diagnostics.IssuedCertificateCount == 5, tag + "windowZeroPredictions");
-        Expect(f40.VersionAfter == f0.VersionAfter, tag + "poseOnlyNoVersion");
+        Expect(f40.VersionAfter == f0.VersionAfter + 4, tag + "poseOnlyAdvancesSingleVersionPerTick");
         ExpectNear(Entity(f40, "edge").X, 7.2, tag + "edgePoseWritten");
         ExpectNear(Entity(f40, "limit").X, 4.04, tag + "limitPoseWritten");
         ExpectNear(Entity(f40, "slow").X, 12.04, tag + "slowPoseWritten");
@@ -63,15 +63,15 @@ internal static partial class Program
         Expect(f90.Diagnostics.BoundaryPredictionCount == f60.Diagnostics.BoundaryPredictionCount, tag + "noPredictionBetweenRenewals");
         Expect(f90.Diagnostics.PoseOnlySampleCount > f40.Diagnostics.PoseOnlySampleCount, tag + "poseOnlyContinues");
 
-        Expect(f100.Diagnostics.ProcessedDueCount == 2, tag + "edgeDueProcessed");
+        Expect(f100.Diagnostics.ProcessedDueCount == 1, tag + "edgeDueProcessedOnceReplacedBySameTickSample");
         Expect(f100.Operations[0].Status == "Queued", tag + "edgeCrossSampleQueued");
         WorldEntityReadout edge100 = Entity(f100, "edge");
-        Expect(edge100.Present && !edge100.HasPlan && !edge100.HasCertificate && !edge100.HasAppointment, tag + "edgeBoundaryClearsPlan");
+        Expect(edge100.Present && edge100.HasPlan && edge100.HasCertificate && edge100.HasAppointment && edge100.Certificate.IssuedTick == 100 && edge100.Certificate.ExpiresTick == 300, tag + "edgeBoundaryReissuedSameTick");
         ExpectNear(edge100.X, 7.5, tag + "edgeCrossPublished");
         Expect(ZonesEqual(edge100.RegisteredCells, "Coarse:0:0", "Coarse:1:0"), tag + "edgeCrossRealTargetCells");
         Expect(f100.Diagnostics.RebuildCount == 1, tag + "edgeCrossRebuildsActualG");
         Expect(f100.VersionAfter == f100.VersionBefore + 1, tag + "edgeCrossPublishes");
-        Expect(HasCallback(f100, "east", 7, "edge", "Hidden", "Visible"), tag + "eastSeesCrossing");
+        Expect(HasCallback(f100, "east", 11, "edge", "Hidden", "Visible"), tag + "eastSeesCrossing");
         Expect(ZoneOf(f100, "east", "edge") == "Visible" && ZoneOf(f100, "west", "edge") == "Visible", tag + "crossZones");
         Expect(ZonesEqual(BucketOf(f100, "Coarse:1:0"), "edge"), tag + "eastBucketNewCell");
         Expect(f100.Diagnostics.RejectedDue == 0, tag + "noRejectedTickets");
@@ -84,17 +84,17 @@ internal static partial class Program
 
         Expect(Op(f140, "StageSetPosition").Status == "Queued" && Op(f140, "AbortPending").Status == "Aborted", tag + "abortOps");
         ExpectNear(Entity(f140, "batch").X, 20.0, tag + "abortNoPositionLeak");
-        Expect(f140.VersionAfter == f140.VersionBefore && f140.Callbacks.Length == 0, tag + "abortNoPublish");
+        Expect(f140.VersionAfter == f140.VersionBefore + 1 && f140.Callbacks.Length == 0, tag + "abortKeepsRegularSamplesOneVersion");
 
         WorldEntityReadout inv150 = Entity(f150, "inv");
         Expect(!inv150.HasPlan && !inv150.HasCertificate && !inv150.HasAppointment, tag + "invalidateClearsEvidence");
         ExpectNear(Entity(f150, "batch").X, 20.5, tag + "abortedMoveReplayedReal");
-        Expect(f150.VersionAfter == f150.VersionBefore, tag + "sameCellWritesNoVersion");
+        Expect(f150.VersionAfter == f150.VersionBefore + 1, tag + "sameCellWritesStillAdvanceVersion");
         WorldEntityReadout inv180 = Entity(f180, "inv");
         Expect(!inv180.HasPlan && !inv180.HasCertificate && inv180.PoseVersion > inv150.PoseVersion, tag + "postInvalidationConservativePose");
         Expect(inv180.PoseVersion == inv150.PoseVersion + 3, tag + "postInvalidationRechecks");
 
-        Expect(f200.Diagnostics.ProcessedDueCount == 3, tag + "slowDueProcessed");
+        Expect(f200.Diagnostics.ProcessedDueCount == 2, tag + "slowDueProcessed");
         WorldEntityReadout slow200 = Entity(f200, "slow");
         Expect(slow200.Certificate.IssuedTick == 200 && slow200.Certificate.ExpiresTick == 400 && slow200.AppointmentDueTick == 400, tag + "slowReissue400");
         ExpectNear(slow200.X, 12.19, tag + "slowLastSampleKept");
@@ -102,17 +102,17 @@ internal static partial class Program
 
         ExpectNear(Entity(f220, "edge").X, 7.7, tag + "edgeSampleOnPathAfterDue");
         Expect(Entity(f220, "edge").Certificate == Entity(f120, "edge").Certificate, tag + "edgePoseOnlyKeepsCertificate");
-        Expect(f220.VersionAfter == f220.VersionBefore && f220.Callbacks.Length == 0, tag + "edgePoseOnlyNoVersion");
+        Expect(f220.VersionAfter == f220.VersionBefore + 1 && f220.Callbacks.Length == 0, tag + "edgePoseOnlyStillAdvanceVersion");
         Expect(f220.Diagnostics.PoseOnlySampleCount > f200.Diagnostics.PoseOnlySampleCount, tag + "edgePoseOnlyCounter");
 
-        Expect(f270.Operations[f270.Operations.Length - 1].Status == "Rebuilt", tag + "fallbackRebuilt");
+        Expect(Op(f270, "FallbackToReference").Status == "Rebuilt", tag + "fallbackRebuilt");
         Expect(f270.Diagnostics.ProviderKind == "Reference" && driver.World.ProviderKind == DeadlineProviderKind.Reference, tag + "fallbackProviderReference");
         Expect(Entity(f270, "edge").AppointmentDueTick == 320 && Entity(f270, "wake").AppointmentDueTick == 320, tag + "fallbackPreservesDue320");
         Expect(Entity(f270, "slow").AppointmentDueTick == 400 && Entity(f270, "limit").AppointmentDueTick == 460, tag + "fallbackPreservesDue400_460");
         Expect(Entity(f270, "edge").Certificate.ExpiresTick == 320 && Entity(f270, "limit").Certificate.ExpiresTick == 460, tag + "fallbackNoCertificateDelay");
         Expect(f270.Diagnostics.RejectedDue == 0, tag + "fallbackNoWrongTicket");
 
-        Expect(f320.Diagnostics.ProcessedDueCount == 6, tag + "dueRecheckAt320");
+        Expect(f320.Diagnostics.ProcessedDueCount == 5, tag + "dueRecheckAt320");
         WorldEntityReadout edge320 = Entity(f320, "edge");
         Expect(edge320.Certificate.IssuedTick == 320 && edge320.Certificate.ExpiresTick == 520 && edge320.AppointmentDueTick == 520, tag + "edgeReissuedBoundary");
         WorldEntityReadout wake320 = Entity(f320, "wake");
