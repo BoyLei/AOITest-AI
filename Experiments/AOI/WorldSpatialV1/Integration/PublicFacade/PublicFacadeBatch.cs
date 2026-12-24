@@ -315,7 +315,21 @@ public sealed partial class DeadlineAoiHost
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
-        Dictionary<EntityHandle, SimulatedTransform> transforms = new Dictionary<EntityHandle, SimulatedTransform>();
+        // 纯位置批不改变身份、体型或朝向。按实际命令判定，混批仍从第一项开始模拟。
+        bool publishedOnly = false;
+        if (operations is List<PublicBatchOperation> batch && batch.Count > 0)
+        {
+            PublicBatchKind? kind = batch[0]?.Kind;
+            publishedOnly = kind == PublicBatchKind.SetPosition;
+            for (int i = batch.Count - 1; publishedOnly && i > 0; i--)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.BatchKind", 1);
+#endif
+                publishedOnly = batch[i]?.Kind == kind;
+            }
+        }
+        Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly ? null : new Dictionary<EntityHandle, SimulatedTransform>();
         HashSet<EntityHandle> removed = null;
         for (int i = 0; i < operations.Count; i++)
         {
@@ -323,6 +337,15 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
 #endif
             PublicBatchOperation op = operations[i];
+            if (publishedOnly)
+            {
+                if (!movement.TryGetPublished(op.Entity, out EntitySnapshot state)
+                    || !PublicCanPlace(op.Position, state.Shape, state.Orientation))
+                {
+                    return false;
+                }
+                continue;
+            }
             // 已在本批移除的旧身份不能再回退查找上一次发布的几何。
             if (removed != null && removed.Contains(op.Entity))
             {
