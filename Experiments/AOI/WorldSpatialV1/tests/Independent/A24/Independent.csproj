@@ -19,6 +19,7 @@
     <Compile Include="A24ObserverReadTests.cs" />
     <Compile Include="A24NotifyTests.cs" />
     <Compile Include="A24Suite.cs" />
+    <Compile Include="A24AtomicTests.cs" />
     <Compile Include="A24Fix1CallbackTests.cs" />
     <Compile Include="A24Fix1StagedTests.cs" />
     <Compile Include="A24Fix1OrderDisposeTests.cs" />

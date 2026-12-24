@@ -161,7 +161,7 @@ internal sealed class TestWorld : IDisposable
             TickStatus.Published => HostTickStatus.Advanced,
             TickStatus.Backwards => HostTickStatus.Backwards,
             TickStatus.Reentrant => HostTickStatus.Unchanged,
-            _ => nowTick > oldTick ? HostTickStatus.Advanced : HostTickStatus.Unchanged
+            _ => world.NowTick > oldTick ? HostTickStatus.Advanced : HostTickStatus.Unchanged
         };
         return new HostTickResult(mapped, (int)(world.ProcessedDueCount - dueBefore), 0, world.PublishedVersion);
     }

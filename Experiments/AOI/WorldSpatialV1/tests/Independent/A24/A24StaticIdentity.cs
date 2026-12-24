@@ -97,18 +97,19 @@ internal static partial class PublicFacadeSuite
             StaticRow(73, new Position(51, 0, 35), staticBox, new BakedCell(6, 4)));
 
         log.Expect(world.ImportStatic(null) == WriteStatus.InvalidInput, prefix + ".a24.static.nullRejected");
-        log.Expect(world.ImportStatic(west) == WriteStatus.Queued && world.StaticSceneCount == 1 && world.StaticEntityCount == 2, prefix + ".a24.static.importWest");
+        log.Expect(world.ImportStatic(west) == WriteStatus.Queued && world.StaticSceneCount == 0 && world.StaticEntityCount == 0 && !world.TryGetStatic(6101, 71, out _), prefix + ".a24.static.importWest");
         WriteStatus eastStatus = world.ImportStatic(east);
         if (FaultState.Has("static-dynamic"))
         {
             world.Create(999001, new Position(0, 0, 0), A24TestSupport.UnitBox);
         }
-        log.Expect(eastStatus == WriteStatus.Queued && world.StaticSceneCount == 2 && world.StaticEntityCount == 4, prefix + ".a24.static.importEast");
+        log.Expect(eastStatus == WriteStatus.Queued && world.StaticSceneCount == 0 && !world.TryGetStatic(6102, 71, out _), prefix + ".a24.static.eastUnpublished");
+        log.Expect(world.Tick(0) == TickStatus.Published && world.StaticSceneCount == 2 && world.StaticEntityCount == 4, prefix + ".a24.static.importEast");
         log.Expect(world.ImportStatic(new StaticScenePackage(6101, StaticRow(99, default, staticBox, new BakedCell(0, 0)))) == WriteStatus.Conflict &&
             world.StaticSceneCount == 2, prefix + ".a24.static.duplicateSceneConflict");
-        log.Expect(world.StaticVersion == 2 && world.PublishedVersion == versionBefore, prefix + ".a24.static.versionSeparate");
+        log.Expect(world.StaticVersion == 1 && world.PublishedVersion == versionBefore + 1, prefix + ".a24.static.versionSeparate");
         log.Expect(!world.TryFindById(999001, out _) && world.Diagnostics.DenseRowCount == 0 && world.ObserverCount == 0 &&
-            world.PublishedVersion == versionBefore, prefix + ".a24.static.noDynamicEntity");
+            world.PublishedVersion == versionBefore + 1, prefix + ".a24.static.noDynamicEntity");
 
         bool westKeyOk = world.TryGetStatic(6101, 71, out StaticKey west71);
         bool westMeshKeyOk = world.TryGetStatic(6101, 72, out StaticKey west72);
@@ -138,7 +139,8 @@ internal static partial class PublicFacadeSuite
         world.QueryStaticCells(ReadOnlySpan<BakedCell>.Empty, found);
         log.Expect(found.Count == 0, prefix + ".a24.static.queryEmptyClears");
 
-        log.Expect(world.UnloadStatic(6101) == WriteStatus.Queued && world.StaticSceneCount == 1 && world.StaticEntityCount == 2,
+        log.Expect(world.UnloadStatic(6101) == WriteStatus.Queued && world.TryGetStatic(west71, out _) && world.StaticSceneCount == 2, prefix + ".a24.static.unloadDeferred");
+        log.Expect(world.Tick(1) == TickStatus.Published && world.StaticSceneCount == 1 && world.StaticEntityCount == 2,
             prefix + ".a24.static.unloadWestOnly");
         log.Expect(!world.TryGetStatic(west71, out _) && !world.TryGetStatic(west72, out _) && !world.TryGetStatic(6101, 71, out _),
             prefix + ".a24.static.unloadedKeysGone");
@@ -146,7 +148,8 @@ internal static partial class PublicFacadeSuite
             eastView.Cells.Length == 2, prefix + ".a24.static.eastUnaffected");
         log.Expect(world.UnloadStatic(999999) == WriteStatus.InvalidInput && world.StaticSceneCount == 1, prefix + ".a24.static.unloadMissingRejected");
         StaticScenePackage westReload = new(6101, StaticRow(71, new Position(30, 0, -2), staticBox, new BakedCell(3, -1)));
-        log.Expect(world.ImportStatic(westReload) == WriteStatus.Queued && world.StaticSceneCount == 2 && world.StaticEntityCount == 3,
+        log.Expect(world.ImportStatic(westReload) == WriteStatus.Queued && world.StaticSceneCount == 1 && !world.TryGetStatic(6101, 71, out _), prefix + ".a24.static.reloadDeferred");
+        log.Expect(world.Tick(2) == TickStatus.Published && world.StaticSceneCount == 2 && world.StaticEntityCount == 3,
             prefix + ".a24.static.reimportSameScene");
         log.Expect(world.TryGetStatic(6101, 71, out StaticKey reloaded) && reloaded != west71 && !world.TryGetStatic(west71, out _) &&
             world.TryGetStatic(reloaded, out StaticObjectView reloadedView) && reloadedView.Cells.Length == 1, prefix + ".a24.static.reloadNewEpoch");
@@ -159,6 +162,7 @@ internal static partial class PublicFacadeSuite
         using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
         EntityHandle first = world.Create(811, new Position(4, 0, 4), A24TestSupport.UnitBox);
         ObserverHandle observer = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
+        world.Tick(0);
         StaticScenePackage queuedPackage = new(6201, StaticRow(81, new Position(12, 0, 4), new ShapeConfig(ShapeKind.Box, default, new Position(2, 2, 2), 0, 0), new BakedCell(1, 0)));
         int phase = 0;
         int sceneCountInside = -1;
@@ -187,15 +191,18 @@ internal static partial class PublicFacadeSuite
         };
         long versionBefore = world.PublishedVersion;
         world.Create(812, new Position(4, 0, 4), A24TestSupport.UnitBox);
+        log.Expect(phase == 0 && world.PublishedVersion == versionBefore, prefix + ".a24.static.noCallbackBeforeTrigger");
+        world.Tick(1);
         log.Expect(callStatus == WriteStatus.Queued && sceneCountInside == 0 && world.StaticSceneCount == 0 && world.StaticVersion == 0,
             prefix + ".a24.static.callbackQueuesImport");
         log.Expect(versionInside == world.PublishedVersion, prefix + ".a24.static.callbackVersionSame");
         world.Tick(world.NowTick + 1);
         log.Expect(world.StaticSceneCount == 1 && world.StaticEntityCount == 1 && world.StaticVersion == 1 &&
             world.TryGetStatic(6201, 81, out _), prefix + ".a24.static.queuedImportAppliedNextTick");
-        log.Expect(world.PublishedVersion == versionBefore + 1, prefix + ".a24.static.importNoDynamicVersion");
+        log.Expect(world.PublishedVersion == versionBefore + 2, prefix + ".a24.static.importNextVersion");
 
         world.Create(813, new Position(4, 0, 4), A24TestSupport.UnitBox);
+        world.Tick(3);
         log.Expect(callStatus == WriteStatus.Queued && sceneCountInside == 1 && world.StaticSceneCount == 1, prefix + ".a24.static.callbackQueuesUnload");
         world.Tick(world.NowTick + 1);
         log.Expect(world.StaticSceneCount == 0 && world.StaticEntityCount == 0 && world.StaticVersion == 2 && !world.TryGetStatic(6201, 81, out _),
@@ -237,6 +244,8 @@ internal static partial class PublicFacadeSuite
         EntityHandle b = CreateTracked(w1, 502, new Position(12, 0, 4), first1);
         EntityHandle c = CreateTracked(w1, 503, new Position(16, 0, 4), first1);
         log.Expect(a != default && b != default && c != default && a != b && b != c && a != c, prefix + ".a24.identity.createThree");
+        log.Expect(w1.Diagnostics.DenseRowCount == 0 && !w1.TryFindById(501, out _) && !w1.TryGetPublishedEntity(a, out _), prefix + ".a24.identity.pendingHidden");
+        log.Expect(w1.Tick(0) == TickStatus.Published, prefix + ".a24.identity.createTick");
         log.Expect(w1.Diagnostics.DenseRowCount == 3 && w1.Diagnostics.DenseTailSwapCount == 0 && w1.Diagnostics.DenseRemapFailureCount == 0, prefix + ".a24.identity.denseInitialThree");
         log.Expect(w1.Diagnostics.TryGetDenseHandle(0, out EntityHandle row0) && row0 == a &&
             w1.Diagnostics.TryGetDenseHandle(1, out EntityHandle row1) && row1 == b &&
@@ -255,6 +264,8 @@ internal static partial class PublicFacadeSuite
 
         long swapsBefore = w1.Diagnostics.DenseTailSwapCount;
         WriteStatus removeMiddle = w1.Remove(b);
+        log.Expect(w1.TryFindById(502, out EntityHandle pendingB) && pendingB == b && w1.Diagnostics.DenseRowCount == 3, prefix + ".a24.identity.removeDeferred");
+        w1.Tick(1);
         log.Expect(removeMiddle == WriteStatus.Queued && w1.Diagnostics.DenseTailSwapCount == swapsBefore + 1 &&
             w1.Diagnostics.DenseRowCount == 2, prefix + ".a24.identity.removeMiddleTailSwap");
         log.Expect(w1.Diagnostics.TryGetDenseRow(a, out HotRow aRow) && aRow.DenseIndex == 0 && aRow.Handle == a &&
@@ -269,6 +280,8 @@ internal static partial class PublicFacadeSuite
 
         long writeBase = w1.PublishedVersion;
         WriteStatus tailWrite = w1.SetPosition(c, new Position(26, 0, 4));
+        log.Expect(w1.TryGetPublishedEntity(c, out HostEntitySnapshot oldC) && oldC.X == 16, prefix + ".a24.identity.moveDeferred");
+        w1.Tick(2);
         log.Expect(tailWrite == WriteStatus.Queued && w1.PublishedVersion == writeBase + 1 &&
             w1.TryGetPublishedEntity(c, out HostEntitySnapshot cSnap) && cSnap.X == 26 &&
             A24TestSupport.CellHas(w1, new CellKey(IndexLayer.Coarse, 3, 0), c) && !A24TestSupport.CellHas(w1, cellC, c),
@@ -277,12 +290,16 @@ internal static partial class PublicFacadeSuite
             w1.Diagnostics.TryGetDenseRow(c, out HotRow cRowAfter) && cRowAfter.DenseIndex == 1 && cRowAfter.Handle == c, prefix + ".a24.identity.identityStableAfterWrite");
 
         EntityHandle d = CreateTracked(w1, 504, new Position(12, 0, 4), first1);
+        w1.Tick(3);
         log.Expect(d != default && w1.Diagnostics.DenseRowCount == 3 &&
             w1.Diagnostics.TryGetDenseHandle(2, out EntityHandle tailD) && tailD == d, prefix + ".a24.identity.addTailRow");
 
         EntityHandle oldA = a;
-        log.Expect(w1.Remove(oldA) == WriteStatus.Queued && !FindById(w1, 501, first1, out _), prefix + ".a24.identity.removeThenNotFound");
+        log.Expect(w1.Remove(oldA) == WriteStatus.Queued && w1.TryFindById(501, out EntityHandle stillOld) && stillOld == oldA, prefix + ".a24.identity.removeOldDeferred");
+        w1.Tick(4);
+        log.Expect(!FindById(w1, 501, first1, out _), prefix + ".a24.identity.removeThenNotFound");
         EntityHandle newA = CreateTracked(w1, 501, new Position(4, 0, 4), first1);
+        w1.Tick(5);
         log.Expect(newA != default && newA != oldA && newA.Generation > oldA.Generation && newA.Slot == oldA.Slot,
             prefix + ".a24.identity.respawnNewGeneration");
         log.Expect(FindById(w1, 501, first1, out EntityHandle foundNew) && foundNew == newA,
@@ -301,11 +318,13 @@ internal static partial class PublicFacadeSuite
             prefix + ".a24.identity.oldHandleNoEffectOnNew");
 
         EntityHandle w2Same = CreateTracked(w2, 501, new Position(44, 0, 4), first2);
+        w2.Tick(0);
         log.Expect(w2Same != default && w2Same.Owner == w2.Owner && w2Same.Owner != w1.Owner && w2Same != newA, prefix + ".a24.identity.sameIdOtherWorldOwnHandle");
         log.Expect(FindById(w1, 501, first1, out EntityHandle w1Lookup) && w1Lookup == newA &&
             FindById(w2, 501, first2, out EntityHandle w2Lookup) && w2Lookup == w2Same,
             prefix + ".a24.identity.sameIdScopedPerWorld");
         ObserverHandle w1Obs = w1.RegisterObserver(A24TestSupport.ViewAt(1, 0, 6, 0));
+        w1.Tick(6);
         log.Expect(!w1.TryGetPublishedEntity(w2Same, out _) && w1.GetState(w1Obs, w2Same) == Zone.NotFound &&
             w1.SetPosition(w2Same, new Position(52, 0, 4)) == WriteStatus.InvalidHandle &&
             w1.Remove(w2Same) == WriteStatus.InvalidHandle, prefix + ".a24.identity.foreignWorldHandleRejected");

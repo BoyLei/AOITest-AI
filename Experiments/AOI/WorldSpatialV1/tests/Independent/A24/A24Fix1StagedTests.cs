@@ -27,6 +27,7 @@ internal static partial class PublicFacadeSuite
         using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
         EntityHandle existing = world.Create(731, new Position(4, 0, 4), A24TestSupport.UnitBox);
         ObserverHandle observer = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
+        world.Tick(0);
         long denseBefore = world.Diagnostics.DenseRowCount;
         EntityHandle staged = default;
         WriteStatus follow = WriteStatus.Conflict;
@@ -79,7 +80,7 @@ internal static partial class PublicFacadeSuite
             insideQueued = world.Diagnostics.QueuedWriteCount;
         };
         log.Expect(world.StageSetPosition(existing, new Position(12, 0, 4)) == WriteStatus.Queued &&
-            world.CommitPending().Status == HostBatchStatus.Committed, prefix + ".a24.fix1.create.trigger");
+            world.CommitPending().Status == HostBatchStatus.Unchanged && world.Tick(1) == TickStatus.Published, prefix + ".a24.fix1.create.trigger");
         long triggerVersion = world.PublishedVersion;
         log.Expect(staged != default && follow == WriteStatus.Queued && insideVersion == triggerVersion &&
             !insideFind && insideZone == Zone.NotFound && !insideCell && !insideVisible && insidePreloadWritten == 0 &&
@@ -87,13 +88,13 @@ internal static partial class PublicFacadeSuite
         log.Expect(world.PublishedVersion == triggerVersion && !world.TryFindById(9111, out _) &&
             !world.TryGetPublishedEntity(staged, out _) && world.GetState(observer, staged) == Zone.NotFound &&
             world.Diagnostics.DenseRowCount == denseBefore && world.Diagnostics.QueuedWriteCount == 2 &&
-            world.PendingStagedCount == 0, prefix + ".a24.fix1.create.queuedPeriodInvisible");
-        log.Expect(world.StageSetPosition(staged, new Position(4, 0, 4)) == WriteStatus.Conflict,
-            prefix + ".a24.fix1.create.stageGuardWhilePending");
+            world.PendingStagedCount == 2, prefix + ".a24.fix1.create.queuedPeriodInvisible");
+        log.Expect(world.StageSetPosition(staged, new Position(12, 0, 4)) == WriteStatus.Queued && !world.TryFindById(9111, out _),
+            prefix + ".a24.fix1.create.stageJoinsNextBatch");
         long tick = world.NowTick;
         world.Tick(tick + 1);
-        log.Expect(world.PublishedVersion == triggerVersion + 2 && world.NowTick == tick + 1,
-            prefix + ".a24.fix1.create.createAndFollowupTwoVersions");
+        log.Expect(world.PublishedVersion == triggerVersion + 1 && world.NowTick == tick + 1,
+            prefix + ".a24.fix1.create.createAndFollowupOneVersion");
         bool live = world.TryFindById(9111, out EntityHandle found) && found == staged &&
             world.TryGetPublishedEntity(staged, out HostEntitySnapshot snap) && snap.X == 12 && snap.Z == 4 &&
             world.GetState(observer, staged) == Zone.Hidden &&
@@ -103,9 +104,7 @@ internal static partial class PublicFacadeSuite
         log.Expect(world.Diagnostics.DenseRowCount == denseBefore + 1 &&
             world.Diagnostics.TryGetDenseRow(staged, out HotRow stagedRow) && stagedRow.Handle == staged &&
             world.Diagnostics.DenseRemapFailureCount == 0, prefix + ".a24.fix1.create.denseRowAppended");
-        bool orderOk = versions.Count == 3 && versions[0] == triggerVersion && versions[1] == triggerVersion + 1 &&
-            versions[2] == triggerVersion + 2 && stagedZones.Count == 2 && stagedZones[0] == Zone.Visible &&
-            stagedZones[1] == Zone.Hidden;
+        bool orderOk = versions.Count == 1 && versions[0] == triggerVersion && stagedZones.Count == 0;
         log.Expect(orderOk, prefix + ".a24.fix1.create.callbackOrderConsistent");
     }
 
@@ -114,6 +113,7 @@ internal static partial class PublicFacadeSuite
         using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
         EntityHandle entity = world.Create(741, new Position(4, 0, 4), A24TestSupport.UnitBox);
         ObserverHandle observer = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
+        world.Tick(0);
         EntityHandle staged = default;
         WriteStatus firstWrite = WriteStatus.Conflict;
         WriteStatus afterAbortWrite = WriteStatus.Conflict;
@@ -141,7 +141,7 @@ internal static partial class PublicFacadeSuite
         };
         long before = world.PublishedVersion;
         log.Expect(world.StageSetPosition(entity, new Position(12, 0, 4)) == WriteStatus.Queued &&
-            world.CommitPending().Status == HostBatchStatus.Committed && world.PublishedVersion == before + 1,
+            world.CommitPending().Status == HostBatchStatus.Unchanged && world.Tick(1) == TickStatus.Published && world.PublishedVersion == before + 1,
             prefix + ".a24.fix1.abort.trigger");
         log.Expect(staged != default && firstWrite == WriteStatus.Queued && afterAbortWrite == WriteStatus.InvalidHandle &&
             queuedAfterAbort == 0 && stateAfterAbort == Zone.NotFound && versionInside == before + 1,
@@ -163,6 +163,7 @@ internal static partial class PublicFacadeSuite
         using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
         EntityHandle existing = world.Create(751, new Position(12, 0, 4), A24TestSupport.UnitBox);
         ObserverHandle observer = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
+        world.Tick(0);
         int denseBefore = world.Diagnostics.DenseRowCount;
         EntityHandle s1 = default;
         EntityHandle s2 = default;
@@ -208,7 +209,7 @@ internal static partial class PublicFacadeSuite
                 A24TestSupport.CellHas(world, new CellKey(IndexLayer.Coarse, 0, 0), s2);
         };
         log.Expect(world.StageSetPosition(existing, new Position(4, 0, 4)) == WriteStatus.Queued &&
-            world.CommitPending().Status == HostBatchStatus.Committed, prefix + ".a24.fix1.multi.trigger");
+            world.CommitPending().Status == HostBatchStatus.Unchanged && world.Tick(1) == TickStatus.Published, prefix + ".a24.fix1.multi.trigger");
         long triggerVersion = world.PublishedVersion;
         log.Expect(s1 != default && s2 != default && s3 != default && s1 != s2 && s2 != s3 &&
             duplicateStaged == default && duplicateCommitted == default && invalidPosition == default && invalidShape == default,
@@ -218,7 +219,7 @@ internal static partial class PublicFacadeSuite
         log.Expect(!world.TryFindById(9201, out _) && !world.TryFindById(9204, out _) && !world.TryFindById(9205, out _) &&
             !world.TryFindById(9202, out _) && !world.TryFindById(9203, out _) &&
             world.Diagnostics.DenseRowCount == denseBefore && world.Diagnostics.QueuedWriteCount == 3 &&
-            world.PendingStagedCount == 0, prefix + ".a24.fix1.create.invalidAndDuplicateNoPending");
+            world.PendingStagedCount == 3, prefix + ".a24.fix1.create.invalidAndDuplicateNoPending");
         world.Tick(world.NowTick + 1);
         log.Expect(world.PublishedVersion == triggerVersion + 1, prefix + ".a24.fix1.create.multiOneVersion");
         bool allLive = world.TryFindById(9201, out EntityHandle f1) && f1 == s1 &&

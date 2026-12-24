@@ -22,21 +22,28 @@ internal static partial class PublicFacadeSuite
         using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
         log.Expect(world.ObserverCount == 0, prefix + ".a24.e04.initialNoObserver");
         EntityHandle first = world.Create(821, new Position(4, 0, 4), A24TestSupport.UnitBox);
+        log.Expect(world.Diagnostics.DenseRowCount == 0 && !world.TryFindById(821, out _), prefix + ".a24.e04.entityDeferred");
+        world.Tick(0);
         log.Expect(first != default && world.ObserverCount == 0 && world.Diagnostics.DenseRowCount == 1, prefix + ".a24.e04.entityDoesNotCreateObserver");
         ObserverHandle main = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
         ObserverHandle aux = world.RegisterObserver(A24TestSupport.ViewAt(1, 0, 6, 0));
+        log.Expect(world.ObserverCount == 0 && world.GetVisible(main, Span<EntityHandle>.Empty).Status == ReadStatus.InvalidObserver, prefix + ".a24.e04.observerReservedHidden");
+        world.Tick(1);
         log.Expect(main != default && aux != default && main != aux && world.ObserverCount == 2, prefix + ".a24.e04.registerTwoIndependent");
         log.Expect(world.TryFindById(821, out EntityHandle stillFirst) && stillFirst == first && world.Diagnostics.DenseRowCount == 1 &&
             world.ObserverCount == 2, prefix + ".a24.e04.observerDoesNotCreateEntity");
         EntityHandle second = world.Create(822, new Position(12, 0, 4), A24TestSupport.UnitBox);
         EntityHandle hidden = world.Create(823, new Position(20, 0, 4), A24TestSupport.UnitBox);
+        world.Tick(2);
         A24TestSupport.CheckZone(world, main, first, Zone.Visible, log, prefix + ".a24.e04.mainFirstVisible");
         A24TestSupport.CheckZone(world, main, second, Zone.Hidden, log, prefix + ".a24.e04.mainSecondHidden");
         A24TestSupport.CheckZone(world, aux, first, Zone.Hidden, log, prefix + ".a24.e04.auxFirstHidden");
         A24TestSupport.CheckZone(world, aux, second, Zone.Visible, log, prefix + ".a24.e04.auxSecondVisible");
         long versionBeforeUpdate = world.PublishedVersion;
         WriteStatus updateAux = world.UpdateObserver(aux, A24TestSupport.ViewAt(2, 0, 6, 0));
-        log.Expect(updateAux == WriteStatus.Queued && world.ObserverCount == 2 && world.PublishedVersion == versionBeforeUpdate &&
+        log.Expect(world.GetState(aux, second) == Zone.Visible && world.GetState(aux, hidden) == Zone.Hidden, prefix + ".a24.e04.oldViewUntilTick");
+        world.Tick(3);
+        log.Expect(updateAux == WriteStatus.Queued && world.ObserverCount == 2 && world.PublishedVersion == versionBeforeUpdate + 1 &&
             world.GetState(main, first) == Zone.Visible && world.GetState(main, second) == Zone.Hidden &&
             world.GetState(aux, second) == Zone.Hidden && world.GetState(aux, hidden) == Zone.Visible,
             prefix + ".a24.e04.updateOneIsolated");
@@ -45,7 +52,9 @@ internal static partial class PublicFacadeSuite
 
         long versionBeforeRemoveObs = world.PublishedVersion;
         WriteStatus removeAux = world.RemoveObserver(aux);
-        log.Expect(removeAux == WriteStatus.Queued && world.ObserverCount == 1 && world.PublishedVersion == versionBeforeRemoveObs,
+        log.Expect(world.ObserverCount == 2 && world.GetState(aux, hidden) == Zone.Visible, prefix + ".a24.e04.removedViewStillCommitted");
+        world.Tick(4);
+        log.Expect(removeAux == WriteStatus.Queued && world.ObserverCount == 1 && world.PublishedVersion == versionBeforeRemoveObs + 1,
             prefix + ".a24.e04.removeObserverCountAndVersion");
         log.Expect(world.GetState(aux, first) == Zone.NotFound && world.GetState(aux, hidden) == Zone.NotFound &&
             world.GetVisible(aux, Span<EntityHandle>.Empty).Status == ReadStatus.InvalidObserver &&
@@ -53,10 +62,12 @@ internal static partial class PublicFacadeSuite
         log.Expect(world.TryGetPublishedEntity(first, out _) && A24TestSupport.CellHas(world, new CellKey(IndexLayer.Coarse, 0, 0), first),
             prefix + ".a24.e04.observerRemoveKeepsEntity");
         ObserverHandle replacement = world.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
+        world.Tick(5);
         log.Expect(replacement != default && replacement != aux && world.ObserverCount == 2 &&
             world.GetState(aux, first) == Zone.NotFound && world.GetState(replacement, first) == Zone.Visible &&
             world.GetState(main, first) == Zone.Visible, prefix + ".a24.e04.newObserverAfterRemoveIsolated");
         WriteStatus removeEntity = world.Remove(first);
+        world.Tick(6);
         log.Expect(removeEntity == WriteStatus.Queued && world.ObserverCount == 2 &&
             world.GetState(main, first) == Zone.NotFound && world.GetState(replacement, first) == Zone.NotFound &&
             !A24TestSupport.CellHas(world, new CellKey(IndexLayer.Coarse, 0, 0), first) &&
@@ -89,6 +100,8 @@ internal static partial class PublicFacadeSuite
         EntityHandle hiddenEntity = world.Create(834, new Position(60, 0, 19), A24TestSupport.UnitBox);
         ObserverHandle observer = world.RegisterObserver(new ViewSpec(new ViewRect(24, 16, 39.999, 23.999), new ViewRect(40, 16, 47.999, 23.999)));
         ObserverHandle emptyObserver = world.RegisterObserver(new ViewSpec(new ViewRect(72, 72, 79.999, 79.999), new ViewRect(80, 72, 87.999, 79.999)));
+        log.Expect(world.GetState(observer, visibleA) == Zone.NotFound, prefix + ".a24.e05.prepublishHidden");
+        world.Tick(0);
         log.Expect(visibleA != default && visibleB != default && preloadEntity != default && hiddenEntity != default &&
             observer != default && emptyObserver != default, prefix + ".a24.e05.setup");
         log.Expect(world.GetState(observer, visibleA) == Zone.Visible && world.GetState(observer, visibleB) == Zone.Visible &&
@@ -177,6 +190,8 @@ internal static partial class PublicFacadeSuite
 
         long removeVersionBefore = world.PublishedVersion;
         WriteStatus removeStatus = world.Remove(visibleA);
+        log.Expect(world.GetState(observer, visibleA) == Zone.Visible && world.PublishedVersion == removeVersionBefore, prefix + ".a24.e05.oldBeforeRemoveTick");
+        world.Tick(1);
         log.Expect(removeStatus == WriteStatus.Queued && world.PublishedVersion == removeVersionBefore + 1 &&
             world.GetState(observer, visibleA) == Zone.NotFound, prefix + ".a24.e05.removeUpdatesState");
         EntityHandle[] afterRemove = new[] { sentinel };

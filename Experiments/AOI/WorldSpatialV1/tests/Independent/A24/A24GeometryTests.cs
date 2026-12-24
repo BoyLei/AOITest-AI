@@ -29,6 +29,8 @@ internal static partial class PublicFacadeSuite
         log.Expect(A24TestSupport.SameCells(initialTruth, new[] { new CellKey(IndexLayer.Coarse, 3, -1), new CellKey(IndexLayer.Coarse, 3, 0) }),
             prefix + ".a24.geom.initialTruth");
         EntityHandle entity = host.Add(661, basePosition, offsetBox);
+        log.Expect(!host.TryGetPublishedEntity(entity, out _), prefix + ".a24.geom.createUnpublished");
+        host.Tick(0);
         log.Expect(entity != default && host.PublishedVersion == 1, prefix + ".a24.geom.create");
         bool initialSnap = host.TryGetPublishedEntity(entity, out HostEntitySnapshot snap0) && snap0.X == 20 &&
             A24TestSupport.SameCells(snap0.RegisteredCells, initialTruth) && snap0.PoseVersion > 0 && snap0.ShapeVersion > 0;
@@ -39,6 +41,7 @@ internal static partial class PublicFacadeSuite
         ObserverHandle oldCell = host.RegisterObserver(A24TestSupport.ViewAt(3, 0, 6, 0));
         ObserverHandle extra = host.RegisterObserver(A24TestSupport.ViewAt(2, -1, 6, 0));
         ObserverHandle far = host.RegisterObserver(A24TestSupport.ViewAt(5, 5, 6, 5));
+        host.Tick(1);
         log.Expect(host.ObserverCount == 5 && west != default && after != default && oldCell != default && extra != default && far != default,
             prefix + ".a24.geom.observers");
         A24TestSupport.CheckZone(host, west, entity, Zone.Hidden, log, prefix + ".a24.geom.baselineWestHidden");
@@ -49,13 +52,15 @@ internal static partial class PublicFacadeSuite
         host.ClearPublishedBatches();
         BakedCell[] westCoverage = new[] { StaticBC(0, 0), StaticBC(1, 0) };
         host.UpdateLayerCoverage(entity, westCoverage);
-        log.Expect(host.PublishedVersion == 2 && host.PublishedBatches.Count == 2, prefix + ".a24.geom.explicitSetup");
+        log.Expect(host.PublishedVersion == 2 && host.PublishedBatches.Count == 0, prefix + ".a24.geom.coverageUnpublished");
+        host.Tick(2);
+        log.Expect(host.PublishedVersion == 3 && host.PublishedBatches.Count == 2, prefix + ".a24.geom.explicitSetup");
         A24TestSupport.CheckZone(host, west, entity, Zone.Visible, log, prefix + ".a24.geom.explicitWestVisible");
         A24TestSupport.CheckZone(host, after, entity, Zone.Hidden, log, prefix + ".a24.geom.explicitAfterHidden");
         A24TestSupport.CheckZone(host, oldCell, entity, Zone.Hidden, log, prefix + ".a24.geom.explicitOldHidden");
-        log.Expect(A24TestSupport.BatchExact(host, west, 2, entity, Zone.Hidden, Zone.Visible) &&
-            A24TestSupport.BatchExact(host, oldCell, 2, entity, Zone.Visible, Zone.Hidden) &&
-            A24TestSupport.FindBatch(host, after, 2) == null && A24TestSupport.FindBatch(host, far, 2) == null, prefix + ".a24.geom.explicitBatches");
+        log.Expect(A24TestSupport.BatchExact(host, west, 3, entity, Zone.Hidden, Zone.Visible) &&
+            A24TestSupport.BatchExact(host, oldCell, 3, entity, Zone.Visible, Zone.Hidden) &&
+            A24TestSupport.FindBatch(host, after, 3) == null && A24TestSupport.FindBatch(host, far, 3) == null, prefix + ".a24.geom.explicitBatches");
         log.Expect(host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage explicitCoverage) && explicitCoverage != null &&
             explicitCoverage.Layer == IndexLayer.Coarse && explicitCoverage.IsComplete &&
             A24TestSupport.SameCells(explicitCoverage.Cells.ToArray(), new[] { new CellKey(IndexLayer.Coarse, 0, 0), new CellKey(IndexLayer.Coarse, 1, 0) }),
@@ -69,6 +74,7 @@ internal static partial class PublicFacadeSuite
         CellKey[] rotatedTruth = A24TestSupport.FatBoxCells(basePosition, yaw, offsetBox, 8.0, 0.25, IndexLayer.Coarse);
         log.Expect(A24TestSupport.SameCells(rotatedTruth, new[] { new CellKey(IndexLayer.Coarse, 2, -2) }), prefix + ".a24.geom.rotatedTruth");
         WriteStatus orientStatus = host.SetOrientation(entity, yaw);
+        host.Tick(3);
         log.Expect(orientStatus == WriteStatus.Queued && host.PublishedVersion == orientBase + 1, prefix + ".a24.geom.orientAccepted");
         bool orientSnap = host.TryGetPublishedEntity(entity, out HostEntitySnapshot snap1) && snap1.PoseVersion > poseBefore &&
             snap1.ShapeVersion == shapeBefore && snap1.Orientation == yaw && A24TestSupport.SameCells(snap1.RegisteredCells, rotatedTruth) &&
@@ -101,6 +107,7 @@ internal static partial class PublicFacadeSuite
             host.TryGetObserverZone(after, entity, out Zone afterEvalZone) && afterEvalZone == Zone.Visible, prefix + ".a24.geom.orientPrecisionNoRewrite");
 
         WriteStatus motionStatus = host.SetMotion(entity, A24TestSupport.LinearPlan(1, 0, 1000, 5));
+        host.Tick(4);
         log.Expect(motionStatus == WriteStatus.Queued && host.TryGetAppointment(entity, out EntityAppointment planApp) && planApp.Ticket.IsIssued &&
             host.TryGetCertificate(entity, out _), prefix + ".a24.geom.shapePlanArmed");
         long afterMotionVersion = host.PublishedVersion;
@@ -110,6 +117,7 @@ internal static partial class PublicFacadeSuite
         log.Expect(A24TestSupport.SameCells(shapeTruth, new[] { new CellKey(IndexLayer.Coarse, 2, -2), new CellKey(IndexLayer.Coarse, 2, -1) }),
             prefix + ".a24.geom.shapeTruth");
         WriteStatus shapeStatus = host.SetShape(entity, grown);
+        host.Tick(5);
         log.Expect(shapeStatus == WriteStatus.Queued && host.PublishedVersion == afterMotionVersion + 1, prefix + ".a24.geom.shapeAccepted");
         bool shapeSnap = host.TryGetPublishedEntity(entity, out HostEntitySnapshot snap2) && snap2.ShapeVersion > shapeBefore &&
             snap2.PoseVersion == snap1.PoseVersion && snap2.Orientation == yaw &&
@@ -128,14 +136,17 @@ internal static partial class PublicFacadeSuite
 
         host.ClearPublishedBatches();
         WriteStatus secondPlan = host.SetMotion(entity, A24TestSupport.LinearPlan(1, 0, 1000, 6));
+        host.Tick(6);
         EntityAppointment app2 = default;
         log.Expect(secondPlan == WriteStatus.Queued && host.TryGetAppointment(entity, out app2) && app2.Ticket.IsIssued,
             prefix + ".a24.geom.invalidatePlanArmed");
         long dueTick = app2.DueTick;
         host.UpdateLayerCoverage(entity, westCoverage);
+        host.Tick(7);
         long explicitVersion = host.PublishedVersion;
         host.ClearPublishedBatches();
         WriteStatus invalidateStatus = host.InvalidateMotion(entity);
+        host.Tick(8);
         log.Expect(invalidateStatus == WriteStatus.Queued && host.PublishedVersion == explicitVersion + 1, prefix + ".a24.geom.invalidateAccepted");
         bool invalidSnap = host.TryGetPublishedEntity(entity, out HostEntitySnapshot snap3) && !snap3.HasPlan &&
             snap3.PoseVersion == snap2.PoseVersion && snap3.ShapeVersion == snap2.ShapeVersion &&
@@ -177,6 +188,7 @@ internal static partial class PublicFacadeSuite
     {
         using TestWorld host = A24TestSupport.NewTestWorld(provider, fine: 2, coarse: 1, ratio: 2);
         EntityHandle entity = host.Add(671, new Position(4, 0, 4), A24TestSupport.UnitBox);
+        host.Tick(0);
         log.Expect(host.TryGetDynamicRoute(entity, out DynamicRoute route) && route == DynamicRoute.Fine, prefix + ".a24.a16.routeFine");
         bool baseCoarse = host.TryGetPublishedEntity(entity, out HostEntitySnapshot snap) && snap.RegisteredCells.Length == 1 && snap.RegisteredCells[0].Layer == IndexLayer.Coarse &&
             snap.RegisteredCells[0].X == 0 && snap.RegisteredCells[0].Z == 0;
@@ -186,6 +198,7 @@ internal static partial class PublicFacadeSuite
             A24TestSupport.SameCells(coverage.Cells.ToArray(), new[] { new CellKey(IndexLayer.Coarse, 0, 0) }) &&
             coverage.RegistrationVersion == host.PublishedVersion, prefix + ".a24.a16.coverageLayerCoarse");
         ObserverHandle observer = host.RegisterObserver(A24TestSupport.ViewAt(0, 0, 6, 0));
+        host.Tick(1);
         A24TestSupport.CheckZone(host, observer, entity, Zone.Visible, log, prefix + ".a24.a16.observerVisible");
         CellKey coarseCell = new(IndexLayer.Coarse, 0, 0);
         CellKey wrongLayerCell = new(IndexLayer.Fine, 0, 0);
@@ -201,6 +214,7 @@ internal static partial class PublicFacadeSuite
 
         BakedCell[] westCoverage = new[] { StaticBC(-2, 0), StaticBC(-1, 0) };
         host.UpdateLayerCoverage(entity, westCoverage);
+        host.Tick(2);
         bool explicitCoverageOk = host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage explicitCoverage) && explicitCoverage != null &&
             explicitCoverage.Layer == IndexLayer.Coarse && explicitCoverage.IsComplete && explicitCoverage.CellCount == 2 &&
             A24TestSupport.SameCells(explicitCoverage.Cells.ToArray(), new[] { new CellKey(IndexLayer.Coarse, -2, 0), new CellKey(IndexLayer.Coarse, -1, 0) });
@@ -231,6 +245,7 @@ internal static partial class PublicFacadeSuite
         }
         EntityHandle entity = world.Create(781, new Position(20, 0, 4), A24TestSupport.UnitBox);
         log.Expect(entity != default && world.SetMotion(entity, A24TestSupport.LinearPlan(1, 0, 1000, 3)) == WriteStatus.Queued, prefix + ".a24.e07.planSetup");
+        world.Tick(0);
         bool appBefore = world.TryGetAppointment(entity, out EntityAppointment appointment) && appointment.Ticket.IsIssued &&
             appointment.MotionRevision == 3;
         long dueTick = appointment.DueTick;

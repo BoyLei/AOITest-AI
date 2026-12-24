@@ -28,7 +28,21 @@ internal static class Program
             string prefix = provider == DeadlineProviderKind.Reference ? "ref" : "fish";
             try
             {
-                RunProvider(provider, prefix, log);
+                if (args.Length > 1)
+                {
+                    if (args[1] == "layer")
+                    {
+                        TestLayerCoverageAndBatches(provider, prefix, log);
+                    }
+                    else
+                    {
+                        PublicFacadeSuite.RunBlock(args[1], provider, prefix, log);
+                    }
+                }
+                else
+                {
+                    RunProvider(provider, prefix, log);
+                }
             }
             catch (Exception error)
             {
@@ -327,6 +341,23 @@ internal static class Program
         return members.Contains(entity);
     }
 
+    /// <summary>按独立真值读本夹具所有可能被影响的格；该单实体夹具中格必须完整为一柄或空。</summary>
+    private static bool PublishedBucketsMatch(TestWorld host, EntityHandle entity, CellKey[] expected, CellKey[] affected, long version)
+    {
+        HashSet<CellKey> expectedSet = new(expected);
+        foreach (CellKey cell in affected)
+        {
+            List<EntityHandle> members = ReadPublishedCell(host, cell, out ReadCount count);
+            int size = expectedSet.Contains(cell) ? 1 : 0;
+            if (count.Status != ReadStatus.Complete || count.Required != size || count.Written != size ||
+                count.Version != version || members.Count != size || (size == 1 && members[0] != entity))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void CheckZone(TestWorld host, ObserverHandle observer, EntityHandle entity, Zone expected, CheckLog log, string id)
     {
         bool ok = host.TryGetObserverZone(observer, entity, out Zone zone) && zone == expected;
@@ -426,6 +457,7 @@ internal static class Program
         ObserverHandle east = host.RegisterObserver(View(1, 0, 0, 0));
         ObserverHandle far = host.RegisterObserver(View(5, 5, 6, 5));
         log.Expect(west != default && east != default && far != default && west != east && east != far, prefix + ".observer.register");
+        host.Tick(0);
         log.Expect(host.ObserverCount == 3 && host.PublishedBatches.Count == 0, prefix + ".observer.silentBaseline");
 
         EntityHandle entity = host.Add(1, new Position(4, 0, 4), boxUnit);
@@ -433,7 +465,8 @@ internal static class Program
         CellKey c1 = new(IndexLayer.Coarse, 1, 0);
         CellKey[] expectedAddCells = TruthOracle.BoxCells(new Position(4, 0, 4), 1, 1, 8, IndexLayer.Coarse);
         log.Expect(entity != default, prefix + ".add.handle");
-        log.Expect(host.PublishedVersion == 1, prefix + ".add.version");
+        host.Tick(1);
+        log.Expect(host.PublishedVersion == 2, prefix + ".add.version");
         HostEntitySnapshot addSnap = default;
         bool snapOk = host.TryGetPublishedEntity(entity, out addSnap) && addSnap.X == 4 && addSnap.Y == 0 && addSnap.Z == 4 &&
             addSnap.PoseVersion > 0 && addSnap.ShapeVersion > 0;
@@ -446,48 +479,53 @@ internal static class Program
         CheckZone(host, west, entity, Zone.Visible, log, prefix + ".add.westVisible");
         CheckZone(host, east, entity, Zone.Preload, log, prefix + ".add.eastPreload");
         CheckZone(host, far, entity, Zone.Hidden, log, prefix + ".add.farHidden");
-        CheckBatchExact(host, west, 1, entity, Zone.Hidden, Zone.Visible, log, prefix + ".add.westBatch");
-        CheckBatchExact(host, east, 1, entity, Zone.Hidden, Zone.Preload, log, prefix + ".add.eastBatch");
-        log.Expect(FindBatch(host, far, 1) == null && host.PublishedBatches.Count == 2, prefix + ".add.unrelatedNoBatch");
+        CheckBatchExact(host, west, 2, entity, Zone.Hidden, Zone.Visible, log, prefix + ".add.westBatch");
+        CheckBatchExact(host, east, 2, entity, Zone.Hidden, Zone.Preload, log, prefix + ".add.eastBatch");
+        log.Expect(FindBatch(host, far, 2) == null && host.PublishedBatches.Count == 2, prefix + ".add.unrelatedNoBatch");
         log.Expect(host.PublishedBatches.Count > 0 && host.PublishedBatches[0].Changes != null, prefix + ".publish.copyArrayPresent");
 
         long predictionBefore = host.BoundaryPredictionCount;
         log.Expect(host.SetMotion(entity, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".motion.set");
-        long due200 = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 5, 8, 1000, 0, 1000, 200, 200);
-        log.Expect(due200 == 200, prefix + ".truth.due200");
-        CheckAppointment(host, entity, due200, 1, log, prefix + ".motion.appointment");
-        CheckCertificate(host, entity, due200, log, prefix + ".motion.certificate");
-        log.Expect(host.BoundaryPredictionCount > predictionBefore && host.PublishedVersion == 1 && host.PublishedBatches.Count == 2, prefix + ".motion.predictionNoMembership");
-        log.Expect(host.Tick(50).Status == HostTickStatus.Advanced && host.NowTick == 50, prefix + ".tick.advance50");
+        host.Tick(2);
+        long due202 = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 5, 8, 1000, 2, 1000, 200, 200);
+        log.Expect(due202 == 202, prefix + ".truth.due202");
+        CheckAppointment(host, entity, due202, 1, log, prefix + ".motion.appointment");
+        CheckCertificate(host, entity, due202, log, prefix + ".motion.certificate");
+        log.Expect(host.BoundaryPredictionCount > predictionBefore && host.PublishedVersion == 3 && host.PublishedBatches.Count == 2, prefix + ".motion.predictionNoMembership");
+        log.Expect(host.Tick(50).Status == HostTickStatus.Advanced && host.NowTick == 50 && host.ProcessedDueCount == 0, prefix + ".tick.advance50");
         long poseOnlyBefore = host.PoseOnlySampleCount;
         long boundaryBeforePose = host.BoundaryPredictionCount;
         log.Expect(host.SetPosition(entity, new Position(4.25, 0, 4)) == WriteStatus.Queued, prefix + ".poseWithinWindow.write");
+        host.Tick(52);
         log.Expect(host.PoseOnlySampleCount == poseOnlyBefore + 1 && host.BoundaryPredictionCount == boundaryBeforePose, prefix + ".poseWithinWindow.scalar");
-        log.Expect(host.PublishedVersion == 1 && host.PublishedBatches.Count == 2, prefix + ".poseWithinWindow.noPublish");
+        log.Expect(host.PublishedVersion == 4 && host.PublishedBatches.Count == 2, prefix + ".poseWithinWindow.noGridCallback");
         log.Expect(PublishedPosition(host, entity) == new Position(4.25, 0, 4), prefix + ".poseWithinWindow.publishedPosition");
-        bool keptTicket = host.TryGetAppointment(entity, out EntityAppointment originalApp) && originalApp.DueTick == 200 && originalApp.MotionRevision == 1;
+        bool keptTicket = host.TryGetAppointment(entity, out EntityAppointment originalApp) && originalApp.DueTick == 202 && originalApp.MotionRevision == 1;
         log.Expect(keptTicket, prefix + ".poseWithinWindow.ticketKept");
         log.Expect(host.SetMotion(entity, Plan(2, 0, 1000, 2)) == WriteStatus.Queued, prefix + ".motion.reschedule");
-        long due250 = TruthOracle.ExpectedDueX(new Position(4.25, 0, 4), 0.5, 2, 8, 1000, 50, 1000, 200, 200);
-        log.Expect(due250 == 250, prefix + ".truth.due250");
-        CheckAppointment(host, entity, due250, 2, log, prefix + ".motion.rescheduleAppointment");
-        CheckCertificate(host, entity, due250, log, prefix + ".motion.rescheduleCertificate");
+        host.Tick(53);
+        long due253 = TruthOracle.ExpectedDueX(new Position(4.25, 0, 4), 0.5, 2, 8, 1000, 53, 1000, 200, 200);
+        log.Expect(due253 == 253, prefix + ".truth.due253");
+        CheckAppointment(host, entity, due253, 2, log, prefix + ".motion.rescheduleAppointment");
+        CheckCertificate(host, entity, due253, log, prefix + ".motion.rescheduleCertificate");
         log.Expect(host.Tick(249).ProcessedDue == 0, prefix + ".tick.beforeRescheduleDue");
-        HostTickResult at250 = host.Tick(250);
+        HostTickResult at250 = host.Tick(253);
         log.Expect(at250.Status == HostTickStatus.Advanced && at250.ProcessedDue == 1 && host.ProcessedDueCount == 1, prefix + ".tick.rescheduleDue");
-        HostTickResult duplicate = host.Tick(250);
+        HostTickResult duplicate = host.Tick(253);
         log.Expect(duplicate.Status == HostTickStatus.Unchanged && duplicate.ProcessedDue == 0 && host.ProcessedDueCount == 1, prefix + ".tick.duplicateNoRedeliver");
 
         host.ClearPublishedBatches();
+        long moveBase = host.PublishedVersion;
         Position target = new(12, 0, 4);
         log.Expect(MovePosition(host, entity, target) == WriteStatus.Queued, prefix + ".observer.moveStatus");
+        host.Tick(254);
         log.Expect(PublishedPosition(host, entity) == target, prefix + ".observer.targetPosition");
         CellKey[] movedCells = ObservedPublishedCells(host, entity);
         log.Expect(ContainsCell(movedCells, c1) && !ContainsCell(movedCells, c0), prefix + ".observer.publishedCells");
-        log.Expect(host.PublishedVersion == 2, prefix + ".observer.moveVersion");
-        PublishedObserverBatch westMoved = FindBatch(host, west, 2);
-        PublishedObserverBatch eastMoved = FindBatch(host, east, 2);
-        log.Expect(westMoved != null && eastMoved != null && FindBatch(host, far, 2) == null && host.PublishedBatches.Count == 2, prefix + ".observer.moveBatches");
+        log.Expect(host.PublishedVersion == moveBase + 1, prefix + ".observer.moveVersion");
+        PublishedObserverBatch westMoved = FindBatch(host, west, moveBase + 1);
+        PublishedObserverBatch eastMoved = FindBatch(host, east, moveBase + 1);
+        log.Expect(westMoved != null && eastMoved != null && FindBatch(host, far, moveBase + 1) == null && host.PublishedBatches.Count == 2, prefix + ".observer.moveBatches");
         if (westMoved != null)
         {
             log.Expect(ObservedBatchVersion(host, westMoved) == host.PublishedVersion, prefix + ".observer.batchVersion");
@@ -496,8 +534,8 @@ internal static class Program
         {
             log.Expect(false, prefix + ".observer.batchVersion");
         }
-        CheckBatchExact(host, west, 2, entity, Zone.Visible, Zone.Preload, log, prefix + ".observer.westBatch");
-        CheckBatchExact(host, east, 2, entity, Zone.Preload, Zone.Visible, log, prefix + ".observer.eastBatch");
+        CheckBatchExact(host, west, moveBase + 1, entity, Zone.Visible, Zone.Preload, log, prefix + ".observer.westBatch");
+        CheckBatchExact(host, east, moveBase + 1, entity, Zone.Preload, Zone.Visible, log, prefix + ".observer.eastBatch");
         CheckZone(host, west, entity, Zone.Preload, log, prefix + ".observer.westZone");
         CheckZone(host, east, entity, Zone.Visible, log, prefix + ".observer.eastZone");
         log.Expect(CellContains(host, c1, entity) && !CellContains(host, c0, entity), prefix + ".observer.movePublishedMembership");
@@ -505,14 +543,16 @@ internal static class Program
         host.ClearPublishedBatches();
         long versionBeforeUpdate = host.PublishedVersion;
         log.Expect(host.UpdateObserver(west, View(1, 0, 0, 0)) == WriteStatus.Queued, prefix + ".updateObserver.status");
-        log.Expect(host.PublishedVersion == versionBeforeUpdate, prefix + ".updateObserver.noWorldVersion");
+        host.Tick(255);
+        log.Expect(host.PublishedVersion == versionBeforeUpdate + 1, prefix + ".updateObserver.noWorldVersion");
         CheckZone(host, west, entity, Zone.Visible, log, prefix + ".updateObserver.westVisible");
         CheckBatchExact(host, west, host.PublishedVersion, entity, Zone.Preload, Zone.Visible, log, prefix + ".updateObserver.westBatch");
         log.Expect(FindBatch(host, east, host.PublishedVersion) == null && host.PublishedBatches.Count == 1, prefix + ".updateObserver.onlyWest");
 
         host.ClearPublishedBatches();
         log.Expect(host.SetPosition(entity, new Position(4, 0, 4)) == WriteStatus.Queued, prefix + ".observer.returnMove");
-        log.Expect(host.PublishedVersion == versionBeforeUpdate + 1, prefix + ".observer.returnVersion");
+        host.Tick(256);
+        log.Expect(host.PublishedVersion == versionBeforeUpdate + 2, prefix + ".observer.returnVersion");
         CheckZone(host, west, entity, Zone.Preload, log, prefix + ".observer.returnWestZone");
         CheckZone(host, east, entity, Zone.Preload, log, prefix + ".observer.returnEastZone");
         CheckBatchExact(host, west, host.PublishedVersion, entity, Zone.Visible, Zone.Preload, log, prefix + ".observer.returnWestBatch");
@@ -541,6 +581,7 @@ internal static class Program
             log.Expect(jia != default && yi != default && jia != yi, prefix + ".schedule.addEntities");
             log.Expect(host.SetMotion(jia, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".schedule.jiaPlan");
             log.Expect(host.SetMotion(yi, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".schedule.yiPlan");
+            host.Tick(0);
             long jia80 = TruthOracle.ExpectedDueX(new Position(7.1, 0, 4), 0.5, 5, 8, 1000, 0, 1000, 200, 200);
             long yi200 = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 0, 1000, 200, 200);
             log.Expect(jia80 == 80 && yi200 == 200, prefix + ".schedule.truth80_200");
@@ -558,6 +599,7 @@ internal static class Program
             CheckAppointment(host, jia, jia160, 1, log, prefix + ".schedule.jiaReissued160");
             log.Expect(host.TryGetAppointment(jia, out EntityAppointment jiaAfter80), prefix + ".schedule.jiaAfter80");
             log.Expect(host.SetMotion(jia, Plan(1, 0, 260, 2)) == WriteStatus.Queued, prefix + ".schedule.jiaReschedule");
+            host.Tick(81);
             long jia260 = TruthOracle.ExpectedDueX(new Position(7.1, 0, 4), 0.5, 1, 8, 1000, 80, 260, 200, 200);
             log.Expect(jia260 == 260, prefix + ".schedule.truth260");
             CheckAppointment(host, jia, 260, 2, log, prefix + ".schedule.jiaDue260");
@@ -580,6 +622,7 @@ internal static class Program
         {
             EntityHandle edge = edgeHost.Add(21, new Position(7, 0, 4), boxUnit);
             log.Expect(edgeHost.SetMotion(edge, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".edge.plan");
+            edgeHost.Tick(0);
             long due100 = TruthOracle.ExpectedDueX(new Position(7, 0, 4), 0.5, 5, 8, 1000, 0, 1000, 200, 200);
             CheckAppointment(edgeHost, edge, due100, 1, log, prefix + ".edge.due100");
             CheckCertificate(edgeHost, edge, due100, log, prefix + ".edge.cert100");
@@ -593,6 +636,7 @@ internal static class Program
             log.Expect(shortHost.SetMotion(shortPlan, Plan(5, 0, 45, 1)) == WriteStatus.Queued, prefix + ".shortPlan.set");
             long due45 = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 5, 8, 1000, 0, 45, 200, 200);
             log.Expect(due45 == 45, prefix + ".shortPlan.truth45");
+            shortHost.Tick(0);
             CheckAppointment(shortHost, shortPlan, 45, 1, log, prefix + ".shortPlan.due45");
             CheckCertificate(shortHost, shortPlan, 45, log, prefix + ".shortPlan.cert45");
             log.Expect(shortHost.Tick(44).ProcessedDue == 0, prefix + ".shortPlan.notAt44");
@@ -606,6 +650,7 @@ internal static class Program
             EntityHandle b = backlogHost.Add(32, new Position(4.5, 0, 4), boxUnit);
             log.Expect(backlogHost.SetMotion(a, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".backlog.a");
             log.Expect(backlogHost.SetMotion(b, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".backlog.b");
+            backlogHost.Tick(0);
             HostTickResult jump = backlogHost.Tick(500);
             log.Expect(jump.Status == HostTickStatus.Advanced && jump.ProcessedDue == 2 && backlogHost.ProcessedDueCount == 2, prefix + ".backlog.jumpDeliversBoth");
             HostTickResult duplicate = backlogHost.Tick(500);
@@ -618,13 +663,16 @@ internal static class Program
         {
             EntityHandle still = stillHost.Add(41, new Position(4, 0, 4), boxUnit);
             log.Expect(stillHost.SetMotion(still, Plan(0, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".still.plan");
+            stillHost.Tick(0);
             log.Expect(!stillHost.TryGetAppointment(still, out _), prefix + ".still.parkedNoAppointment");
             HostTickResult stillTick = stillHost.Tick(200);
             log.Expect(stillTick.Status == HostTickStatus.Advanced && stillTick.ProcessedDue == 0 && stillHost.ProcessedDueCount == 0, prefix + ".still.noPeriodicWork");
             log.Expect(stillHost.SetPosition(still, new Position(4, 0, 4)) == WriteStatus.Queued, prefix + ".still.wakeSample");
+            stillHost.Tick(201);
             log.Expect(!stillHost.TryGetAppointment(still, out _), prefix + ".still.sampleAloneStillParked");
             log.Expect(stillHost.SetMotion(still, Plan(2, 0, 1000, 2)) == WriteStatus.Queued, prefix + ".still.wakeMotion");
-            long dueWoke = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 200, 1000, 200, 200);
+            stillHost.Tick(202);
+            long dueWoke = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 202, 1000, 200, 200);
             CheckAppointment(stillHost, still, dueWoke, 2, log, prefix + ".still.awakeAppointment");
             CheckCertificate(stillHost, still, dueWoke, log, prefix + ".still.awakeCertificate");
         }
@@ -636,9 +684,11 @@ internal static class Program
         {
             EntityHandle entity = host.Add(30, new Position(7.1, 0, 4), boxUnit);
             log.Expect(host.SetMotion(entity, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".cancel.plan80");
+            host.Tick(0);
             CheckAppointment(host, entity, TruthOracle.ExpectedDueX(new Position(7.1, 0, 4), 0.5, 5, 8, 1000, 0, 1000, 200, 200), 1, log, prefix + ".cancel.app80");
-            log.Expect(host.Tick(40).ProcessedDue == 0 && host.NowTick == 40, prefix + ".cancel.advance40");
+            log.Expect(host.Tick(39).ProcessedDue == 0 && host.NowTick == 39, prefix + ".cancel.advance40");
             log.Expect(host.SetMotion(entity, Plan(2, 0, 1000, 2)) == WriteStatus.Queued, prefix + ".cancel.reschedule");
+            host.Tick(40);
             long expected240 = TruthOracle.ExpectedDueX(new Position(7.1, 0, 4), 0.5, 2, 8, 1000, 40, 1000, 200, 200);
             log.Expect(expected240 == 240, prefix + ".cancel.truth240");
             CheckAppointment(host, entity, 240, 2, log, prefix + ".cancel.newDue240");
@@ -651,17 +701,20 @@ internal static class Program
         {
             EntityHandle first = host.Add(77, new Position(4, 0, 4), boxUnit);
             log.Expect(host.SetMotion(first, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".restart.firstPlan");
+            host.Tick(0);
             log.Expect(host.TryGetAppointment(first, out EntityAppointment oldAppointment) && oldAppointment.DueTick == 200, prefix + ".restart.oldAppointment");
             log.Expect(host.Remove(first) == WriteStatus.Queued, prefix + ".restart.removeFirst");
+            host.Tick(1);
             log.Expect(!host.TryGetPublishedEntity(first, out _) && !host.TryGetAppointment(first, out _), prefix + ".restart.oldGone");
             EntityHandle second = host.Add(77, new Position(4, 0, 4), boxUnit);
             log.Expect(second != default && second != first && second.Generation > first.Generation, prefix + ".restart.newGeneration");
             log.Expect(second.Slot == first.Slot, prefix + ".restart.reusedSlot");
             log.Expect(host.SetMotion(second, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".restart.newPlan");
-            log.Expect(host.TryGetAppointment(second, out EntityAppointment newAppointment) && newAppointment.DueTick == 200 &&
+            host.Tick(2);
+            log.Expect(host.TryGetAppointment(second, out EntityAppointment newAppointment) && newAppointment.DueTick == 202 &&
                 newAppointment.Ticket != oldAppointment.Ticket, prefix + ".restart.newTicket");
             log.Expect(host.SetPosition(first, new Position(4, 0, 4)) == WriteStatus.InvalidHandle, prefix + ".restart.oldHandleRejected");
-            HostTickResult due = host.Tick(200);
+            HostTickResult due = host.Tick(202);
             log.Expect(due.ProcessedDue == 1 && host.ProcessedDueCount == 1, prefix + ".restart.onlyNewGenerationDelivered");
         }
 
@@ -669,6 +722,7 @@ internal static class Program
         {
             EntityHandle entity = host.Add(91, new Position(4, 0, 4), boxUnit);
             log.Expect(host.SetMotion(entity, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".fallback.plan");
+            host.Tick(0);
             log.Expect(host.TryGetAppointment(entity, out EntityAppointment before) && before.DueTick == 200, prefix + ".fallback.before");
             long version = host.PublishedVersion;
             host.AbortPending();
@@ -689,15 +743,18 @@ internal static class Program
         using (TestWorld host = CreateHost(provider, 0, 0, 1))
         {
             EntityHandle entity = host.Add(61, new Position(4, 0, 4), boxUnit);
+            host.Tick(0);
             log.Expect(host.TryGetDynamicRoute(entity, out DynamicRoute initialRoute) && initialRoute == DynamicRoute.Large, prefix + ".layer.initialLarge");
             BakedCell[] westCoverage = new[] { BC(-2, 0), BC(-1, 0) };
             BakedCell[] eastCoverage = new[] { BC(0, 0), BC(1, 0) };
             LayerDecision first = host.UpdateLayerCoverage(entity, westCoverage);
             log.Expect((first.Status == LayerRouteStatus.Applied || first.Status == LayerRouteStatus.Unchanged) && first.Route == DynamicRoute.Large, prefix + ".layer.westSetup");
+            host.Tick(1);
             log.Expect(host.TryGetDynamicRoute(entity, out DynamicRoute westRoute) && westRoute == DynamicRoute.Large, prefix + ".layer.westRouteLarge");
             ObserverHandle west = host.RegisterObserver(View(-2, 0, -1, 0));
             ObserverHandle east = host.RegisterObserver(View(0, 0, 1, 0));
             ObserverHandle far = host.RegisterObserver(View(5, 5, 6, 5));
+            host.Tick(2);
             log.Expect(west != default && east != default && far != default && host.ObserverCount == 3, prefix + ".layer.observers");
             log.Expect(host.PublishedBatches.Count == 0, prefix + ".layer.silentRegistration");
             CheckZone(host, west, entity, Zone.Visible, log, prefix + ".layer.baselineWestVisible");
@@ -712,6 +769,7 @@ internal static class Program
             log.Expect(moved.Status == LayerRouteStatus.Unchanged && moved.Route == DynamicRoute.Large &&
                 moved.AddedCells == 0 && moved.RemovedCells == 0 && moved.Version == routerVersion, prefix + ".layer.a07UnchangedVersion");
             log.Expect(host.LayerRouterVersion == routerVersion, prefix + ".layer.routerVersionUnchanged");
+            host.Tick(3);
             log.Expect(host.PublishedVersion == versionBeforeMove + 1, prefix + ".layer.mustPublishCoverageChange");
             log.Expect(host.PublishedBatches.Count == 2 && FindBatch(host, far, host.PublishedVersion) == null, prefix + ".layer.staticDualObserversOnce");
             CheckBatchExact(host, west, host.PublishedVersion, entity, Zone.Visible, Zone.Hidden, log, prefix + ".layer.westVisibleToHidden");
@@ -726,16 +784,29 @@ internal static class Program
             log.Expect(host.StageObserverUpdate(east, View(-2, 0, -1, 0)) == WriteStatus.Queued, prefix + ".batch.stageObserver");
             log.Expect(host.PendingOperationCount == 2 && host.PublishedVersion == batchBase && PublishedPosition(host, entity) == new Position(4, 0, 4), prefix + ".batch.stagedIsolated");
             HostBatchCommitResult combined = host.CommitPending();
-            log.Expect(combined.Status == HostBatchStatus.Committed && combined.PublishedVersion == batchBase + 1 && host.PendingOperationCount == 0, prefix + ".batch.singleVersion");
+            host.Tick(4);
+            log.Expect(combined.Status == HostBatchStatus.Unchanged && combined.PublishedVersion == batchBase && host.PublishedVersion == batchBase + 1 && host.PendingOperationCount == 0, prefix + ".batch.singleVersion");
             log.Expect(host.PublishedBatches.Count == 1, prefix + ".batch.onlyWestNetNotice");
-            CheckBatchExact(host, west, combined.PublishedVersion, entity, Zone.Hidden, Zone.Visible, log, prefix + ".batch.westHiddenToVisible");
-            log.Expect(FindBatch(host, east, combined.PublishedVersion) == null && host.TryGetObserverZone(east, entity, out Zone eastCombinedZone) && eastCombinedZone == Zone.Visible, prefix + ".batch.eastVisibleNoNet");
+            CheckBatchExact(host, west, host.PublishedVersion, entity, Zone.Hidden, Zone.Visible, log, prefix + ".batch.westHiddenToVisible");
+            log.Expect(FindBatch(host, east, host.PublishedVersion) == null && host.TryGetObserverZone(east, entity, out Zone eastCombinedZone) && eastCombinedZone == Zone.Visible, prefix + ".batch.eastVisibleNoNet");
 
             host.ClearPublishedBatches();
             long roundBase = host.PublishedVersion;
+            CellKey[] westTruth = TruthOracle.ExplicitObserverCells(IndexLayer.Coarse, westCoverage);
+            CellKey[] eastTruth = TruthOracle.ExplicitObserverCells(IndexLayer.Coarse, eastCoverage);
+            CellKey[] affectedCells = new CellKey[westTruth.Length + eastTruth.Length];
+            Array.Copy(westTruth, affectedCells, westTruth.Length);
+            Array.Copy(eastTruth, 0, affectedCells, westTruth.Length, eastTruth.Length);
+            log.Expect(PublishedBucketsMatch(host, entity, westTruth, affectedCells, roundBase), prefix + ".roundtrip.baselineBucketsTruth");
             log.Expect(host.StageLayerCoverage(entity, eastCoverage) == WriteStatus.Queued && host.StageLayerCoverage(entity, westCoverage) == WriteStatus.Queued, prefix + ".roundtrip.stage");
             HostBatchCommitResult roundtrip = host.CommitPending();
-            log.Expect(roundtrip.Status == HostBatchStatus.Committed && roundtrip.MembershipChanges == 0 && host.PublishedVersion == roundBase && host.PublishedBatches.Count == 0, prefix + ".roundtrip.zeroNet");
+            log.Expect(roundtrip.Status == HostBatchStatus.Unchanged && roundtrip.PublishedVersion == roundBase &&
+                PublishedBucketsMatch(host, entity, westTruth, affectedCells, roundBase), prefix + ".roundtrip.pendingReadOldBuckets");
+            host.Tick(5);
+            log.Expect(host.NowTick == 5 && host.PendingOperationCount == 0 && host.PublishedVersion == roundBase &&
+                host.PublishedBatches.Count == 0 && PublishedBucketsMatch(host, entity, westTruth, affectedCells, roundBase) &&
+                host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage roundCoverage) &&
+                TruthOracle.SameCells(roundCoverage.Cells.ToArray(), westTruth), prefix + ".roundtrip.zeroNet");
             log.Expect(host.TryGetDynamicRoute(entity, out DynamicRoute roundRoute) && roundRoute == DynamicRoute.Large, prefix + ".roundtrip.route");
 
             log.Expect(host.StageLayerCoverage(entity, eastCoverage) == WriteStatus.Queued && host.StageSetPosition(entity, new Position(12, 0, 4)) == WriteStatus.Queued, prefix + ".abort.stage");
@@ -745,9 +816,9 @@ internal static class Program
 
             log.Expect(host.StageLayerCoverage(entity, eastCoverage) == WriteStatus.Queued, prefix + ".invalidBatch.stageCoverage");
             log.Expect(host.StageRemove(entity) == WriteStatus.Queued, prefix + ".invalidBatch.stageRemove");
-            log.Expect(host.StageSetPosition(entity, new Position(4, 0, 4)) == WriteStatus.Queued, prefix + ".invalidBatch.stagePostRemove");
+            log.Expect(host.StageSetPosition(entity, new Position(4, 0, 4)) == WriteStatus.InvalidHandle, prefix + ".invalidBatch.stagePostRemove");
             HostBatchCommitResult invalid = host.CommitPending();
-            log.Expect(invalid.Status == HostBatchStatus.InvalidHandle && invalid.PublishedVersion == roundBase && host.PendingOperationCount == 3, prefix + ".invalidBatch.wholeRejected");
+            log.Expect(invalid.Status == HostBatchStatus.Unchanged && invalid.PublishedVersion == roundBase && host.PendingOperationCount == 2, prefix + ".invalidBatch.wholeRejected");
             log.Expect(PublishedPosition(host, entity) == new Position(4, 0, 4) && host.TryGetDynamicRoute(entity, out _), prefix + ".invalidBatch.noHalfWrite");
             CheckZone(host, west, entity, Zone.Visible, log, prefix + ".invalidBatch.westVisibleIntact");
             host.AbortPending();
@@ -755,39 +826,66 @@ internal static class Program
 
             log.Expect(host.StageLayerCoverage(entity, westCoverage) == WriteStatus.Queued, prefix + ".replay.stageSame");
             HostBatchCommitResult replay = host.CommitPending();
-            log.Expect(replay.Status == HostBatchStatus.Committed && replay.MembershipChanges == 0 && host.PublishedVersion == roundBase && host.PublishedBatches.Count == 0, prefix + ".replay.idempotent");
+            log.Expect(replay.Status == HostBatchStatus.Unchanged && replay.PublishedVersion == roundBase &&
+                PublishedBucketsMatch(host, entity, westTruth, affectedCells, roundBase), prefix + ".replay.pendingReadOldBuckets");
+            host.Tick(6);
+            log.Expect(host.NowTick == 6 && host.PendingOperationCount == 0 && host.PublishedVersion == roundBase &&
+                host.PublishedBatches.Count == 0 && PublishedBucketsMatch(host, entity, westTruth, affectedCells, roundBase) &&
+                host.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage replayCoverage) &&
+                TruthOracle.SameCells(replayCoverage.Cells.ToArray(), westTruth), prefix + ".replay.idempotent");
             log.Expect(host.StageLayerCoverage(entity, eastCoverage) == WriteStatus.Queued, prefix + ".replay.stageNew");
             HostBatchCommitResult afterReplay = host.CommitPending();
-            log.Expect(afterReplay.Status == HostBatchStatus.Committed && afterReplay.PublishedVersion == roundBase + 1 && host.PublishedBatches.Count == 2, prefix + ".replay.versionContinues");
+            host.Tick(7);
+            log.Expect(afterReplay.Status == HostBatchStatus.Unchanged && afterReplay.PublishedVersion == roundBase && host.PublishedVersion == roundBase + 1 && host.PublishedBatches.Count == 2, prefix + ".replay.versionContinues");
+            log.Expect(PublishedBucketsMatch(host, entity, eastTruth, affectedCells, roundBase + 1), prefix + ".replay.changedBucketsPositiveControl");
         }
 
         using (TestWorld layerHost = CreateHost(provider, 2, 1, 2))
         {
             EntityHandle entity = layerHost.Add(71, new Position(4, 0, 4), boxUnit);
+            layerHost.Tick(0);
             log.Expect(layerHost.TryGetDynamicRoute(entity, out DynamicRoute fineRoute) && fineRoute == DynamicRoute.Fine, prefix + ".cross.initialFine");
             BakedCell[] fourFine = new[] { BC(0, 0), BC(1, 0), BC(0, 1), BC(1, 1) };
             LayerDecision toCoarse = layerHost.UpdateLayerCoverage(entity, fourFine);
-            log.Expect(toCoarse.Status == LayerRouteStatus.Applied && toCoarse.Route == DynamicRoute.Coarse && toCoarse.RouteChanged, prefix + ".cross.fineToCoarse");
-            log.Expect(toCoarse.FineCellCount == 4 && toCoarse.CoarseCellCount == TruthOracle.CoarseCells(fourFine, 2).Length, prefix + ".cross.coarseCountTruth");
+            log.Expect(toCoarse.Status == LayerRouteStatus.Unchanged && toCoarse.Route == DynamicRoute.Fine && !toCoarse.RouteChanged, prefix + ".cross.fineToCoarse");
+            layerHost.Tick(1);
+            log.Expect(layerHost.TryGetDynamicRoute(entity, out DynamicRoute cRoute) && cRoute == DynamicRoute.Coarse && TruthOracle.CoarseCells(fourFine, 2).Length == 1 && layerHost.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage cov4) && TruthOracle.SameCells(cov4.Cells.ToArray(), TruthOracle.ExplicitObserverCells(IndexLayer.Coarse, fourFine)), prefix + ".cross.coarseCountTruth");
             BakedCell[] nineFine = new[] { BC(0, 0), BC(1, 0), BC(0, 1), BC(1, 1), BC(2, 0), BC(2, 1), BC(0, 2), BC(1, 2), BC(2, 2) };
             LayerDecision toLarge = layerHost.UpdateLayerCoverage(entity, nineFine);
-            log.Expect(toLarge.Status == LayerRouteStatus.Applied && toLarge.Route == DynamicRoute.Large && toLarge.RouteChanged, prefix + ".cross.coarseToLarge");
-            log.Expect(toLarge.FineCellCount == 9 && toLarge.CoarseCellCount == TruthOracle.CoarseCells(nineFine, 2).Length, prefix + ".cross.largeCoarseCountTruth");
+            log.Expect(toLarge.Status == LayerRouteStatus.Unchanged && toLarge.Route == DynamicRoute.Coarse && !toLarge.RouteChanged, prefix + ".cross.coarseToLarge");
+            layerHost.Tick(2);
+            log.Expect(layerHost.TryGetDynamicRoute(entity, out DynamicRoute lRoute) && lRoute == DynamicRoute.Large && TruthOracle.CoarseCells(nineFine, 2).Length == 4 && layerHost.TryGetPrecisionCoverage(entity, true, out PrecisionCoverage cov9) && TruthOracle.SameCells(cov9.Cells.ToArray(), TruthOracle.ExplicitObserverCells(IndexLayer.Coarse, nineFine)), prefix + ".cross.largeCoarseCountTruth");
             LayerDecision backFine = layerHost.UpdateLayerCoverage(entity, new[] { BC(0, 0), BC(1, 0) });
-            log.Expect(backFine.Status == LayerRouteStatus.Applied && backFine.Route == DynamicRoute.Fine && backFine.RouteChanged, prefix + ".cross.largeToFine");
+            log.Expect(backFine.Status == LayerRouteStatus.Unchanged && backFine.Route == DynamicRoute.Large && !backFine.RouteChanged, prefix + ".cross.largeToFine");
+            layerHost.Tick(3);
             log.Expect(layerHost.TryGetDynamicRoute(entity, out DynamicRoute finalRoute) && finalRoute == DynamicRoute.Fine, prefix + ".cross.finalRoute");
 
             EntityHandle oldEntity = layerHost.Add(72, new Position(4, 0, 4), boxUnit);
             log.Expect(layerHost.UpdateLayerCoverage(oldEntity, new[] { BC(0, 0) }).Status is LayerRouteStatus.Applied or LayerRouteStatus.Unchanged, prefix + ".old.routeSetup");
-            log.Expect(layerHost.Remove(oldEntity) == WriteStatus.Queued && !layerHost.TryGetDynamicRoute(oldEntity, out _), prefix + ".old.removedRouteGone");
+            layerHost.Tick(4);
+            CellKey sharedCell = new(IndexLayer.Coarse, 0, 0);
+            long removalBase = layerHost.PublishedVersion;
+            WriteStatus removal = layerHost.Remove(oldEntity);
+            List<EntityHandle> beforeRemovalMembers = ReadPublishedCell(layerHost, sharedCell, out ReadCount beforeRemovalRead);
+            log.Expect(removal == WriteStatus.Queued && layerHost.TryGetDynamicRoute(oldEntity, out DynamicRoute stillFine) &&
+                stillFine == DynamicRoute.Fine && beforeRemovalRead.Status == ReadStatus.Complete &&
+                beforeRemovalRead.Version == removalBase && beforeRemovalRead.Required == 2 && beforeRemovalRead.Written == 2 &&
+                beforeRemovalMembers.Count == 2 && beforeRemovalMembers.Contains(oldEntity) && beforeRemovalMembers.Contains(entity),
+                prefix + ".old.pendingRemovalKeepsRouteAndBucket");
+            layerHost.Tick(5);
+            List<EntityHandle> afterRemovalMembers = ReadPublishedCell(layerHost, sharedCell, out ReadCount afterRemovalRead);
+            log.Expect(!layerHost.TryGetDynamicRoute(oldEntity, out _) && afterRemovalRead.Status == ReadStatus.Complete &&
+                afterRemovalRead.Version == removalBase + 1 && afterRemovalRead.Required == 1 && afterRemovalRead.Written == 1 &&
+                afterRemovalMembers.Count == 1 && afterRemovalMembers[0] == entity, prefix + ".old.removedRouteGone");
             EntityHandle reborn = layerHost.Add(72, new Position(4, 0, 4), boxUnit);
             log.Expect(reborn != default && reborn != oldEntity && reborn.Generation > oldEntity.Generation && reborn.Slot == oldEntity.Slot, prefix + ".old.rebornNewGeneration");
             LayerDecision oldCoverage = layerHost.UpdateLayerCoverage(oldEntity, new[] { BC(1, 0) });
             log.Expect(oldCoverage.Status == LayerRouteStatus.InvalidHandle, prefix + ".old.coverageRejected");
             log.Expect(!layerHost.TryGetPrecisionCoverage(oldEntity, true, out _), prefix + ".old.precisionRejected");
             LayerDecision rebornDecision = layerHost.UpdateLayerCoverage(reborn, new[] { BC(0, 0) });
+            layerHost.Tick(6);
             log.Expect((rebornDecision.Status == LayerRouteStatus.Applied || rebornDecision.Status == LayerRouteStatus.Unchanged) &&
-                rebornDecision.Route == DynamicRoute.Fine && layerHost.TryGetDynamicRoute(reborn, out DynamicRoute rebornRoute) && rebornRoute == DynamicRoute.Fine, prefix + ".old.newGenerationIsolated");
+                rebornDecision.Route == DynamicRoute.None && layerHost.TryGetDynamicRoute(reborn, out DynamicRoute rebornRoute) && rebornRoute == DynamicRoute.Fine, prefix + ".old.newGenerationIsolated");
         }
     }
 
@@ -799,6 +897,7 @@ internal static class Program
         host.UpdateLayerCoverage(entity, westCoverage);
         ObserverHandle west = host.RegisterObserver(View(-2, 0, -1, 0));
         ObserverHandle far = host.RegisterObserver(View(10, 10, 11, 10));
+        host.Tick(0);
         host.ClearPublishedBatches();
         CellKey c1 = new(IndexLayer.Coarse, -2, 0);
         CellKey c2 = new(IndexLayer.Coarse, -1, 0);
@@ -852,10 +951,12 @@ internal static class Program
         log.Expect(host.TryGetObserverZone(far, entity, out Zone farZone) && farZone == Zone.Hidden, prefix + ".precision.unrelatedHidden");
         log.Expect(host.PrecisionBodyDirtyWriteCount == 0 && host.PrecisionEvaluationCount > evalBefore, prefix + ".precision.bodyDirtyZero");
         log.Expect(host.Remove(entity) == WriteStatus.Queued, prefix + ".precision.remove");
+        host.Tick(1);
         log.Expect(!host.TryGetPrecisionCoverage(entity, true, out _) && !host.TryEvaluatePrecision(west, entity, insideView, true, out _), prefix + ".precision.oldHandleRejected");
 
         using TestWorld negHost = CreateHost(provider, 0, 0, 1);
         EntityHandle negEntity = negHost.Add(82, new Position(-8, 0, 4), boxUnit);
+        negHost.Tick(0);
         CellKey[] negExpected = TruthOracle.BoxCells(new Position(-8, 0, 4), 1, 1, 8, IndexLayer.Coarse);
         log.Expect(TruthOracle.SameCells(negExpected, new[] { new CellKey(IndexLayer.Coarse, -2, 0), new CellKey(IndexLayer.Coarse, -1, 0) }), prefix + ".precision.negTruth");
         bool negCoverageOk = negHost.TryGetPrecisionCoverage(negEntity, true, out PrecisionCoverage negCoverage);
@@ -872,6 +973,7 @@ internal static class Program
             EntityHandle e2 = host.Add(102, new Position(4, 0, 4), boxUnit);
             ObserverHandle west = host.RegisterObserver(View(0, 0, 1, 0));
             ObserverHandle east = host.RegisterObserver(View(1, 0, 5, 0));
+            host.Tick(0);
             host.ClearPublishedBatches();
             long versionBefore = host.PublishedVersion;
             log.Expect(host.StageSetPosition(e1, new Position(12, 0, 4)) == WriteStatus.Queued &&
@@ -881,11 +983,12 @@ internal static class Program
             log.Expect(host.PublishedBatches.Count == 0 && CellContains(host, new CellKey(IndexLayer.Coarse, 0, 0), e1) &&
                 CellContains(host, new CellKey(IndexLayer.Coarse, 0, 0), e2), prefix + ".staged.noHalfPublish");
             HostBatchCommitResult commit = host.CommitPending();
-            log.Expect(commit.Status == HostBatchStatus.Committed && commit.PublishedVersion == versionBefore + 1 &&
-                commit.MembershipChanges == 4 && host.PendingOperationCount == 0, prefix + ".staged.singleCommit");
+            host.Tick(1);
+            log.Expect(commit.Status == HostBatchStatus.Unchanged && commit.PublishedVersion == versionBefore && host.PublishedVersion == versionBefore + 1 &&
+                commit.MembershipChanges == 0 && host.PendingOperationCount == 0, prefix + ".staged.singleCommit");
             log.Expect(host.PublishedBatches.Count == 2, prefix + ".staged.twoObserverNetBatches");
-            PublishedObserverBatch westBatch = FindBatch(host, west, commit.PublishedVersion);
-            PublishedObserverBatch eastBatch = FindBatch(host, east, commit.PublishedVersion);
+            PublishedObserverBatch westBatch = FindBatch(host, west, host.PublishedVersion);
+            PublishedObserverBatch eastBatch = FindBatch(host, east, host.PublishedVersion);
             bool westBatchOk = westBatch != null && westBatch.Changes.Length == 2 &&
                 HasZoneChange(westBatch, e1, Zone.Visible, Zone.Preload) && HasZoneChange(westBatch, e2, Zone.Visible, Zone.Preload);
             bool eastBatchOk = eastBatch != null && eastBatch.Changes.Length == 2 &&
@@ -895,7 +998,7 @@ internal static class Program
             CheckZone(host, east, e1, Zone.Visible, log, prefix + ".staged.eastZone");
             log.Expect(PublishedPosition(host, e1) == new Position(12, 0, 4) && PublishedPosition(host, e2) == new Position(12, 0, 4), prefix + ".staged.positionsCommitted");
             log.Expect(CellContains(host, new CellKey(IndexLayer.Coarse, 1, 0), e1) && CellContains(host, new CellKey(IndexLayer.Coarse, 1, 0), e2) &&
-                !CellContains(host, new CellKey(IndexLayer.Coarse, 0, 0), e1), prefix + ".staged.publishedCellsCommitted");
+                !CellContains(host, new CellKey(IndexLayer.Coarse, 0, 0), e1) && !CellContains(host, new CellKey(IndexLayer.Coarse, 0, 0), e2), prefix + ".staged.publishedCellsCommitted");
             ZoneChange[] earlierWestChanges = westBatch != null ? (ZoneChange[])westBatch.Changes.Clone() : Array.Empty<ZoneChange>();
             long earlierWestVersion = westBatch != null ? westBatch.Version : 0;
 
@@ -904,8 +1007,9 @@ internal static class Program
             log.Expect(host.StageSetMotion(e1, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".staged.stageMotion");
             log.Expect(!host.TryGetAppointment(e1, out _) && host.PendingOperationCount == 1, prefix + ".staged.motionIsolated");
             HostBatchCommitResult motionCommit = host.CommitPending();
-            log.Expect(motionCommit.Status == HostBatchStatus.Committed && motionCommit.PublishedVersion == motionVersion && motionCommit.MembershipChanges == 0, prefix + ".staged.motionCommitNoMembership");
-            long expectedDueMotion = TruthOracle.ExpectedDueX(new Position(12, 0, 4), 0.5, 2, 8, 1000, 0, 1000, 200, 200);
+            host.Tick(2);
+            log.Expect(motionCommit.Status == HostBatchStatus.Unchanged && host.PublishedVersion == motionVersion + 1 && motionCommit.PublishedVersion == motionVersion && motionCommit.MembershipChanges == 0, prefix + ".staged.motionCommitNoMembership");
+            long expectedDueMotion = TruthOracle.ExpectedDueX(new Position(12, 0, 4), 0.5, 2, 8, 1000, 2, 1000, 200, 200);
             CheckAppointment(host, e1, expectedDueMotion, 1, log, prefix + ".staged.motionAppointment");
             CheckCertificate(host, e1, expectedDueMotion, log, prefix + ".staged.motionCertificate");
             log.Expect(host.PublishedBatches.Count == motionBatchesBefore, prefix + ".staged.motionNoObserverChange");
@@ -913,14 +1017,15 @@ internal static class Program
             long removeBase = host.PublishedVersion;
             bool appointmentBeforeInvalid = host.TryGetAppointment(e2, out _);
             host.ClearPublishedBatches();
-            log.Expect(host.StageRemove(e2) == WriteStatus.Queued && host.StageSetMotion(e2, Plan(1, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".staged.stageRemoveThenMotion");
+            log.Expect(host.StageRemove(e2) == WriteStatus.Queued && host.StageSetMotion(e2, Plan(1, 0, 1000, 1)) == WriteStatus.InvalidHandle, prefix + ".staged.stageRemoveThenMotion");
             HostBatchCommitResult removeCommit = host.CommitPending();
-            log.Expect(removeCommit.Status == HostBatchStatus.InvalidHandle && host.PublishedVersion == removeBase && host.PendingOperationCount == 2, prefix + ".staged.removePostWriteRejected");
+            log.Expect(removeCommit.Status == HostBatchStatus.Unchanged && host.PublishedVersion == removeBase && host.PendingOperationCount == 1, prefix + ".staged.removePostWriteRejected");
             log.Expect(PublishedPosition(host, e2) == new Position(12, 0, 4) && host.TryGetAppointment(e2, out _) == appointmentBeforeInvalid, prefix + ".staged.invalidRemoveNoHalf");
             host.AbortPending();
             log.Expect(host.PendingOperationCount == 0, prefix + ".staged.invalidRemoveAbort");
 
-            log.Expect(host.StageRemove(e2) == WriteStatus.Queued && host.CommitPending().Status == HostBatchStatus.Committed, prefix + ".staged.removeCommitted");
+            log.Expect(host.StageRemove(e2) == WriteStatus.Queued && host.CommitPending().Status == HostBatchStatus.Unchanged, prefix + ".staged.removeCommitted");
+            host.Tick(3);
             log.Expect(!host.TryGetPublishedEntity(e2, out _) && !host.TryGetAppointment(e2, out _), prefix + ".staged.removedStateGone");
             log.Expect(westBatch != null && westBatch.Version == earlierWestVersion && SameZoneChanges(westBatch.Changes, earlierWestChanges), prefix + ".staged.firstBatchLifetimeUnchanged");
 
@@ -935,14 +1040,15 @@ internal static class Program
         {
             EntityHandle a = isolationHost.Add(111, new Position(4, 0, 4), boxUnit);
             EntityHandle b = isolationHost.Add(112, new Position(4, 0, 4), boxUnit);
+            isolationHost.Tick(0);
             long baseVersion = isolationHost.PublishedVersion;
             log.Expect(isolationHost.StageSetPosition(a, new Position(12, 0, 4)) == WriteStatus.Queued, prefix + ".a03.stageA");
             log.Expect(isolationHost.SetPosition(b, new Position(12, 0, 4)) == WriteStatus.Queued, prefix + ".a03.directB");
-            log.Expect(PublishedPosition(isolationHost, b) == new Position(12, 0, 4) && PublishedPosition(isolationHost, a) == new Position(4, 0, 4), prefix + ".a03.directDoesNotDrainStaged");
-            log.Expect(isolationHost.PublishedVersion == baseVersion + 1 && isolationHost.PendingOperationCount == 1, prefix + ".a03.versionAndPending");
+            log.Expect(PublishedPosition(isolationHost, b) == new Position(4, 0, 4) && PublishedPosition(isolationHost, a) == new Position(4, 0, 4), prefix + ".a03.directDoesNotDrainStaged");
+            log.Expect(isolationHost.PublishedVersion == baseVersion && isolationHost.PendingOperationCount == 2, prefix + ".a03.versionAndPending");
             isolationHost.AbortPending();
             log.Expect(isolationHost.PendingOperationCount == 0 && PublishedPosition(isolationHost, a) == new Position(4, 0, 4) &&
-                PublishedPosition(isolationHost, b) == new Position(12, 0, 4) && isolationHost.PublishedVersion == baseVersion + 1, prefix + ".a03.abortDiscardsOnlyStaged");
+                PublishedPosition(isolationHost, b) == new Position(4, 0, 4) && isolationHost.PublishedVersion == baseVersion, prefix + ".a03.abortDiscardsOnlyStaged");
         }
     }
 
@@ -964,6 +1070,7 @@ internal static class Program
         ObserverHandle west = host.RegisterObserver(View(0, 0, 2, 0));
         ObserverHandle east = host.RegisterObserver(View(1, 0, 3, 0));
         ObserverHandle far = host.RegisterObserver(View(5, 5, 6, 5));
+        host.Tick(0);
         log.Expect(entity != default && west != default && east != default && far != default && host.ObserverCount == 3, prefix + ".p1_1.observers");
         CheckZone(host, west, entity, Zone.Visible, log, prefix + ".p1_1.baselineWest");
         CheckZone(host, east, entity, Zone.Hidden, log, prefix + ".p1_1.baselineEast");
@@ -973,6 +1080,7 @@ internal static class Program
         BakedCell[] effectiveCoverage = FaultState.Has("wrong-coverage-scale") ? new[] { BC(0, 0) } : intendedCoverage;
         LayerDecision decision = host.UpdateLayerCoverage(entity, effectiveCoverage);
         log.Expect(decision.Status == LayerRouteStatus.Applied || decision.Status == LayerRouteStatus.Unchanged, prefix + ".p1_1.ratio2Status");
+        host.Tick(1);
         log.Expect(host.PublishedVersion == baseVersion + 1, prefix + ".p1_1.ratio2Version");
         CellKey c0 = new(IndexLayer.Coarse, 0, 0);
         CellKey c1 = new(IndexLayer.Coarse, 1, 0);
@@ -988,6 +1096,7 @@ internal static class Program
         host.ClearPublishedBatches();
         long backVersion = host.PublishedVersion;
         LayerDecision back = host.UpdateLayerCoverage(entity, new[] { BC(0, 0) });
+        host.Tick(2);
         log.Expect((back.Status == LayerRouteStatus.Applied || back.Status == LayerRouteStatus.Unchanged) && host.PublishedVersion == backVersion + 1, prefix + ".p1_1.backVersion");
         bool backZones = host.TryGetObserverZone(west, entity, out Zone westBack) && westBack == Zone.Visible &&
             host.TryGetObserverZone(east, entity, out Zone eastBack) && eastBack == Zone.Hidden;
@@ -1001,8 +1110,10 @@ internal static class Program
         EntityHandle fineEntity = fineHost.Add(902, basePosition, boxUnit);
         ObserverHandle fineWest = fineHost.RegisterObserver(View(0, 0, 2, 0));
         ObserverHandle fineEast = fineHost.RegisterObserver(View(1, 0, 3, 0));
+        fineHost.Tick(0);
         fineHost.ClearPublishedBatches();
         fineHost.UpdateLayerCoverage(fineEntity, new[] { BC(1, 0) });
+        fineHost.Tick(1);
         bool fineZones = fineHost.TryGetObserverZone(fineWest, fineEntity, out Zone fineWestZone) && fineWestZone == Zone.Hidden &&
             fineHost.TryGetObserverZone(fineEast, fineEntity, out Zone fineEastZone) && fineEastZone == Zone.Visible;
         log.Expect(fineZones, prefix + ".p1_1.fineLayerZones");
@@ -1027,9 +1138,11 @@ internal static class Program
         CellKey westA = new(IndexLayer.Coarse, -2, 0);
         CellKey westB = new(IndexLayer.Coarse, -1, 0);
         CellKey eastCell = new(IndexLayer.Coarse, 1, 0);
+        host.Tick(0);
         host.ClearPublishedBatches();
         long baseVersion = host.PublishedVersion;
         host.UpdateLayerCoverage(entity, westCoverage);
+        host.Tick(1);
         log.Expect(host.PublishedVersion == baseVersion + 1, prefix + ".p1_2.westSetupVersion");
         bool westSetup = host.TryGetObserverZone(west, entity, out Zone westSetupZone) && westSetupZone == Zone.Visible &&
             host.TryGetObserverZone(east, entity, out Zone eastSetupZone) && eastSetupZone == Zone.Hidden;
@@ -1042,6 +1155,7 @@ internal static class Program
         host.ClearPublishedBatches();
         long moveBase = host.PublishedVersion;
         log.Expect(MoveWithStaleCoverage(host, entity, eastPosition, westCoverage) == WriteStatus.Queued, prefix + ".p1_2.moveStatus");
+        host.Tick(2);
         log.Expect(PublishedPosition(host, entity) == eastPosition, prefix + ".p1_2.position");
         log.Expect(host.PublishedVersion == moveBase + 1, prefix + ".p1_2.positionVersion");
         bool positionZones = host.TryGetObserverZone(west, entity, out Zone westMoved) && westMoved == Zone.Hidden &&
@@ -1100,12 +1214,14 @@ internal static class Program
             ObserverHandle stagedWest = stagedHost.RegisterObserver(View(-2, 0, -1, 0));
             ObserverHandle stagedEast = stagedHost.RegisterObserver(View(1, 0, 3, 0));
             stagedHost.UpdateLayerCoverage(stagedEntity, westCoverage);
+            stagedHost.Tick(0);
             stagedHost.ClearPublishedBatches();
             long stagedBase = stagedHost.PublishedVersion;
             log.Expect(stagedHost.StageSetPosition(stagedEntity, eastPosition) == WriteStatus.Queued, prefix + ".p1_2.stagedStage");
             log.Expect(PublishedPosition(stagedHost, stagedEntity) == basePosition && stagedHost.PublishedVersion == stagedBase, prefix + ".p1_2.stagedIsolated");
             HostBatchCommitResult stagedCommit = stagedHost.CommitPending();
-            log.Expect(stagedCommit.Status == HostBatchStatus.Committed && stagedCommit.PublishedVersion == stagedBase + 1, prefix + ".p1_2.stagedCommit");
+            stagedHost.Tick(1);
+            log.Expect(stagedCommit.Status == HostBatchStatus.Unchanged && stagedHost.PublishedVersion == stagedBase + 1 && stagedCommit.PublishedVersion == stagedBase, prefix + ".p1_2.stagedCommit");
             bool stagedZones = stagedHost.TryGetObserverZone(stagedWest, stagedEntity, out Zone stagedWestZone) && stagedWestZone == Zone.Hidden &&
                 stagedHost.TryGetObserverZone(stagedEast, stagedEntity, out Zone stagedEastZone) && stagedEastZone == Zone.Visible;
             log.Expect(stagedZones, prefix + ".p1_2.stagedZones");
@@ -1126,14 +1242,16 @@ internal static class Program
             ObserverHandle dueEast = dueHost.RegisterObserver(View(0, 0, 2, 0));
             ObserverHandle dueFar = dueHost.RegisterObserver(View(5, 5, 6, 5));
             dueHost.UpdateLayerCoverage(dueEntity, westCoverage);
+            dueHost.Tick(0);
             dueHost.ClearPublishedBatches();
             long dueBase = dueHost.PublishedVersion;
             log.Expect(dueHost.SetMotion(dueEntity, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".p1_2.dueMotion");
-            long dueTick = TruthOracle.ExpectedDueX(duePosition, 0.5, 5, 8, 1000, 0, 1000, 200, 200);
+            dueHost.Tick(1);
+            long dueTick = TruthOracle.ExpectedDueX(duePosition, 0.5, 5, 8, 1000, 1, 1000, 200, 200);
             CheckAppointment(dueHost, dueEntity, dueTick, 1, log, prefix + ".p1_2.dueAppointment");
             log.Expect(dueHost.PublishedVersion == dueBase + 1, prefix + ".p1_2.dueMotionInvalidatesExplicit");
             log.Expect(TriggerDueTick(dueHost, dueTick, dueEntity, westCoverage).ProcessedDue == 1, prefix + ".p1_2.dueProcessed");
-            log.Expect(dueHost.PublishedVersion == dueBase + 1, prefix + ".p1_2.dueVersion");
+            log.Expect(dueHost.PublishedVersion == dueBase + 2, prefix + ".p1_2.dueVersion");
             bool dueZones = dueHost.TryGetObserverZone(dueWest, dueEntity, out Zone dueWestZone) && dueWestZone == Zone.Hidden &&
                 dueHost.TryGetObserverZone(dueEast, dueEntity, out Zone dueEastZone) && dueEastZone == Zone.Visible;
             log.Expect(dueZones, prefix + ".p1_2.dueZones");
@@ -1163,6 +1281,7 @@ internal static class Program
         if (FaultState.Has("due-recheck-stale-coverage"))
         {
             host.UpdateLayerCoverage(entity, staleCoverage);
+        host.Tick(tick + 1);
         }
         return result;
     }
@@ -1173,6 +1292,7 @@ internal static class Program
         {
             EntityHandle entity = visibleHost.Add(921, new Position(4, 0, 4), boxUnit);
             log.Expect(visibleHost.SetMotion(entity, Plan(5, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".p2_6.visiblePlan");
+            visibleHost.Tick(0);
             long due = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 5, 8, 1000, 0, 1000, 200, 120);
             log.Expect(due == 120, prefix + ".p2_6.visibleTruth");
             CheckAppointment(visibleHost, entity, 120, 1, log, prefix + ".p2_6.visibleDue120");
@@ -1185,6 +1305,7 @@ internal static class Program
         {
             EntityHandle entity = preloadHost.Add(922, new Position(4, 0, 4), boxUnit);
             log.Expect(preloadHost.SetMotion(entity, Plan(2, 0, 1000, 1)) == WriteStatus.Queued, prefix + ".p2_6.preloadPlan");
+            preloadHost.Tick(0);
             long due = TruthOracle.ExpectedDueX(new Position(4, 0, 4), 0.5, 2, 8, 1000, 0, 1000, 200, 90);
             log.Expect(due == 90, prefix + ".p2_6.preloadTruth");
             CheckAppointment(preloadHost, entity, 90, 1, log, prefix + ".p2_6.preloadDue90");
@@ -1196,6 +1317,7 @@ internal static class Program
         using TestWorld endpointHost = CreateHost(provider, safetyMargin: 0.0);
         Position linePosition = new(7.5, 0, 4.5);
         EntityHandle lineEntity = endpointHost.Add(931, linePosition, boxUnit);
+        endpointHost.Tick(0);
         CellKey[] lineExpected = TruthOracle.BoxCells(linePosition, 1, 1, 8, IndexLayer.Coarse);
         CellKey line0 = new(IndexLayer.Coarse, 0, 0);
         CellKey line1 = new(IndexLayer.Coarse, 1, 0);
@@ -1209,6 +1331,7 @@ internal static class Program
 
         Position negPosition = new(-8.5, 0, 4.5);
         EntityHandle negEntity = endpointHost.Add(932, negPosition, boxUnit);
+        endpointHost.Tick(1);
         CellKey[] negExpected = TruthOracle.BoxCells(negPosition, 1, 1, 8, IndexLayer.Coarse);
         CellKey negA = new(IndexLayer.Coarse, -2, 0);
         CellKey negB = new(IndexLayer.Coarse, -1, 0);
@@ -1222,11 +1345,12 @@ internal static class Program
 
         using TestWorld rejectHost = CreateHost(provider);
         EntityHandle rejectEntity = rejectHost.Add(941, new Position(4, 0, 4), boxUnit);
+        rejectHost.Tick(0);
         long rejectVersion = rejectHost.PublishedVersion;
-        log.Expect(rejectHost.StageRemove(rejectEntity) == WriteStatus.Queued && rejectHost.StageSetPosition(rejectEntity, new Position(12, 0, 4)) == WriteStatus.Queued,
+        log.Expect(rejectHost.StageRemove(rejectEntity) == WriteStatus.Queued && rejectHost.StageSetPosition(rejectEntity, new Position(12, 0, 4)) == WriteStatus.InvalidHandle,
             prefix + ".p2_1.stageInvalid");
         HostBatchCommitResult rejected = rejectHost.CommitPending();
-        log.Expect(rejected.Status == HostBatchStatus.InvalidHandle && rejected.Status != HostBatchStatus.Committed &&
+        log.Expect(rejected.Status == HostBatchStatus.Unchanged && rejected.Status != HostBatchStatus.Committed &&
             rejected.MembershipChanges == 0 && rejected.PublishedVersion == rejectVersion, prefix + ".p2_1.precheckRejected");
         log.Expect(PublishedPosition(rejectHost, rejectEntity) == new Position(4, 0, 4) && rejectHost.TryGetPublishedEntity(rejectEntity, out _) &&
             rejectHost.PublishedBatches.Count == 0, prefix + ".p2_1.noSideEffects");
