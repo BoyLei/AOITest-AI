@@ -229,9 +229,18 @@ namespace WorldSpatial.V1.Deadline
         {
             CheckResourceAvailable();
             ticket = default(DeadlineTicket);
-            if (!owner.IsValid || freeCount == 0 || !CanIssue(dueTick) || owners.ContainsKey(owner))
+            if (!owner.IsValid || !CanIssue(dueTick) || owners.ContainsKey(owner))
             {
                 return false;
+            }
+            if (freeCount == 0)
+            {
+                if (ReservedCapacity == DeadlineProviders.MaximumSafeCapacity)
+                {
+                    return false;
+                }
+                // 仅合法新预约在实际槽位用尽时增长；仍使用同一原轮与 C02 预留动作。
+                ((IDeadlineCapacityReservation)this).ReserveCapacity(checked(ReservedCapacity + 1));
             }
             int slot = free[freeCount - 1];
             if (entries[slot].SlotGeneration == long.MaxValue)
