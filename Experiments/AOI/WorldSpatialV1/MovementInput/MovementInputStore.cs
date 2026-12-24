@@ -400,7 +400,8 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>替换运动计划并标记 Motion 待维护；不修改当前实际坐标、朝向、体型或姿态版本。</summary>
         public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
         {
-            if (!IsLive(handle))
+            if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
+                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
             {
                 return WriteStatus.InvalidHandle;
             }
@@ -408,8 +409,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            Touch(handle);
-            EntitySnapshot previous = stagedStates[handle];
+            Touch(handle, in previous);
             EntitySnapshot state = previous with
             {
                 HasMotionPlan = true,
