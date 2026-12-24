@@ -59,6 +59,9 @@ public sealed class BoxPrecisionView : IPrecisionView
         ArgumentNullException.ThrowIfNull(body);
         if (!HeightUnbounded)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Precision.Box.Dynamic.Bounded", 1);
+#endif
             return body.IntersectsBounds(Bounds);
         }
         WorldBounds projected = new WorldBounds(
@@ -68,6 +71,9 @@ public sealed class BoxPrecisionView : IPrecisionView
             Bounds.MaxX,
             body.Bounds.MaxY,
             Bounds.MaxZ);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Precision.Box.Dynamic.Projected", 1);
+#endif
         return body.IntersectsBounds(projected);
     }
 
@@ -76,6 +82,9 @@ public sealed class BoxPrecisionView : IPrecisionView
         ArgumentNullException.ThrowIfNull(geometry);
         if (!HeightUnbounded)
         {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Precision.Box.Static.Bounded", 1);
+#endif
             return geometry.IntersectsBounds(Bounds);
         }
         WorldBounds projected = new WorldBounds(
@@ -85,6 +94,9 @@ public sealed class BoxPrecisionView : IPrecisionView
             Bounds.MaxX,
             geometry.Bounds.MaxY,
             Bounds.MaxZ);
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Precision.Box.Static.Projected", 1);
+#endif
         return geometry.IntersectsBounds(projected);
     }
 }
