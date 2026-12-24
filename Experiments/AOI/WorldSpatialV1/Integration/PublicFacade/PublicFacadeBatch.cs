@@ -39,7 +39,14 @@ internal enum PublicBatchKind
 internal sealed class PublicBatchOperation
 {
     public PublicBatchKind Kind { get; init; }
-    public EntityHandle Entity { get; init; }
+    private EntityHandle entity;
+
+    public EntityHandle Entity
+    {
+        get => entity;
+        init => entity = value;
+    }
+
     public long EntityId { get; init; }
     private Position position;
 
@@ -50,6 +57,14 @@ internal sealed class PublicBatchOperation
     }
 
     public int PositionWriteCount { get; private set; } = 1;
+
+    /// <summary>仅在上一批已释放位置命令后复用，恢复新坐标段的完整身份、坐标和逻辑次数。</summary>
+    internal void ResetPosition(EntityHandle handle, Position initialPosition)
+    {
+        entity = handle;
+        position = initialPosition;
+        PositionWriteCount = 1;
+    }
 
     /// <summary>受理阶段覆盖同一坐标命令末值，并保留实际受理次数。</summary>
     public void MergePosition(Position latest)
