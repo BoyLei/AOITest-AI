@@ -123,25 +123,25 @@ namespace WorldSpatial.V1.MovementInput
             }
 
             snapshotPhase = SnapshotPhase.Installing;
-            foreach (KeyValuePair<EntityHandle, BackupEntry> item in backup)
+            foreach (EntityHandle handle in backup.Keys)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.118", 1);
 #endif
-                if (stagedStates.TryGetValue(item.Key, out EntitySnapshot current))
+                if (stagedStates.TryGetValue(handle, out EntitySnapshot current))
                 {
-                    publishedStates[item.Key] = current;
+                    publishedStates[handle] = current;
 #if C2_ATOMIC_TEST
                     global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Copy.EntitySnapshot", 1);
 #endif
                 }
-                else if (!publishedStates.Remove(item.Key))
+                else if (!publishedStates.Remove(handle))
                 {
                     continue;
                 }
 
 #if C2_ATOMIC_TEST
-                AfterSnapshotInstallWrite?.Invoke(item.Key);
+                AfterSnapshotInstallWrite?.Invoke(handle);
 #endif
             }
 
