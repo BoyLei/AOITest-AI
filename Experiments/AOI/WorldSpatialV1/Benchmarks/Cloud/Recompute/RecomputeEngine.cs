@@ -794,7 +794,7 @@ public static class RecomputeEngine
         long recheckSamples = RequireCounter(frame, "recheckSamplesDelta", runId);
         long inputPositions = RequireCounter(frame, "inputSetPosition", runId);
         long recheckCount = RequireCounter(frame, "recheckCountDelta", runId);
-        long processedDue = RequireCounter(frame, "processedDueDelta", runId);
+        long processedDue = frame.ProcessedDueDelta;
         if (linear != inputSetMotion)
         {
             throw new InvalidDataException("r0-not-guaranteed-linear " + runId);
