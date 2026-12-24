@@ -27,6 +27,7 @@ public sealed class SafetyWindowBook
     private readonly FatRegionBackend backend;
     private readonly RegionLimits regions;
     private readonly FatRegionSettings settings;
+    private readonly HashSet<BakedCell> predictionCells = new();
     private readonly Dictionary<int, CertificateEntry> certificates = new();
     private readonly Dictionary<int, CertificateBefore> certificateBefore = new();
     private bool certificateTransactionActive;
@@ -246,38 +247,48 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
         }
 
-        HashSet<BakedCell> cells = new HashSet<BakedCell>();
-        for (int i = 0; i < region.RegisteredCells.Count; i++)
+        // 单写者仅在撤证钩子结束后借用格集，A09 同步读取，签证前归还。
+        HashSet<BakedCell> cells = predictionCells;
+        cells.Clear();
+        BoundaryResult prediction;
+        try
         {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.234", 1);
-#endif
-            CellKey cell = region.RegisteredCells[i];
-            if (cell.Layer == settings.Layer)
+            for (int i = 0; i < region.RegisteredCells.Count; i++)
             {
-                cells.Add(new BakedCell(cell.X, cell.Z));
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.234", 1);
+#endif
+                CellKey cell = region.RegisteredCells[i];
+                if (cell.Layer == settings.Layer)
+                {
+                    cells.Add(new BakedCell(cell.X, cell.Z));
+                }
             }
-        }
 
-        if (cells.Count == 0)
+            if (cells.Count == 0)
+            {
+                return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+            }
+
+            BoundaryRequest request = new BoundaryRequest(
+                nowTick,
+                settings.TicksPerSecond,
+                snapshot.Position,
+                snapshot.Orientation,
+                snapshot.Shape,
+                snapshot.MotionPlan,
+                settings.CellWidth,
+                cells,
+                settings.PredictionLimitTicks,
+                regions,
+                region.Reservation.DueTick);
+            BoundaryPredictionCount++;
+            prediction = BoundaryPredictor.Predict(request);
+        }
+        finally
         {
-            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
+            cells.Clear();
         }
-
-        BoundaryRequest request = new BoundaryRequest(
-            nowTick,
-            settings.TicksPerSecond,
-            snapshot.Position,
-            snapshot.Orientation,
-            snapshot.Shape,
-            snapshot.MotionPlan,
-            settings.CellWidth,
-            cells,
-            settings.PredictionLimitTicks,
-            regions,
-            region.Reservation.DueTick);
-        BoundaryPredictionCount++;
-        BoundaryResult prediction = BoundaryPredictor.Predict(request);
         return AcceptPrediction(entity, snapshot, region, prediction, nowTick);
     }
 

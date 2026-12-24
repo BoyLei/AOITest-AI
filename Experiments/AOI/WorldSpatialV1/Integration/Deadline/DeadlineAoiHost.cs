@@ -503,7 +503,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
                 InvalidateExplicitCoverage(entity);
-                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                if (!CancelCurrentAppointment(entity))
+                {
+                    return WriteStatus.Conflict;
+                }
+                // A08 重建时替换有序格数组，重核前的跨度仍可用于逐格比较。
+                if (!explicitCoverage && !before.IsEmpty && before.SequenceEqual(backend.ReadRegisteredCells(entity))
+                    && layerRouter.TryGetRoute(entity, out _))
+                {
+                    return WriteStatus.Queued;
+                }
+                return SyncRouterFromA08(entity)
                     && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.InvalidInput:
