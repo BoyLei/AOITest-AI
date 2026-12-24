@@ -502,12 +502,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     return WriteStatus.Queued;
                 }
                 InvalidateExplicitCoverage(entity);
-                return SyncRouterFromA08(entity) && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                return SyncRouterFromA08(entity) && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedAndReissued:
                 InvalidateExplicitCoverage(entity);
                 return RearmFromCertificate(entity, result.Certificate)
-                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
                 InvalidateExplicitCoverage(entity);
@@ -522,7 +522,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     return WriteStatus.Queued;
                 }
                 return SyncRouterFromA08(entity)
-                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
