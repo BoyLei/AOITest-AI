@@ -1,8 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Storage.Handles;
+
+// 只有实际 A23/A24 宿主可接行事务；不向业务或任意外部程序集开放。
+[assembly: InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.Storage.Rows;
 
@@ -102,16 +107,20 @@ public sealed class DynamicRowStore
             return default;
         }
         bool added = false;
+        hotRows.BeginRowTransaction();
         try
         {
             coldRows.Add(handle, new ColdRecord(shape, 1));
             added = true;
-            handles.Commit();
+            // 暂存身份已有对应行，先完成可撤的热行尾插，再安装身份映射。
             hotRows.Append(handle);
+            handles.Commit();
+            hotRows.CompleteRowTransaction();
             return handle;
         }
         catch
         {
+            hotRows.RollbackRowTransaction();
             if (added)
             {
                 coldRows.Remove(handle);
@@ -132,14 +141,27 @@ public sealed class DynamicRowStore
         {
             return WriteStatus.InvalidHandle;
         }
-        if (!hotRows.TryRemove(handle, row))
+        hotRows.BeginRowTransaction();
+        try
         {
-            handles.AbortPending();
-            return WriteStatus.Conflict;
+            if (!hotRows.TryRemove(handle, row))
+            {
+                hotRows.RollbackRowTransaction();
+                handles.AbortPending();
+                return WriteStatus.Conflict;
+            }
+            handles.Commit();
+            // 只有身份与热行都安装成功后才移除原冷记录。
+            coldRows.Remove(handle);
+            hotRows.CompleteRowTransaction();
+            return WriteStatus.Queued;
         }
-        coldRows.Remove(handle);
-        handles.Commit();
-        return WriteStatus.Queued;
+        catch
+        {
+            hotRows.RollbackRowTransaction();
+            handles.AbortPending();
+            throw;
+        }
     }
 
     /// <summary>按稳定 Handle 更新冷体型；即使位置未动也递增形状版本使旧几何结论失效，旧代与无效形状无副作用。</summary>
@@ -246,6 +268,32 @@ public sealed class DenseHandleRows
 {
     private readonly EntityHandleStore handles;
     private readonly List<EntityHandle> rows;
+    private readonly List<RowUndo> rowUndo = new();
+    private bool rowTransactionActive;
+    private long previousTailSwaps;
+    private long previousRemapFailures;
+
+    /// <summary>一次真实行写入的前像：尾插只需原Count；删除还保存hole与原tail身份。</summary>
+    private readonly struct RowUndo
+    {
+        public readonly int Count;
+        public readonly int Row;
+        public readonly EntityHandle Removed;
+        public readonly EntityHandle Tail;
+
+        public RowUndo(int count, int row, EntityHandle removed, EntityHandle tail)
+        {
+            Count = count;
+            Row = row;
+            Removed = removed;
+            Tail = tail;
+        }
+    }
+
+#if C2_ATOMIC_TEST
+    /// <summary>仅测试用：真实行写入完成且撤销记录已保存后注入故障，生产构建没有此入口。</summary>
+    internal Action<string>? AfterRowWrite { get; set; }
+#endif
 
     public DenseHandleRows(EntityHandleStore handles, int capacity)
     {
@@ -266,9 +314,78 @@ public sealed class DenseHandleRows
         rows.EnsureCapacity(checked(rows.Count + additional));
     }
 
+    /// <summary>开启局部行事务；仅记真实行写入，不复制现有密集表。</summary>
+    internal void BeginRowTransaction()
+    {
+        if (rowTransactionActive)
+        {
+            throw new InvalidOperationException("A dense row transaction is already active.");
+        }
+        rowTransactionActive = true;
+        previousTailSwaps = TailSwaps;
+        previousRemapFailures = RemapFailures;
+    }
+
+    /// <summary>在调用方确认有关写入全部成功后释放局部撤销记录；不提交其他域。</summary>
+    internal void CompleteRowTransaction()
+    {
+        RequireRowTransaction();
+        rowUndo.Clear();
+        rowTransactionActive = false;
+    }
+
+    /// <summary>仅逆序恢复实际行写入和计数；调用方同时负责撤销身份表暂存行映射。</summary>
+    internal void RollbackRowTransaction()
+    {
+        RequireRowTransaction();
+        for (int i = rowUndo.Count - 1; i >= 0; i--)
+        {
+            RowUndo previous = rowUndo[i];
+            if (previous.Row == previous.Count)
+            {
+                // 尾插：后续变化都已逐条复原，原Count即该尾插的下标。
+                rows.RemoveAt(previous.Row);
+            }
+            else
+            {
+                // 删除：原数组空间不会因RemoveAt缩小，恢复原tail、hole及Count。
+                rows.Add(previous.Tail);
+                rows[previous.Row] = previous.Removed;
+            }
+        }
+        TailSwaps = previousTailSwaps;
+        RemapFailures = previousRemapFailures;
+        rowUndo.Clear();
+        rowTransactionActive = false;
+    }
+
+    private void RequireRowTransaction()
+    {
+        if (!rowTransactionActive)
+        {
+            throw new InvalidOperationException("No active dense row transaction.");
+        }
+    }
+
     public void Append(EntityHandle handle)
     {
+        int count = rows.Count;
+        if (handle == default || !handles.TryResolveRecordedRow(handle, out int recordedRow) || recordedRow != count)
+        {
+            throw new InvalidOperationException("Invalid dense row append identity or row.");
+        }
+        if (rowTransactionActive)
+        {
+            rowUndo.EnsureCapacity(checked(rowUndo.Count + 1));
+        }
         rows.Add(handle);
+        if (rowTransactionActive)
+        {
+            rowUndo.Add(new RowUndo(count, count, default, default));
+#if C2_ATOMIC_TEST
+            AfterRowWrite?.Invoke("append");
+#endif
+        }
     }
 
     public bool TryRemove(EntityHandle handle, int row)
@@ -278,17 +395,32 @@ public sealed class DenseHandleRows
             return false;
         }
         int last = rows.Count - 1;
+        EntityHandle tail = rows[last];
+        if (rowTransactionActive)
+        {
+            rowUndo.EnsureCapacity(checked(rowUndo.Count + 1));
+        }
+        if (row != last && !handles.StageRemap(tail, row))
+        {
+            RemapFailures++;
+            return false;
+        }
+        if (rowTransactionActive)
+        {
+            rowUndo.Add(new RowUndo(rows.Count, row, handle, tail));
+        }
         if (row != last)
         {
-            if (!handles.StageRemap(rows[last], row))
-            {
-                RemapFailures++;
-                return false;
-            }
-            rows[row] = rows[last];
+            rows[row] = tail;
             TailSwaps++;
         }
         rows.RemoveAt(last);
+#if C2_ATOMIC_TEST
+        if (rowTransactionActive)
+        {
+            AfterRowWrite?.Invoke(row == last ? "remove-tail" : "remove-swap");
+        }
+#endif
         return true;
     }
 }

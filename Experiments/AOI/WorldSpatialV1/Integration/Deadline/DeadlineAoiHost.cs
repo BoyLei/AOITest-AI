@@ -342,6 +342,24 @@ public sealed partial class DeadlineAoiHost : IDisposable
         publishedBatches.Clear();
     }
 
+    /// <summary>局部密集行事务桥；统一原子Tick在最终接线卡负责开启与完成，不在本卡提前启用。</summary>
+    internal void BeginDenseRowTransaction()
+    {
+        denseRows.BeginRowTransaction();
+    }
+
+    /// <summary>统一提交完成后的局部行确认。</summary>
+    internal void CompleteDenseRowTransaction()
+    {
+        denseRows.CompleteRowTransaction();
+    }
+
+    /// <summary>统一失败路径的局部行撤销；身份工作层由统一事务另行丢弃。</summary>
+    internal void RollbackDenseRowTransaction()
+    {
+        denseRows.RollbackRowTransaction();
+    }
+
     /// <summary>公开 Add：创建实体、初始权威姿态/冷形状、真实动态初建登记并发布首个完整版本。</summary>
     public EntityHandle Add(long entityId, Position initialPosition, ShapeConfig shape)
     {
