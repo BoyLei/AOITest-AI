@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.MovementInput;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Boundaries;
@@ -26,17 +27,30 @@ public sealed class SafetyWindowBook
     private readonly FatRegionBackend backend;
     private readonly RegionLimits regions;
     private readonly FatRegionSettings settings;
-    private readonly Dictionary<EntityHandle, SafetyCertificate> certificates = new();
-    private readonly List<EntityHandle> scratchKeys = new();
-    private readonly Dictionary<EntityHandle, CertificateBefore> certificateBefore = new();
+    private readonly Dictionary<int, CertificateEntry> certificates = new();
+    private readonly Dictionary<int, CertificateBefore> certificateBefore = new();
     private bool certificateTransactionActive;
     private int previousCertificateCount;
     private (long Issued, long Revoked, long PoseOnly, long Recheck, long Rejected, long Prediction) previousCounts;
 
-    /// <summary>首写时真实完整柄原证书值；未有证书记不存在。</summary>
+    /// <summary>每个槽仅保一个完整世代证书；保存签发时被真实G覆盖的A，用于非精确路径的保守检查。</summary>
+    private readonly struct CertificateEntry
+    {
+        public CertificateEntry(SafetyCertificate certificate, WorldBounds coveredFatBounds)
+        {
+            Certificate = certificate;
+            CoveredFatBounds = coveredFatBounds;
+        }
+
+        public SafetyCertificate Certificate { get; }
+
+        public WorldBounds CoveredFatBounds { get; }
+    }
+
+    /// <summary>槽首次写入时的完整旧世代证书与覆盖前像；无证书记不存在。</summary>
     private readonly struct CertificateBefore
     {
-        public CertificateBefore(bool hadValue, SafetyCertificate value)
+        public CertificateBefore(bool hadValue, CertificateEntry value)
         {
             HadValue = hadValue;
             Value = value;
@@ -44,7 +58,7 @@ public sealed class SafetyWindowBook
 
         public bool HadValue { get; }
 
-        public SafetyCertificate Value { get; }
+        public CertificateEntry Value { get; }
     }
 
 #if C2_ATOMIC_TEST
@@ -116,25 +130,18 @@ public sealed class SafetyWindowBook
     internal void RollbackCertificateTransaction()
     {
         RequireCertificateTransaction();
-        foreach (KeyValuePair<EntityHandle, CertificateBefore> item in certificateBefore)
+        foreach (KeyValuePair<int, CertificateBefore> item in certificateBefore)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.SafetyWindowBook.119", 1);
 #endif
-            if (!item.Value.HadValue)
-            {
-                certificates.Remove(item.Key);
-            }
-        }
-
-        foreach (KeyValuePair<EntityHandle, CertificateBefore> item in certificateBefore)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.SafetyWindowBook.127", 1);
-#endif
             if (item.Value.HadValue)
             {
                 certificates[item.Key] = item.Value.Value;
+            }
+            else
+            {
+                certificates.Remove(item.Key);
             }
         }
 
@@ -151,12 +158,12 @@ public sealed class SafetyWindowBook
         }
     }
 
-    private void RememberCertificate(EntityHandle entity)
+    private void RememberCertificate(int slot)
     {
-        if (certificateTransactionActive && !certificateBefore.ContainsKey(entity))
+        if (certificateTransactionActive && !certificateBefore.ContainsKey(slot))
         {
-            bool hadValue = certificates.TryGetValue(entity, out SafetyCertificate previous);
-            certificateBefore.Add(entity, new CertificateBefore(hadValue, previous));
+            bool hadValue = certificates.TryGetValue(slot, out CertificateEntry previous);
+            certificateBefore.Add(slot, new CertificateBefore(hadValue, previous));
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Certificate", 1);
 #endif
@@ -391,8 +398,8 @@ public sealed class SafetyWindowBook
             snapshot.Orientation,
             snapshot.Shape,
             prediction.Sweep);
-        RememberCertificate(entity);
-        certificates[entity] = certificate;
+        RememberCertificate(entity.Slot);
+        certificates[entity.Slot] = new CertificateEntry(certificate, region.FatBounds);
         IssuedCertificateCount++;
 #if C2_ATOMIC_TEST
         if (certificateTransactionActive)
@@ -412,20 +419,34 @@ public sealed class SafetyWindowBook
             return false;
         }
 
-        if (certificateTransactionActive && certificateBefore.TryGetValue(entity, out CertificateBefore previous))
+        if (certificateTransactionActive && certificateBefore.TryGetValue(entity.Slot, out CertificateBefore previous))
         {
-            certificate = previous.Value;
-            return previous.HadValue;
+            if (!previous.HadValue || previous.Value.Certificate.Entity != entity)
+            {
+                return false;
+            }
+            certificate = previous.Value.Certificate;
+            return true;
         }
 
-        return certificates.TryGetValue(entity, out certificate);
+        if (!TryGetCurrentEntry(entity, out CertificateEntry entry))
+        {
+            return false;
+        }
+        certificate = entry.Certificate;
+        return true;
     }
 
     /// <summary>供可信维护调用方读取真实工作证书；事务中可看到本批局部提交的姿态/重签结果。</summary>
     internal bool TryGetWorkingCertificate(EntityHandle entity, out SafetyCertificate certificate)
     {
         certificate = default;
-        return IsOwned(entity) && TryGetActualForMaintenance(entity, out _) && certificates.TryGetValue(entity, out certificate);
+        if (!IsOwned(entity) || !TryGetActualForMaintenance(entity, out _) || !TryGetCurrentEntry(entity, out CertificateEntry entry))
+        {
+            return false;
+        }
+        certificate = entry.Certificate;
+        return true;
     }
 
     /// <summary>主动撤销指定实体当前证书；无证书或无效句柄返回 false。</summary>
@@ -456,8 +477,9 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidInput);
         }
 
-        if (certificates.TryGetValue(entity, out SafetyCertificate certificate))
+        if (TryGetCurrentEntry(entity, out CertificateEntry entry))
         {
+            SafetyCertificate certificate = entry.Certificate;
             if (nowTick < certificate.IssuedTick)
             {
                 return SampleResult(SafetySampleStatus.InvalidInput);
@@ -467,8 +489,9 @@ public sealed class SafetyWindowBook
             bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
                 reservation.Revision == certificate.ReservationRevision &&
                 backend.IsReservationCurrent(reservation);
-            bool onPath = IsOnPath(certificate, position, nowTick);
-            if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath)
+            bool onPath = IsOnPath(certificate, position, nowTick, out bool exactPath);
+            if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
+                (exactPath || IsApproximationCovered(entry, position)))
             {
                 if (movement.TryGetPending(entity, out _))
                 {
@@ -536,11 +559,12 @@ public sealed class SafetyWindowBook
             return new SafetySyncResult(SafetySyncStatus.InvalidInput, default);
         }
 
-        if (!certificates.TryGetValue(entity, out SafetyCertificate certificate))
+        if (!TryGetCurrentEntry(entity, out CertificateEntry entry))
         {
             return new SafetySyncResult(SafetySyncStatus.NoCertificate, default);
         }
 
+        SafetyCertificate certificate = entry.Certificate;
         if (nowTick < certificate.IssuedTick)
         {
             return new SafetySyncResult(SafetySyncStatus.InvalidInput, certificate);
@@ -938,8 +962,9 @@ public sealed class SafetyWindowBook
         return !snapshot.HasMotionPlan || snapshot.MotionPlan == region.Plan!.Value;
     }
 
-    private bool IsOnPath(SafetyCertificate certificate, Position position, long nowTick)
+    private bool IsOnPath(SafetyCertificate certificate, Position position, long nowTick, out bool exactPath)
     {
+        exactPath = false;
         if (nowTick < certificate.IssuedTick)
         {
             return false;
@@ -956,25 +981,52 @@ public sealed class SafetyWindowBook
             return false;
         }
 
-        double scale = Math.Max(1.0, Math.Max(Math.Abs(expectedX), Math.Max(Math.Abs(expectedY), Math.Abs(expectedZ))));
-        double tolerance = PositionTolerance * scale;
-        return Math.Abs(position.X - expectedX) <= tolerance &&
-            Math.Abs(position.Y - expectedY) <= tolerance &&
-            Math.Abs(position.Z - expectedZ) <= tolerance;
+        exactPath = position.X == expectedX && position.Y == expectedY && position.Z == expectedZ;
+        return exactPath || (Math.Abs(position.X - expectedX) <= PositionTolerance &&
+            Math.Abs(position.Y - expectedY) <= PositionTolerance &&
+            Math.Abs(position.Z - expectedZ) <= PositionTolerance);
+    }
+
+    /// <summary>非精确路径须额外证明当前实际B被签发时真实G覆盖的A包含；绝不把扫掠外接矩形当作G。</summary>
+    private static bool IsApproximationCovered(CertificateEntry entry, Position position)
+    {
+        if (!entry.CoveredFatBounds.IsValid)
+        {
+            return false;
+        }
+
+        try
+        {
+            SafetyCertificate certificate = entry.Certificate;
+            WorldBounds bounds = ShapeGeometry.ComputeBounds(certificate.Shape, position, certificate.Orientation);
+            return bounds.IsValid && entry.CoveredFatBounds.Contains(bounds);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>直接按槽取候选后必须核对其完整世代，旧柄不能读或撤新代证书。</summary>
+    private bool TryGetCurrentEntry(EntityHandle entity, out CertificateEntry entry)
+    {
+        if (certificates.TryGetValue(entity.Slot, out entry) && entry.Certificate.Entity == entity)
+        {
+            return true;
+        }
+        entry = default;
+        return false;
     }
 
     private bool RemoveCertificate(EntityHandle entity)
     {
-        if (certificateTransactionActive && !certificateBefore.ContainsKey(entity) &&
-            certificates.TryGetValue(entity, out SafetyCertificate previous))
+        if (!TryGetCurrentEntry(entity, out _))
         {
-            certificateBefore.Add(entity, new CertificateBefore(true, previous));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Certificate", 1);
-#endif
+            return false;
         }
 
-        if (certificates.Remove(entity))
+        RememberCertificate(entity.Slot);
+        if (certificates.Remove(entity.Slot))
         {
             RevokedCertificateCount++;
 #if C2_ATOMIC_TEST
@@ -991,24 +1043,12 @@ public sealed class SafetyWindowBook
 
     private void RemoveCertificatesForSlot(int slot, EntityHandle keep)
     {
-        scratchKeys.Clear();
-        foreach (EntityHandle key in certificates.Keys)
-        {
 #if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.Certificate.A10", 1);
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.SafetyWindowBook.SlotLookup", 1);
 #endif
-            if (key.Slot == slot && key != keep)
-            {
-                scratchKeys.Add(key);
-            }
-        }
-
-        for (int i = 0; i < scratchKeys.Count; i++)
+        if (certificates.TryGetValue(slot, out CertificateEntry entry) && entry.Certificate.Entity != keep)
         {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.SafetyWindowBook.985", 1);
-#endif
-            RemoveCertificate(scratchKeys[i]);
+            RemoveCertificate(entry.Certificate.Entity);
         }
     }
 
