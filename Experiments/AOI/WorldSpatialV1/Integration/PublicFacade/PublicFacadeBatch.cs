@@ -822,6 +822,11 @@ public sealed partial class DeadlineAoiHost
                 ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
                     ? coverage.ObserverCells
                     : backend.BorrowRegisteredCells(due.Entity);
+                if (touched.Count == 0)
+                {
+                    // 首次有效时才预留，含当前票的剩余领取数是首触数量的上界。
+                    touched.EnsureCapacity(dueItems.Count - i);
+                }
                 touched.Add((due.Entity, before));
             }
             RealPose actual = ToRealPose(due.Entity, state);
