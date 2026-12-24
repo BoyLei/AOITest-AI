@@ -519,7 +519,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
                 InvalidateExplicitCoverage(entity);
-                if (!CancelCurrentAppointment(entity))
+                // 无预测的原子批仅在同代且无预约、无待裁决票时省去空撤销。
+                bool idleWithoutPrediction = transactionStaging && atomicHostActive && !options.PredictionEnabled
+                    && dueBook.IsCurrentSlotIdle(entity);
+                if (!idleWithoutPrediction && !CancelCurrentAppointment(entity))
                 {
                     return WriteStatus.Conflict;
                 }
