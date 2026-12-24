@@ -846,7 +846,13 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
 #endif
             (EntityHandle entity, ReadOnlyMemory<CellKey> before) = touched[i];
-            AppendCellChanges(entity, before.Span, ReadObserverCells(entity), batchChanges);
+            ReadOnlySpan<CellKey> original = before.Span;
+            ReadOnlySpan<CellKey> after = ReadObserverCells(entity);
+            // 只有起点和长度都相同才可省略归并，其他情况仍比较实际格差。
+            if (original != after)
+            {
+                AppendCellChanges(entity, original, after, batchChanges);
+            }
         }
         if (batchChanges.Count > 0)
         {
