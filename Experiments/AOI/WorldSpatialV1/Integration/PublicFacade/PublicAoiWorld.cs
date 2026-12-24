@@ -902,7 +902,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             {
                 Position = position, Shape = shape, Orientation = orientation, MotionRevision = motionRevision
             };
-            validationTransforms[handle] = transform;
+            // 在命令入队前预留新键，校验通过后由受理入口只写一次末态。
+            validationTransforms.EnsureCapacity(checked(validationTransforms.Count + 1));
             return true;
         }
         transform = default(PendingTransform);
