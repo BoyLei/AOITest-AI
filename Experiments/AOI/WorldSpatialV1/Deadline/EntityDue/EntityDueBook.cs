@@ -83,7 +83,7 @@ public sealed class EntityDueBook : IDisposable
     /// <summary>
     /// 为实体按运动版本与绝对到期时刻建立或重签预约。
     /// 更低运动版本拒绝；同运动版本只允许提前到期而不允许放宽；新运动版本可重签；
-    /// 到期不晚于当前时刻时进入立即到期集而不向后推；同槽更高世代自动撤旧并签发新世代，低世代拒绝。
+    /// 到期不晚于当前时刻时进入立即到期集而不向后推；同槽更高世代先签新再撤旧，低世代拒绝。
     /// </summary>
     public DueUpdateResult Arm(EntityHandle entity, long motionRevision, long dueTick)
     {
@@ -106,8 +106,7 @@ public sealed class EntityDueBook : IDisposable
 
         if (!appointments.TryGetValue(entity.Slot, out SlotAppointment existing))
         {
-            generationWatermarks[entity.Slot] = entity.Generation;
-            return ScheduleNew(entity, motionRevision, dueTick, false, default);
+            return ScheduleNew(entity, motionRevision, dueTick);
         }
 
         if (existing.Entity != entity)
@@ -354,181 +353,109 @@ public sealed class EntityDueBook : IDisposable
         long motionRevision,
         long dueTick)
     {
-        int slot = entity.Slot;
+        if (!TryGetNextAppointmentRevision(out long revision))
+        {
+            return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
+        }
+
+        // 保留原有效票，直接使用同一后端的新预约路径；真实物理槽用尽时由后端预留增长。
+        DeadlineTicket newTicket = default;
         if (dueTick > NowTick)
         {
             DeadlineOwner newOwner = new DeadlineOwner(entity.Slot, entity.Generation);
-            bool newScheduled = scheduler.TrySchedule(newOwner, dueTick, out DeadlineTicket newTicket) &&
-                newTicket.IsIssued;
-            if (newScheduled)
+            if (!scheduler.TrySchedule(newOwner, dueTick, out newTicket) || !newTicket.IsIssued)
             {
-                if (existing.HasProviderTicket && !scheduler.TryCancel(existing.Ticket))
-                {
-                    scheduler.TryCancel(newTicket);
-                    return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
-                }
-
-                if (!NextAppointmentRevision(out long revision))
-                {
-                    scheduler.TryCancel(newTicket);
-                    return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
-                }
-
-                generationWatermarks[slot] = entity.Generation;
-                SlotAppointment created = new SlotAppointment(
-                    entity,
-                    motionRevision,
-                    revision,
-                    dueTick,
-                    newTicket);
-                appointments[slot] = created;
-                return new DueUpdateResult(DueUpdateStatus.Scheduled, Snapshot(created));
+                return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
             }
         }
 
         if (existing.HasProviderTicket && !scheduler.TryCancel(existing.Ticket))
         {
+            if (newTicket.IsIssued && !scheduler.TryCancel(newTicket))
+            {
+                throw new InvalidOperationException("Unable to retire the uncommitted replacement deadline.");
+            }
+
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
-        appointments.Remove(slot);
-        generationWatermarks[slot] = entity.Generation;
-        DueUpdateResult result = ScheduleNew(entity, motionRevision, dueTick, false, existing);
-        if (result.Status == DueUpdateStatus.Scheduled || result.Status == DueUpdateStatus.Rescheduled)
-        {
-            return result;
-        }
-
-        if (existing.HasProviderTicket && existing.DueTick > NowTick)
-        {
-            DeadlineOwner oldOwner = new DeadlineOwner(existing.Entity.Slot, existing.Entity.Generation);
-            if (scheduler.TrySchedule(oldOwner, existing.DueTick, out DeadlineTicket restored) && restored.IsIssued)
-            {
-                appointments[slot] = new SlotAppointment(
-                    existing.Entity,
-                    existing.MotionRevision,
-                    existing.AppointmentRevision,
-                    existing.DueTick,
-                    restored);
-                generationWatermarks[slot] = existing.Entity.Generation;
-            }
-        }
-        else if (!existing.HasProviderTicket)
-        {
-            appointments[slot] = existing;
-            generationWatermarks[slot] = existing.Entity.Generation;
-        }
-
-        return result;
+        SlotAppointment created = new SlotAppointment(entity, motionRevision, revision, dueTick, newTicket);
+        appointments[entity.Slot] = created;
+        generationWatermarks[entity.Slot] = entity.Generation;
+        appointmentSequence = revision;
+        return new DueUpdateResult(DueUpdateStatus.Scheduled, Snapshot(created));
     }
 
     private DueUpdateResult RescheduleExisting(SlotAppointment existing, long motionRevision, long dueTick)
     {
-        int slot = existing.Entity.Slot;
         long dueToUse = dueTick;
         if (!existing.HasProviderTicket && existing.DueTick <= NowTick)
         {
             dueToUse = Math.Min(existing.DueTick, dueTick);
         }
 
-        if (!NextAppointmentRevision(out long revision))
+        if (!TryGetNextAppointmentRevision(out long revision))
         {
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
+        DeadlineTicket replacement = default;
         if (dueToUse <= NowTick)
         {
             if (existing.HasProviderTicket && !scheduler.TryCancel(existing.Ticket))
             {
                 return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
             }
-
-            SlotAppointment immediate = new SlotAppointment(
-                existing.Entity,
-                motionRevision,
-                revision,
-                dueToUse,
-                default);
-            appointments[slot] = immediate;
-            return new DueUpdateResult(DueUpdateStatus.Rescheduled, Snapshot(immediate));
         }
-
-        if (existing.HasProviderTicket)
+        else if (existing.HasProviderTicket)
         {
-            if (!scheduler.TryReschedule(existing.Ticket, dueToUse, out DeadlineTicket replacement) ||
-                !replacement.IsIssued)
+            if (!scheduler.TryReschedule(existing.Ticket, dueToUse, out replacement) || !replacement.IsIssued)
             {
                 return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
             }
-
-            SlotAppointment updated = new SlotAppointment(
-                existing.Entity,
-                motionRevision,
-                revision,
-                dueToUse,
-                replacement);
-            appointments[slot] = updated;
-            return new DueUpdateResult(DueUpdateStatus.Rescheduled, Snapshot(updated));
         }
-
-        DeadlineOwner deadlineOwner = new DeadlineOwner(existing.Entity.Slot, existing.Entity.Generation);
-        if (!scheduler.TrySchedule(deadlineOwner, dueToUse, out DeadlineTicket scheduled) || !scheduled.IsIssued)
+        else
         {
-            return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
+            DeadlineOwner deadlineOwner = new DeadlineOwner(existing.Entity.Slot, existing.Entity.Generation);
+            if (!scheduler.TrySchedule(deadlineOwner, dueToUse, out replacement) || !replacement.IsIssued)
+            {
+                return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
+            }
         }
 
-        SlotAppointment created = new SlotAppointment(
+        SlotAppointment updated = new SlotAppointment(
             existing.Entity,
             motionRevision,
             revision,
             dueToUse,
-            scheduled);
-        appointments[slot] = created;
-        return new DueUpdateResult(DueUpdateStatus.Rescheduled, Snapshot(created));
+            replacement);
+        appointments[existing.Entity.Slot] = updated;
+        appointmentSequence = revision;
+        return new DueUpdateResult(DueUpdateStatus.Rescheduled, Snapshot(updated));
     }
 
-    private DueUpdateResult ScheduleNew(
-        EntityHandle entity,
-        long motionRevision,
-        long dueTick,
-        bool replacing,
-        SlotAppointment previous)
+    private DueUpdateResult ScheduleNew(EntityHandle entity, long motionRevision, long dueTick)
     {
-        if (!NextAppointmentRevision(out long revision))
+        if (!TryGetNextAppointmentRevision(out long revision))
         {
-            return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(previous));
+            return new DueUpdateResult(DueUpdateStatus.Conflict, default);
         }
 
-        if (dueTick <= NowTick)
+        DeadlineTicket ticket = default;
+        if (dueTick > NowTick)
         {
-            SlotAppointment immediate = new SlotAppointment(
-                entity,
-                motionRevision,
-                revision,
-                dueTick,
-                default);
-            appointments[entity.Slot] = immediate;
-            return new DueUpdateResult(
-                replacing ? DueUpdateStatus.Rescheduled : DueUpdateStatus.Scheduled,
-                Snapshot(immediate));
+            DeadlineOwner deadlineOwner = new DeadlineOwner(entity.Slot, entity.Generation);
+            if (!scheduler.TrySchedule(deadlineOwner, dueTick, out ticket) || !ticket.IsIssued)
+            {
+                return new DueUpdateResult(DueUpdateStatus.Conflict, default);
+            }
         }
 
-        DeadlineOwner deadlineOwner = new DeadlineOwner(entity.Slot, entity.Generation);
-        if (!scheduler.TrySchedule(deadlineOwner, dueTick, out DeadlineTicket ticket) || !ticket.IsIssued)
-        {
-            return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(previous));
-        }
-
-        SlotAppointment created = new SlotAppointment(
-            entity,
-            motionRevision,
-            revision,
-            dueTick,
-            ticket);
+        SlotAppointment created = new SlotAppointment(entity, motionRevision, revision, dueTick, ticket);
         appointments[entity.Slot] = created;
-        return new DueUpdateResult(
-            replacing ? DueUpdateStatus.Rescheduled : DueUpdateStatus.Scheduled,
-            Snapshot(created));
+        generationWatermarks[entity.Slot] = entity.Generation;
+        appointmentSequence = revision;
+        return new DueUpdateResult(DueUpdateStatus.Scheduled, Snapshot(created));
     }
 
     private bool RemoveAppointmentForCancel(SlotAppointment existing)
@@ -569,7 +496,7 @@ public sealed class EntityDueBook : IDisposable
             appointment.DueTick));
     }
 
-    private bool NextAppointmentRevision(out long revision)
+    private bool TryGetNextAppointmentRevision(out long revision)
     {
         if (appointmentSequence == long.MaxValue)
         {
@@ -577,8 +504,7 @@ public sealed class EntityDueBook : IDisposable
             return false;
         }
 
-        appointmentSequence++;
-        revision = appointmentSequence;
+        revision = appointmentSequence + 1;
         return true;
     }
 
