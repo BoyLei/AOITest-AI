@@ -768,15 +768,7 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        // 显式观察格和 A08 登记格均已排序。仅首触前像需要跨越重核，末态由 AppendCellChanges 同步借读。
-        ReadOnlySpan<CellKey> ReadDueCells(EntityHandle entity)
-        {
-            return layerStates.TryGetValue(entity, out LayerCoverageState coverage)
-                ? coverage.ObserverCells
-                : backend.ReadRegisteredCells(entity);
-        }
-
-        Dictionary<EntityHandle, CellKey[]> beforeByEntity = new Dictionary<EntityHandle, CellKey[]>();
+        Dictionary<EntityHandle, ReadOnlyMemory<CellKey>> beforeByEntity = new();
         List<EntityHandle> touched = new List<EntityHandle>();
         for (int i = 0; i < dueItems.Count; i++)
         {
@@ -802,11 +794,10 @@ public sealed partial class DeadlineAoiHost
             }
             if (!beforeByEntity.ContainsKey(due.Entity))
             {
-                CellKey[] before = ReadDueCells(due.Entity).ToArray();
-#if C2_ATOMIC_TEST
-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count(
-                    layerStates.ContainsKey(due.Entity) ? "Legacy.Copy.LayerCells" : "Legacy.Copy.RegisteredCell", before.Length);
-#endif
+                // 保存首触时的数组版本。显式覆盖与 A08 登记格均整组替换，不随后续重核改变。
+                ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
+                    ? coverage.ObserverCells
+                    : backend.BorrowRegisteredCells(due.Entity);
                 beforeByEntity.Add(due.Entity, before);
                 touched.Add(due.Entity);
             }
@@ -832,7 +823,7 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
 #endif
             EntityHandle entity = touched[i];
-            AppendCellChanges(entity, beforeByEntity[entity], ReadDueCells(entity), batchChanges);
+            AppendCellChanges(entity, beforeByEntity[entity].Span, ReadObserverCells(entity), batchChanges);
         }
         if (batchChanges.Count > 0)
         {

@@ -607,6 +607,12 @@ public sealed class FatRegionBackend
         return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlySpan<CellKey>.Empty;
     }
 
+    /// <summary>仅供批内保存首触时的登记格。重建和回滚都只替换数组引用，不会改写已借出的格。</summary>
+    internal ReadOnlyMemory<CellKey> BorrowRegisteredCells(EntityHandle entity)
+    {
+        return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlyMemory<CellKey>.Empty;
+    }
+
     /// <summary>读取指定实体的只读快照；句柄不属于本世界或未登记返回 false。</summary>
     public bool TryGetSnapshot(EntityHandle entity, out FatRegionSnapshot snapshot)
     {
