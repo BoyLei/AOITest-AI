@@ -237,12 +237,12 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
 
-        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        if (!backend.TryBorrowForPrediction(entity, out FatRegionBackend.PredictionRegion region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
         }
 
-        if (!ProofGeometryMatches(snapshot, region))
+        if (!ProofGeometryMatches(snapshot, in region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
@@ -260,7 +260,7 @@ public sealed class SafetyWindowBook
         {
             bool planExpired = snapshot.MotionPlan.ValidUntilTick <= nowTick;
             bool hasLayerCell = false;
-            for (int i = 0; i < region.RegisteredCells.Count; i++)
+            for (int i = 0; i < region.RegisteredCells.Length; i++)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.234", 1);
@@ -302,7 +302,7 @@ public sealed class SafetyWindowBook
         {
             cells.Clear();
         }
-        return AcceptPrediction(entity, snapshot, region, prediction, nowTick);
+        return AcceptPrediction(entity, snapshot, in region, prediction, nowTick);
     }
 
     /// <summary>
@@ -340,12 +340,12 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
 
-        if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
+        if (!backend.TryBorrowForPrediction(entity, out FatRegionBackend.PredictionRegion region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
         }
 
-        if (!ProofGeometryMatches(snapshot, region))
+        if (!ProofGeometryMatches(snapshot, in region))
         {
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
         }
@@ -356,7 +356,7 @@ public sealed class SafetyWindowBook
         }
 
         bool hasLayerCell = false;
-        for (int i = 0; i < region.RegisteredCells.Count; i++)
+        for (int i = 0; i < region.RegisteredCells.Length; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.SafetyWindowBook.316", 1);
@@ -373,13 +373,13 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
         }
 
-        return AcceptPrediction(entity, snapshot, region, prediction, nowTick);
+        return AcceptPrediction(entity, snapshot, in region, prediction, nowTick);
     }
 
     private SafetyIssueResult AcceptPrediction(
         EntityHandle entity,
         EntitySnapshot snapshot,
-        FatRegionSnapshot region,
+        in FatRegionBackend.PredictionRegion region,
         BoundaryResult prediction,
         long nowTick)
     {
@@ -989,7 +989,7 @@ public sealed class SafetyWindowBook
             snapshot.PoseVersion >= certificate.PoseVersion;
     }
 
-    private static bool ProofGeometryMatches(EntitySnapshot snapshot, FatRegionSnapshot region)
+    private static bool ProofGeometryMatches(EntitySnapshot snapshot, in FatRegionBackend.PredictionRegion region)
     {
         if (snapshot.Orientation != region.Pose.Orientation ||
             snapshot.ShapeVersion != region.Pose.ShapeVersion ||

@@ -5,6 +5,7 @@ using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.Membership.Delta;
 using WorldSpatial.V1.Ports;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A10")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
 
@@ -67,6 +68,28 @@ public sealed class FatRegionBackend
 
         /// <summary>下一次必须读取权威实际值复查的绝对 tick。</summary>
         public long NextCheckTick { get; set; }
+    }
+
+    /// <summary>签证时同一次查表取得的区域值和登记格。只读跨度仅供同步核验，不进入证书或事务日志。</summary>
+    internal readonly ref struct PredictionRegion
+    {
+        internal PredictionRegion(RealPose pose, ShapeConfig shape, MotionPlan? plan, FatReservation reservation,
+            WorldBounds fatBounds, ReadOnlySpan<CellKey> registeredCells)
+        {
+            Pose = pose;
+            Shape = shape;
+            Plan = plan;
+            Reservation = reservation;
+            FatBounds = fatBounds;
+            RegisteredCells = registeredCells;
+        }
+
+        internal RealPose Pose { get; }
+        internal ShapeConfig Shape { get; }
+        internal MotionPlan? Plan { get; }
+        internal FatReservation Reservation { get; }
+        internal WorldBounds FatBounds { get; }
+        internal ReadOnlySpan<CellKey> RegisteredCells { get; }
     }
 
     /// <summary>同一完整实体的首写前像。格数组与集合仅替换，不原地修改，因此保留旧引用即可精确恢复。</summary>
@@ -611,6 +634,19 @@ public sealed class FatRegionBackend
     internal ReadOnlyMemory<CellKey> BorrowRegisteredCells(EntityHandle entity)
     {
         return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlyMemory<CellKey>.Empty;
+    }
+
+    /// <summary>同一完整句柄的登记格按层、X、Z 有序且仅整体替换。公开快照仍单独复制。</summary>
+    internal bool TryBorrowForPrediction(EntityHandle entity, out PredictionRegion proof)
+    {
+        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
+        {
+            proof = default;
+            return false;
+        }
+        proof = new PredictionRegion(region.LastPose, region.Shape, region.Plan, MakeReservation(entity, region),
+            region.FatBounds, region.OrderedCells);
+        return true;
     }
 
     /// <summary>读取指定实体的只读快照；句柄不属于本世界或未登记返回 false。</summary>
