@@ -164,6 +164,8 @@ public sealed partial class RecomputeReport
 /// <summary>独立复算引擎：校验原始文件哈希/顺序/语义，按固定公式重算分段统计与唯一 F1−F0 差值并输出绑定哈希报告。</summary>
 public static class RecomputeEngine
 {
+    // 禁止后一个同名字段覆盖前一个臂、后端或输入绑定。
+    private static readonly JsonDocumentOptions inputJsonOptions = new() { AllowDuplicateProperties = false };
     private static readonly string[] segmentOrder = { "First", "Command", "Normal", "Due", "Peak" };
     private static readonly string[] armOrder = { "F0", "F1" };
     private static readonly string[] counterNames =
@@ -192,7 +194,7 @@ public static class RecomputeEngine
         string sessionText = File.ReadAllText(sessionPath);
         CheckHygiene(sessionText, "session.json");
         string sessionSha = Sha256(sessionText);
-        using JsonDocument sessionDoc = JsonDocument.Parse(sessionText);
+        using JsonDocument sessionDoc = JsonDocument.Parse(sessionText, inputJsonOptions);
         JsonElement session = sessionDoc.RootElement;
         RequireString(session, "schema", "A22-Session-v2", "session.schema");
         RequireString(session, "taskId", "A22", "session.taskId");
@@ -211,6 +213,11 @@ public static class RecomputeEngine
         string fixtureHash = GetString(session, "fixtureHash");
         string scriptSha = GetString(session, "scriptSha256");
         string sourceSha = GetString(session, "sourceTreeSha256");
+        if (string.IsNullOrWhiteSpace(scenarioId) || !IsSha256(fixtureHash) || !IsSha256(scriptSha) || !IsSha256(sourceSha))
+        {
+            throw new InvalidDataException("session-binding-invalid");
+        }
+
         bool localSmoke = GetBool(session, "localSmoke");
         bool p01Eligible = GetBool(session, "p01Eligible");
         int entityCount = GetInt(session, "entityCount");
@@ -310,7 +317,7 @@ public static class RecomputeEngine
         CheckHygiene(traceText, entry.RunId + "/trace.jsonl");
         string receiptSha = Sha256(receiptText);
         string traceSha = Sha256(traceText);
-        using JsonDocument receiptDoc = JsonDocument.Parse(receiptText);
+        using JsonDocument receiptDoc = JsonDocument.Parse(receiptText, inputJsonOptions);
         JsonElement receipt = receiptDoc.RootElement;
         RequireString(receipt, "schema", "A22-Receipt-v2", "receipt.schema");
         RequireString(receipt, "taskId", "A22", "receipt.taskId");
@@ -407,7 +414,7 @@ public static class RecomputeEngine
                 continue;
             }
 
-            using JsonDocument frameDoc = JsonDocument.Parse(lines[i]);
+            using JsonDocument frameDoc = JsonDocument.Parse(lines[i], inputJsonOptions);
             JsonElement frame = frameDoc.RootElement;
             if (GetString(frame, "recordType") != "frame")
             {
@@ -1375,6 +1382,11 @@ public static class RecomputeEngine
         {
             throw new InvalidDataException(label + "-mismatch");
         }
+    }
+
+    private static bool IsSha256(string value)
+    {
+        return value.Length == 64 && !value.AsSpan().ContainsAnyExcept("0123456789abcdefABCDEF");
     }
 
     private static string Sha256(string text)

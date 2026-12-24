@@ -244,6 +244,46 @@ internal static partial class Program
             sidecar.Contains(Sha256(File.ReadAllText(textPath)) + "  recomputed.txt", StringComparison.Ordinal), "recompute.sidecarHashBinding");
         TestLog.Check(File.ReadAllText(textPath).Contains("inputsMergedSha256=" + report.InputsMergedSha256, StringComparison.Ordinal), "recompute.textReportsInputHash");
         CheckNoForbiddenPaths(sessionDir, "recompute.evidenceHygiene");
+        CheckRejectedBindings(context, document);
+    }
+
+    // 仅在已通过复算的会话副本上改动元数据，保留原始轨迹和计时。
+    private static void CheckRejectedBindings(SelfTestContext context, SessionDocument document)
+    {
+        string directory = Path.Combine(context.Workspace, "recompute-invalid-bindings");
+        CopyDirectory(context.MiniSessionDir, directory);
+        string sessionPath = Path.Combine(directory, "session.json");
+        string receiptPath = Path.Combine(directory, document.Runs[0].Dir, "receipt.json");
+        CheckDuplicateField(directory, sessionPath, "\"armsRequested\":[\"F0\",\"F0\"],", "recompute.rejectDuplicateArmField");
+        CheckDuplicateField(directory, receiptPath, "\"actualProviderKind\":\"Reference\",", "recompute.rejectShadowedReference");
+
+        string session = File.ReadAllText(sessionPath);
+        File.WriteAllText(sessionPath, session.Replace(document.FixtureHash, "", StringComparison.Ordinal));
+        foreach (RunManifestEntry entry in document.Runs)
+        {
+            MutateReceipt(Path.Combine(directory, entry.Dir, "receipt.json"), value => value["fixtureHash"] = "");
+        }
+
+        TestLog.Check(TryRecomputeError(directory) == "InvalidDataException:session-binding-invalid",
+            "recompute.rejectMatchingEmptyFixtureHashes");
+    }
+
+    private static void CheckDuplicateField(string directory, string path, string field, string label)
+    {
+        string original = File.ReadAllText(path);
+        File.WriteAllText(path, original.Insert(1, field));
+        bool rejected = false;
+        try
+        {
+            RecomputeEngine.Recompute(directory);
+        }
+        catch (JsonException)
+        {
+            rejected = true;
+        }
+
+        File.WriteAllText(path, original);
+        TestLog.Check(rejected, label);
     }
 
     /// <summary>自测独立读取的原始帧要点：臂、轮次、分段、毫秒时长与分配字节。</summary>
