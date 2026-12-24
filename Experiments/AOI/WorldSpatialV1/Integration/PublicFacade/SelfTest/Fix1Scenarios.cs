@@ -146,15 +146,21 @@ internal static partial class Program
             Ok(world.SetMotion(entity, Plan(1, 0, 200, 1)) == WriteStatus.Queued, "notify.fallbackSetupMotion");
             world.Tick(0);
             EntityAppointment appointmentBefore;
-            Ok(world.TryGetAppointment(entity, out appointmentBefore), "notify.fallbackSetupAppointment");
+            Ok(world.TryGetAppointment(entity, out appointmentBefore) &&
+                appointmentBefore.HasProviderTicket &&
+                appointmentBefore.Entity == entity &&
+                appointmentBefore.MotionRevision == 1 &&
+                appointmentBefore.AppointmentRevision > 0 &&
+                appointmentBefore.DueTick == 200, "notify.fallbackSetupAppointment");
             EntityHandle trigger = world.Create(552, new Position(44, 0, 44), Box(1));
             world.Tick(1);
             string providerBefore = world.ProviderId;
             DeadlineProviderKind kindBefore = world.ProviderKind;
             bool armed = false;
             bool fired = false;
-            bool resultSet = false;
-            DueFallbackResult insideResult = default;
+            TickStatus nestedStatus = TickStatus.Unchanged;
+            long nowDuringCallback = -1;
+            long versionDuringCallback = -1;
             world.Changed += (observer, version, changes) =>
             {
                 if (!armed)
@@ -163,20 +169,34 @@ internal static partial class Program
                 }
                 armed = false;
                 fired = true;
-                insideResult = world.FallbackToReference();
-                resultSet = true;
+                nestedStatus = world.Tick(world.NowTick + 10);
+                nowDuringCallback = world.NowTick;
+                versionDuringCallback = world.PublishedVersion;
             };
             armed = true;
             long versionBefore = world.PublishedVersion;
+            long nowBefore = world.NowTick;
             Ok(world.SetPosition(trigger, new Position(4, 0, 4)) == WriteStatus.Queued, "notify.fallbackTriggerQueued");
             world.Tick(2);
-            Ok(fired && resultSet && insideResult.Status == FallbackStatus.Failed, "notify.fallbackRejectedInCallback");
+            Ok(fired && nestedStatus == TickStatus.Reentrant, "continuity.callbackNestedTickReentrant");
+            Ok(nowBefore == 1 && nowDuringCallback == 2 && versionDuringCallback == versionBefore + 1 && world.NowTick == 2, "continuity.callbackClockAndVersionUnchanged");
             Ok(world.ProviderId == providerBefore && world.ProviderKind == kindBefore, "notify.fallbackProviderUnchanged");
             EntityAppointment appointmentAfter;
-            Ok(world.TryGetAppointment(entity, out appointmentAfter) && appointmentAfter.DueTick == appointmentBefore.DueTick && appointmentAfter.MotionRevision == appointmentBefore.MotionRevision, "notify.fallbackAppointmentPreserved");
+            Ok(world.TryGetAppointment(entity, out appointmentAfter) && appointmentAfter == appointmentBefore, "notify.fallbackAppointmentPreserved");
             Ok(world.PublishedVersion == versionBefore + 1, "notify.fallbackNoExtraVersion");
-            DueFallbackResult outside = world.FallbackToReference();
-            Ok(outside.Status == FallbackStatus.Rebuilt && world.ProviderKind == DeadlineProviderKind.Reference, "notify.fallbackOutsideRebuilt");
+            Ok(world.SetMotion(entity, Plan(1, 0, 200, 2)) == WriteStatus.Queued, "continuity.rearmSameSpeedRev2Queued");
+            EntityAppointment oldTicketBeforeTick;
+            Ok(world.TryGetAppointment(entity, out oldTicketBeforeTick) && oldTicketBeforeTick == appointmentBefore, "continuity.rearmOldTicketUnchangedBeforeTick");
+            TickStatus rearmTick = world.Tick(world.NowTick + 1);
+            EntityAppointment appointmentRearmed;
+            Ok(rearmTick == TickStatus.Published && world.TryGetAppointment(entity, out appointmentRearmed) &&
+                appointmentRearmed.HasProviderTicket &&
+                appointmentRearmed.Entity == entity &&
+                appointmentRearmed.MotionRevision == 2 &&
+                appointmentRearmed.AppointmentRevision > appointmentBefore.AppointmentRevision &&
+                appointmentRearmed.DueTick == 200 &&
+                appointmentRearmed.Ticket != appointmentBefore.Ticket, "continuity.rearmNextTickNewRealTicket");
+            Ok(world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderKind == kindBefore && world.ProviderId == providerBefore, "continuity.rearmFishRemainsSelected");
         }
 
         using (PublicAoiWorld raw = new PublicAoiWorld(new WorldSession(nextWorldId++, 1), provider, DefaultOptions()))
