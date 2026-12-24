@@ -244,10 +244,16 @@ public static class ShapeGeometry
 
     private static WorldBounds ComputeBoxBounds(ShapeConfig shape, Position center, Rotation normalized)
     {
-        GetAxesNormalized(normalized, out Position axisX, out Position axisY, out Position axisZ);
         double halfX = shape.Size.X * 0.5;
         double halfY = shape.Size.Y * 0.5;
         double halfZ = shape.Size.Z * 0.5;
+        // 严格单位朝向的投影恰为半尺寸。零尺寸及下溢到零的半尺寸仍按原式处理。
+        if (normalized.X == 0 && normalized.Y == 0 && normalized.Z == 0 && normalized.W == 1
+            && halfX > 0 && halfY > 0 && halfZ > 0)
+        {
+            return Around(center, halfX, halfY, halfZ);
+        }
+        GetAxesNormalized(normalized, out Position axisX, out Position axisY, out Position axisZ);
         double extentX = Math.Abs(axisX.X) * halfX + Math.Abs(axisY.X) * halfY + Math.Abs(axisZ.X) * halfZ;
         double extentY = Math.Abs(axisX.Y) * halfX + Math.Abs(axisY.Y) * halfY + Math.Abs(axisZ.Y) * halfZ;
         double extentZ = Math.Abs(axisX.Z) * halfX + Math.Abs(axisY.Z) * halfY + Math.Abs(axisZ.Z) * halfZ;
