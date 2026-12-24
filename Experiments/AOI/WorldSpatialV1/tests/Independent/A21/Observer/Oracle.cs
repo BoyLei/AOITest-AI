@@ -9,15 +9,11 @@ namespace Independent.A21.Observer;
 internal static class Oracle
 {
     public const string FixtureHash = "1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3";
-    public const string ObserverCampaignHash = "65f3407701164cae0a364b97b786e041b9b9250b7c78003486bf7a08ba49da5b";
-    public const string JointCampaignHash = "65943b0b4457a279d0fbcba15745b19ae4c75f182d1602b1bb5734799cd2fd1f";
-    public const string ObserverReferenceFramesHash = "7ff3b136982a3df6282e0b201e654120853f10f37cc2bd6b6f7e811dc0ba7a57";
+    public const string ObserverCampaignHash = "8e9b3d771491d64bacf15360ccb0c2ec6ea663754ebd7feb9c3829ec07cf9f87";
+    public const string JointCampaignHash = "a98b67fafac4613c9b1881cabecbd02834c25964acbfac60e9a6a431e61a6e9f";
     public const string ObserverFishFramesHash = "9ac398004fffdf0c6286184e54340136b7b8fb1ff5ef4e84e25e897adc1a75e5";
-    public const string JointReferenceFramesHash = "47b515f302787f99ecc0bc23b2b6e471354a9cf5c2e6fc995cd68fb81d582e65";
-    public const string JointFishFramesHash = "6219e004ed55a6da2ef7de163144253374310cb4df2f28e91478a56e1b4e0b99";
-    public const string ReferenceProviderKind = "Reference";
+    public const string JointFishFramesHash = "50d6856cd5d1febbbca217eff2336e6c5da94212ef4036a1b58df1459d08a779";
     public const string FishProviderKind = "FishMMO";
-    public const string ReferenceProviderId = "reference-deadline-m1";
     public const string FishProviderId = "fishmmo-timerwheel-1155a0dee2f9";
 
     private const double CellWidth = 8.0;

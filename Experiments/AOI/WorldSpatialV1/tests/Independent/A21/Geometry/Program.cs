@@ -6,12 +6,12 @@ using WorldSpatial.V1.Integration.World;
 
 namespace A21GeometryIndependent;
 
-/// <summary>A21 Geometry 独立黑盒验收主程序：两真 provider 跑 geometry/joint 固定 campaign，对照独立 oracle 与可撤负控。</summary>
+/// <summary>A21 Geometry 独立黑盒验收主程序：单一真实 FishMMO 跑 geometry/joint 固定 campaign，对照独立 oracle 与可撤负控。</summary>
 internal static class Program
 {
     private const string FixtureHash = "1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3";
-    private const string GeometryCampaignHash = "bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594";
-    private const string JointCampaignHash = "65943b0b4457a279d0fbcba15745b19ae4c75f182d1602b1bb5734799cd2fd1f";
+    private const string GeometryCampaignHash = "2b3a47d2d9d3d7c74eb49a90cf0fe812a45e5cae288258293b22b809a9874dbf";
+    private const string JointCampaignHash = "a98b67fafac4613c9b1881cabecbd02834c25964acbfac60e9a6a431e61a6e9f";
 
     private static int Main(string[] args)
     {
@@ -22,7 +22,7 @@ internal static class Program
             string expected = ExpectedLabel(fault);
             try
             {
-                RunGeometry(DeadlineProviderKind.Reference);
+                RunGeometry(DeadlineProviderKind.FishMMO);
                 Console.WriteLine("A21-GEOMETRY NEGATIVE " + fault + " NOT HIT");
                 return 0;
             }
@@ -36,13 +36,10 @@ internal static class Program
         }
         try
         {
-            RunGeometry(DeadlineProviderKind.Reference);
-            RunJoint(DeadlineProviderKind.Reference);
-            SupplementalBoundary.Run(DeadlineProviderKind.Reference);
             RunGeometry(DeadlineProviderKind.FishMMO);
             RunJoint(DeadlineProviderKind.FishMMO);
             SupplementalBoundary.Run(DeadlineProviderKind.FishMMO);
-            Console.WriteLine("A21 Geometry independent PASS: checks=" + Check.Checks + "; providers=2; geometryFrames=9; jointFrames=18; firstError=none; fixtureHash=" + FixtureHash);
+            Console.WriteLine("A21 Geometry independent PASS: checks=" + Check.Checks + "; providers=1; geometryFrames=9; jointFrames=18; firstError=none; fixtureHash=" + FixtureHash);
             return 0;
         }
         catch (Exception exception)
@@ -62,8 +59,8 @@ internal static class Program
         Console.WriteLine("VERIFIED_SEMANTICS geom " + provider + " campaign=" + driver.CampaignHash + " frames=" + ReadoutParser.RecomputeFramesHash(driver.Frames));
         Check.Equal(driver.CampaignHash, GeometryCampaignHash, "geom.campaignHash");
         Check.Equal(driver.FixtureHash, FixtureHash, "geom.fixtureHash");
-        Check.Equal(driver.FramesHash, ExpectedGeometryFramesHash(provider), "geom.framesHash");
-        Check.Equal(ReadoutParser.RecomputeFramesHash(driver.Frames), ExpectedGeometryFramesHash(provider), "geom.framesHash.recompute");
+        Check.Equal(driver.FramesHash, GeometryFishFramesHash, "geom.framesHash");
+        Check.Equal(ReadoutParser.RecomputeFramesHash(driver.Frames), GeometryFishFramesHash, "geom.framesHash.recompute");
 
         using WorldFrameDriver second = WorldFrameDriver.Create("geometry", provider, new WorldSession(991, 7));
         second.Run();
@@ -89,25 +86,16 @@ internal static class Program
         Console.WriteLine("VERIFIED_SEMANTICS joint " + provider + " campaign=" + driver.CampaignHash + " frames=" + ReadoutParser.RecomputeFramesHash(driver.Frames));
         Check.Equal(driver.CampaignHash, JointCampaignHash, "joint.campaignHash");
         Check.Equal(driver.FixtureHash, FixtureHash, "joint.fixtureHash");
-        Check.Equal(driver.FramesHash, ExpectedJointFramesHash(provider), "joint.framesHash");
-        Check.Equal(ReadoutParser.RecomputeFramesHash(driver.Frames), ExpectedJointFramesHash(provider), "joint.framesHash.recompute");
+        Check.Equal(driver.FramesHash, JointFishFramesHash, "joint.framesHash");
+        Check.Equal(ReadoutParser.RecomputeFramesHash(driver.Frames), JointFishFramesHash, "joint.framesHash.recompute");
 
+        SemanticChecks.SameFishContinuity(driver);
         Console.WriteLine("A21 Geometry provider " + DeadlineProviders.GetProviderId(provider) + " joint PASS checks=" + (Check.Checks - before) + " frames=18");
     }
 
-    private static string ExpectedGeometryFramesHash(DeadlineProviderKind provider)
-    {
-        return provider == DeadlineProviderKind.Reference
-            ? "3bc1a69c7c8b6562db42a588ecf3e4913be9d515f77d9ad26c584e88d920dc31"
-            : "df8147cf3c39c0e4d8ae9dcacb84d838fab87bcdc083e4379c4c43f457c20dd6";
-    }
-
-    private static string ExpectedJointFramesHash(DeadlineProviderKind provider)
-    {
-        return provider == DeadlineProviderKind.Reference
-            ? "47b515f302787f99ecc0bc23b2b6e471354a9cf5c2e6fc995cd68fb81d582e65"
-            : "6219e004ed55a6da2ef7de163144253374310cb4df2f28e91478a56e1b4e0b99";
-    }
+    // 几何输入仅升迁 v2，没有改轨迹或旧 Fish 语义；联合摘要冻结自 c2 独立逐帧通过的原始记录。
+    private const string GeometryFishFramesHash = "df8147cf3c39c0e4d8ae9dcacb84d838fab87bcdc083e4379c4c43f457c20dd6";
+    private const string JointFishFramesHash = "50d6856cd5d1febbbca217eff2336e6c5da94212ef4036a1b58df1459d08a779";
 
     private static string ExpectedLabel(string fault)
     {

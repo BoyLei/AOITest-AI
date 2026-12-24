@@ -5,10 +5,10 @@ namespace Independent.A21.Observer;
 /// <summary>observer 固定 campaign 的独立模拟真值。</summary>
 internal static partial class OracleCampaign
 {
-    public static List<FrameData> ObserverCampaign(bool fish)
+    public static List<FrameData> ObserverCampaign()
     {
-        string providerKind = fish ? Oracle.FishProviderKind : Oracle.ReferenceProviderKind;
-        string providerId = fish ? Oracle.FishProviderId : Oracle.ReferenceProviderId;
+        string providerKind = Oracle.FishProviderKind;
+        string providerId = Oracle.FishProviderId;
         int scenes = 2;
         int entities = (int)FixtureCountSum("scene-core", "scene-dup");
         Sim sim = new Sim();

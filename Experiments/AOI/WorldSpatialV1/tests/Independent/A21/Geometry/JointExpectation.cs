@@ -4,7 +4,7 @@ using WorldSpatial.V1.Contracts;
 
 namespace A21GeometryIndependent;
 
-/// <summary>joint 固定 campaign 的独立几何期望状态机构建：双相机、静态、Large、跨层跨格、旧代、Abort、批量、卸载与回退。</summary>
+/// <summary>joint 固定 campaign 的独立几何期望状态机构建：双相机、静态、Large、跨层跨格、旧代、Abort、批量、卸载与同一 FishMMO 的持续运行。</summary>
 internal static class JointExpectation
 {
     public static CampaignEngine Build()
@@ -49,10 +49,6 @@ internal static class JointExpectation
             {
                 engine.StageSetPosition("abort", new Position(20, 0, 4));
                 engine.AbortPending();
-            }
-            if (tick == 320)
-            {
-                engine.FallbackToReference();
             }
             if (tick == 200)
             {
@@ -143,7 +139,7 @@ internal static class JointExpectation
             case 300:
                 return "static-unload";
             case 320:
-                return "fallback-reference";
+                return "same-fish-continuity";
             case 340:
                 return "joint-final";
             default:
