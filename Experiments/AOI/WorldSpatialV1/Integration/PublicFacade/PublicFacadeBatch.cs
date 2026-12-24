@@ -701,6 +701,15 @@ public sealed partial class DeadlineAoiHost
         {
             return true;
         }
+
+        // 显式观察格和 A08 登记格均已排序。仅首触前像需要跨越重核，末态由 DiffCells 同步借读。
+        ReadOnlySpan<CellKey> ReadDueCells(EntityHandle entity)
+        {
+            return layerStates.TryGetValue(entity, out LayerCoverageState coverage)
+                ? coverage.ObserverCells
+                : backend.ReadRegisteredCells(entity);
+        }
+
         Dictionary<EntityHandle, CellKey[]> beforeByEntity = new Dictionary<EntityHandle, CellKey[]>();
         List<EntityHandle> touched = new List<EntityHandle>();
         for (int i = 0; i < dueItems.Count; i++)
@@ -727,7 +736,12 @@ public sealed partial class DeadlineAoiHost
             }
             if (!beforeByEntity.ContainsKey(due.Entity))
             {
-                beforeByEntity.Add(due.Entity, GetObserverCells(due.Entity));
+                CellKey[] before = ReadDueCells(due.Entity).ToArray();
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count(
+                    layerStates.ContainsKey(due.Entity) ? "Legacy.Copy.LayerCells" : "Legacy.Copy.RegisteredCell", before.Length);
+#endif
+                beforeByEntity.Add(due.Entity, before);
                 touched.Add(due.Entity);
             }
             RealPose actual = ToRealPose(due.Entity, state);
@@ -752,7 +766,7 @@ public sealed partial class DeadlineAoiHost
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
 #endif
             EntityHandle entity = touched[i];
-            batchChanges.AddRange(DiffCells(entity, beforeByEntity[entity], GetObserverCells(entity)));
+            batchChanges.AddRange(DiffCells(entity, beforeByEntity[entity], ReadDueCells(entity)));
         }
         if (batchChanges.Count > 0)
         {
