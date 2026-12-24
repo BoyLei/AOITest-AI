@@ -184,11 +184,18 @@ public sealed class CellMembershipIndex
         {
             return new MembershipUpdate(Version, failure, 0, 0);
         }
+        bool hadMembership = memberships.TryGetValue(entity, out HashSet<CellKey>? oldCells);
+        // 已校验世代。合法单格与原集合唯一的格键相同，增删差量必为空。
+        if (targetCells.Length == 1 && oldCells is { Count: 1 }
+            && CellDeltaRules.IsValidCell(targetCells[0]) && oldCells.Contains(targetCells[0]))
+        {
+            WriteWatermark(entity, previous);
+            return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
+        }
         if (!CellDeltaRules.TryCollectSet(targetCells, scratchTarget))
         {
             return new MembershipUpdate(Version, MembershipChangeStatus.InvalidInput, 0, 0);
         }
-        bool hadMembership = memberships.TryGetValue(entity, out HashSet<CellKey>? oldCells);
         CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);
         int addedCount = scratchAdded.Count;
         int removedCount = scratchRemoved.Count;
