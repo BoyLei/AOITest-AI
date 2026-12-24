@@ -701,6 +701,11 @@ public sealed partial class DeadlineAoiHost
                 EnsureDueScratchCapacity(collected.Required);
                 continue;
             }
+            // 两次领取共用本批列表，只为本轮实际追加的到期项预留容量。
+            if (collected.Written > 0)
+            {
+                destination.EnsureCapacity(checked(destination.Count + collected.Written));
+            }
             for (int i = 0; i < collected.Written; i++)
             {
 #if C2_ATOMIC_TEST
