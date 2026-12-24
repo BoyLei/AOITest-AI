@@ -385,7 +385,9 @@ public static class BenchmarkFullP01
     public const string PlanName = "A22-P01-full-v2";
     public static string EnvironmentClass { get; } = OperatingSystem.IsLinux()
         ? (Environment.GetEnvironmentVariable("A22_ENVIRONMENT_CLASS") == "cloud-linux" ? "cloud-linux" : "linux")
-        : OperatingSystem.IsMacOS() ? "local-mac-not-cloud" : "other";
+        : OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("A22_ENVIRONMENT_CLASS") == "windows-native"
+            ? "windows-native"
+            : OperatingSystem.IsMacOS() ? "local-mac-not-cloud" : "other";
     public const int ScenarioCount = 48;
     public const int RunsPerScenario = 8;
     public const int TotalRuns = 384;
