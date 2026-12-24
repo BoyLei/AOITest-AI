@@ -108,7 +108,7 @@ public sealed partial class DeadlineAoiHost
         {
             return WriteStatus.InvalidHandle;
         }
-        CellKey[] before = GetObserverCells(entity);
+        ReadOnlySpan<CellKey> before = ReadObserverCells(entity);
         SafetyOperationResult result = safety.ApplyMotionChange(entity, plan, dueBook.NowTick);
         switch (result.Status)
         {
@@ -116,14 +116,14 @@ public sealed partial class DeadlineAoiHost
             {
                 InvalidateExplicitCoverage(entity);
                 return RearmFromCertificate(entity, result.Certificate)
-                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.AppliedNoWindow:
             {
                 InvalidateExplicitCoverage(entity);
                 return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
-                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.InvalidInput:
