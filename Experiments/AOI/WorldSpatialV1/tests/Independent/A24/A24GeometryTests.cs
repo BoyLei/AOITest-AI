@@ -12,7 +12,7 @@ using WorldSpatial.V1.Precision;
 
 namespace Independent.A24;
 
-/// <summary>A24 独立套件分册：E03 朝向/体型/运动失效真实几何与净事件、A16 统一层标签精判、E07 显式回退。</summary>
+/// <summary>A24 独立套件分册：E03 朝向/体型/运动失效真实几何与净事件、A16 统一层标签精判、E07 Fish 预约保留与到期交付。</summary>
 internal static partial class PublicFacadeSuite
 {
     private static BakedCell StaticBC(int x, int z)
@@ -233,36 +233,37 @@ internal static partial class PublicFacadeSuite
         log.Expect(host.PrecisionBodyDirtyWriteCount == 0, prefix + ".a24.a16.bodyDirtyZero");
     }
 
+    /// <summary>沿用 E07 历史入口，验证撤销待提交的运动变更后，原 Fish 预约仍按时交付。</summary>
     private static void TestExplicitFallback(DeadlineProviderKind provider, string prefix, CheckLog log)
     {
         using PublicAoiWorld world = A24TestSupport.NewWorld(provider);
         log.Expect(world.ProviderKind == provider && world.ProviderId == DeadlineProviders.GetProviderId(provider) && world.ProviderId.Length > 0,
             prefix + ".a24.e07.providerExplicit");
-        if (provider == DeadlineProviderKind.FishMMO)
-        {
-            log.Expect(world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderId == DeadlineProviders.FishMMOProviderId &&
-                world.ProviderId != DeadlineProviders.ReferenceProviderId, prefix + ".a24.e07.fishNoSilentFallback");
-        }
+        log.Expect(world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderId == DeadlineProviders.FishMMOProviderId,
+            prefix + ".a24.e07.fishNoSilentFallback");
         EntityHandle entity = world.Create(781, new Position(20, 0, 4), A24TestSupport.UnitBox);
         log.Expect(entity != default && world.SetMotion(entity, A24TestSupport.LinearPlan(1, 0, 1000, 3)) == WriteStatus.Queued, prefix + ".a24.e07.planSetup");
         world.Tick(0);
         bool appBefore = world.TryGetAppointment(entity, out EntityAppointment appointment) && appointment.Ticket.IsIssued &&
             appointment.MotionRevision == 3;
         long dueTick = appointment.DueTick;
-        log.Expect(appBefore && dueTick == 200, prefix + ".a24.e07.appointmentBeforeFallback");
-        DueFallbackResult fallback = world.FallbackToReference();
-        log.Expect(fallback.Status == FallbackStatus.Rebuilt && fallback.ProviderId == DeadlineProviders.ReferenceProviderId &&
-            world.ProviderKind == DeadlineProviderKind.Reference && world.ProviderId == DeadlineProviders.ReferenceProviderId,
-            prefix + ".a24.e07.fallbackRebuiltToReference");
-        log.Expect(world.TryGetAppointment(entity, out EntityAppointment afterFallback) && afterFallback.Ticket.IsIssued &&
-            afterFallback.DueTick == dueTick && afterFallback.MotionRevision == 3, prefix + ".a24.e07.appointmentPreservedAfterFallback");
+        log.Expect(appBefore && dueTick == 200, prefix + ".a24.e07.appointmentBeforeAbort");
+        long version = world.PublishedVersion;
+        WriteStatus queued = world.SetMotion(entity, A24TestSupport.LinearPlan(1, 0, 1000, 4));
+        world.AbortPending();
+        log.Expect(queued == WriteStatus.Queued && world.PendingStagedCount == 0 && world.PublishedVersion == version &&
+            world.NowTick == 0 && world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderId == DeadlineProviders.FishMMOProviderId,
+            prefix + ".a24.e07.abortKeepsFish");
+        log.Expect(world.TryGetAppointment(entity, out EntityAppointment afterAbort) && afterAbort.Ticket.IsIssued &&
+            afterAbort.DueTick == dueTick && afterAbort.MotionRevision == 3 && afterAbort == appointment,
+            prefix + ".a24.e07.appointmentPreservedAfterAbort");
         long processedBefore = world.ProcessedDueCount;
         world.Tick(199);
         bool noneAt199 = world.NowTick == 199 && world.ProcessedDueCount == processedBefore;
         world.Tick(200);
         log.Expect(noneAt199 && world.NowTick == 200 && world.ProcessedDueCount == processedBefore + 1,
-            prefix + ".a24.e07.referenceFallbackDeliversDue");
-        log.Expect(world.ProviderKind == DeadlineProviderKind.Reference && world.ProviderId == DeadlineProviders.ReferenceProviderId,
-            prefix + ".a24.e07.fallbackStaysExplicit");
+            prefix + ".a24.e07.fishDeliversDue");
+        log.Expect(world.ProviderKind == DeadlineProviderKind.FishMMO && world.ProviderId == DeadlineProviders.FishMMOProviderId,
+            prefix + ".a24.e07.fishStaysExplicit");
     }
 }

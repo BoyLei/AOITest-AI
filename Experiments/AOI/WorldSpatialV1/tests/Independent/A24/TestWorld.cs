@@ -69,12 +69,13 @@ internal sealed class TestWorld : IDisposable
 
     public int PendingOperationCount => world.PendingStagedCount;
 
+    // 负控只篡改观察到的后端标识，不创建或切换调度器。
     public DeadlineProviderKind ProviderKind => FaultState.Has("silent-fallback") && world.ProviderKind == DeadlineProviderKind.FishMMO
-        ? DeadlineProviderKind.Reference
+        ? (DeadlineProviderKind)(-1)
         : world.ProviderKind;
 
     public string ProviderId => FaultState.Has("silent-fallback") && world.ProviderKind == DeadlineProviderKind.FishMMO
-        ? DeadlineProviders.ReferenceProviderId
+        ? "invalid-test-provider-id"
         : world.ProviderId;
 
     public PublicFacadeDiagnostics Diagnostics => world.Diagnostics;
@@ -169,11 +170,6 @@ internal sealed class TestWorld : IDisposable
     public void AbortPending()
     {
         world.AbortPending();
-    }
-
-    public DueFallbackResult FallbackToReference()
-    {
-        return world.FallbackToReference();
     }
 
     public bool TryGetPublishedEntity(EntityHandle handle, out HostEntitySnapshot snapshot)
