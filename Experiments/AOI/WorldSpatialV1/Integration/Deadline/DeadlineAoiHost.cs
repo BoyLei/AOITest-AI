@@ -164,7 +164,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
             }
             if (!movement.TryGetLatest(entity, out EntitySnapshot snapshot) ||
-                !backend.TryGetSnapshot(entity, out _))
+                !backend.TryGetReservation(entity, out _))
             {
                 return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
             }

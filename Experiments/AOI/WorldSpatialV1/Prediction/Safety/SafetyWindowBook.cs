@@ -622,7 +622,7 @@ public sealed class SafetyWindowBook
             return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
         }
 
-        if (!backend.TryGetSnapshot(entity, out _))
+        if (!backend.TryGetReservation(entity, out _))
         {
             return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
         }
