@@ -1,9 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 
+[assembly: InternalsVisibleTo("WorldSpatial.A24")]
+#if AOI_STATIC_TEST
+[assembly: InternalsVisibleTo("WorldSpatial.T04.Static.Author")]
+#endif
+
 namespace WorldSpatial.V1.StaticIndex;
+
+/// <summary>内部宿主区分静态实际变化、合法无差及失败，不能用旧bool推断。</summary>
+internal enum StaticCommitStatus
+{
+    Unchanged,
+    Changed,
+    Rejected
+}
 
 /// <summary>每世界单写者的静态空间后端。仅显式输入导致登记；无自主 Tick 或表现系统依赖。</summary>
 public sealed class StaticSpatialIndex
@@ -18,6 +32,38 @@ public sealed class StaticSpatialIndex
     private long nextEpoch;
     private long draftEpoch;
     private bool importing;
+    // 事务账仅随本次实际受影响的场景和成员增量增长，空批不启动。
+    private readonly Dictionary<long, Dictionary<long, StaticObjectView>?> sceneBefore = new();
+    private readonly List<MembershipUndo> membershipBefore = new();
+    private (long Version, int Entities, long Epoch, long BucketAdds, long BucketRemoves,
+        long LargeAdds, long LargeRemoves) metadataBefore;
+    private bool commitActive;
+#if AOI_STATIC_TEST
+    // 独立真故障：只在真实成员写及计数已发生后调用；普通构建无此入口。
+    internal Action? AfterStagedMembershipWrite { get; set; }
+    internal long CommittedEpochForTest => nextEpoch;
+    internal long IssuedEpochForTest => IssuedEpoch;
+    internal void SetVersionForTest(long version) => Version = version;
+#endif
+
+    private readonly struct MembershipUndo
+    {
+        public MembershipUndo(StaticKey key, BakedCell cell, HashSet<StaticKey>? previousBucket,
+            bool wasPresent, bool isLarge)
+        {
+            Key = key;
+            Cell = cell;
+            PreviousBucket = previousBucket;
+            WasPresent = wasPresent;
+            IsLarge = isLarge;
+        }
+
+        public StaticKey Key { get; }
+        public BakedCell Cell { get; }
+        public HashSet<StaticKey>? PreviousBucket { get; }
+        public bool WasPresent { get; }
+        public bool IsLarge { get; }
+    }
 
     /// <summary>一次已校验并冻结的待提交场景包导入；不提前暴露身份或占格。</summary>
     private readonly struct StagedImport
@@ -65,7 +111,7 @@ public sealed class StaticSpatialIndex
         {
             return WriteStatus.InvalidInput;
         }
-        if (importing || nextEpoch == long.MaxValue || draftEpoch == long.MaxValue || Version == long.MaxValue)
+        if (importing || commitActive || IssuedEpoch == long.MaxValue || Version == long.MaxValue)
         {
             return WriteStatus.Conflict;
         }
@@ -77,7 +123,7 @@ public sealed class StaticSpatialIndex
             {
                 return WriteStatus.Conflict;
             }
-            long epoch = draftEpoch + 1;
+            long epoch = IssuedEpoch + 1;
             Dictionary<long, StaticObjectView>? records = SceneLoader.Read(package, Owner, sceneId, epoch, threshold);
             if (records is null || records.Count > int.MaxValue - EntityCount)
             {
@@ -96,19 +142,19 @@ public sealed class StaticSpatialIndex
     /// <summary>暂存一次按场景整包卸载；仅当场景已提交或同批暂存导入存在时受理。</summary>
     public WriteStatus StageUnload(long sceneId)
     {
-        if (importing || Version == long.MaxValue)
+        if (importing || commitActive || Version == long.MaxValue)
         {
             return WriteStatus.Conflict;
-        }
-        if (stagedUnloads.Contains(sceneId))
-        {
-            return WriteStatus.InvalidInput;
         }
         int staged = IndexOfStagedImport(sceneId);
         if (staged >= 0)
         {
             stagedImports.RemoveAt(staged);
             return WriteStatus.Queued;
+        }
+        if (stagedUnloads.Contains(sceneId))
+        {
+            return WriteStatus.InvalidInput;
         }
         if (!scenes.ContainsKey(sceneId))
         {
@@ -118,65 +164,283 @@ public sealed class StaticSpatialIndex
         return WriteStatus.Queued;
     }
 
-    /// <summary>丢弃全部暂存静态操作及候选世代；已提交静态索引保持不变。</summary>
+    // 已承认的发布高水位与已发（含失败、取消）代次分离；两条导入路径使用同一发代序列。
+    private long IssuedEpoch => Math.Max(nextEpoch, draftEpoch);
+
+    /// <summary>丢弃全部未提交静态操作；已发代次不复活，已提交元数据保持不变。</summary>
     public void AbortStaged()
     {
-        if (stagedImports.Count == 0 && stagedUnloads.Count == 0)
+        if (importing)
         {
-            return;
+            throw new InvalidOperationException("Static package readers cannot abort the staged batch.");
         }
-        stagedImports.Clear();
-        stagedUnloads.Clear();
-        if (draftEpoch > nextEpoch)
-        {
-            nextEpoch = draftEpoch;
-        }
+        RollbackStagedCommit();
     }
 
-    /// <summary>一次提交全部暂存静态操作并仅递增一次静态版本；无实际变化时返回 false。</summary>
+    /// <summary>兼容直接提交；宿主必须使用内部三态入口以区别失败与无差。</summary>
     public bool CommitStaged()
     {
-        if (stagedImports.Count == 0 && stagedUnloads.Count == 0)
+        StaticCommitStatus status = BeginStagedCommit();
+        if (status != StaticCommitStatus.Changed)
         {
             return false;
         }
+        CompleteStagedCommit();
+        return true;
+    }
+
+    /// <summary>真实写入当前静态批，保留局部撤销账至宿主最终确认；合法空批不建账。</summary>
+    internal StaticCommitStatus BeginStagedCommit()
+    {
+        if (importing || commitActive)
+        {
+            return StaticCommitStatus.Rejected;
+        }
+        if (stagedImports.Count == 0 && stagedUnloads.Count == 0)
+        {
+            return StaticCommitStatus.Unchanged;
+        }
+        if (!ValidateStagedCommit())
+        {
+            ClearStaged();
+            return StaticCommitStatus.Rejected;
+        }
+
+        metadataBefore = (Version, EntityCount, nextEpoch, BucketAdds, BucketRemoves, LargeAdds, LargeRemoves);
+        commitActive = true;
+        try
+        {
+            if (!ApplyStagedChanges())
+            {
+                RollbackStagedCommit();
+                return StaticCommitStatus.Rejected;
+            }
+            Version++;
+            return StaticCommitStatus.Changed;
+        }
+        catch
+        {
+            RollbackStagedCommit();
+            throw;
+        }
+    }
+
+    /// <summary>仅宿主整体成功后确认静态实际写；不重新读外部包或再次写成员。</summary>
+    internal void CompleteStagedCommit()
+    {
+        if (!commitActive)
+        {
+            return;
+        }
+        ClearStaged();
+        ClearCommitJournal();
+    }
+
+    /// <summary>丢弃失败批，反序还原实际桶成员及原始场景引用，保持已发代次不可重用。</summary>
+    internal void RollbackStagedCommit()
+    {
+        if (commitActive)
+        {
+            for (int i = membershipBefore.Count - 1; i >= 0; i--)
+            {
+                RestoreMembership(membershipBefore[i]);
+            }
+            foreach (var entry in sceneBefore)
+            {
+                if (entry.Value is null)
+                {
+                    scenes.Remove(entry.Key);
+                }
+                else
+                {
+                    scenes[entry.Key] = entry.Value;
+                }
+            }
+            (Version, EntityCount, nextEpoch, BucketAdds, BucketRemoves, LargeAdds, LargeRemoves) = metadataBefore;
+            ClearCommitJournal();
+        }
+        ClearStaged();
+    }
+
+    private bool ValidateStagedCommit()
+    {
         if (Version == long.MaxValue)
         {
             return false;
         }
+        long entityCount = EntityCount;
         foreach (long sceneId in stagedUnloads)
         {
-            if (scenes.Remove(sceneId, out Dictionary<long, StaticObjectView>? scene))
+            if (!scenes.TryGetValue(sceneId, out var scene))
             {
-                foreach (StaticObjectView item in scene.Values)
-                {
-                    RemoveMembership(item);
-                }
-                EntityCount -= scene.Count;
+                return false;
             }
+            entityCount -= scene.Count;
         }
-        for (int i = 0; i < stagedImports.Count; i++)
+        foreach (StagedImport pending in stagedImports)
         {
-            StagedImport pending = stagedImports[i];
-            if (scenes.ContainsKey(pending.SceneId))
+            if (scenes.ContainsKey(pending.SceneId) && !stagedUnloads.Contains(pending.SceneId))
             {
-                continue;
+                return false;
             }
-            scenes.Add(pending.SceneId, pending.Records);
+            entityCount += pending.Records.Count;
+        }
+        return entityCount >= 0 && entityCount <= int.MaxValue;
+    }
+
+    private bool ApplyStagedChanges()
+    {
+        foreach (long sceneId in stagedUnloads)
+        {
+            if (!scenes.TryGetValue(sceneId, out var scene))
+            {
+                return false;
+            }
+            sceneBefore.TryAdd(sceneId, scene);
+            if (!scenes.Remove(sceneId))
+            {
+                return false;
+            }
+            foreach (StaticObjectView item in scene.Values)
+            {
+                if (!TryWriteStagedMembership(item, adding: false))
+                {
+                    return false;
+                }
+            }
+            EntityCount -= scene.Count;
+        }
+        foreach (StagedImport pending in stagedImports)
+        {
+            // 重载同场景时原引用已由卸载记录，不能用新值覆盖首写账。
+            sceneBefore.TryAdd(pending.SceneId, null);
+            if (!scenes.TryAdd(pending.SceneId, pending.Records))
+            {
+                return false;
+            }
             foreach (StaticObjectView item in pending.Records.Values)
             {
-                AddMembership(item);
+                if (!TryWriteStagedMembership(item, adding: true))
+                {
+                    return false;
+                }
             }
             EntityCount += pending.Records.Count;
-            if (pending.Epoch > nextEpoch)
+            nextEpoch = Math.Max(nextEpoch, pending.Epoch);
+        }
+        return true;
+    }
+
+    private bool TryWriteStagedMembership(StaticObjectView item, bool adding)
+    {
+        if (item.IsLarge)
+        {
+            bool present = large.Contains(item.Key);
+            if (present == adding)
             {
-                nextEpoch = pending.Epoch;
+                return false;
+            }
+            membershipBefore.Add(new MembershipUndo(item.Key, default, null, present, true));
+            if (adding ? !large.Add(item.Key) : !large.Remove(item.Key))
+            {
+                return false;
+            }
+            if (adding)
+            {
+                LargeAdds = checked(LargeAdds + 1);
+            }
+            else
+            {
+                LargeRemoves = checked(LargeRemoves + 1);
+            }
+#if AOI_STATIC_TEST
+            AfterStagedMembershipWrite?.Invoke();
+#endif
+            return true;
+        }
+        foreach (BakedCell cell in item.Cells)
+        {
+            buckets.TryGetValue(cell, out var members);
+            bool present = members?.Contains(item.Key) ?? false;
+            if (present == adding)
+            {
+                return false;
+            }
+            membershipBefore.Add(new MembershipUndo(item.Key, cell, members, present, false));
+            if (adding)
+            {
+                if (members is null)
+                {
+                    members = new HashSet<StaticKey>();
+                    buckets.Add(cell, members);
+                }
+                if (!members.Add(item.Key))
+                {
+                    return false;
+                }
+                BucketAdds = checked(BucketAdds + 1);
+            }
+            else
+            {
+                if (!members!.Remove(item.Key))
+                {
+                    return false;
+                }
+                if (members.Count == 0)
+                {
+                    buckets.Remove(cell);
+                }
+                BucketRemoves = checked(BucketRemoves + 1);
+            }
+#if AOI_STATIC_TEST
+            AfterStagedMembershipWrite?.Invoke();
+#endif
+        }
+        return true;
+    }
+
+    private void RestoreMembership(MembershipUndo undo)
+    {
+        if (undo.IsLarge)
+        {
+            if (undo.WasPresent)
+            {
+                large.Add(undo.Key);
+            }
+            else
+            {
+                large.Remove(undo.Key);
+            }
+            return;
+        }
+        if (undo.WasPresent)
+        {
+            // 空桶曾被移除时重新挂回原HashSet；逆序保证后来的新桶已撤。
+            var original = undo.PreviousBucket!;
+            buckets[undo.Cell] = original;
+            original.Add(undo.Key);
+        }
+        else if (buckets.TryGetValue(undo.Cell, out var members))
+        {
+            members.Remove(undo.Key);
+            if (undo.PreviousBucket is null && members.Count == 0)
+            {
+                buckets.Remove(undo.Cell);
             }
         }
+    }
+
+    private void ClearStaged()
+    {
         stagedImports.Clear();
         stagedUnloads.Clear();
-        Version++;
-        return true;
+    }
+
+    private void ClearCommitJournal()
+    {
+        sceneBefore.Clear();
+        membershipBefore.Clear();
+        commitActive = false;
     }
 
     /// <summary>主事务内安装完整场景。Queued 表示当前后端已接受，外观仅于整帧提交后对外发布。</summary>
@@ -186,7 +450,7 @@ public sealed class StaticSpatialIndex
         {
             return WriteStatus.InvalidInput;
         }
-        if (importing || nextEpoch == long.MaxValue || Version == long.MaxValue)
+        if (importing || commitActive || IssuedEpoch == long.MaxValue || Version == long.MaxValue)
         {
             return WriteStatus.Conflict;
         }
@@ -199,7 +463,7 @@ public sealed class StaticSpatialIndex
             {
                 return WriteStatus.Conflict;
             }
-            long epoch = nextEpoch + 1;
+            long epoch = IssuedEpoch + 1;
             Dictionary<long, StaticObjectView>? records = SceneLoader.Read(package, Owner, sceneId, epoch, threshold);
             if (records is null || records.Count > int.MaxValue - EntityCount)
             {
@@ -213,6 +477,7 @@ public sealed class StaticSpatialIndex
             }
             EntityCount += records.Count;
             nextEpoch = epoch;
+            draftEpoch = epoch;
             Version++;
             return WriteStatus.Queued;
         }
@@ -247,7 +512,7 @@ public sealed class StaticSpatialIndex
     /// <summary>注销单条仍然有效的静态记录；不会创建动态记录。跨后端转换应由同一宿主事务组合。</summary>
     public WriteStatus Remove(StaticKey key)
     {
-        if (importing || Version == long.MaxValue)
+        if (importing || commitActive || Version == long.MaxValue)
         {
             return WriteStatus.Conflict;
         }
@@ -264,7 +529,7 @@ public sealed class StaticSpatialIndex
 
     public WriteStatus Unload(long sceneId)
     {
-        if (importing || Version == long.MaxValue)
+        if (importing || commitActive || Version == long.MaxValue)
         {
             return WriteStatus.Conflict;
         }

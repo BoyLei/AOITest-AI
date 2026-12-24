@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Geometry;
 using WorldSpatial.V1.Ports;
+
+[assembly: InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: InternalsVisibleTo("WorldSpatial.A24")]
 
 namespace WorldSpatial.V1.Precision;
 
@@ -16,6 +20,18 @@ public sealed class LocalPrecisionEvaluator
     private readonly Dictionary<(ObserverHandle Observer, EntityHandle Entity), CacheEntry> cache = new();
     private readonly Dictionary<int, long> latestObserverGeneration = new();
     private readonly Dictionary<int, long> latestEntityGeneration = new();
+    private Dictionary<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?>? readCacheBefore;
+    private Dictionary<int, long?>? readObserverGenerationsBefore;
+    private Dictionary<int, long?>? readEntityGenerationsBefore;
+    private (long Evaluations, long Hits, long Misses, long Invalidations,
+        long InsideProofs, long OutsideProofs, long ExactTests) readCountersBefore;
+    private bool readingPrecision;
+    private Dictionary<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?>? transactionCacheBefore;
+    private Dictionary<int, long?>? transactionObserverBefore;
+    private Dictionary<int, long?>? transactionEntityBefore;
+    private (long Evaluations, long Hits, long Misses, long Invalidations,
+        long InsideProofs, long OutsideProofs, long ExactTests) transactionCountersBefore;
+    private bool precisionTransactionActive;
 
     /// <summary>绑定本世界会话与粗格宽；非法标识或格宽抛出 ArgumentOutOfRangeException。</summary>
     public LocalPrecisionEvaluator(WorldSession owner, double cellWidth)
@@ -71,6 +87,30 @@ public sealed class LocalPrecisionEvaluator
         RealPose pose,
         ShapeConfig shape)
     {
+        return EvaluateDynamic(observer, entity, view, coverage, pose, shape, false);
+    }
+
+    /// <summary>宿主精判临时读取只恢复本次实际改动的缓存、世代水位、计数与 B，不改变真实返回结论。</summary>
+    internal PrecisionResult EvaluateDynamic(ObserverHandle observer, EntityHandle entity, IPrecisionView view,
+        PrecisionCoverage coverage, RealPose pose, ShapeConfig shape, bool temporary)
+    {
+        BeginPrecisionRead();
+        bool completed = false;
+        try
+        {
+            PrecisionResult result = EvaluateDynamicCore(observer, entity, view, coverage, pose, shape);
+            completed = true;
+            return result;
+        }
+        finally
+        {
+            EndPrecisionRead(completed && !temporary);
+        }
+    }
+
+    private PrecisionResult EvaluateDynamicCore(ObserverHandle observer, EntityHandle entity, IPrecisionView view,
+        PrecisionCoverage coverage, RealPose pose, ShapeConfig shape)
+    {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(coverage);
         ValidateObserver(observer);
@@ -97,6 +137,7 @@ public sealed class LocalPrecisionEvaluator
                 CacheHitCount++;
                 return new PrecisionResult(existing.Verdict, existing.Decision, true, false);
             }
+            RecordCacheBefore(key);
             cache.Remove(key);
             CacheInvalidationCount++;
         }
@@ -127,6 +168,7 @@ public sealed class LocalPrecisionEvaluator
             isVisible = view.Intersects(body);
         }
         PrecisionVerdict verdict = isVisible ? PrecisionVerdict.Visible : PrecisionVerdict.Outside;
+        RecordCacheBefore(key);
         cache.Add(key, CacheEntry.CreateDynamic(view.Version, coverage, pose, shape, verdict, decision));
         return new PrecisionResult(verdict, decision, false, bodyBuilt);
     }
@@ -142,6 +184,23 @@ public sealed class LocalPrecisionEvaluator
         IPrecisionView view,
         PrecisionCoverage coverage,
         StaticGeometry geometry)
+    {
+        BeginPrecisionRead();
+        bool completed = false;
+        try
+        {
+            PrecisionResult result = EvaluateStaticCore(observer, entity, view, coverage, geometry);
+            completed = true;
+            return result;
+        }
+        finally
+        {
+            EndPrecisionRead(completed);
+        }
+    }
+
+    private PrecisionResult EvaluateStaticCore(ObserverHandle observer, EntityHandle entity, IPrecisionView view,
+        PrecisionCoverage coverage, StaticGeometry geometry)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(coverage);
@@ -162,6 +221,7 @@ public sealed class LocalPrecisionEvaluator
                 CacheHitCount++;
                 return new PrecisionResult(existing.Verdict, existing.Decision, true, false);
             }
+            RecordCacheBefore(key);
             cache.Remove(key);
             CacheInvalidationCount++;
         }
@@ -188,6 +248,7 @@ public sealed class LocalPrecisionEvaluator
             isVisible = view.Intersects(geometry);
         }
         PrecisionVerdict verdict = isVisible ? PrecisionVerdict.Visible : PrecisionVerdict.Outside;
+        RecordCacheBefore(key);
         cache.Add(key, CacheEntry.CreateStatic(view.Version, coverage, geometry, verdict, decision));
         return new PrecisionResult(verdict, decision, false, false);
     }
@@ -233,11 +294,13 @@ public sealed class LocalPrecisionEvaluator
             if (observer.Generation > latestObserver)
             {
                 RemoveEntries((key, entry) => key.Observer.Slot == observer.Slot && key.Observer.Generation < observer.Generation);
+                RecordObserverGenerationBefore(observer.Slot);
                 latestObserverGeneration[observer.Slot] = observer.Generation;
             }
         }
         else
         {
+            RecordObserverGenerationBefore(observer.Slot);
             latestObserverGeneration.Add(observer.Slot, observer.Generation);
         }
         if (latestEntityGeneration.TryGetValue(entity.Slot, out long latestEntity))
@@ -249,11 +312,13 @@ public sealed class LocalPrecisionEvaluator
             if (entity.Generation > latestEntity)
             {
                 RemoveEntries((key, entry) => key.Entity.Slot == entity.Slot && key.Entity.Generation < entity.Generation);
+                RecordEntityGenerationBefore(entity.Slot);
                 latestEntityGeneration[entity.Slot] = entity.Generation;
             }
         }
         else
         {
+            RecordEntityGenerationBefore(entity.Slot);
             latestEntityGeneration.Add(entity.Slot, entity.Generation);
         }
     }
@@ -333,12 +398,211 @@ public sealed class LocalPrecisionEvaluator
         }
         foreach ((ObserverHandle Observer, EntityHandle Entity) key in removed)
         {
+            RecordCacheBefore(key);
             if (cache.Remove(key))
             {
                 CacheInvalidationCount++;
             }
         }
         return removed.Count;
+    }
+
+    private void BeginPrecisionRead()
+    {
+        if (readingPrecision)
+        {
+            throw new InvalidOperationException("Precision evaluation is already reading.");
+        }
+        readCountersBefore = (EvaluationCount, CacheHitCount, CacheMissCount, CacheInvalidationCount,
+            InsideProofCount, OutsideProofCount, ExactTestCount);
+        Geometry.BeginPrecisionRead();
+        readingPrecision = true;
+    }
+
+    private void EndPrecisionRead(bool keep)
+    {
+        readingPrecision = false;
+        try
+        {
+            if (!keep)
+            {
+                RestorePrecision(readCacheBefore, readObserverGenerationsBefore, readEntityGenerationsBefore, readCountersBefore);
+            }
+        }
+        finally
+        {
+            readCacheBefore?.Clear();
+            readObserverGenerationsBefore?.Clear();
+            readEntityGenerationsBefore?.Clear();
+            Geometry.EndPrecisionRead(keep);
+        }
+    }
+
+    /// <summary>开启外层缓存事务，复用原精判读账的首写规则；临时精判仍独立回滚本次工作读写。</summary>
+    internal void BeginPrecisionTransaction()
+    {
+        if (precisionTransactionActive || readingPrecision)
+        {
+            throw new InvalidOperationException("A precision transaction or read is already active.");
+        }
+
+        transactionCountersBefore = (EvaluationCount, CacheHitCount, CacheMissCount, CacheInvalidationCount,
+            InsideProofCount, OutsideProofCount, ExactTestCount);
+        Geometry.BeginGeometryTransaction();
+        precisionTransactionActive = true;
+    }
+
+    /// <summary>确认外层缓存写入，保留P06临时读自身的无副作用语义。</summary>
+    internal void CompletePrecisionTransaction()
+    {
+        EndPrecisionTransaction(true);
+    }
+
+    /// <summary>只恢复本事务实际触及结果、世代水位和计数，以及自己的几何缓存和四项计数。</summary>
+    internal void RollbackPrecisionTransaction()
+    {
+        EndPrecisionTransaction(false);
+    }
+
+    private void EndPrecisionTransaction(bool keep)
+    {
+        if (!precisionTransactionActive || readingPrecision)
+        {
+            throw new InvalidOperationException("Precision transaction is not ready to finish.");
+        }
+
+        try
+        {
+            if (!keep)
+            {
+                RestorePrecision(transactionCacheBefore, transactionObserverBefore, transactionEntityBefore, transactionCountersBefore);
+            }
+        }
+        finally
+        {
+            transactionCacheBefore?.Clear();
+            transactionObserverBefore?.Clear();
+            transactionEntityBefore?.Clear();
+            precisionTransactionActive = false;
+            if (keep)
+            {
+                Geometry.CompleteGeometryTransaction();
+            }
+            else
+            {
+                Geometry.RollbackGeometryTransaction();
+            }
+        }
+    }
+
+    private void RestorePrecision(
+        Dictionary<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?>? cacheBefore,
+        Dictionary<int, long?>? observerBefore,
+        Dictionary<int, long?>? entityBefore,
+        (long Evaluations, long Hits, long Misses, long Invalidations, long InsideProofs, long OutsideProofs, long ExactTests) countsBefore)
+    {
+        if (cacheBefore is not null)
+        {
+            foreach (KeyValuePair<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?> pair in cacheBefore)
+            {
+                if (pair.Value is null)
+                {
+                    cache.Remove(pair.Key);
+                }
+                else
+                {
+                    cache[pair.Key] = pair.Value;
+                }
+            }
+        }
+
+        RestoreGenerations(latestObserverGeneration, observerBefore);
+        RestoreGenerations(latestEntityGeneration, entityBefore);
+        (EvaluationCount, CacheHitCount, CacheMissCount, CacheInvalidationCount,
+            InsideProofCount, OutsideProofCount, ExactTestCount) = countsBefore;
+    }
+
+    private void RecordCacheBefore((ObserverHandle Observer, EntityHandle Entity) key)
+    {
+        if (readingPrecision)
+        {
+            readCacheBefore ??= new Dictionary<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?>();
+            RecordCacheEntryBefore(readCacheBefore, key);
+        }
+
+        if (precisionTransactionActive)
+        {
+            transactionCacheBefore ??= new Dictionary<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?>();
+            RecordCacheEntryBefore(transactionCacheBefore, key);
+        }
+    }
+
+    private void RecordCacheEntryBefore(
+        Dictionary<(ObserverHandle Observer, EntityHandle Entity), CacheEntry?> before,
+        (ObserverHandle Observer, EntityHandle Entity) key)
+    {
+        if (!before.ContainsKey(key))
+        {
+            cache.TryGetValue(key, out CacheEntry? existing);
+            before.Add(key, existing);
+        }
+    }
+
+    private void RecordObserverGenerationBefore(int slot)
+    {
+        if (readingPrecision)
+        {
+            readObserverGenerationsBefore ??= new Dictionary<int, long?>();
+            RecordGenerationBefore(latestObserverGeneration, readObserverGenerationsBefore, slot);
+        }
+
+        if (precisionTransactionActive)
+        {
+            transactionObserverBefore ??= new Dictionary<int, long?>();
+            RecordGenerationBefore(latestObserverGeneration, transactionObserverBefore, slot);
+        }
+    }
+
+    private void RecordEntityGenerationBefore(int slot)
+    {
+        if (readingPrecision)
+        {
+            readEntityGenerationsBefore ??= new Dictionary<int, long?>();
+            RecordGenerationBefore(latestEntityGeneration, readEntityGenerationsBefore, slot);
+        }
+
+        if (precisionTransactionActive)
+        {
+            transactionEntityBefore ??= new Dictionary<int, long?>();
+            RecordGenerationBefore(latestEntityGeneration, transactionEntityBefore, slot);
+        }
+    }
+
+    private static void RecordGenerationBefore(Dictionary<int, long> current, Dictionary<int, long?> before, int slot)
+    {
+        if (!before.ContainsKey(slot))
+        {
+            before.Add(slot, current.TryGetValue(slot, out long generation) ? generation : null);
+        }
+    }
+
+    private static void RestoreGenerations(Dictionary<int, long> current, Dictionary<int, long?>? before)
+    {
+        if (before is null)
+        {
+            return;
+        }
+        foreach (KeyValuePair<int, long?> pair in before)
+        {
+            if (pair.Value.HasValue)
+            {
+                current[pair.Key] = pair.Value.Value;
+            }
+            else
+            {
+                current.Remove(pair.Key);
+            }
+        }
     }
 
     private enum PrecisionProof

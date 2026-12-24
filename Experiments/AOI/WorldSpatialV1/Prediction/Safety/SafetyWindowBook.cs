@@ -6,6 +6,9 @@ using WorldSpatial.V1.MovementInput;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Boundaries;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A23")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("WorldSpatial.A24")]
+
 namespace WorldSpatial.V1.Prediction.Safety;
 
 /// <summary>
@@ -25,6 +28,29 @@ public sealed class SafetyWindowBook
     private readonly FatRegionSettings settings;
     private readonly Dictionary<EntityHandle, SafetyCertificate> certificates = new();
     private readonly List<EntityHandle> scratchKeys = new();
+    private readonly Dictionary<EntityHandle, CertificateBefore> certificateBefore = new();
+    private bool certificateTransactionActive;
+    private int previousCertificateCount;
+    private (long Issued, long Revoked, long PoseOnly, long Recheck, long Rejected, long Prediction) previousCounts;
+
+    /// <summary>首写时真实完整柄原证书值；未有证书记不存在。</summary>
+    private readonly struct CertificateBefore
+    {
+        public CertificateBefore(bool hadValue, SafetyCertificate value)
+        {
+            HadValue = hadValue;
+            Value = value;
+        }
+
+        public bool HadValue { get; }
+
+        public SafetyCertificate Value { get; }
+    }
+
+#if C2_ATOMIC_TEST
+    /// <summary>仅测试构建：已经写入真证书字典或撤销并累计计数后允许注入故障。</summary>
+    internal Action<string>? AfterCertificateWrite { get; set; }
+#endif
 
     /// <summary>绑定本世界会话、A03 权威输入存储、A08 动态登记后端与区域期限候选；所有依赖须属同世界。</summary>
     public SafetyWindowBook(
@@ -65,11 +91,82 @@ public sealed class SafetyWindowBook
         settings = backend.Settings;
     }
 
+    /// <summary>开启A10局部证书事务；只保存定长计数，证书记在首次实际变更前。</summary>
+    internal void BeginCertificateTransaction()
+    {
+        if (certificateTransactionActive)
+        {
+            throw new InvalidOperationException("A safety certificate transaction is already active.");
+        }
+
+        previousCertificateCount = certificates.Count;
+        previousCounts = (IssuedCertificateCount, RevokedCertificateCount, PoseOnlySampleCount, RecheckSampleCount, RejectedSampleCount, BoundaryPredictionCount);
+        certificateTransactionActive = true;
+    }
+
+    /// <summary>外层成功时丢弃证书前像、公开当前证书；其他域由调用方统一完成。</summary>
+    internal void CompleteCertificateTransaction()
+    {
+        RequireCertificateTransaction();
+        certificateBefore.Clear();
+        certificateTransactionActive = false;
+    }
+
+    /// <summary>仅还原实际触及证书及本地计数。真实位姿和后端区域预约由A03/A08各自事务恢复。</summary>
+    internal void RollbackCertificateTransaction()
+    {
+        RequireCertificateTransaction();
+        foreach (KeyValuePair<EntityHandle, CertificateBefore> item in certificateBefore)
+        {
+            if (!item.Value.HadValue)
+            {
+                certificates.Remove(item.Key);
+            }
+        }
+
+        foreach (KeyValuePair<EntityHandle, CertificateBefore> item in certificateBefore)
+        {
+            if (item.Value.HadValue)
+            {
+                certificates[item.Key] = item.Value.Value;
+            }
+        }
+
+        (IssuedCertificateCount, RevokedCertificateCount, PoseOnlySampleCount, RecheckSampleCount, RejectedSampleCount, BoundaryPredictionCount) = previousCounts;
+        certificateBefore.Clear();
+        certificateTransactionActive = false;
+    }
+
+    private void RequireCertificateTransaction()
+    {
+        if (!certificateTransactionActive)
+        {
+            throw new InvalidOperationException("No active safety certificate transaction.");
+        }
+    }
+
+    private void RememberCertificate(EntityHandle entity)
+    {
+        if (certificateTransactionActive && !certificateBefore.ContainsKey(entity))
+        {
+            bool hadValue = certificates.TryGetValue(entity, out SafetyCertificate previous);
+            certificateBefore.Add(entity, new CertificateBefore(hadValue, previous));
+        }
+    }
+
+    /// <summary>事务中维护读取已局部提交的工作快照；公开查询仍走真实已发布快照。</summary>
+    private bool TryGetActualForMaintenance(EntityHandle entity, out EntitySnapshot snapshot)
+    {
+        return certificateTransactionActive
+            ? movement.TryGetLatest(entity, out snapshot)
+            : movement.TryGetPublished(entity, out snapshot);
+    }
+
     /// <summary>本协调器绑定的世界会话。</summary>
     public WorldSession Owner => owner;
 
-    /// <summary>当前持有的有效或待重核证书数量。</summary>
-    public int CertificateCount => certificates.Count;
+    /// <summary>当前公开的有效或待重核证书数量。外层尚未完成时保持进入事务前的数量。</summary>
+    public int CertificateCount => certificateTransactionActive ? previousCertificateCount : certificates.Count;
 
     /// <summary>成功签发（含重签）证书的累计次数。</summary>
     public long IssuedCertificateCount { get; private set; }
@@ -90,7 +187,7 @@ public sealed class SafetyWindowBook
     public long BoundaryPredictionCount { get; private set; }
 
     /// <summary>
-    /// 仅在可验证输入齐备时签发证书：权威已发布快照与 A08 快照、预约版本一致且无待提交修改，
+    /// 仅在可验证输入齐备时签发证书：权威已提交（事务内为局部提交）快照与 A08 快照、预约版本一致且无待提交修改，
     /// 经 A09 按实际登记覆盖、形状、可信直线计划与期限得到严格向前的保守截至时刻；失败不保留旧证书。
     /// </summary>
     public SafetyIssueResult IssueCertificate(EntityHandle entity, long nowTick)
@@ -105,7 +202,7 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.InvalidInput, default);
         }
 
-        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        if (!TryGetActualForMaintenance(entity, out EntitySnapshot snapshot))
         {
             RemoveCertificate(entity);
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
@@ -182,7 +279,7 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.InvalidInput, default);
         }
 
-        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        if (!TryGetActualForMaintenance(entity, out EntitySnapshot snapshot))
         {
             RemoveCertificate(entity);
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
@@ -279,12 +376,19 @@ public sealed class SafetyWindowBook
             snapshot.Orientation,
             snapshot.Shape,
             prediction.Sweep);
+        RememberCertificate(entity);
         certificates[entity] = certificate;
         IssuedCertificateCount++;
+#if C2_ATOMIC_TEST
+        if (certificateTransactionActive)
+        {
+            AfterCertificateWrite?.Invoke("issue");
+        }
+#endif
         return new SafetyIssueResult(SafetyIssueStatus.Issued, certificate);
     }
 
-    /// <summary>查询当前仍绑定的证书快照；实体不再存活于 A03 已发布状态或未签发返回 false。</summary>
+    /// <summary>查询公开已提交证书。事务中的撤销、签发或替换在外层完成前不泄漏。</summary>
     public bool TryGetCertificate(EntityHandle entity, out SafetyCertificate certificate)
     {
         certificate = default;
@@ -293,7 +397,20 @@ public sealed class SafetyWindowBook
             return false;
         }
 
+        if (certificateTransactionActive && certificateBefore.TryGetValue(entity, out CertificateBefore previous))
+        {
+            certificate = previous.Value;
+            return previous.HadValue;
+        }
+
         return certificates.TryGetValue(entity, out certificate);
+    }
+
+    /// <summary>供可信维护调用方读取真实工作证书；事务中可看到本批局部提交的姿态/重签结果。</summary>
+    internal bool TryGetWorkingCertificate(EntityHandle entity, out SafetyCertificate certificate)
+    {
+        certificate = default;
+        return IsOwned(entity) && TryGetActualForMaintenance(entity, out _) && certificates.TryGetValue(entity, out certificate);
     }
 
     /// <summary>主动撤销指定实体当前证书；无证书或无效句柄返回 false。</summary>
@@ -331,7 +448,7 @@ public sealed class SafetyWindowBook
                 return SampleResult(SafetySampleStatus.InvalidInput);
             }
 
-            bool geometryMatches = TryReadPublished(entity, certificate, out EntitySnapshot snapshot);
+            bool geometryMatches = TryReadForMaintenance(entity, certificate, out EntitySnapshot snapshot);
             bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
                 reservation.Revision == certificate.ReservationRevision &&
                 backend.IsReservationCurrent(reservation);
@@ -444,7 +561,7 @@ public sealed class SafetyWindowBook
             return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
         }
 
-        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        if (!TryGetActualForMaintenance(entity, out EntitySnapshot snapshot))
         {
             return new SafetyOperationResult(SafetyOperationStatus.NotRegistered, default);
         }
@@ -619,7 +736,7 @@ public sealed class SafetyWindowBook
             return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
         }
 
-        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot) ||
+        if (!TryGetActualForMaintenance(entity, out EntitySnapshot snapshot) ||
             !backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
         {
             RemoveCertificate(entity);
@@ -667,7 +784,7 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.Conflict);
         }
 
-        if (!movement.TryGetPublished(entity, out EntitySnapshot snapshot))
+        if (!TryGetActualForMaintenance(entity, out EntitySnapshot snapshot))
         {
             RemoveCertificate(entity);
             return SampleResult(SafetySampleStatus.InvalidHandle);
@@ -746,7 +863,7 @@ public sealed class SafetyWindowBook
             return false;
         }
 
-        return movement.TryGetPublished(entity, out snapshot) && backend.TryGetSnapshot(entity, out region);
+        return TryGetActualForMaintenance(entity, out snapshot) && backend.TryGetSnapshot(entity, out region);
     }
 
     private SafetyOperationResult ChangeFailure(
@@ -769,9 +886,9 @@ public sealed class SafetyWindowBook
         return new SafetyOperationResult(SafetyOperationStatus.Conflict, default);
     }
 
-    private bool TryReadPublished(EntityHandle entity, SafetyCertificate certificate, out EntitySnapshot snapshot)
+    private bool TryReadForMaintenance(EntityHandle entity, SafetyCertificate certificate, out EntitySnapshot snapshot)
     {
-        if (!movement.TryGetPublished(entity, out snapshot))
+        if (!TryGetActualForMaintenance(entity, out snapshot))
         {
             return false;
         }
@@ -833,9 +950,21 @@ public sealed class SafetyWindowBook
 
     private bool RemoveCertificate(EntityHandle entity)
     {
+        if (certificateTransactionActive && !certificateBefore.ContainsKey(entity) &&
+            certificates.TryGetValue(entity, out SafetyCertificate previous))
+        {
+            certificateBefore.Add(entity, new CertificateBefore(true, previous));
+        }
+
         if (certificates.Remove(entity))
         {
             RevokedCertificateCount++;
+#if C2_ATOMIC_TEST
+            if (certificateTransactionActive)
+            {
+                AfterCertificateWrite?.Invoke("revoke");
+            }
+#endif
             return true;
         }
 

@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="DeadlineHostTypes.cs" />
     <Compile Include="DeadlineAoiHost.cs" />
+    <Compile Include="DeadlineAtomicCommit.cs" />
     <Compile Include="DeadlineLayerPrecision.cs" />
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
     <ProjectReference Include="../../Storage/Rows/WorldSpatial.A02.csproj" />

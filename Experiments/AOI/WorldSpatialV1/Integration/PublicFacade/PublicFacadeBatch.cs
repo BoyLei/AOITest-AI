@@ -12,6 +12,7 @@ using WorldSpatial.V1.ObserverSubscriptions;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Safety;
 using WorldSpatial.V1.Publication;
+using WorldSpatial.V1.StaticIndex;
 
 namespace WorldSpatial.V1.Integration.Deadline;
 
@@ -170,70 +171,82 @@ public sealed partial class DeadlineAoiHost
     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
-    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<bool> commitStatic)
+    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<StaticCommitStatus> beginStatic)
     {
         ThrowIfDisposed();
-        // 版本已耗尽时不能再安全提交任何潜在变更；先拒绝，不取得或消耗真实到期票。
-        if (publication.PublishedVersion == long.MaxValue || !ValidateBatchGeometry(operations, out int acceptedCreateCount)
+        long oldVersion = publication.PublishedVersion;
+        long oldTick = dueBook.NowTick;
+        // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
+        if (oldVersion == long.MaxValue || nowTick < oldTick || !ValidateBatchGeometry(operations, out int acceptedCreateCount)
             || !TryPrepareObserverBatch(operations, out PreparedObserverBatch observerBatch))
         {
-            return new PublicBatchTickResult(false, false, 0, 0, publication.PublishedVersion);
+            return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
         }
         ReserveForRegistrations(acceptedCreateCount);
-        long oldTick = dueBook.NowTick;
-        bool advanced = nowTick > oldTick;
         int processedDue = 0;
         int applied = 0;
         bool staticChanged = false;
         List<EntityDue> dueItems = new List<EntityDue>();
         bool previousStaging = transactionStaging;
+        bool committed = false;
         transactionStaging = true;
-        movement.BeginTransaction();
         try
         {
+            BeginHostCommitScope();
             DrainDueInto(dueItems);
-            if (advanced)
+            if (nowTick > oldTick)
             {
                 dueBook.AdvanceTo(nowTick);
             }
-            bool entityChanged;
-            if (!ApplyEntityOperations(operations, ref applied, out entityChanged))
+            if (!ApplyEntityOperations(operations, ref applied, out bool entityChanged))
             {
-                return new PublicBatchTickResult(false, false, 0, applied, publication.PublishedVersion);
+                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
-            if (commitStatic != null)
+            if (beginStatic != null)
             {
-                staticChanged = commitStatic();
+                StaticCommitStatus staticStatus = beginStatic();
+                if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+                {
+                    return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+                }
+                staticChanged = staticStatus == StaticCommitStatus.Changed;
             }
             DrainDueInto(dueItems);
             if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
             {
-                return new PublicBatchTickResult(false, false, processedDue, applied, publication.PublishedVersion);
+                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
             bool observerChanged = HasEffectiveObserverChange(operations);
             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
             bool versionChanged = false;
-            if (stateChanged || publication.HasPending)
+            if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
             {
-                if (!PublishBatchState(stateChanged, out versionChanged))
-                {
-                    return new PublicBatchTickResult(false, false, processedDue, applied, publication.PublishedVersion);
-                }
+                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
-            movement.EndTransaction();
-            movement.Handles.Commit();
-            transactionStaging = previousStaging;
             CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
             if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
             {
-                return new PublicBatchTickResult(false, versionChanged, processedDue, applied, publication.PublishedVersion);
+                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
+            // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+            InstallHostIdentity();
+            committed = true;
+            CompleteHostCommitScope();
             return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
         }
         finally
         {
-            movement.EndTransaction();
-            transactionStaging = previousStaging;
+            try
+            {
+                if (!committed)
+                {
+                    RollbackHostCommitScope();
+                }
+            }
+            finally
+            {
+                transactionStaging = previousStaging;
+            }
         }
     }
 
@@ -579,9 +592,8 @@ public sealed partial class DeadlineAoiHost
         }
         movement.Commit();
         denseRows.Append(op.Entity);
-        liveEntities.Add(op.Entity);
-        SyncRouterFromA08(op.Entity);
-        return PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, GetCells(op.Entity)));
+        AddLiveEntity(op.Entity);
+        return SyncRouterFromA08(op.Entity) && PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, GetCells(op.Entity)));
     }
 
     private bool PublishBatchState(bool stateChanged, out bool versionChanged)
@@ -619,7 +631,7 @@ public sealed partial class DeadlineAoiHost
     {
         for (int guard = 0; guard < 1024; guard++)
         {
-            DueCollectResult collected = dueBook.DrainDue(dueScratch);
+            DueCollectResult collected = dueBook.DrainDueForDecision(dueScratch);
             if (collected.Status == DueCollectStatus.InsufficientCapacity)
             {
                 EnsureDueScratchCapacity(collected.Required);
@@ -639,28 +651,22 @@ public sealed partial class DeadlineAoiHost
         {
             return true;
         }
-        Dictionary<EntityHandle, long> latestAppointment = new Dictionary<EntityHandle, long>();
-        for (int i = 0; i < dueItems.Count; i++)
-        {
-            EntityDue item = dueItems[i];
-            if (!latestAppointment.TryGetValue(item.Entity, out long revision) || item.AppointmentRevision > revision)
-            {
-                latestAppointment[item.Entity] = item.AppointmentRevision;
-            }
-        }
         Dictionary<EntityHandle, CellKey[]> beforeByEntity = new Dictionary<EntityHandle, CellKey[]>();
         List<EntityHandle> touched = new List<EntityHandle>();
         for (int i = 0; i < dueItems.Count; i++)
         {
             EntityDue due = dueItems[i];
-            if (due.AppointmentRevision < latestAppointment[due.Entity])
+            if (!dueBook.TryConsumePendingDue(due))
             {
                 continue;
             }
-            if (!movement.TryGetPublished(due.Entity, out EntitySnapshot state) ||
-                !backend.TryGetSnapshot(due.Entity, out _))
+            if (!movement.Handles.TryResolveWritable(due.Entity, out _))
             {
                 continue;
+            }
+            if (!movement.TryGetLatest(due.Entity, out EntitySnapshot state))
+            {
+                return false;
             }
             if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)
             {
@@ -673,24 +679,18 @@ public sealed partial class DeadlineAoiHost
             }
             RealPose actual = ToRealPose(due.Entity, state);
             FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
-            if (rechecked.Outcome == FatRegionOutcome.InvalidHandle || rechecked.Outcome == FatRegionOutcome.InvalidInput ||
-                rechecked.Outcome == FatRegionOutcome.NotRegistered || rechecked.Outcome == FatRegionOutcome.MembershipRejected)
+            if (!IsActualAccepted(rechecked.Outcome))
             {
-                continue;
+                return false;
             }
             InvalidateExplicitCoverage(due.Entity);
-            SyncRouterFromA08(due.Entity);
+            SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
+            if (!FinishDueAppointment(due.Entity, issued))
+            {
+                return false;
+            }
             processedDue++;
             processedDueCount++;
-            SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
-            if (issued.Status == SafetyIssueStatus.Issued)
-            {
-                RearmFromCertificate(due.Entity, issued.Certificate);
-            }
-            else
-            {
-                dueBook.Cancel(due.Entity);
-            }
         }
         List<CellDelta> batchChanges = new List<CellDelta>();
         for (int i = 0; i < touched.Count; i++)
@@ -801,16 +801,32 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
+    private bool RemoveCommittedObserver(ObserverHandle observer)
+    {
+        if (!dispatcher.TryGetLocalState(observer, out ObserverLocalSnapshot previous)
+            || publication.UnregisterObserver(observer) != WriteStatus.Queued
+            || dispatcher.RemoveObserver(observer) != MemberDispatchStatus.Applied)
+        {
+            return false;
+        }
+        bool cleared = reducer.ClearObserver(observer);
+        if (previous.Members.Count > 0 && !cleared)
+        {
+            return false;
+        }
+        precision.InvalidateObserver(observer);
+        return subscriptions.RemoveObserver(observer) == WriteStatus.Queued;
+    }
+
     private bool SyncBatchObservers(PreparedObserverBatch prepared, CellDelta[] netChanges, long version)
     {
         for (int i = 0; prepared != null && i < prepared.Removals.Count; i++)
         {
             ObserverHandle observer = prepared.Removals[i];
-            publication.UnregisterObserver(observer);
-            dispatcher.RemoveObserver(observer);
-            reducer.ClearObserver(observer);
-            precision.InvalidateObserver(observer);
-            subscriptions.RemoveObserver(observer);
+            if (!RemoveCommittedObserver(observer))
+            {
+                return false;
+            }
         }
         List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
         for (int i = 0; i < netChanges.Length; i++)
@@ -823,20 +839,20 @@ public sealed partial class DeadlineAoiHost
             CellDelta change = changes[i];
             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
         }
-        subscriptions.ApplyMemberChanges(subscriptionChanges);
+        if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
+        {
+            return false;
+        }
         List<ObserverSubscriptionUpdate> pendingUpdates = new List<ObserverSubscriptionUpdate>();
         for (int i = 0; prepared != null && i < prepared.UpdateOrder.Count; i++)
         {
             ObserverHandle observer = prepared.UpdateOrder[i];
             SubscriptionUpdateResult update = subscriptions.UpdateObserver(observer, prepared.Cells[observer]);
-            if ((update.Status == WriteStatus.Queued) && subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
+            if (update.Status != WriteStatus.Queued || !subscriptions.TryGetSubscription(observer, out SubscriptionSnapshot snapshot))
             {
-                pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
+                return false;
             }
-            else if (update.Status != WriteStatus.Queued)
-            {
-                observerSyncFailures++;
-            }
+            pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, snapshot.Cells, update.Diff));
         }
         CellMemberDelta[] deltas = BuildMemberDeltas(changes);
         MemberDispatchStatus dispatch = dispatcher.ApplyVersion(version, deltas, pendingUpdates.ToArray());
@@ -861,9 +877,12 @@ public sealed partial class DeadlineAoiHost
                 PublishFailures++;
                 return false;
             }
-            publication.RegisterObserver(observer);
+            if (publication.RegisterObserver(observer) != WriteStatus.Queued)
+            {
+                return false;
+            }
             MemberDispatchStatus registered = dispatcher.RegisterObserver(observer, version, snapshot.Cells);
-            if (registered != MemberDispatchStatus.Applied && registered != MemberDispatchStatus.Unchanged)
+            if (registered != MemberDispatchStatus.Applied)
             {
                 observerSyncFailures++;
                 PublishFailures++;

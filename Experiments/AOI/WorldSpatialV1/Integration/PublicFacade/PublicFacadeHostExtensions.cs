@@ -46,7 +46,7 @@ public sealed partial class DeadlineAoiHost
     internal WriteStatus PublicSetOrientation(EntityHandle entity, Rotation orientation)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return WriteStatus.InvalidHandle;
         }
@@ -57,10 +57,9 @@ public sealed partial class DeadlineAoiHost
             case SafetyOperationStatus.AppliedNoWindow:
             {
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                bool published = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                dueBook.Cancel(entity);
-                return published ? WriteStatus.Queued : WriteStatus.Conflict;
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
@@ -76,7 +75,7 @@ public sealed partial class DeadlineAoiHost
     internal WriteStatus PublicSetShape(EntityHandle entity, ShapeConfig shape)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return WriteStatus.InvalidHandle;
         }
@@ -87,10 +86,9 @@ public sealed partial class DeadlineAoiHost
             case SafetyOperationStatus.AppliedNoWindow:
             {
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                bool published = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                dueBook.Cancel(entity);
-                return published ? WriteStatus.Queued : WriteStatus.Conflict;
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
@@ -106,7 +104,7 @@ public sealed partial class DeadlineAoiHost
     internal WriteStatus PublicSetMotion(EntityHandle entity, MotionPlan plan)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return WriteStatus.InvalidHandle;
         }
@@ -117,18 +115,16 @@ public sealed partial class DeadlineAoiHost
             case SafetyOperationStatus.Reissued:
             {
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                bool published = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                RearmFromCertificate(entity, result.Certificate);
-                return published ? WriteStatus.Queued : WriteStatus.Conflict;
+                return RearmFromCertificate(entity, result.Certificate)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.AppliedNoWindow:
             {
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                bool published = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                dueBook.Cancel(entity);
-                return published ? WriteStatus.Queued : WriteStatus.Conflict;
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
@@ -144,7 +140,7 @@ public sealed partial class DeadlineAoiHost
     internal WriteStatus PublicInvalidateMotion(EntityHandle entity)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return WriteStatus.InvalidHandle;
         }
@@ -155,10 +151,9 @@ public sealed partial class DeadlineAoiHost
             case SafetyOperationStatus.AppliedNoWindow:
             {
                 InvalidateExplicitCoverage(entity);
-                SyncRouterFromA08(entity);
-                bool published = PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)));
-                dueBook.Cancel(entity);
-                return published ? WriteStatus.Queued : WriteStatus.Conflict;
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
             }
             case SafetyOperationStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
@@ -185,12 +180,7 @@ public sealed partial class DeadlineAoiHost
         {
             return WriteStatus.InvalidHandle;
         }
-        publication.UnregisterObserver(observer);
-        dispatcher.RemoveObserver(observer);
-        reducer.ClearObserver(observer);
-        precision.InvalidateObserver(observer);
-        subscriptions.RemoveObserver(observer);
-        return WriteStatus.Queued;
+        return RemoveCommittedObserver(observer) ? WriteStatus.Queued : WriteStatus.Conflict;
     }
 
     /// <summary>公开单查：读取 A13 当前已提交版本的观察者粗区带；无效观察者/旧代/失效实体返回 NotFound。</summary>
@@ -274,6 +264,7 @@ public sealed partial class DeadlineAoiHost
         EntityHandle entity,
         IPrecisionView view,
         bool coverageProved,
+        bool temporary,
         out PrecisionResult result)
     {
         ThrowIfDisposed();
@@ -293,7 +284,7 @@ public sealed partial class DeadlineAoiHost
         RealPose pose = new RealPose(entity, state.Position, state.Orientation, state.PoseVersion, state.ShapeVersion);
         try
         {
-            result = precision.EvaluateDynamic(observer, entity, view, coverage, pose, state.Shape);
+            result = precision.EvaluateDynamic(observer, entity, view, coverage, pose, state.Shape, temporary);
             return true;
         }
         catch (ArgumentOutOfRangeException)
@@ -349,9 +340,12 @@ public sealed partial class DeadlineAoiHost
         for (int i = 0; i < handles.Length; i++)
         {
             EntityHandle handle = handles[i];
-            liveEntities.Add(handle);
+            AddLiveEntity(handle);
             denseRows.Append(handle);
-            SyncRouterFromA08(handle);
+            if (!SyncRouterFromA08(handle))
+            {
+                return 0;
+            }
             changes.AddRange(DiffCells(handle, Array.Empty<CellKey>(), GetCells(handle)));
         }
         if (changes.Count > 0)

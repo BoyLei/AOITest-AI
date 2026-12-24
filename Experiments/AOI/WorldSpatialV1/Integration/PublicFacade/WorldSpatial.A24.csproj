@@ -10,6 +10,7 @@
   <ItemGroup>
     <Compile Include="../Deadline/DeadlineHostTypes.cs" Link="ReusedA23/DeadlineHostTypes.cs" />
     <Compile Include="../Deadline/DeadlineAoiHost.cs" Link="ReusedA23/DeadlineAoiHost.cs" />
+    <Compile Include="../Deadline/DeadlineAtomicCommit.cs" Link="ReusedA23/DeadlineAtomicCommit.cs" />
     <Compile Include="../Deadline/DeadlineLayerPrecision.cs" Link="ReusedA23/DeadlineLayerPrecision.cs" />
     <Compile Include="PublicFacadeTypes.cs" />
     <Compile Include="PublicFacadeHostExtensions.cs" />

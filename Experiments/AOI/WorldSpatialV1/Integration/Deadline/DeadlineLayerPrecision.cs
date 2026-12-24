@@ -116,7 +116,7 @@ public sealed partial class DeadlineAoiHost
     public LayerDecision UpdateLayerCoverage(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
         ThrowIfDisposed();
-        if (!movement.TryGetPublished(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out _))
         {
             return new LayerDecision(layerRouter.Version, LayerRouteStatus.InvalidHandle, DynamicRoute.None, false, 0, 0, 0, 0);
         }
@@ -132,7 +132,10 @@ public sealed partial class DeadlineAoiHost
         {
             largeObserverDiffs++;
         }
-        PublishMembershipChanges(changes);
+        if (!PublishMembershipChanges(changes))
+        {
+            return new LayerDecision(layerRouter.Version, LayerRouteStatus.Conflict, decision.Route, false, 0, 0, 0, 0);
+        }
         return decision;
     }
 
@@ -468,27 +471,29 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
-    private void SyncRouterFromA08(EntityHandle entity)
+    /// <summary>真实 A08 覆盖进入 A07；仅已接受的成员状态或合法显式覆盖可继续提交。</summary>
+    private bool SyncRouterFromA08(EntityHandle entity)
     {
         if (layerStates.ContainsKey(entity))
         {
-            return;
+            return true;
         }
         if (!backend.TryGetSnapshot(entity, out FatRegionSnapshot snapshot) || snapshot.RegisteredCells.Count == 0)
         {
-            return;
+            return false;
         }
         BakedCell[] coverage = new BakedCell[snapshot.RegisteredCells.Count];
         for (int i = 0; i < coverage.Length; i++)
         {
             coverage[i] = new BakedCell(snapshot.RegisteredCells[i].X, snapshot.RegisteredCells[i].Z);
         }
-        layerRouter.ApplyCoverage(entity, coverage);
+        LayerDecision decision = layerRouter.ApplyCoverage(entity, coverage);
+        return decision.Status is LayerRouteStatus.Applied or LayerRouteStatus.Unchanged;
     }
 
     private LayerDecision ApplyLayerCoverageInternal(EntityHandle entity, ReadOnlySpan<BakedCell> coverage)
     {
-        if (!movement.TryGetPublished(entity, out EntitySnapshot current))
+        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot current))
         {
             return new LayerDecision(layerRouter.Version, LayerRouteStatus.InvalidHandle, DynamicRoute.None, false, 0, 0, 0, 0);
         }
@@ -497,7 +502,7 @@ public sealed partial class DeadlineAoiHost
         if (decision.Status == LayerRouteStatus.Applied || decision.Status == LayerRouteStatus.Unchanged)
         {
             CellKey[] observerCells = ObserverCellsForCoverage(copy);
-            layerStates[entity] = new LayerCoverageState(copy, observerCells, decision.Route, current);
+            SetLayerState(entity, new LayerCoverageState(copy, observerCells, decision.Route, current));
             layerCoverageApplies++;
         }
         return decision;
@@ -544,7 +549,7 @@ public sealed partial class DeadlineAoiHost
 
     private void InvalidateExplicitCoverage(EntityHandle entity)
     {
-        layerStates.Remove(entity);
+        RemoveLayerState(entity);
     }
 
     private static IndexLayer LayerForRoute(DynamicRoute route)
@@ -571,7 +576,10 @@ public sealed partial class DeadlineAoiHost
         {
             for (int i = 0; i < changes.Count; i++)
             {
-                publication.Stage(changes[i]);
+                if (publication.Stage(changes[i]) != WriteStatus.Queued)
+                {
+                    return false;
+                }
             }
             PublishStatus status = publication.Commit();
             if (status != PublishStatus.Published)
