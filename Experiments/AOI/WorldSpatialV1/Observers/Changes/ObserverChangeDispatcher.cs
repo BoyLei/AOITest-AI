@@ -821,6 +821,7 @@ public sealed class ObserverChangeDispatcher
 #endif
     }
 
+    /// <summary>每次仅为一名观察者读取，按格新建独占成员集，交给本次候选状态。旧状态的成员集仍需复制。</summary>
     private MemberDispatchStatus ReadSnapshotCells(IEnumerable<CellKey> cells, long expectedVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? result)
     {
         result = null;
@@ -890,10 +891,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.778", 1);
 #endif
             state.VisibleCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         foreach (CellKey cell in cells.PreloadOnlyCells)
         {
@@ -901,10 +899,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.783", 1);
 #endif
             state.PreloadOnlyCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         return state;
     }
@@ -947,13 +942,7 @@ public sealed class ObserverChangeDispatcher
         }
         if (snapshotMap is not null && snapshotMap.TryGetValue(cell, out HashSet<EntityHandle>? fresh))
         {
-#if C2_ATOMIC_TEST
-            var x07CopiedMembers = new HashSet<EntityHandle>(fresh);
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembersReturn", x07CopiedMembers.Count);
-            return x07CopiedMembers;
-#else
-            return new HashSet<EntityHandle>(fresh);
-#endif
+            return fresh;
         }
         throw new InvalidOperationException("进入格缺少本地或快照成员。");
     }
@@ -1011,13 +1000,7 @@ public sealed class ObserverChangeDispatcher
         }
         if (snapshotMap is not null && snapshotMap.TryGetValue(cell, out HashSet<EntityHandle>? fresh))
         {
-#if C2_ATOMIC_TEST
-            var x07CopiedMembers = new HashSet<EntityHandle>(fresh);
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembersReturn", x07CopiedMembers.Count);
-            return x07CopiedMembers;
-#else
-            return new HashSet<EntityHandle>(fresh);
-#endif
+            return fresh;
         }
         throw new InvalidOperationException("进入格缺少快照成员。");
     }
@@ -1031,10 +1014,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.868", 1);
 #endif
             state.VisibleCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         foreach (CellKey cell in old.PreloadOnlyCells)
         {
@@ -1042,10 +1022,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.873", 1);
 #endif
             state.PreloadOnlyCells.Add(cell);
-            state.CellMembers.Add(cell, new HashSet<EntityHandle>(map[cell]));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", map[cell].Count);
-#endif
+            state.CellMembers.Add(cell, map[cell]);
         }
         return state;
     }
