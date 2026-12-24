@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType Condition="'$(LegacyOnly)' == 'true'">Library</OutputType>
+    <OutputType Condition="'$(LegacyOnly)' != 'true'">Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../Precision/WorldSpatial.A16.csproj" />
+    <Compile Include="Legacy.cs" />
+    <Compile Include="Program.cs" Condition="'$(LegacyOnly)' != 'true'" />
+    <Compile Include="NegativeDynamic.cs" Condition="'$(RejectDynamic)' == 'true'" />
+  </ItemGroup>
+</Project>
