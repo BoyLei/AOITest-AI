@@ -17,7 +17,7 @@ public static class WorldCampaignCatalog
     public static IReadOnlyList<string> Ids => campaignIds;
 
     /// <summary>返回固定 harness 协议与源码版本标签。</summary>
-    public static string SchemaVersion => "A21-WorldScript-v1";
+    public static string SchemaVersion => "A21-WorldScript-v2";
 
     /// <summary>返回固定静态夹具集合的规范文本哈希，供三席绑定同一输入。</summary>
     public static string FixtureHash => WorldFixtures.Hash();
@@ -281,7 +281,7 @@ public static class WorldCampaignCatalog
         return new WorldCampaignSpec
         {
             Id = "geometry",
-            Version = "1",
+            Version = "2",
             Description = "A04 static big cube/sphere/L/negative/cross-scene identity + A07 Fine/Coarse/Large mutual routes, Large stationary dual observer move, transactions, old generation, unload",
             Owner = new WorldSession(21, 1),
             Options = Options(1, 1, 2),
@@ -366,8 +366,8 @@ public static class WorldCampaignCatalog
             }
             else if (tick == 270)
             {
-                kind = "fallback-reference";
-                note = "explicit provider fallback preserves due boundaries";
+                kind = "same-fish-continuity";
+                note = "same FishMMO provider preserves certificate, ticket and due boundaries";
             }
             else if (tick == 320)
             {
@@ -392,11 +392,6 @@ public static class WorldCampaignCatalog
             {
                 frame.Operations.Add(WorldOperation.StageSetPosition("batch", new Position(20.5, 0, 4)));
                 frame.Operations.Add(WorldOperation.AbortPending());
-            }
-
-            if (tick == 270)
-            {
-                frame.Operations.Add(WorldOperation.FallbackToReference());
             }
 
             if (tick <= 90)
@@ -467,8 +462,8 @@ public static class WorldCampaignCatalog
         return new WorldCampaignSpec
         {
             Id = "motion",
-            Version = "1",
-            Description = "real A10/A12/A11 two-provider timeline: 100ms front edge, 50ms plan limit, 200ms world cap, PoseOnly samples, replan/ticket invalidation, abort, invalidation, stationary wake, fallback",
+            Version = "2",
+            Description = "real A10/A12/A11 FishMMO timeline: 100ms front edge, 50ms plan limit, 200ms world cap, PoseOnly samples, replan/ticket invalidation, abort, invalidation, stationary wake, same-provider continuity",
             Owner = new WorldSession(22, 1),
             Options = Options(),
             StaticMaxBucketCells = 32,
@@ -564,7 +559,7 @@ public static class WorldCampaignCatalog
         return new WorldCampaignSpec
         {
             Id = "observer",
-            Version = "1",
+            Version = "2",
             Description = "two independent observers V/U/preload, jump-cut V<->U, staged view+member single net, static-dynamic overlap, death/rebirth, far jump, observer removal",
             Owner = new WorldSession(23, 1),
             Options = Options(),

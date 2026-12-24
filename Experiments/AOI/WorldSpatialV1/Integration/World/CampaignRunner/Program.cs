@@ -49,7 +49,7 @@ internal static class Program
             for (int i = 0; i < WorldCampaignCatalog.Ids.Count; i++)
             {
                 string id = WorldCampaignCatalog.Ids[i];
-                using WorldFrameDriver manifestDriver = WorldFrameDriver.Create(id, DeadlineProviderKind.Reference);
+                using WorldFrameDriver manifestDriver = WorldFrameDriver.Create(id, DeadlineProviderKind.FishMMO);
                 Console.Out.WriteLine(manifestDriver.ManifestJson());
             }
 
@@ -57,7 +57,7 @@ internal static class Program
         }
 
         string campaignId = "";
-        string providerText = "Reference";
+        string providerText = "FishMMO";
         bool hashOnly = false;
         WorldSession? owner = null;
         for (int i = 0; i < args.Length; i++)
@@ -79,7 +79,12 @@ internal static class Program
                     {
                         return Usage("missing provider");
                     }
-                    providerText = args[++i];
+                    string providerValue = args[++i];
+                    if (!string.Equals(providerValue, "FishMMO", StringComparison.Ordinal))
+                    {
+                        return Usage("provider must be FishMMO");
+                    }
+                    providerText = providerValue;
                     break;
                 }
                 case "--hash":
@@ -116,26 +121,19 @@ internal static class Program
             return Usage("--campaign is required");
         }
 
-        DeadlineProviderKind provider;
-        if (providerText == "Reference")
+        if (!string.Equals(providerText, "FishMMO", StringComparison.Ordinal))
         {
-            provider = DeadlineProviderKind.Reference;
+            return Usage("provider must be FishMMO");
         }
-        else if (providerText == "FishMMO")
-        {
-            provider = DeadlineProviderKind.FishMMO;
-        }
-        else
-        {
-            return Usage("provider must be Reference or FishMMO");
-        }
+        DeadlineProviderKind provider = DeadlineProviderKind.FishMMO;
 
         using WorldFrameDriver driver = WorldFrameDriver.Create(campaignId, provider, owner);
         driver.Run();
         if (hashOnly)
         {
             StringBuilder summary = new();
-            summary.Append("{\"campaign\":").Append(Quote(campaignId));
+            summary.Append("{\"schema\":").Append(Quote(WorldCampaignCatalog.SchemaVersion));
+            summary.Append(",\"campaign\":").Append(Quote(campaignId));
             summary.Append(",\"provider\":").Append(Quote(provider.ToString()));
             summary.Append(",\"campaignHash\":").Append(Quote(driver.CampaignHash));
             summary.Append(",\"fixtureHash\":").Append(Quote(driver.FixtureHash));
@@ -159,7 +157,7 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.Error.WriteLine("Usage: CampaignRunner --list | --manifest | --campaign <geometry|motion|observer|joint> --provider <Reference|FishMMO> [--owner <WorldId:SessionId>] [--hash]");
+        Console.Error.WriteLine("Usage: CampaignRunner --list | --manifest | --campaign <geometry|motion|observer|joint> [--provider FishMMO] [--owner <WorldId:SessionId>] [--hash] [schema=" + WorldCampaignCatalog.SchemaVersion + "]");
     }
 
     private static string Quote(string value)

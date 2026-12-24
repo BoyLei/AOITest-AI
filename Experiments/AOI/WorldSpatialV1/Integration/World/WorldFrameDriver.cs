@@ -15,9 +15,9 @@ using WorldSpatial.V1.StaticIndex;
 namespace WorldSpatial.V1.Integration.World;
 
 /// <summary>
-/// A21 真实整帧驱动器：以 A24 PublicAoiWorld 为唯一正式世界入口，按固定 campaign 的显式 Tick 与顺序脚本操作执行，
+/// A21 真实整帧驱动器：以 A24 PublicAoiWorld 为唯一正式世界入口，按固定 campaign 先执行脚本操作暂存(stage)公开写入、再由显式 Tick 提交推进，
 /// 逐帧捕获已发布实体/G/桶成员、观察者区带与独立批读、净回调副本、A16 精判、静态索引、诊断计数与可复算摘要。
-/// 不复制世界、不替换 provider、不绕过公开桶；额外公开只读探针用于三席独立真值对照。
+/// 不复制世界、不替换真实 FishMMO provider、不绕过公开桶；额外公开只读探针用于三席独立真值对照。
 /// </summary>
 public sealed class WorldFrameDriver : IDisposable
 {
@@ -38,7 +38,7 @@ public sealed class WorldFrameDriver : IDisposable
 
     private WorldFrameDriver(WorldCampaignSpec spec, DeadlineProviderKind provider, WorldSession owner)
     {
-        if (provider != DeadlineProviderKind.Reference && provider != DeadlineProviderKind.FishMMO)
+        if (provider != DeadlineProviderKind.FishMMO)
         {
             throw new ArgumentOutOfRangeException(nameof(provider));
         }
@@ -94,13 +94,13 @@ public sealed class WorldFrameDriver : IDisposable
         WorldCanon.AppendQuoted(builder, FixtureHash);
         builder.Append(",\"frames\":").Append(spec.Frames.Count.ToString(CultureInfo.InvariantCulture));
         builder.Append(",\"ticksPerSecond\":").Append(spec.Options.TicksPerSecond.ToString(CultureInfo.InvariantCulture));
-        builder.Append(",\"providers\":[\"Reference\",\"FishMMO\"]}");
+        builder.Append(",\"providers\":[\"FishMMO\"]}");
         return builder.ToString();
     }
 
     /// <summary>
-    /// 一次性按固定 tick 顺序执行全部帧：每帧先真实 Tick(t)，再按脚本顺序调用公开写/观察入口，最后采集只读探针；
-    /// 重复调用返回同一结果，不重复推进世界。
+    /// 一次性按固定 tick 顺序执行全部帧：先校验整个固定脚本的操作均合法，随后每帧按脚本顺序调用公开写/观察入口暂存(stage)写入，
+    /// 再由真实 Tick(t) 统一提交推进并采集只读探针；重复调用返回同一结果，不重复推进世界，非法操作在任何写入前明确拒绝。
     /// </summary>
     public IReadOnlyList<WorldFrameReadout> Run()
     {
@@ -110,6 +110,7 @@ public sealed class WorldFrameDriver : IDisposable
             return frames;
         }
 
+        ValidateScriptOperations();
         ran = true;
         long previousTick = long.MinValue;
         for (int f = 0; f < spec.Frames.Count; f++)
@@ -149,6 +150,21 @@ public sealed class WorldFrameDriver : IDisposable
 
         FramesHash = WorldCanon.Sha256(hashBuilder.ToString());
         return frames;
+    }
+
+    private void ValidateScriptOperations()
+    {
+        for (int f = 0; f < spec.Frames.Count; f++)
+        {
+            List<WorldOperation> operations = spec.Frames[f].Operations;
+            for (int i = 0; i < operations.Count; i++)
+            {
+                if (!Enum.IsDefined(operations[i].Kind))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(WorldOperation.Kind), operations[i].Kind, "unsupported world operation kind");
+                }
+            }
+        }
     }
 
     private WorldOpReadout Execute(WorldOperation op, int index)
@@ -289,15 +305,9 @@ public sealed class WorldFrameDriver : IDisposable
                 status = "Aborted";
                 break;
             }
-            case WorldOpKind.FallbackToReference:
-            {
-                status = world.FallbackToReference().Status.ToString();
-                break;
-            }
             default:
             {
-                status = "Unknown";
-                break;
+                throw new ArgumentOutOfRangeException(nameof(op.Kind), op.Kind, "unsupported world operation kind");
             }
         }
 
