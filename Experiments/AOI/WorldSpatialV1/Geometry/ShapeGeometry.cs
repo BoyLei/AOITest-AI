@@ -77,8 +77,22 @@ public static class ShapeGeometry
     {
         ValidateShape(shape);
         ValidatePosition(origin, nameof(origin));
-        Rotation normalized = Normalize(orientation);
-        Position center = GeometryMath.Add(origin, RotateNormalized(normalized, shape.LocalCenter));
+        Rotation normalized;
+        Position center;
+        // 仅接受位级正零的单位朝向和局部中心，保留原加法对负零的处理。
+        if (orientation.W == 1 && (BitConverter.DoubleToInt64Bits(orientation.X)
+            | BitConverter.DoubleToInt64Bits(orientation.Y) | BitConverter.DoubleToInt64Bits(orientation.Z)
+            | BitConverter.DoubleToInt64Bits(shape.LocalCenter.X) | BitConverter.DoubleToInt64Bits(shape.LocalCenter.Y)
+            | BitConverter.DoubleToInt64Bits(shape.LocalCenter.Z)) == 0)
+        {
+            normalized = orientation;
+            center = GeometryMath.Add(origin, default);
+        }
+        else
+        {
+            normalized = Normalize(orientation);
+            center = GeometryMath.Add(origin, RotateNormalized(normalized, shape.LocalCenter));
+        }
         switch (shape.Kind)
         {
             case ShapeKind.Box:
