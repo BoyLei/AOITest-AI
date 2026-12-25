@@ -138,7 +138,12 @@ public sealed class EntityDueBook : IDisposable
     private readonly Dictionary<int, EntityDue> pendingDue;
     private readonly List<int> scratchSlots;
     private readonly DeadlineDue[] deliveryScratch = new DeadlineDue[32];
-    private readonly IAoiDeadlineScheduler scheduler;
+    // Standalone transactional hosts retain the original scheduler.
+    private readonly IAoiDeadlineScheduler scheduler = null!;
+    private readonly IDeadlineWheel? wheel;
+    private readonly List<int> fired = new();
+    private long clock;
+    private long firedThrough;
     private readonly DeadlineProviderKind providerKind;
     private long appointmentSequence;
     private long rejectedDue;
@@ -163,6 +168,10 @@ public sealed class EntityDueBook : IDisposable
         int capacity,
         long startTick = 0,
         int fishSpokes = 256)
+        : this(owner, provider, capacity, startTick, fishSpokes, false) { }
+
+    internal EntityDueBook(WorldSession owner, DeadlineProviderKind provider, int capacity,
+        long startTick, int fishSpokes, bool publicWheel)
     {
         if (owner.WorldId <= 0 || owner.SessionId <= 0)
         {
@@ -182,7 +191,18 @@ public sealed class EntityDueBook : IDisposable
         this.owner = owner;
         this.capacity = capacity;
         providerKind = provider;
-        scheduler = DeadlineProviders.Create(provider, capacity, startTick, fishSpokes);
+        if (publicWheel)
+        {
+            if (startTick < 0) throw new ArgumentOutOfRangeException(nameof(startTick));
+            if (fishSpokes is < 1 or > 65536) throw new ArgumentOutOfRangeException(nameof(fishSpokes));
+            if (capacity > DeadlineProviders.MaximumSafeCapacity) throw new ArgumentOutOfRangeException(nameof(capacity));
+            clock = startTick;
+            wheel = new FishDeadlineWheel(fishSpokes, capacity, unchecked((uint)clock));
+        }
+        else
+        {
+            scheduler = DeadlineProviders.Create(provider, capacity, startTick, fishSpokes);
+        }
         generationWatermarks = new Dictionary<int, long>(capacity);
         appointments = new Dictionary<int, SlotAppointment>(capacity);
         immediateSlots = new List<int>(capacity);
@@ -202,7 +222,7 @@ public sealed class EntityDueBook : IDisposable
     public string ProviderId => DeadlineProviders.GetProviderId(providerKind);
 
     /// <summary>调度器当前绝对 tick。</summary>
-    public long NowTick => scheduler.NowTick;
+    public long NowTick => wheel == null ? scheduler.NowTick : clock;
 
     /// <summary>构造时的初始预约预留提示，不限制实际有效预约数量。</summary>
     public int Capacity => capacity;
@@ -501,7 +521,7 @@ public sealed class EntityDueBook : IDisposable
     internal void ReserveForHost(int recordUpperBound)
     {
         ThrowIfDisposed();
-        DeadlineProviders.TryReserveCapacity(scheduler, 0);
+        if (wheel == null) DeadlineProviders.TryReserveCapacity(scheduler, 0);
         if (recordUpperBound < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(recordUpperBound));
@@ -529,7 +549,8 @@ public sealed class EntityDueBook : IDisposable
         readyDue.EnsureCapacity(requiredReady);
         pendingDue.EnsureCapacity(checked(pendingDue.Count + recordUpperBound));
         // 水位仍由每个真实新槽按累计不同槽数预留；不按预期活体或最大ID增长。
-        DeadlineProviders.TryReserveCapacity(scheduler, requiredPhysical);
+        if (wheel == null) DeadlineProviders.TryReserveCapacity(scheduler, requiredPhysical);
+        else wheel.EnsureCapacity(recordUpperBound);
     }
 
     /// <summary>
@@ -769,15 +790,34 @@ public sealed class EntityDueBook : IDisposable
         EntityHandle entity = appointment.Entity;
         return IsOwned(entity) && appointment.HasProviderTicket && appointment.AppointmentRevision > 0
             && appointments.TryGetValue(entity.Slot, out SlotAppointment existing) && Snapshot(existing) == appointment
-            && ((FishMMODeadlineScheduler)scheduler).MatchesAppointment(appointment.Ticket,
-                new DeadlineOwner(entity.Slot, entity.Generation), appointment.DueTick);
+            && (wheel != null
+                ? (appointment.DueTick <= clock || (wheel.TryGetDue(entity.Slot, out uint at)
+                    && at == unchecked((uint)appointment.DueTick)))
+                : ((FishMMODeadlineScheduler)scheduler).MatchesAppointment(appointment.Ticket,
+                    new DeadlineOwner(entity.Slot, entity.Generation), appointment.DueTick));
     }
 
     /// <summary>把显式假时钟推进到指定非负绝对 tick；必须遵循 A11 契约先取走到期项再越过其时刻。</summary>
     public void AdvanceTo(long nowTick)
     {
         ThrowIfDisposed();
-        scheduler.AdvanceTo(nowTick);
+        if (wheel == null)
+        {
+            scheduler.AdvanceTo(nowTick);
+            return;
+        }
+        if (nowTick < clock) throw new ArgumentOutOfRangeException(nameof(nowTick));
+        if (nowTick == clock) return;
+        if (fired.Count != 0) throw new InvalidOperationException("Uncollected wheel batch.");
+        firedThrough = appointmentSequence;
+        // All admitted timers lie within one signed half range. A larger jump exhausts them.
+        if (nowTick - clock > int.MaxValue)
+        {
+            wheel.Advance(unchecked((uint)(clock + int.MaxValue)), fired);
+            wheel.Clear(unchecked((uint)nowTick));
+        }
+        else wheel.Advance(unchecked((uint)nowTick), fired);
+        clock = nowTick;
     }
 
     /// <summary>
@@ -799,7 +839,7 @@ public sealed class EntityDueBook : IDisposable
     private DueCollectResult DrainDue(Span<EntityDue> destination, bool retainForDecision)
     {
         ThrowIfDisposed();
-        long nowTick = scheduler.NowTick;
+        long nowTick = NowTick;
         int appointmentCount = appointments.Count;
         // 前次短缓冲留下的已领取到期项仍在本地；先预留本次可能新增的完整上界，再移除任何有效票。
         int requiredReady = checked(readyDue.Count + appointmentCount);
@@ -844,7 +884,8 @@ public sealed class EntityDueBook : IDisposable
             RecordPendingDue(due);
         }
 
-        while (true)
+        if (wheel != null) CollectFired(readyDue);
+        while (wheel == null)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.EntityDueBook.653", 1);
@@ -909,7 +950,8 @@ public sealed class EntityDueBook : IDisposable
         }
 
         // 健康活动事务由真实物理层拒绝释放；不能在拒绝前先标记本簿已释放。
-        scheduler.Dispose();
+        if (wheel == null) scheduler.Dispose();
+        else wheel.Clear(unchecked((uint)clock));
         disposed = true;
         ClearTransaction();
         appointments.Clear();
@@ -934,6 +976,8 @@ public sealed class EntityDueBook : IDisposable
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
+        if (wheel != null)
+            return ArmWheel(entity, motionRevision, dueTick, revision, false, out reason);
         ReserveImmediateSlot(entity.Slot, dueTick <= NowTick);
         // 保留原有效票，直接使用同一后端的新预约路径；真实物理槽用尽时由后端预留增长。
         DeadlineTicket newTicket = default;
@@ -988,6 +1032,8 @@ public sealed class EntityDueBook : IDisposable
             return new DueUpdateResult(DueUpdateStatus.Conflict, Snapshot(existing));
         }
 
+        if (wheel != null)
+            return ArmWheel(existing.Entity, motionRevision, dueToUse, revision, true, out reason);
         ReserveImmediateSlot(existing.Entity.Slot, dueToUse <= NowTick);
         DeadlineTicket replacement = default;
         if (dueToUse <= NowTick)
@@ -1057,6 +1103,8 @@ public sealed class EntityDueBook : IDisposable
             generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
         }
 
+        if (wheel != null)
+            return ArmWheel(entity, motionRevision, dueTick, revision, false, out reason);
         ReserveImmediateSlot(entity.Slot, dueTick <= NowTick);
         DeadlineTicket ticket = default;
         if (dueTick > NowTick)
@@ -1115,7 +1163,15 @@ public sealed class EntityDueBook : IDisposable
     private bool RemoveAppointmentForCancel(SlotAppointment existing, out DueFailureReason reason)
     {
         reason = DueFailureReason.None;
-        if (existing.HasProviderTicket && !TryCancelExpected(existing.Ticket, out reason))
+        if (wheel != null)
+        {
+            if (existing.HasProviderTicket && existing.DueTick > clock && !wheel.Cancel(existing.Entity.Slot))
+            {
+                reason = DueFailureReason.CancelConflict;
+                return false;
+            }
+        }
+        else if (existing.HasProviderTicket && !TryCancelExpected(existing.Ticket, out reason))
         {
             return false;
         }
@@ -1123,6 +1179,85 @@ public sealed class EntityDueBook : IDisposable
         RemoveAppointment(existing.Entity.Slot, existing);
         return true;
     }
+
+    // Public-world slots are dense and world-local. Only future appointments enter the wheel.
+    private DueUpdateResult ArmWheel(EntityHandle entity, long motion, long due, long revision,
+        bool replacing, out DueFailureReason reason)
+    {
+        int slot = entity.Slot;
+        reason = DueFailureReason.None;
+        DeadlineTicket ticket = default;
+        if (due > clock)
+        {
+            if (due - clock > int.MaxValue || slot >= DeadlineProviders.MaximumSafeCapacity)
+            {
+                reason = due - clock > int.MaxValue ? DueFailureReason.InvalidInput : DueFailureReason.Capacity;
+                return new DueUpdateResult(DueUpdateStatus.Conflict, default);
+            }
+            wheel!.EnsureCapacity(slot + 1);
+            if (!wheel.Schedule(slot, unchecked((uint)due)))
+                throw new InvalidOperationException("Reserved wheel slot was rejected.");
+            ticket = new DeadlineTicket(wheel, 1, slot, entity.Generation, revision);
+        }
+        else
+        {
+            ReserveImmediateSlot(slot, true);
+            wheel!.Cancel(slot);
+        }
+        SlotAppointment updated = new(entity, motion, revision, due, ticket);
+        SetAppointment(slot, updated);
+        if (!replacing) SetWatermark(slot, entity.Generation);
+        appointmentSequence = revision;
+        return new DueUpdateResult(replacing ? DueUpdateStatus.Rescheduled : DueUpdateStatus.Scheduled,
+            Snapshot(updated));
+    }
+
+    // No short-buffer boundary on the public batch. Explicit immediate or retained items
+    // still go through the original capacity-checked drain.
+    internal bool TryCollectPublicBatch(List<EntityDue> destination)
+    {
+        ThrowIfDisposed();
+        if (wheel == null || immediateSlots.Count != 0 || readyDue.Count != 0) return false;
+        CollectFired(destination);
+        return true;
+    }
+
+    private static int CompareDue(EntityDue left, EntityDue right)
+    {
+        int time = left.DueTick.CompareTo(right.DueTick);
+        return time != 0 ? time : left.AppointmentRevision.CompareTo(right.AppointmentRevision);
+    }
+
+    private void CollectFired(List<EntityDue> destination)
+    {
+        if (fired.Count == 0) return;
+        int start = destination.Count;
+        destination.EnsureCapacity(checked(start + fired.Count));
+        pendingDue.EnsureCapacity(checked(pendingDue.Count + fired.Count));
+        // A slot replaced during input has a strictly newer revision, even after respawn.
+        // Reverse head insertion for one deadline. Mixed deadlines need the original total order.
+        bool ordered = true;
+        for (int i = fired.Count - 1; i >= 0; i--)
+        {
+            int slot = fired[i];
+            if (!appointments.TryGetValue(slot, out SlotAppointment current)
+                || current.AppointmentRevision > firedThrough) continue;
+            if (!current.HasProviderTicket || current.DueTick > clock || current.Entity.Slot != slot
+                || !IsOwned(current.Entity) || current.Entity.Generation != Watermark(slot))
+                throw new InvalidOperationException("Wheel and live appointment disagree.");
+
+            appointments.Remove(slot);
+            EntityDue due = new(current.Entity, current.MotionRevision, current.AppointmentRevision, current.DueTick);
+            pendingDue[slot] = due;
+            if (ordered && destination.Count > start && CompareDue(destination[^1], due) > 0)
+                ordered = false;
+            destination.Add(due);
+        }
+        fired.Clear();
+        if (!ordered) destination.Sort(start, destination.Count - start, DueOrder);
+    }
+
+    private static readonly IComparer<EntityDue> DueOrder = Comparer<EntityDue>.Create(CompareDue);
 
     private void AcceptDelivery(DeadlineDue due)
     {

@@ -22,5 +22,6 @@
     <Compile Include="DueCollectStatus.cs" />
     <Compile Include="DueCollectResult.cs" />
     <Compile Include="EntityDueBook.cs" />
+    <Compile Include="DeadlineWheel.cs" />
   </ItemGroup>
 </Project>
