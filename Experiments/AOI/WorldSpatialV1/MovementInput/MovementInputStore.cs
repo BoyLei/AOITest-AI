@@ -502,7 +502,7 @@ namespace WorldSpatial.V1.MovementInput
             return WriteStatus.Queued;
         }
 
-        /// <summary>普通采样写入后立即局部提交，封闭事务中仅省去无人读取且无需扩容的单条登记。</summary>
+        /// <summary>普通采样成功后局部提交。封闭准备期的两个维护容器均已预热且为空时，省去登记和空提交。</summary>
         internal WriteStatus WriteAndCommitSample(EntityHandle handle, Position position, int acceptedWriteCount,
             bool keepMotion, bool hasWorkingSnapshot)
         {
@@ -511,7 +511,8 @@ namespace WorldSpatial.V1.MovementInput
             if (hasWorkingSnapshot && transactionMode && snapshotPhase == SnapshotPhase.Preparing
                 && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0)
             {
-                status = WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: !keepMotion, recordPending: false);
+                // Touch 已检查可写并保留首写前像。此处不登记待维护项，外层仍负责安装或回滚。
+                return WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: !keepMotion, recordPending: false);
             }
             else
             {
