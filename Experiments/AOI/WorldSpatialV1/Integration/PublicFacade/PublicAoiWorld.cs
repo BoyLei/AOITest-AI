@@ -343,11 +343,37 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             return WriteStatus.InvalidHandle;
         }
         CheckPendingWriteCapacity();
-        if (!IsFinite(position) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
+        if (!IsFinite(position))
+        {
+            return WriteStatus.InvalidInput;
+        }
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+        // 命中时仅写回坐标和段下标。校验和入队不改变变换表的结构，也不执行外部回调。
+        ref PendingTransform current = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(validationTransforms, handle);
+        if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref current))
+        {
+            if (!host.PublicCanPlace(position, current.Shape, current.Orientation))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            QueueValidatedPosition(handle, position, ref current);
+            return WriteStatus.Queued;
+        }
+        if (!TryLoadPublishedTransform(handle, out PendingTransform transform) ||
+#else
+        if (!TryGetValidationTransform(handle, out PendingTransform transform) ||
+#endif
             !host.PublicCanPlace(position, transform.Shape, transform.Orientation))
         {
             return WriteStatus.InvalidInput;
         }
+        QueueValidatedPosition(handle, position, ref transform);
+        validationTransforms[handle] = transform;
+        return WriteStatus.Queued;
+    }
+
+    private void QueueValidatedPosition(EntityHandle handle, Position position, ref PendingTransform transform)
+    {
         if (transform.PositionIndex == null)
         {
             transform.PositionIndex = QueuePositionOperation(handle, position);
@@ -361,8 +387,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             mergedPositionWriteCount++;
         }
         transform.Position = position;
-        validationTransforms[handle] = transform;
-        return WriteStatus.Queued;
     }
 
     /// <summary>只提交有效刚体朝向：进入本批待提交状态，统一提交时撤销旧证并重算实际覆盖。</summary>
@@ -943,6 +967,11 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return true;
         }
+        return TryLoadPublishedTransform(handle, out transform);
+    }
+
+    private bool TryLoadPublishedTransform(EntityHandle handle, out PendingTransform transform)
+    {
         transform.PositionIndex = null;
         if (host.PublicTryGetPublishedTransform(handle, out transform.Position, out transform.Shape,
             out transform.Orientation, out transform.MotionRevision))
