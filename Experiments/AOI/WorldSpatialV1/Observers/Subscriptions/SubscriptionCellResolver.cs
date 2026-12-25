@@ -70,7 +70,13 @@ public static class SubscriptionCellResolver
         {
             return null;
         }
-        HashSet<CellKey> result = new();
+        // 纯矩形每格必入集。限制一次性预留，分类器或大范围仍按需增长。
+        const int MaxInitialCells = 8192;
+        long columns = (long)endX - startX + 1;
+        long rows = (long)endZ - startZ + 1;
+        HashSet<CellKey> result = footprint is null && rows <= MaxInitialCells / columns
+            ? new HashSet<CellKey>((int)(columns * rows))
+            : new HashSet<CellKey>();
         int z = startZ;
         while (true)
         {
