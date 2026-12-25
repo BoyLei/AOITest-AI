@@ -147,6 +147,7 @@ public sealed class EntityDueBook : IDisposable
     private long transactionSequence;
     private long transactionRejected;
     private int transactionReadyCount;
+    private bool transactionStartedWithPending;
     private bool readyWasCleared;
     private readonly SlotJournal<SlotAppointment> appointmentJournal = new();
     private readonly SlotJournal<long> watermarkJournal = new();
@@ -225,6 +226,7 @@ public sealed class EntityDueBook : IDisposable
         transactionSequence = appointmentSequence;
         transactionRejected = rejectedDue;
         transactionReadyCount = readyDue.Count;
+        transactionStartedWithPending = pendingDue.Count != 0;
         readyWasCleared = false;
         transactionActive = true;
     }
@@ -430,7 +432,9 @@ public sealed class EntityDueBook : IDisposable
 
     private void RemoveKnownPendingDue(int slot, in EntityDue current)
     {
-        if (transactionActive)
+        // 起点无待决票时，每张新票已由 RecordPendingDue 登记缺席前像。
+        // 已领取未消费的旧票可能不在 readyDue 中，必须按 pendingDue 的起点判断。
+        if (transactionActive && transactionStartedWithPending)
         {
             pendingDueJournal.RecordExisting(slot, current);
         }
