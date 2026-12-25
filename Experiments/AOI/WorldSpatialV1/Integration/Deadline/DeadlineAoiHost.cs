@@ -299,15 +299,15 @@ public sealed partial class DeadlineAoiHost : IDisposable
         // 历史版本保留长度只取初始提示，必须在任何大容器分配前验证四倍算术。
         int journalCapacity = Math.Max(64, checked(this.options.Capacity * 4));
         regions = new RegionLimits(this.options.VisibleTicks, this.options.PreloadTicks, this.options.ExternalTicks);
-        // A public certificate cannot outlive the stricter of these two bounds.
-        // Reject unsupported horizons before accepting input, never during a closed write.
-        if (publicWheel && this.options.PredictionEnabled &&
-            Math.Min(this.options.PredictionLimitTicks, regions.StrictestTicks) > int.MaxValue)
-            throw new ArgumentOutOfRangeException(nameof(options), "Wheel horizon exceeds the signed tick window.");
+        // Bound each public prediction before issuing its certificate. Long plans
+        // remain valid and can be rechecked at the end of each proven window.
+        long predictionWindow = publicWheel && this.options.PredictionEnabled
+            ? Math.Min(this.options.PredictionLimitTicks, int.MaxValue)
+            : this.options.PredictionLimitTicks;
         membership = new CellMembershipIndex(owner);
         geometry = new OnDemandGeometry();
         settings = new FatRegionSettings(this.options.Layer, this.options.CellWidth, this.options.SafetyMargin,
-            this.options.TicksPerSecond, this.options.PredictionLimitTicks);
+            this.options.TicksPerSecond, predictionWindow);
         backend = new FatRegionBackend(owner, membership, geometry, settings);
         movement = new MovementInputStore(owner, this.options.Capacity);
         denseRows = new DenseHandleRows(movement.Handles, this.options.Capacity);
