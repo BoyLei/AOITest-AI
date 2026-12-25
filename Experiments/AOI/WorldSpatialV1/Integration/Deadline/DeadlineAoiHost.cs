@@ -1000,6 +1000,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return RearmFromCertificate(entity, issued.Certificate);
         }
+#if !C2_ATOMIC_TEST
+        // 事务内先校验完整代数和无预约，再消费唯一待决票。至此没有写票或回调，
+        // 未签证时槽仍为空。故障钩子可能重挂票，测试构建保留下方复核。
+        if (atomicHostActive && transactionStaging && issued.Status == SafetyIssueStatus.Unproven)
+        {
+            return SyncRouterFromA08(entity);
+        }
+#endif
         // 合法不可证明可以无证运行；当前实体的实际几何/状态冲突不能装作未签发。
         return issued.Status == SafetyIssueStatus.Unproven
             && (dueBook.IsCurrentSlotIdle(entity) || CancelCurrentAppointment(entity))
