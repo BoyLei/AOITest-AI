@@ -38,15 +38,16 @@ public sealed class SafetyWindowBook
     /// <summary>每个槽仅保一个完整世代证书；保存签发时被真实G覆盖的A，用于非精确路径的保守检查。</summary>
     private readonly struct CertificateEntry
     {
-        public CertificateEntry(SafetyCertificate certificate, WorldBounds coveredFatBounds)
+        public CertificateEntry(SafetyCertificate certificate, WorldBounds coveredFatBounds, bool checkActual = false)
         {
             Certificate = certificate;
-            CoveredFatBounds = coveredFatBounds;
+            CoveredFatBounds = coveredFatBounds; CheckActual = checkActual;
         }
 
         public SafetyCertificate Certificate { get; }
 
         public WorldBounds CoveredFatBounds { get; }
+        public bool CheckActual { get; }
     }
 
     /// <summary>槽首次写入时的完整旧世代证书与覆盖前像；无证书记不存在。</summary>
@@ -552,7 +553,7 @@ public sealed class SafetyWindowBook
                 reservation.Revision == certificate.ReservationRevision;
             bool onPath = IsOnPath(in certificate, position, nowTick, out bool exactPath);
             if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
-                (exactPath || IsApproximationCovered(in entry, position)))
+                ((exactPath && !entry.CheckActual) || IsApproximationCovered(in entry, position)))
             {
                 if (movement.TryGetPending(entity, out _))
                 {
@@ -1080,6 +1081,27 @@ public sealed class SafetyWindowBook
     }
 
     /// <summary>直接按槽取候选后必须核对其完整世代，旧柄不能读或撤新代证书。</summary>
+    // 只允许已核定的水平等速反转。将原窗口重锚至当前真实位置，之后每次采样都要核真实盒。
+    internal bool TryTurnWithinWindow(EntityHandle entity, in EntitySnapshot state, MotionPlan plan, long now)
+    {
+        if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
+            || !TryGetCurrentEntry(entity, out var entry) || entry.CheckActual
+            || movement.TryGetPending(entity, out _)) return false;
+        var prior = entry.Certificate;
+        if (now <= prior.IssuedTick || now >= prior.ExpiresTick || prior.ExpiresTick != plan.ValidUntilTick
+            || prior.Plan.ValidUntilTick != prior.ExpiresTick || plan.Trust != MotionTrust.GuaranteedLinear
+            || prior.Plan.Trust != MotionTrust.GuaranteedLinear || !MatchesCertificateGeometry(in state, in prior)
+            || state.PoseVersion <= prior.PoseVersion || !IsOnPath(in prior, state.Position, now, out bool exact) || !exact
+            || !backend.TryTurnInside(entity, new RealPose(entity,state.Position,state.Orientation,state.PoseVersion,state.ShapeVersion),
+                state.Shape,prior.Plan,plan,now,prior.ReservationRevision,entry.CoveredFatBounds,out var sweep))
+            return false;
+        var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
+            StartPosition = state.Position, PoseVersion = state.PoseVersion,
+            Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
+        certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);
+        return true;
+    }
+
     private bool TryGetCurrentEntry(EntityHandle entity, out CertificateEntry entry)
     {
         if (certificates.TryGetValue(entity.Slot, out entry) && entry.Certificate.Entity == entity)

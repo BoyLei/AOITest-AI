@@ -281,6 +281,16 @@ public sealed class EntityDueBook : IDisposable
         transactionActive = false;
     }
 
+    internal bool TryRetagFuture(EntityAppointment expected, long revision)
+    {
+        if (expected.DueTick <= NowTick || revision < expected.MotionRevision
+            || pendingDue.ContainsKey(expected.Entity.Slot) || !HasCurrentProviderTicket(expected)) return false;
+        if (revision != expected.MotionRevision)
+            SetAppointment(expected.Entity.Slot, new SlotAppointment(expected.Entity, revision,
+                expected.AppointmentRevision, expected.DueTick, expected.Ticket));
+        return true;
+    }
+
     private void SetAppointment(int slot, SlotAppointment value)
     {
         appointments[slot] = value;

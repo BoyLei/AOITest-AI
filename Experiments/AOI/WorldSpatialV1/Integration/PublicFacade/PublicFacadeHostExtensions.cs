@@ -113,6 +113,13 @@ public sealed partial class DeadlineAoiHost
         {
             return WriteStatus.InvalidInput;
         }
+#if !C2_ATOMIC_TEST
+        if (atomicHostActive && currentMotion.HasMotionPlan && !layerStates.ContainsKey(entity))
+        {
+            WriteStatus turn = safety.TryTurn(entity,in currentMotion,plan);
+            if (turn != WriteStatus.InvalidInput) return turn;
+        }
+#endif
         ReadOnlySpan<CellKey> before = ReadObserverCells(entity);
         SafetyOperationResult result = safety.ApplyMotionChange(entity, plan, dueBook.NowTick);
         switch (result.Status)

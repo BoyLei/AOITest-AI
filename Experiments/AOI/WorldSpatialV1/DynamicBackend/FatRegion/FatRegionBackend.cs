@@ -693,6 +693,52 @@ public sealed class FatRegionBackend
             && reservation.DueTick == region.NextCheckTick;
     }
 
+    // 多格须证明同层登记完整覆盖原抗抖盒及按当前位姿重选的外盒。
+    internal bool TryTurnInside(EntityHandle entity, RealPose pose, ShapeConfig shape, MotionPlan old,
+        MotionPlan plan, long tick, long revision, WorldBounds fat, out WorldBounds sweep)
+    {
+        sweep = default;
+        if (!IsOwned(entity) || !regions.TryGetValue(entity, out var region)
+            || region.OrderedCells.Length == 0 || region.OrderedCells[0].Layer != settings.Layer
+            || region.Plan != old || region.Shape != shape || region.LastPose.ShapeVersion != pose.ShapeVersion
+            || region.LastPose.Orientation != pose.Orientation || region.ReservationRevision != revision
+            || region.NextCheckTick != plan.ValidUntilTick || region.FatBounds != fat
+            || !TryGetHorizonSeconds(plan, tick, out long ticks, out double seconds)
+            || ticks != region.NextCheckTick - tick) return false;
+        WorldBounds tight = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+        sweep = SweepBounds(tight, plan.VelocityPerSecond, seconds);
+        if (!tight.IsValid || !sweep.IsValid || !fat.Contains(tight) || !fat.Contains(sweep)) return false;
+        double width = settings.CellWidth;
+        double margin = settings.SafetyMargin;
+        if (region.OrderedCells.Length == 1)
+        {
+            var cell = region.OrderedCells[0];
+            if (!(tight.MinX-margin > cell.X*width && tight.MaxX+margin < (cell.X+1.0)*width &&
+                  tight.MinZ-margin > cell.Z*width && tight.MaxZ+margin < (cell.Z+1.0)*width)) return false;
+        }
+        else
+        {
+            // 两种登记表示须一致。按层逐格验证，不能从格数或首尾格推断中间无洞。
+            var cells = region.OrderedCells;
+            if (cells.Length != region.Cells.Count) return false;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                var key = cells[i];
+                if (key.Layer != settings.Layer || !region.Cells.Contains(key)) return false;
+                if (i > 0 && (key.X < cells[i-1].X ||
+                    (key.X == cells[i-1].X && key.Z <= cells[i-1].Z))) return false;
+            }
+            // 已核 tight、sweep 均被 fat 包含。原路径若会触及未登记格，交还完整重核。
+            var rebuilt = margin > 0 ? tight.Expand(margin) : tight;
+            if (!FatCoverageRules.AreCellsCovered(region.Cells, fat, settings.Layer, width) ||
+                !FatCoverageRules.AreCellsCovered(region.Cells, rebuilt, settings.Layer, width)) return false;
+        }
+        region.LastPose = pose;
+        region.TightBounds = tight;
+        region.Plan = plan;
+        return true;
+    }
+
     private bool Reschedule(EntityRegion region, long nowTick, out ExpansionKind expansion, out long dueTick)
     {
         expansion = ExpansionKind.None;

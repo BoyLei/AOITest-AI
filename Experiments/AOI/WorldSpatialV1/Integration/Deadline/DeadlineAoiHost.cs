@@ -81,6 +81,21 @@ public sealed partial class DeadlineAoiHost : IDisposable
             this.predictionEnabled = predictionEnabled;
         }
 
+        internal WriteStatus TryTurn(EntityHandle e, in EntitySnapshot state, MotionPlan next)
+        {
+            if (!predictionEnabled || !state.HasMotionPlan || !movement.Handles.TryResolveWritable(e, out _))
+                return WriteStatus.InvalidInput;
+            var v = state.MotionPlan.VelocityPerSecond;
+            if (v.X == 0 || v.Y != 0 || v.Z != 0 || next.VelocityPerSecond != new Position(-v.X,0,0)
+                || next.ValidUntilTick != state.MotionPlan.ValidUntilTick || !dueBook.TryGetAppointment(e,out var ticket)
+                || ticket.MotionRevision != state.MotionPlan.Revision || ticket.DueTick != next.ValidUntilTick
+                || !ticket.HasProviderTicket || !dueBook.HasCurrentProviderTicket(ticket)
+                || !inner.TryTurnWithinWindow(e,in state,next,dueBook.NowTick)) return WriteStatus.InvalidInput;
+            if (movement.SetMotion(e,next) != WriteStatus.Queued) return WriteStatus.Conflict;
+            movement.Commit();
+            return dueBook.TryRetagFuture(ticket,next.Revision) ? WriteStatus.Queued : WriteStatus.Conflict;
+        }
+
         public int CertificateCount => inner.CertificateCount;
 
         public long IssuedCertificateCount => inner.IssuedCertificateCount;
