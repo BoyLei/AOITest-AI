@@ -822,6 +822,7 @@ public sealed class EntityDueBook : IDisposable
         ThrowIfDisposed();
         long nowTick = scheduler.NowTick;
         int appointmentCount = appointments.Count;
+        bool freshDecision = retainForDecision && transactionActive && readyDue.Count == 0 && pendingDue.Count == 0;
         // 前次短缓冲留下的已领取到期项仍在本地；先预留本次可能新增的完整上界，再移除任何有效票。
         int requiredReady = checked(readyDue.Count + appointmentCount);
         scratchSlots.EnsureCapacity(immediateSlots.Count);
@@ -895,7 +896,11 @@ public sealed class EntityDueBook : IDisposable
             }
         }
 
-        int required = CompactReadyDue(nowTick);
+        // 无积压时的本轮裁决票均由有效预约移除后写入，领取期间无外部回调或同槽再签。
+        // 短缓冲与旧票仍按原路压缩，后续输入可能改变票据，消费时仍完整核验。
+        int required = freshDecision && destination.Length >= readyDue.Count
+            ? readyDue.Count
+            : CompactReadyDue(nowTick);
         if (destination.Length < required)
         {
             return new DueCollectResult(
