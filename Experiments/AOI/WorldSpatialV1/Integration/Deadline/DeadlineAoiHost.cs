@@ -301,7 +301,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
         regions = new RegionLimits(this.options.VisibleTicks, this.options.PreloadTicks, this.options.ExternalTicks);
         // A public certificate cannot outlive the stricter of these two bounds.
         // Reject unsupported horizons before accepting input, never during a closed write.
-        if (publicWheel && Math.Min(this.options.PredictionLimitTicks, regions.StrictestTicks) > int.MaxValue)
+        if (publicWheel && this.options.PredictionEnabled &&
+            Math.Min(this.options.PredictionLimitTicks, regions.StrictestTicks) > int.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(options), "Wheel horizon exceeds the signed tick window.");
         membership = new CellMembershipIndex(owner);
         geometry = new OnDemandGeometry();
