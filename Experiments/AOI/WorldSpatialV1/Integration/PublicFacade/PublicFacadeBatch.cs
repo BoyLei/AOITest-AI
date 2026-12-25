@@ -233,21 +233,7 @@ public sealed partial class DeadlineAoiHost
     /// <summary>读取已提交实体的权威姿态/体型用于待提交批的输入校验，不泄漏未提交预留状态。</summary>
     internal bool PublicTryGetPublishedTransform(EntityHandle entity, out Position position, out ShapeConfig shape,
         out Rotation orientation, out long? motionRevision)
-    {
-        if (movement.TryGetPublished(entity, out EntitySnapshot state))
-        {
-            position = state.Position;
-            shape = state.Shape;
-            orientation = state.Orientation;
-            motionRevision = state.HasMotionPlan ? state.MotionPlan.Revision : null;
-            return true;
-        }
-        position = default(Position);
-        shape = default(ShapeConfig);
-        orientation = Rotation.Identity;
-        motionRevision = null;
-        return false;
-    }
+        => movement.TryReadAdmissionTransform(entity, out position, out shape, out orientation, out motionRevision);
 
     /// <summary>结合实体当前已提交几何校验待写入坐标/朝向/体型；尚未登记的预留创建返回 true 交由批提交预检。</summary>
     internal bool PublicCanPlaceEntity(EntityHandle entity, Position? positionOverride, ShapeConfig? shapeOverride, Rotation? rotationOverride)

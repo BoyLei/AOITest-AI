@@ -277,6 +277,45 @@ namespace WorldSpatial.V1.MovementInput
             return publishedStates.TryGetValue(handle, out state);
         }
 
+        /// <summary>仅在当前方法内借读已发布快照所需的受理字段，不向调用方暴露引用。</summary>
+        internal bool TryReadAdmissionTransform(EntityHandle handle, out Position position, out ShapeConfig shape,
+            out Rotation orientation, out long? motionRevision)
+        {
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            if (snapshotPhase < SnapshotPhase.Installing)
+            {
+                ref EntitySnapshot published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);
+                if (!Unsafe.IsNullRef(ref published))
+                {
+                    position = published.Position;
+                    shape = published.Shape;
+                    orientation = published.Orientation;
+                    motionRevision = published.HasMotionPlan ? published.MotionPlan.Revision : null;
+                    return true;
+                }
+                position = default;
+                shape = default;
+                orientation = Rotation.Identity;
+                motionRevision = null;
+                return false;
+            }
+#endif
+            // 旧框架及安装期间继续走原发布读，保留原回滚前像语义。
+            if (TryGetPublished(handle, out EntitySnapshot state))
+            {
+                position = state.Position;
+                shape = state.Shape;
+                orientation = state.Orientation;
+                motionRevision = state.HasMotionPlan ? state.MotionPlan.Revision : null;
+                return true;
+            }
+            position = default;
+            shape = default;
+            orientation = Rotation.Identity;
+            motionRevision = null;
+            return false;
+        }
+
         /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
         public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
         {
