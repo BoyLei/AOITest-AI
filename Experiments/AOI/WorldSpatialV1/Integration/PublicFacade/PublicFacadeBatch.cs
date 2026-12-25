@@ -917,18 +917,14 @@ public sealed partial class DeadlineAoiHost
             {
                 continue;
             }
-            if (seen == null || seen.Add(due.Entity))
+            bool needsComparison = seen == null || seen.Add(due.Entity);
+            bool hadExplicitCoverage = false;
+            ReadOnlyMemory<CellKey> before = default;
+            if (needsComparison)
             {
-                // 保存首触时的数组版本。显式覆盖与 A08 登记格均整组替换，不随后续重核改变。
-                ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
-                    ? coverage.ObserverCells
-                    : backend.BorrowRegisteredCells(due.Entity);
-                if (touched.Count == 0)
-                {
-                    // 首次有效时才预留，含当前票的剩余领取数是首触数量的上界。
-                    touched.EnsureCapacity(dueItems.Count - i);
-                }
-                touched.Add((due.Entity, before));
+                // 首触仍借用原数组，覆盖失效或重建后用它计算净差。
+                hadExplicitCoverage = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage);
+                before = hadExplicitCoverage ? coverage.ObserverCells : backend.BorrowRegisteredCells(due.Entity);
             }
             RealPose actual = ToRealPose(due.Entity, state);
             FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
@@ -941,6 +937,23 @@ public sealed partial class DeadlineAoiHost
             if (!FinishDueAppointment(due.Entity, issued))
             {
                 return false;
+            }
+            // 单轮每槽仅消费一次。无显式覆盖且重核未换格、未重签时，观察格仍是原数组。
+            // 重签失败可能再次应用实际位姿，跨轮或故障钩子也可能再写，均保留最终比较。
+#if !C2_ATOMIC_TEST
+            if (firstDrainEmpty && !hadExplicitCoverage && rechecked.Outcome == FatRegionOutcome.Rechecked
+                && issued.Status == SafetyIssueStatus.Unproven)
+            {
+                needsComparison = false;
+            }
+#endif
+            if (needsComparison)
+            {
+                if (touched.Count == 0)
+                {
+                    touched.EnsureCapacity(dueItems.Count - i);
+                }
+                touched.Add((due.Entity, before));
             }
             processedDue++;
             processedDueCount++;
