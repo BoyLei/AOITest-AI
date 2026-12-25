@@ -5,6 +5,7 @@ using WorldSpatial.V1.Deadline;
 using WorldSpatial.V1.Deadline.EntityDue;
 using WorldSpatial.V1.Integration.Deadline;
 using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.MovementInput;
 using WorldSpatial.V1.ObserverSubscriptions;
 using WorldSpatial.V1.Ports;
 using WorldSpatial.V1.Prediction.Safety;
@@ -641,7 +642,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             try
             {
                 staticObservers.Begin();
-                result = host.PublicCommitTick(nowTick, pending, positionOperations, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
+                result = host.PublicCommitTick(nowTick, pending, positionOperations, BeginStaticDomain, staticObservers,
+                    validationTransforms.Count, pendingRectangles, this);
                 if (result.Succeeded)
                 {
                     CompleteStaticDomain();
@@ -959,6 +961,39 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             transform.PositionIndex = null;
             validationTransforms[entity] = transform;
         }
+    }
+
+    /// <summary>仅为本世界当前纯坐标批确认受理时校验过的末值。任何不匹配都交回原批预检。</summary>
+    internal bool MatchesAcceptedPositions(DeadlineAoiHost source, IReadOnlyList<PublicBatchSlot> operations,
+        List<PublicPositionWrite> positions, MovementInputStore movement)
+    {
+        if (!ReferenceEquals(source, host) || !ReferenceEquals(operations, pending) ||
+            !ReferenceEquals(positions, positionOperations) || pending.Count != positions.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < pending.Count; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.AcceptedPosition", 1);
+#endif
+            // 非坐标命令的 PositionIndex 为 -1。纯坐标批按首次受理顺序一一对应。
+            if (pending[i].PositionIndex != i)
+            {
+                return false;
+            }
+            PublicPositionWrite sample = positions[i];
+            if (!movement.ContainsEntity(sample.Entity, latest: false) ||
+                !validationTransforms.TryGetValue(sample.Entity, out PendingTransform accepted) ||
+                accepted.PositionIndex != i ||
+                BitConverter.DoubleToInt64Bits(accepted.Position.X) != BitConverter.DoubleToInt64Bits(sample.Position.X) ||
+                BitConverter.DoubleToInt64Bits(accepted.Position.Y) != BitConverter.DoubleToInt64Bits(sample.Position.Y) ||
+                BitConverter.DoubleToInt64Bits(accepted.Position.Z) != BitConverter.DoubleToInt64Bits(sample.Position.Z))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private bool TryGetValidationTransform(EntityHandle handle, out PendingTransform transform)
