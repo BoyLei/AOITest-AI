@@ -35,7 +35,49 @@ internal enum PublicBatchKind
     UnloadStatic
 }
 
-/// <summary>A24 对外写入口受理后的待提交命令；Tick 按受理顺序统一提交。</summary>
+/// <summary>唯一受理序列的物理槽。原命令与位置段下标二选一，合并坐标不改变槽序。</summary>
+internal readonly struct PublicBatchSlot
+{
+    // 下标加一，默认槽不会误指向第一段坐标。
+    private readonly int positionToken;
+    public PublicBatchOperation Command { get; }
+    public int PositionIndex => positionToken - 1;
+    public PublicBatchKind Kind => positionToken != 0 ? PublicBatchKind.SetPosition : Command.Kind;
+
+    internal PublicBatchSlot(int positionIndex)
+    {
+        Command = null;
+        positionToken = checked(positionIndex + 1);
+    }
+
+    private PublicBatchSlot(PublicBatchOperation command)
+    {
+        Command = command;
+        positionToken = 0;
+    }
+
+    public static implicit operator PublicBatchSlot(PublicBatchOperation command)
+    {
+        return new PublicBatchSlot(command);
+    }
+}
+
+/// <summary>同一完整句柄的一段位置写。按值存放，扩容时不保留元素引用。</summary>
+internal readonly struct PublicPositionWrite
+{
+    public EntityHandle Entity { get; init; }
+    public Position Position { get; init; }
+    public int PositionWriteCount { get; }
+
+    internal PublicPositionWrite(EntityHandle entity, Position position, int count)
+    {
+        Entity = entity;
+        Position = position;
+        PositionWriteCount = count;
+    }
+}
+
+/// <summary>A24 的非位置命令。创建仍携带初始位置，换计划仍使用原命令池。</summary>
 internal sealed class PublicBatchOperation
 {
     public PublicBatchKind Kind { get; init; }
@@ -48,31 +90,7 @@ internal sealed class PublicBatchOperation
     }
 
     public long EntityId { get; init; }
-    private Position position;
-
-    public Position Position
-    {
-        get => position;
-        init => position = value;
-    }
-
-    public int PositionWriteCount { get; private set; } = 1;
-
-    /// <summary>仅在上一批已释放位置命令后复用，恢复新坐标段的完整身份、坐标和逻辑次数。</summary>
-    internal void ResetPosition(EntityHandle handle, Position initialPosition)
-    {
-        entity = handle;
-        position = initialPosition;
-        PositionWriteCount = 1;
-    }
-
-    /// <summary>受理阶段覆盖同一坐标命令末值，并保留实际受理次数。</summary>
-    public void MergePosition(Position latest)
-    {
-        int count = checked(PositionWriteCount + 1);
-        position = latest;
-        PositionWriteCount = count;
-    }
+    public Position Position { get; init; }
 
     private MotionPlan plan;
 
@@ -93,7 +111,7 @@ internal sealed class PublicBatchOperation
     public ShapeConfig Shape { get; init; }
     public BakedCell[] Coverage { get; init; }
 
-    /// <summary>仅观察者命令按需持有本条命令的句柄和视域，位置和换计划命令池均不持有此对象。</summary>
+    /// <summary>仅观察者命令按需持有本条命令的句柄和视域，换计划命令池不持有此对象。</summary>
     private sealed class ObserverData
     {
         internal ObserverHandle Handle;
@@ -241,7 +259,8 @@ public sealed partial class DeadlineAoiHost
     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
-    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchOperation> operations, Func<StaticCommitStatus> beginStatic,
+    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
+        List<PublicPositionWrite> positions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
     {
@@ -250,7 +269,7 @@ public sealed partial class DeadlineAoiHost
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !ValidateBatchGeometry(operations, positions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -271,7 +290,7 @@ public sealed partial class DeadlineAoiHost
             {
                 dueBook.AdvanceTo(nowTick);
             }
-            if (!ApplyEntityOperations(operations, hasLayerCoverage, ref applied, out bool entityChanged))
+            if (!ApplyEntityOperations(operations, positions, hasLayerCoverage, ref applied, out bool entityChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -330,28 +349,29 @@ public sealed partial class DeadlineAoiHost
         public Position Position;
     }
 
-    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchOperation> operations, int transformCapacityHint,
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+        int transformCapacityHint,
         out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
     {
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
         // 这三类命令不改变实体身份、体型或朝向。若含其他操作，整批仍从第一项开始模拟。
-        static bool CanUsePublishedGeometry(PublicBatchKind? kind)
+        static bool CanUsePublishedGeometry(PublicBatchKind kind)
         {
             return kind is PublicBatchKind.SetPosition or PublicBatchKind.SetMotion or PublicBatchKind.UpdateObserver;
         }
 
         bool publishedOnly = false;
-        if (operations is List<PublicBatchOperation> batch && batch.Count > 0)
+        if (operations is List<PublicBatchSlot> batch && batch.Count > 0)
         {
-            publishedOnly = CanUsePublishedGeometry(batch[0]?.Kind);
+            publishedOnly = CanUsePublishedGeometry(batch[0].Kind);
             for (int i = batch.Count - 1; publishedOnly && i > 0; i--)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.PublicFacadeBatch.BatchKind", 1);
 #endif
-                publishedOnly = CanUsePublishedGeometry(batch[i]?.Kind);
+                publishedOnly = CanUsePublishedGeometry(batch[i].Kind);
             }
         }
         // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
@@ -364,7 +384,30 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
 #endif
-            PublicBatchOperation op = operations[i];
+            PublicBatchSlot slot = operations[i];
+            if (slot.Kind == PublicBatchKind.SetPosition)
+            {
+                PublicPositionWrite sample = positions[slot.PositionIndex];
+                if (publishedOnly)
+                {
+                    if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
+                        || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+                    {
+                        return false;
+                    }
+                    continue;
+                }
+                if ((removed != null && removed.Contains(sample.Entity))
+                    || !ResolveSimulated(sample.Entity, transforms, out SimulatedTransform simulated, cacheOnRead: false)
+                    || !PublicCanPlace(sample.Position, simulated.Shape, simulated.Rotation))
+                {
+                    return false;
+                }
+                simulated.Position = sample.Position;
+                transforms[sample.Entity] = simulated;
+                continue;
+            }
+            PublicBatchOperation op = slot.Command;
             if (publishedOnly)
             {
                 // 观察者更新没有实体目标，视域与静态域仍由后续步骤准备。
@@ -373,17 +416,8 @@ public sealed partial class DeadlineAoiHost
                     hasObserverOperations = true;
                     continue;
                 }
-                if (op.Kind == PublicBatchKind.SetMotion)
-                {
-                    // 换计划在此只核发布态存在性，执行时仍按命令顺序复核工作态修订。
-                    if (!movement.ContainsEntity(op.Entity, latest: false))
-                    {
-                        return false;
-                    }
-                    continue;
-                }
-                if (!movement.TryGetPublished(op.Entity, out EntitySnapshot state)
-                    || !PublicCanPlace(op.Position, state.Shape, state.Orientation))
+                // 剩余仅换计划，在此核发布态存在性，执行时按命令顺序复核工作态修订。
+                if (!movement.ContainsEntity(op.Entity, latest: false))
                 {
                     return false;
                 }
@@ -417,20 +451,6 @@ public sealed partial class DeadlineAoiHost
                     // 净取消、删后重生仍是已受理 Create，保守上界不使用净活体数。
                     acceptedCreateCount++;
                     break;
-                case PublicBatchKind.SetPosition:
-                {
-                    if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
-                    {
-                        return false;
-                    }
-                    transform.Position = op.Position;
-                    if (!PublicCanPlace(transform.Position, transform.Shape, transform.Rotation))
-                    {
-                        return false;
-                    }
-                    transforms[op.Entity] = transform;
-                    break;
-                }
                 case PublicBatchKind.SetShape:
                 {
                     if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
@@ -518,7 +538,8 @@ public sealed partial class DeadlineAoiHost
         return false;
     }
 
-    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchOperation> operations, bool hasLayerCoverage,
+    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+        bool hasLayerCoverage,
         ref int applied, out bool stateChanged)
     {
         stateChanged = false;
@@ -530,13 +551,14 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.392", 1);
 #endif
-            if (operations[i].Kind == PublicBatchKind.LayerCoverage && !coverageBefore.ContainsKey(operations[i].Entity))
+            PublicBatchOperation coverage = operations[i].Command;
+            if (coverage != null && coverage.Kind == PublicBatchKind.LayerCoverage && !coverageBefore.ContainsKey(coverage.Entity))
             {
-                coverageBefore.Add(operations[i].Entity, CaptureLayerSnapshot(operations[i].Entity));
+                coverageBefore.Add(coverage.Entity, CaptureLayerSnapshot(coverage.Entity));
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Journal.CoverageBefore", 1);
 #endif
-                coverageEntities.Add(operations[i].Entity);
+                coverageEntities.Add(coverage.Entity);
             }
         }
         for (int i = 0; i < operations.Count; i++)
@@ -544,8 +566,9 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.400", 1);
 #endif
-            PublicBatchOperation op = operations[i];
-            switch (op.Kind)
+            PublicBatchSlot slot = operations[i];
+            PublicBatchOperation op = slot.Command;
+            switch (slot.Kind)
             {
                 case PublicBatchKind.Create:
                     if (!ApplyReservedCreate(op))
@@ -564,11 +587,12 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetPosition:
-                    if (SetPositionCore(op.Entity, op.Position, op.PositionWriteCount) != WriteStatus.Queued)
+                    PublicPositionWrite sample = positions[slot.PositionIndex];
+                    if (SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount) != WriteStatus.Queued)
                     {
                         return false;
                     }
-                    applied += op.PositionWriteCount;
+                    applied += sample.PositionWriteCount;
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetMotion:
@@ -632,7 +656,7 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
-    private bool HasEffectiveObserverChange(IReadOnlyList<PublicBatchOperation> operations)
+    private bool HasEffectiveObserverChange(IReadOnlyList<PublicBatchSlot> operations)
     {
         HashSet<ObserverHandle> pendingNew = new HashSet<ObserverHandle>();
         for (int i = 0; i < operations.Count; i++)
@@ -640,7 +664,11 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.490", 1);
 #endif
-            PublicBatchOperation op = operations[i];
+            PublicBatchOperation op = operations[i].Command;
+            if (op == null)
+            {
+                continue;
+            }
             if (op.Kind == PublicBatchKind.RegisterObserver)
             {
                 pendingNew.Add(op.Observer);
@@ -918,7 +946,7 @@ public sealed partial class DeadlineAoiHost
     }
 
     /// <summary>按原最终视域规约顺序，先解析全部实际格；任一分类失败不能进入真实状态写阶段。</summary>
-    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchOperation> operations, bool hasObserverOperations,
+    private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchSlot> operations, bool hasObserverOperations,
         StaticObserverTransaction staticObservers, IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles,
         out PreparedObserverBatch prepared)
     {
@@ -949,7 +977,11 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.746", 1);
 #endif
-            PublicBatchOperation op = operations[i];
+            PublicBatchOperation op = operations[i].Command;
+            if (op == null)
+            {
+                continue;
+            }
             switch (op.Kind)
             {
                 case PublicBatchKind.RegisterObserver:
