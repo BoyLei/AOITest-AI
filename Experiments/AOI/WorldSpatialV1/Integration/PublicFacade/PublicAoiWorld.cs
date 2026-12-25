@@ -24,11 +24,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly DeadlineAoiHost host;
     private readonly StaticSpatialIndex staticIndex;
     private readonly ScratchBufferPool<ZoneChange> callbackPool;
-    private const int MaxCachedPositionOperations = 4096;
     private const int MaxCachedMotionOperations = 4096;
-    private readonly List<PublicBatchOperation> pending = new();
-    private readonly List<PublicBatchOperation> positionOperations = new();
-    private int usedPositionOperations;
+    private readonly List<PublicBatchSlot> pending = new();
+    private readonly List<PublicPositionWrite> positionOperations = new();
     private int mergedPositionWriteCount;
     private readonly List<PublicBatchOperation> motionOperations = new();
     private int usedMotionOperations;
@@ -60,7 +58,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         public ShapeConfig Shape;
         public Rotation Orientation;
         public long? MotionRevision;
-        public PublicBatchOperation PositionOperation;
+        public int? PositionIndex;
     }
 
     /// <summary>
@@ -350,14 +348,16 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidInput;
         }
-        if (transform.PositionOperation == null)
+        if (transform.PositionIndex == null)
         {
-            transform.PositionOperation = QueuePositionOperation(handle, position);
+            transform.PositionIndex = QueuePositionOperation(handle, position);
         }
         else
         {
             // 同一完整句柄的连续坐标段只保留末值，不移动已有命令或 Create 预留序号。
-            transform.PositionOperation.MergePosition(position);
+            int index = transform.PositionIndex.Value;
+            PublicPositionWrite previous = positionOperations[index];
+            positionOperations[index] = new PublicPositionWrite(previous.Entity, position, checked(previous.PositionWriteCount + 1));
             mergedPositionWriteCount++;
         }
         transform.Position = position;
@@ -392,7 +392,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         PendingTransform updated = transform;
         updated.Orientation = orientation;
         updated.MotionRevision = null;
-        updated.PositionOperation = null;
+        updated.PositionIndex = null;
         validationTransforms[handle] = updated;
         return WriteStatus.Queued;
     }
@@ -424,7 +424,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         PendingTransform updated = transform;
         updated.Shape = shape;
         updated.MotionRevision = null;
-        updated.PositionOperation = null;
+        updated.PositionIndex = null;
         validationTransforms[handle] = updated;
         return WriteStatus.Queued;
     }
@@ -449,7 +449,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         QueueMotionOperation(handle, plan);
         transform.MotionRevision = plan.Revision;
-        transform.PositionOperation = null;
+        transform.PositionIndex = null;
         validationTransforms[handle] = transform;
         return WriteStatus.Queued;
     }
@@ -473,7 +473,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.InvalidateMotion, Entity = handle });
         transform.MotionRevision = null;
-        transform.PositionOperation = null;
+        transform.PositionIndex = null;
         validationTransforms[handle] = transform;
         return WriteStatus.Queued;
     }
@@ -617,7 +617,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             try
             {
                 staticObservers.Begin();
-                result = host.PublicCommitTick(nowTick, pending, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
+                result = host.PublicCommitTick(nowTick, pending, positionOperations, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
                 if (result.Succeeded)
                 {
                     CompleteStaticDomain();
@@ -655,7 +655,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
-        usedPositionOperations = 0;
+        positionOperations.Clear();
         usedMotionOperations = 0;
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
@@ -872,35 +872,21 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         return host.PublicTryGetDenseHandle(denseIndex, out handle);
     }
 
-    /// <summary>每个坐标段独占一条命令直至整批清空。缓存只接收本方法创建的位置命令，超额按原路径分配。</summary>
-    private PublicBatchOperation QueuePositionOperation(EntityHandle handle, Position position)
+    /// <summary>每段只占一个物理槽和一个缓冲下标。槽追加失败时不遗留未受理的位置段。</summary>
+    private int QueuePositionOperation(EntityHandle handle, Position position)
     {
-        PublicBatchOperation operation;
-        if (usedPositionOperations < positionOperations.Count)
+        int index = positionOperations.Count;
+        positionOperations.Add(new PublicPositionWrite(handle, position, 1));
+        try
         {
-            operation = positionOperations[usedPositionOperations];
-            operation.ResetPosition(handle, position);
+            pending.Add(new PublicBatchSlot(index));
         }
-        else
+        catch
         {
-            operation = new PublicBatchOperation
-            {
-                Kind = PublicBatchKind.SetPosition,
-                Entity = handle,
-                Position = position
-            };
-            if (positionOperations.Count < MaxCachedPositionOperations)
-            {
-                positionOperations.Add(operation);
-            }
+            positionOperations.RemoveAt(index);
+            throw;
         }
-
-        pending.Add(operation);
-        if (usedPositionOperations < positionOperations.Count)
-        {
-            usedPositionOperations++;
-        }
-        return operation;
+        return index;
     }
 
     /// <summary>每次换计划独占一条命令直至清批，保留同一实体的全部修订顺序，超出缓存上限的命令只入队。</summary>
@@ -944,9 +930,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private void ClosePositionRun(EntityHandle entity)
     {
         if (validationTransforms.TryGetValue(entity, out PendingTransform transform) &&
-            transform.PositionOperation != null)
+            transform.PositionIndex != null)
         {
-            transform.PositionOperation = null;
+            transform.PositionIndex = null;
             validationTransforms[entity] = transform;
         }
     }
@@ -1017,7 +1003,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
-        usedPositionOperations = 0;
+        positionOperations.Clear();
         usedMotionOperations = 0;
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
@@ -1233,8 +1219,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
-        usedPositionOperations = 0;
         positionOperations.Clear();
+        positionOperations.TrimExcess();
         usedMotionOperations = 0;
         motionOperations.Clear();
         pendingObservers.Clear();

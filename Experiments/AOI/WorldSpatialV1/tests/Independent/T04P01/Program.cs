@@ -173,13 +173,25 @@ internal static class Program
     private static void MutateLast(PublicAoiWorld world, string field, object replacement, string label, string expectedKind)
     {
         IList queue = (IList)ReadField(world, "pending");
-        object op = queue[queue.Count - 1];
-        string actualKind = op.GetType().GetProperty("Kind").GetValue(op).ToString();
+        object slot = queue[queue.Count - 1];
+        string actualKind = slot.GetType().GetProperty("Kind").GetValue(slot).ToString();
+        int index = (int)slot.GetType().GetProperty("PositionIndex").GetValue(slot);
+        IList positions = (IList)ReadField(world, "positionOperations");
+        object op = index >= 0 ? positions[index] : slot.GetType().GetProperty("Command").GetValue(slot);
         PropertyInfo property = op.GetType().GetProperty(field);
         object original = property.GetValue(op);
         property.SetValue(op, replacement);
+        if (index >= 0)
+        {
+            // 位置段是值类型。反射修改装箱值后必须写回真实缓冲区，再从物理槽复取。
+            positions[index] = op;
+        }
+        object reread = queue[queue.Count - 1];
+        int actualIndex = (int)reread.GetType().GetProperty("PositionIndex").GetValue(reread);
+        object stored = actualIndex >= 0 ? positions[actualIndex] : reread.GetType().GetProperty("Command").GetValue(reread);
         Need(label + ".injection", actualKind == expectedKind && !Equals(original, replacement) &&
-            Equals(property.GetValue(queue[queue.Count - 1]), replacement) && queue.Count == world.PendingStagedCount,
+            actualIndex == index && (actualIndex >= 0) == (expectedKind == "SetPosition") &&
+            Equals(property.GetValue(stored), replacement) && queue.Count == world.PendingStagedCount,
             $"queue={queue.Count};kind={actualKind};field={field};old={original};new={replacement}");
     }
 
