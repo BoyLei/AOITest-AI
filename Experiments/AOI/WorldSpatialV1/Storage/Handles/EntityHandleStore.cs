@@ -62,10 +62,9 @@ public sealed class EntityHandleStore
     private readonly HashSet<int> touchedSlots;
     private Slot[] slots;
     private int allocated;
-    // 下界之前的槽均已占用或耗尽。撤销只恢复已提交下界，发号水位仍然单调递增。
-    private int firstPossibleFree;
-    private int committedFirstPossibleFree;
-
+    // 仅已分配且可再次发号的空槽置位；未分配的预留容量均为零。
+    private int freeCount;
+    private ulong[][] free = Array.Empty<ulong[]>();
     /// <summary>创建世界私有的槽表；代次上限是包含边界，耗尽后退休不回绕。</summary>
     public EntityHandleStore(WorldSession owner, int initialCapacity = 16, long generationLimit = long.MaxValue)
     {
@@ -80,6 +79,7 @@ public sealed class EntityHandleStore
         this.owner = owner;
         this.generationLimit = generationLimit;
         slots = new Slot[initialCapacity];
+        ResizeFree(initialCapacity);
         committedById = new Dictionary<long, int>(initialCapacity);
         workingById = new Dictionary<long, int>(initialCapacity);
         working = new Dictionary<int, WorkingBinding>();
@@ -112,7 +112,7 @@ public sealed class EntityHandleStore
                 return default;
             }
         }
-        int slot = SelectCreateSlot(entityId, out int nextFirstPossibleFree);
+        int slot = SelectCreateSlot(entityId);
         if (slot < 0)
         {
             return default;
@@ -128,7 +128,10 @@ public sealed class EntityHandleStore
         touchedSlots.Add(slot);
         workingById[entityId] = slot;
         recordedRows[handle] = row;
-        firstPossibleFree = nextFirstPossibleFree;
+        if (freeCount != 0)
+        {
+            Mark(slot, false);
+        }
         return handle;
     }
 
@@ -141,7 +144,10 @@ public sealed class EntityHandleStore
         }
         int slot = handle.Slot;
         recordedRows[handle] = row;
-        firstPossibleFree = Math.Min(firstPossibleFree, slot);
+        if (slots[slot].LastIssued < generationLimit)
+        {
+            Mark(slot, true);
+        }
         if (working.TryGetValue(slot, out WorkingBinding current))
         {
             if (workingById.TryGetValue(current.Key, out int indexedSlot) && indexedSlot == slot &&
@@ -287,15 +293,14 @@ public sealed class EntityHandleStore
             PrepareCommit();
             installing = true;
             InstallCommit();
-            committedFirstPossibleFree = firstPossibleFree;
         }
         catch
         {
-            firstPossibleFree = committedFirstPossibleFree;
             if (installing)
             {
                 RestoreCommit();
             }
+            RepairFree();
             throw;
         }
         finally
@@ -500,7 +505,7 @@ public sealed class EntityHandleStore
     /// <summary>丢弃本批工作层改动；已对调用方发出的待提交世代永不回绕复用。</summary>
     public void AbortPending()
     {
-        firstPossibleFree = committedFirstPossibleFree;
+        RepairFree();
         ClearWorking();
     }
 
@@ -512,30 +517,70 @@ public sealed class EntityHandleStore
         touchedSlots.Clear();
     }
 
-    private int SelectCreateSlot(long entityId, out int nextFirstPossibleFree)
+    // 提交失败时映射已恢复，撤销不回拨代次水位。包括本批新增又撤销的槽。
+    private void RepairFree()
+    {
+        foreach (int slot in touchedSlots)
+        {
+            Mark(slot, slots[slot].Committed.Generation == 0 && slots[slot].LastIssued < generationLimit);
+        }
+    }
+
+    private void ResizeFree(int length)
+    {
+        if (length == 0) return;
+        int levels = 1;
+        int words = (int)((length + 63L) >> 6);
+        for (int size = words; size > 1; size = (size + 63) >> 6) levels++;
+        var next = new ulong[levels][];
+        next[0] = new ulong[words];
+        if (free.Length > 0) free[0].CopyTo(next[0], 0);
+        for (int i = 1; i < levels; i++)
+        {
+            ulong[] lower = next[i - 1];
+            next[i] = new ulong[(lower.Length + 63) >> 6];
+            for (int j = 0; j < lower.Length; j++)
+                if (lower[j] != 0) next[i][j >> 6] |= 1UL << (j & 63);
+        }
+        free = next;
+    }
+
+    private void Mark(int slot, bool available)
+    {
+        int index = slot;
+        for (int level = 0; level < free.Length; level++)
+        {
+            ref ulong bits = ref free[level][index >> 6];
+            ulong mask = 1UL << (index & 63);
+            if (((bits & mask) != 0) == available) return;
+            if (level == 0) freeCount += available ? 1 : -1;
+            bool empty = bits == 0;
+            bits ^= mask;
+            if (empty == (bits == 0)) return;
+            index >>= 6;
+        }
+    }
+
+    private int FirstFree()
+    {
+        int index = 0;
+        for (int level = free.Length - 1; level >= 0; level--)
+            index = (index << 6) + System.Numerics.BitOperations.TrailingZeroCount(free[level][index]);
+        return index;
+    }
+
+    private int SelectCreateSlot(long entityId)
     {
         if (committedById.TryGetValue(entityId, out int oldSlot) &&
             CurrentHandle(oldSlot) == default &&
             (!working.ContainsKey(oldSlot) || working[oldSlot].Handle == default) &&
             slots[oldSlot].LastIssued < generationLimit && slots[oldSlot].LastIssued < long.MaxValue)
         {
-            // 同业务标识先取原槽；若跨过更低的空槽，不得抬高下界。
-            nextFirstPossibleFree = oldSlot == firstPossibleFree ? oldSlot + 1 : firstPossibleFree;
             return oldSlot;
         }
-        // 本批每个活跃业务 ID 独占一个槽，数量等于已分配槽数时没有空槽可复用。
-        int scanStart = workingById.Count == allocated ? allocated : firstPossibleFree;
-        for (int i = scanStart; i < allocated; i++)
+        if (freeCount != 0)
         {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.CreateSlot.A01", 1);
-#endif
-            if (CurrentHandle(i) == default && slots[i].LastIssued < generationLimit &&
-                slots[i].LastIssued < long.MaxValue)
-            {
-                nextFirstPossibleFree = i + 1;
-                return i;
-            }
+            return FirstFree();
         }
         int next = checked(allocated + 1);
         if (next > slots.Length)
@@ -545,11 +590,11 @@ public sealed class EntityHandleStore
             {
                 throw new InvalidOperationException("The identity slot table is full.");
             }
+            ResizeFree(length);
             Array.Resize(ref slots, length);
             committedById.EnsureCapacity(length);
             workingById.EnsureCapacity(length);
         }
-        nextFirstPossibleFree = next;
         int slot = allocated++;
         slots[slot].Committed = default;
         slots[slot].LastIssued = 0;
