@@ -102,7 +102,7 @@ public sealed class SubscriptionCellSet
 
     internal static int CompareCells(CellKey left, CellKey right)
     {
-        int byLayer = left.Layer.CompareTo(right.Layer);
+        int byLayer = ((int)left.Layer).CompareTo((int)right.Layer);
         if (byLayer != 0)
         {
             return byLayer;
