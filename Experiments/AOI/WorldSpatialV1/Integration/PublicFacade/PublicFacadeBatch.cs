@@ -887,18 +887,11 @@ public sealed partial class DeadlineAoiHost
             {
                 continue;
             }
-            {
-                // 保存首触时的数组版本。显式覆盖与 A08 登记格均整组替换，不随后续重核改变。
-                ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
-                    ? coverage.ObserverCells
-                    : backend.BorrowRegisteredCells(due.Entity);
-                if (touched.Count == 0)
-                {
-                    // 首次有效时才预留，含当前票的剩余领取数是首触数量的上界。
-                    touched.EnsureCapacity(dueItems.Count - i);
-                }
-                touched.Add((due.Entity, before));
-            }
+            // 单轮每槽仅消费一次。保留初始观察格供显式覆盖失效、重建或重签后比较。
+            bool hadExplicitCoverage = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage);
+            ReadOnlyMemory<CellKey> before = hadExplicitCoverage
+                ? coverage.ObserverCells
+                : backend.BorrowRegisteredCells(due.Entity);
             RealPose actual = ToRealPose(due.Entity, state);
             FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
             if (!IsActualAccepted(rechecked.Outcome))
@@ -910,6 +903,18 @@ public sealed partial class DeadlineAoiHost
             if (!FinishDueAppointment(due.Entity, issued))
             {
                 return false;
+            }
+            // 未换格且未重签时沿用原观察格。显式覆盖、重建、重签和故障钩子保留末格比较。
+#if !C2_ATOMIC_TEST
+            if (hadExplicitCoverage || rechecked.Outcome != FatRegionOutcome.Rechecked
+                || issued.Status != SafetyIssueStatus.Unproven)
+#endif
+            {
+                if (touched.Count == 0)
+                {
+                    touched.EnsureCapacity(dueItems.Count - i);
+                }
+                touched.Add((due.Entity, before));
             }
             processedDue++;
             processedDueCount++;
