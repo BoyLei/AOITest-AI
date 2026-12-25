@@ -294,7 +294,6 @@ public sealed class DynamicLayerRouter
             && previous.MinZ == next.MinZ && previous.MaxZ == next.MaxZ;
         if (!unchanged)
         {
-            RememberRoute(entity, hadRoute, previous);
             if (routeChanged)
             {
                 routeMigrations++;
@@ -340,7 +339,6 @@ public sealed class DynamicLayerRouter
 
         if (hadRoute)
         {
-            RememberRoute(entity, true, previous);
             routes.Remove(entity);
         }
 

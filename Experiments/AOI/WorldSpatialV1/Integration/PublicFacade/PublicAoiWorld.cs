@@ -634,41 +634,23 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             return TickStatus.Unchanged;
         }
         PublicBatchTickResult result;
-        bool staticCompleted = false;
+        externalReadDepth++;
         try
         {
-            externalReadDepth++;
-            try
-            {
-                staticObservers.Begin();
-                result = host.PublicCommitTick(nowTick, pending, positionOperations, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
-                if (result.Succeeded)
-                {
-                    CompleteStaticDomain();
-                    staticCompleted = true;
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (!staticCompleted)
-                    {
-                        RollbackStaticDomain();
-                    }
-                }
-                finally
-                {
-                    externalReadDepth--;
-                }
-            }
+            staticObservers.Begin();
+            result = host.PublicCommitTick(nowTick, pending, positionOperations, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
+            if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
+            if (result.Succeeded) {
+                CompleteStaticDomain();
+                host.ClosedWrite=false;
+            } else staticObservers.CancelPreparation();
         }
         catch
         {
-            // 回滚后的预留句柄才可释放，清空失败输入而不回拨代次；异常仍按原调用语义抛出。
-            ClearPendingState();
+            disposed=true;
             throw;
         }
+        finally { externalReadDepth--; }
         if (!result.Succeeded)
         {
             ClearPendingState();
@@ -1204,6 +1186,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 
     private void ThrowIfDisposed()
     {
+        if(host.ClosedWrite) throw new InvalidOperationException("Closed world write");
         if (!disposed && disposeRequested && dispatchDepth == 0)
         {
             DisposeCore();

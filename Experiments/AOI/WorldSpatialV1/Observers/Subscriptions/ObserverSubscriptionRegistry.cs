@@ -92,6 +92,54 @@ public sealed class ObserverSubscriptionRegistry
     }
 
     /// <summary>宿主整体成功后释放撤销账；任何观察者事件均发生在已提交之后。</summary>
+    private bool deferNotices;
+    internal void OpenNotices()
+    {
+        if (deferNotices || scopeActive || completing) throw new InvalidOperationException("Invalid notification boundary.");
+        deferNotices = true;
+    }
+
+    internal void FlushNotices()
+    {
+        if (!deferNotices)
+        {
+            throw new InvalidOperationException("没有待完成的观察者订阅事务。");
+        }
+        deferNotices = false;
+        completing = true;
+        Exception? firstError = null;
+        try
+        {
+            foreach (PendingNotice notice in pendingNotices)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverSubscriptionRegistry.106", 1);
+#endif
+                if (!TryResolveAlive(notice.Observer, out _))
+                {
+                    continue;
+                }
+                try
+                {
+                    Notify(notice.Observer, notice.Version, notice.Changes);
+                }
+                catch (Exception error)
+                {
+                    firstError ??= error;
+                }
+            }
+        }
+        finally
+        {
+            pendingNotices.Clear();
+            completing = false;
+        }
+        if (firstError is not null)
+        {
+            ExceptionDispatchInfo.Capture(firstError).Throw();
+        }
+    }
+
     internal void CompleteCommitScope()
     {
         if (!scopeActive)
@@ -1173,7 +1221,7 @@ public sealed class ObserverSubscriptionRegistry
         {
             return;
         }
-        if (scopeActive)
+        if (scopeActive || deferNotices)
         {
             pendingNotices.Add(new PendingNotice(observer, subscriptionVersion, changes));
 #if C2_ATOMIC_TEST

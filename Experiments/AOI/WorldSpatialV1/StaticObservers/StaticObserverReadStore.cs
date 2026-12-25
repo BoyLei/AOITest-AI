@@ -71,28 +71,7 @@ namespace WorldSpatial.V1.StaticObservers
         /// 仅同程序集事务回滚：按完整受影响键还原首次写前的真实计数；零值意味着原来无记录。
         /// 不要求目录当前观察者仍活着（可能已注销，目录稍后还原），也不清其他观察者。
         /// </summary>
-        internal void RestoreCounts(ObserverHandle observer, Dictionary<StaticKey, StaticContributionCounts> before)
-        {
-            ArgumentNullException.ThrowIfNull(before);
-            if (observer.Owner != owner || observer.Slot < 0 || observer.Generation <= 0 ||
-                !ReferenceEquals(before.Comparer, EqualityComparer<StaticKey>.Default))
-            {
-                throw new ArgumentException("Invalid rollback observer or static identity comparer.");
-            }
-
-            foreach (StaticKey key in before.Keys)
-            {
-#if C2_ATOMIC_TEST
-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverReadStore.80", 1);
-#endif
-                if (key.Owner != owner || key.SceneEpoch <= 0)
-                {
-                    throw new ArgumentException("Invalid rollback static identity.", nameof(before));
-                }
-            }
-
-            ApplyCounts(observer, before);
-        }
+        
 
         private void ApplyCounts(ObserverHandle observer, Dictionary<StaticKey, StaticContributionCounts> reduced)
         {

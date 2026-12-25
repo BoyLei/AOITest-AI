@@ -104,7 +104,7 @@ internal sealed class StaticObserverTransaction
     /// <summary>
     /// 在统一宿主封闭写阶段调用；A04已进入实际准备态。
     /// 仅在旧/新反向格订阅和实际变动视域中寻找受影响观察者，不扫描所有世界实体或观察者。
-    /// 成功等待整体Complete或Rollback；拒绝和异常还原本域，不签发公共版本或回调。
+    /// 封闭写内安装，异常停止使用世界。
     /// </summary>
     internal bool Install(StaticSpatialIndex index)
     {
@@ -112,7 +112,7 @@ internal sealed class StaticObserverTransaction
         ArgumentNullException.ThrowIfNull(index);
         if (index.Owner != Directory.Owner)
         {
-            Rollback();
+
             return false;
         }
 
@@ -128,7 +128,6 @@ internal sealed class StaticObserverTransaction
                 WorkRow row = rows[i];
                 if (row.HasMutation)
                 {
-                    row.DirectoryTouched = true;
                     Directory.InstallHostMutation(ref row.Mutation, row.ViewChanges);
                     if (row.Mutation.Kind == StaticObserverCellDirectory.HostMutationKind.Remove)
                     {
@@ -146,7 +145,7 @@ internal sealed class StaticObserverTransaction
                 WorkRow row = rows[i];
                 if (!InstallRow(index, row))
                 {
-                    Rollback();
+        
                     return false;
                 }
             }
@@ -156,7 +155,7 @@ internal sealed class StaticObserverTransaction
         }
         catch
         {
-            Rollback();
+
             throw;
         }
     }
@@ -194,7 +193,6 @@ internal sealed class StaticObserverTransaction
         {
             // Removing a real observer retires only its own sparse read records.
             CaptureRemovedObserver(row);
-            row.ReadTouched = true;
             ReadStore.RemoveObserver(row.Observer);
             return true;
         }
@@ -214,13 +212,12 @@ internal sealed class StaticObserverTransaction
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.199", 1);
 #endif
             ReadStore.TryGetCounts(row.Observer, key, out StaticContributionCounts old);
-            row.Before.Add(key, old);
+            row.PriorZone.Add(key, old.State);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.StaticContribution", 1);
 #endif
         }
 
-        row.ReadTouched = true;
         return ReadStore.TryApply(Directory, row.Observer, row.Reduced);
     }
 
@@ -238,7 +235,7 @@ internal sealed class StaticObserverTransaction
                 throw new InvalidOperationException("A static read row lost an indexed contribution.");
             }
 
-            row.Before.Add(key, old);
+            row.PriorZone.Add(key, old.State);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.StaticContribution", 1);
 #endif
@@ -277,7 +274,7 @@ internal sealed class StaticObserverTransaction
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.248", 1);
 #endif
-                Zone oldState = row.AddedKeys.Contains(entry.Key) ? Zone.NotFound : row.Before[entry.Key].State;
+                Zone oldState = row.AddedKeys.Contains(entry.Key) ? Zone.NotFound : row.PriorZone[entry.Key];
                 Zone newState = index.TryGet(entry.Key, out _) ? entry.Value.State : Zone.NotFound;
                 if (oldState != newState && (IsRelevant(oldState) || IsRelevant(newState)))
                 {
@@ -317,34 +314,9 @@ internal sealed class StaticObserverTransaction
         ClearWork();
     }
 
-    // Can also abort preparation before any true world writes. A late host failure calls this in reverse scope order.
-    internal void Rollback()
-    {
-        if (!active)
-        {
-            return;
-        }
-
-        for (int i = usedRows - 1; i >= 0; i--)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticObserverTransaction.298", 1);
-#endif
-            WorkRow row = rows[i];
-            if (row.ReadTouched)
-            {
-                ReadStore.RestoreCounts(row.Observer, row.Before);
-            }
-            if (row.DirectoryTouched)
-            {
-                Directory.RestoreHostMutation(ref row.Mutation, row.ViewChanges);
-            }
-        }
-
-        Directory.FinishHostMutations();
-        publishedChanges.Clear();
-        ClearWork();
-    }
+    // Only discard uninstalled preparation.
+    internal void CancelPreparation() { Directory.FinishHostMutations(); ClearWork(); }
+    
 
     private void EnsurePreparing()
     {
@@ -396,8 +368,6 @@ internal sealed class StaticObserverTransaction
     {
         internal ObserverHandle Observer;
         internal bool HasMutation;
-        internal bool DirectoryTouched;
-        internal bool ReadTouched;
         internal StaticObserverCellDirectory.PreparedHostMutation Mutation;
         internal readonly List<StaticViewCellChange> ViewChanges = new();
         internal readonly HashSet<StaticMembershipDelta> MemberSet = new();
@@ -405,15 +375,13 @@ internal sealed class StaticObserverTransaction
         internal readonly List<StaticMembershipDelta> MemberChanges = new();
         internal readonly HashSet<StaticKey> Affected = new();
         internal readonly Dictionary<StaticKey, StaticContributionCounts> Reduced = new();
-        internal readonly Dictionary<StaticKey, StaticContributionCounts> Before = new();
+        internal readonly Dictionary<StaticKey, Zone> PriorZone = new();
         internal readonly List<StaticKey> Keys = new();
 
         internal void Clear()
         {
             Observer = default;
             HasMutation = false;
-            DirectoryTouched = false;
-            ReadTouched = false;
             Mutation = default;
             ViewChanges.Clear();
             MemberSet.Clear();
@@ -421,7 +389,7 @@ internal sealed class StaticObserverTransaction
             MemberChanges.Clear();
             Affected.Clear();
             Reduced.Clear();
-            Before.Clear();
+            PriorZone.Clear();
             Keys.Clear();
         }
     }

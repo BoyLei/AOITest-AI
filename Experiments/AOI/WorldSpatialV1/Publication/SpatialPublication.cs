@@ -201,6 +201,63 @@ public sealed class SpatialPublication
         RestoreScope();
     }
 
+    private bool deferNotices;
+    internal void OpenNotices()
+    {
+        if (scopeActive || deferNotices || publishing || preparing || faulted)
+            throw new InvalidOperationException("Invalid publication boundary.");
+        deferNotices = true;
+    }
+
+    internal void FlushNotices()
+    {
+        if (!deferNotices || preparing || publishing || faulted)
+            throw new InvalidOperationException("Invalid publication flush.");
+        bool notify = installedVersion && scopeChanges.Length > 0;
+        installedVersion = false;
+        deferNotices = false;
+        scopeChanges = Array.Empty<CellDelta>();
+        if (notify) Dispatch();
+    }
+
+    private PublishStatus PublishDirect(bool emptyVersion)
+    {
+        preparing = true;
+        try
+        {
+            scopeChanges = emptyVersion ? Array.Empty<CellDelta>() : BuildNetChanges();
+            if (!emptyVersion && scopeChanges.Length == 0)
+            {
+                ClearPending();
+                lastPublishedChanges = Array.Empty<CellDelta>();
+                return PublishStatus.Unchanged;
+            }
+            if (journalOrder.Count < journalCapacity)
+                journalOrder.EnsureCapacity(journalOrder.Count + 1);
+            foreach (CellDelta change in scopeChanges) ApplyMemberChecked(working, change);
+            syncOldRead = scopeChanges.Length > 0;
+            foreach (CellDelta change in scopeChanges) ApplyMemberChecked(committed, change);
+            long version = PublishedVersion + 1;
+            journal.Add(version, scopeChanges);
+            if (journalOrder.Count == journalCapacity && !journal.Remove(journalOrder.Dequeue()))
+                throw new InvalidOperationException("Publication history out of sync.");
+            journalOrder.Enqueue(version);
+            if (scopeChanges.Length > 0) (committed, working) = (working, committed);
+            syncOldRead = false;
+            PublishedVersion = version;
+            lastPublishedChanges = scopeChanges;
+            installedVersion = true;
+            ClearPending();
+            return PublishStatus.Published;
+        }
+        catch
+        {
+            faulted = true;
+            throw;
+        }
+        finally { preparing = false; }
+    }
+
     private PublishStatus CommitCore(bool emptyVersion)
     {
         if (publishing || preparing)
@@ -219,6 +276,7 @@ public sealed class SpatialPublication
         {
             return PublishStatus.Conflict;
         }
+        if (deferNotices) return PublishDirect(emptyVersion);
         bool ownScope = !scopeActive;
         if (ownScope)
         {

@@ -283,10 +283,6 @@ public sealed class EntityDueBook : IDisposable
 
     private void SetAppointment(int slot, SlotAppointment value)
     {
-        if (transactionActive)
-        {
-            appointmentJournal.Record(slot, appointments);
-        }
         appointments[slot] = value;
         if (value.HasProviderTicket)
         {
@@ -302,10 +298,6 @@ public sealed class EntityDueBook : IDisposable
 
     private void RemoveAppointment(int slot, in SlotAppointment current)
     {
-        if (transactionActive)
-        {
-            appointmentJournal.RecordExisting(slot, current);
-        }
         appointments.Remove(slot);
         RemoveImmediateSlot(slot);
     }
@@ -400,10 +392,6 @@ public sealed class EntityDueBook : IDisposable
 
     private void SetWatermark(int slot, long generation)
     {
-        if (transactionActive)
-        {
-            watermarkJournal.Record(slot, generationWatermarks);
-        }
         generationWatermarks[slot] = generation;
     }
 
@@ -411,10 +399,6 @@ public sealed class EntityDueBook : IDisposable
     {
         int slot = appointment.Entity.Slot;
         EntityDue due = new(appointment.Entity, appointment.MotionRevision, appointment.AppointmentRevision, appointment.DueTick);
-        if (transactionActive)
-        {
-            pendingDueJournal.Record(slot, pendingDue);
-        }
         pendingDue[slot] = due;
         readyDue.Add(due);
     }
@@ -430,10 +414,6 @@ public sealed class EntityDueBook : IDisposable
 
     private void RemoveKnownPendingDue(int slot, in EntityDue current)
     {
-        if (transactionActive)
-        {
-            pendingDueJournal.RecordExisting(slot, current);
-        }
         pendingDue.Remove(slot);
     }
 
@@ -490,7 +470,6 @@ public sealed class EntityDueBook : IDisposable
             {
                 if (write == read)
                 {
-                    RememberConsumedReady();
                 }
 
                 continue;
@@ -849,16 +828,6 @@ public sealed class EntityDueBook : IDisposable
             scratchSlots.Add(slot);
         }
 
-        if (transactionActive && appointmentCount > 0)
-        {
-            // 只按本轮立即票和已就绪物理票预留。旧缓冲不重复计入，跨轮新增键仍可按需增长。
-            int physicalReady = ((FishMMODeadlineScheduler)scheduler).ReadyTicketCount;
-            int incoming = (int)Math.Min(appointmentCount, (long)scratchSlots.Count + physicalReady);
-            if (incoming > 0)
-            {
-                pendingDueJournal.EnsureCapacity(incoming);
-            }
-        }
 
         for (int i = 0; i < scratchSlots.Count; i++)
         {
@@ -907,7 +876,6 @@ public sealed class EntityDueBook : IDisposable
                 rejectedDue);
         }
 
-        RememberConsumedReady();
         for (int i = 0; i < required; i++)
         {
 #if C2_ATOMIC_TEST

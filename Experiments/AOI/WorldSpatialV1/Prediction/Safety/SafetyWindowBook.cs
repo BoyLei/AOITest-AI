@@ -30,6 +30,7 @@ public sealed class SafetyWindowBook
     private readonly HashSet<BakedCell> predictionCells = new();
     private readonly Dictionary<int, CertificateEntry> certificates = new();
     private readonly Dictionary<int, CertificateBefore> certificateBefore = new();
+    internal bool DirectHost { get; set; }
     private bool certificateTransactionActive;
     private int previousCertificateCount;
     private (long Issued, long Revoked, long PoseOnly, long Recheck, long Rejected, long Prediction) previousCounts;
@@ -179,7 +180,7 @@ public sealed class SafetyWindowBook
     /// <summary>事务中维护读取已局部提交的工作快照；公开查询仍走真实已发布快照。</summary>
     private bool TryGetActualForMaintenance(EntityHandle entity, out EntitySnapshot snapshot)
     {
-        return certificateTransactionActive
+        return DirectHost
             ? movement.TryGetLatest(entity, out snapshot)
             : movement.TryGetPublished(entity, out snapshot);
     }
@@ -422,7 +423,6 @@ public sealed class SafetyWindowBook
             snapshot.Orientation,
             snapshot.Shape,
             prediction.Sweep);
-        RememberCertificate(entity.Slot);
         certificates[entity.Slot] = new CertificateEntry(certificate, region.FatBounds);
         IssuedCertificateCount++;
 #if C2_ATOMIC_TEST
@@ -510,7 +510,7 @@ public sealed class SafetyWindowBook
         out ReadOnlyMemory<CellKey> registeredBefore)
 #endif
     {
-        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, certificateTransactionActive,
+        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, DirectHost,
             in snapshot, captureRegisteredCells, out registeredBefore);
     }
 
@@ -1097,10 +1097,6 @@ public sealed class SafetyWindowBook
             return false;
         }
 
-        if (certificateTransactionActive && !certificateBefore.ContainsKey(entity.Slot))
-        {
-            AddCertificateBefore(entity.Slot, true, previous);
-        }
         if (certificates.Remove(entity.Slot))
         {
             RevokedCertificateCount++;

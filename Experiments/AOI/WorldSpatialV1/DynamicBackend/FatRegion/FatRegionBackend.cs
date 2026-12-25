@@ -352,7 +352,6 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidInput);
         }
-        RememberRegion(entity, null);
         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
         RegistrationExtent extent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
         WorldBounds fatBounds = extent.Bounds;
@@ -406,7 +405,6 @@ public sealed class FatRegionBackend
         {
             return CurrentResult(region, entity, FatRegionOutcome.Unchanged, false, false, 0, 0);
         }
-        RememberRegion(entity, region);
         long priorRevision = region.ReservationRevision;
         WorldBounds priorFat = region.FatBounds;
         region.Plan = plan;
@@ -463,7 +461,6 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
-        RememberRegion(entity, region);
         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
         bool geometryChanged = pose.Orientation != region.LastPose.Orientation
             || pose.ShapeVersion != region.LastPose.ShapeVersion
@@ -566,7 +563,6 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
-        RememberRegion(entity, region);
         region.Plan = null;
         region.ReservationRevision++;
         region.NextCheckTick = nowTick;
@@ -599,7 +595,6 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
-        RememberRegion(entity, region);
         MembershipUpdate update = membership.ClearMembership(entity);
         if (!IsMembershipAccepted(update.Status))
         {

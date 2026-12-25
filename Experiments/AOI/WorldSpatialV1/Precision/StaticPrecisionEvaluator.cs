@@ -35,25 +35,22 @@ namespace WorldSpatial.V1.Precision
         public WorldSession Owner { get; }
 
         internal StaticPrecisionDiagnostics Diagnostics => cache.Diagnostics;
-        internal int PendingCacheUndoCount => cache.PendingUndoCount;
 
         /// <summary>
         /// 在 A04 本批成员实际写入后，传入 PreparedMembershipChanges 和本批退役的完整旧观察者句柄。
         /// 仅观察者变化时传空成员差。与 A04 一起确认或回滚，安装期间禁止调用外部视域。
         /// </summary>
-        internal void BeginCacheCommit(ReadOnlySpan<StaticMembershipDelta> changes,
+        internal void InvalidateRemoved(ReadOnlySpan<StaticMembershipDelta> changes,
             ReadOnlySpan<ObserverHandle> retiredObservers)
         {
             if (readingPrecision)
             {
                 throw new InvalidOperationException("Cannot install static cache changes during a precision read.");
             }
-            cache.BeginCommit(changes, retiredObservers);
+            cache.Invalidate(changes, retiredObservers);
         }
 
-        internal void CompleteCacheCommit() => cache.CompleteCommit();
 
-        internal void RollbackCacheCommit() => cache.RollbackCommit();
 
         /// <summary>
         /// 对当前静态候选先核对 A04 身份和原形，再按视域修订复用结论或执行格证明及精判。
@@ -72,7 +69,7 @@ namespace WorldSpatial.V1.Precision
             ArgumentNullException.ThrowIfNull(view);
             ArgumentNullException.ThrowIfNull(source);
             result = default;
-            if (readingPrecision || cache.IsCommitting || observer.Owner != Owner || observer.Slot < 0 ||
+            if (readingPrecision || observer.Owner != Owner || observer.Slot < 0 ||
                 observer.Generation <= 0 || key.Owner != Owner)
             {
                 return false;
@@ -157,7 +154,7 @@ namespace WorldSpatial.V1.Precision
                 throw new ArgumentOutOfRangeException(nameof(key));
             }
 
-            if (readingPrecision || cache.IsCommitting)
+            if (readingPrecision)
             {
                 throw new InvalidOperationException("A static precision read or commit is already active.");
             }

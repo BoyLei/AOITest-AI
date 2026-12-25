@@ -117,8 +117,7 @@ namespace WorldSpatial.V1.StaticObservers
                 throw;
             }
 
-            prepared = new PreparedView(true, hasView, currentView, visibleFootprintVersion,
-                preloadFootprintVersion, ViewRevision, view, visibleVersion, preloadVersion, revision);
+            prepared = new PreparedView(true, view, visibleVersion, preloadVersion, revision);
             return true;
         }
 
@@ -137,20 +136,7 @@ namespace WorldSpatial.V1.StaticObservers
             ViewRevision = prepared.NextRevision;
         }
 
-        internal void RestorePreparedView(PreparedView prepared)
-        {
-            if (!prepared.Changed)
-            {
-                return;
-            }
-
-            SwapViewSets();
-            currentView = prepared.Previous;
-            visibleFootprintVersion = prepared.PreviousVisibleVersion;
-            preloadFootprintVersion = prepared.PreviousPreloadVersion;
-            hasView = prepared.HadView;
-            ViewRevision = prepared.PreviousRevision;
-        }
+        
 
         private void SwapViewSets()
         {
@@ -158,8 +144,7 @@ namespace WorldSpatial.V1.StaticObservers
             (preloadOnlyCells, nextPreloadOnlyCells) = (nextPreloadOnlyCells, preloadOnlyCells);
         }
 
-        internal readonly record struct PreparedView(bool Changed, bool HadView, ViewSpec Previous,
-            long PreviousVisibleVersion, long PreviousPreloadVersion, long PreviousRevision, ViewSpec Next,
+        internal readonly record struct PreparedView(bool Changed, ViewSpec Next,
             long NextVisibleVersion, long NextPreloadVersion, long NextRevision);
 
         private void AppendExistingChanges(HashSet<CellKey> oldCells, Zone oldBand, List<StaticViewCellChange> changes)
@@ -513,13 +498,11 @@ namespace WorldSpatial.V1.StaticObservers
                 hostSlots.Add(slot.Handle.Slot, slot);
                 slot.Alive = true;
                 observerCount++;
-                prepared.EntryInstalled = true;
             }
 
             if (prepared.Kind != HostMutationKind.Remove)
             {
                 slot.Book!.InstallPreparedView(prepared.Book);
-                prepared.BookInstalled = true;
             }
 
             for (int i = 0; i < changes.Count; i++)
@@ -528,7 +511,6 @@ namespace WorldSpatial.V1.StaticObservers
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSubscriptionBook.480", 1);
 #endif
                 ApplyHostReverseChange(slot, changes[i].Cell, changes[i].Old, changes[i].New);
-                prepared.AppliedChanges++;
             }
 
             if (prepared.Kind == HostMutationKind.Remove)
@@ -540,42 +522,10 @@ namespace WorldSpatial.V1.StaticObservers
 
                 slot.Alive = false;
                 observerCount--;
-                prepared.EntryInstalled = true;
             }
         }
 
-        internal void RestoreHostMutation(ref PreparedHostMutation prepared, List<StaticViewCellChange> changes)
-        {
-            ObserverSlot slot = prepared.Slot;
-            if (prepared.Kind == HostMutationKind.Remove && prepared.EntryInstalled)
-            {
-                hostSlots.Add(slot.Handle.Slot, slot);
-                slot.Alive = true;
-                observerCount++;
-            }
-
-            for (int i = prepared.AppliedChanges - 1; i >= 0; i--)
-            {
-#if C2_ATOMIC_TEST
-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticSubscriptionBook.509", 1);
-#endif
-                ApplyHostReverseChange(slot, changes[i].Cell, changes[i].New, changes[i].Old);
-            }
-
-            if (prepared.BookInstalled)
-            {
-                slot.Book!.RestorePreparedView(prepared.Book);
-            }
-
-            if (prepared.Kind == HostMutationKind.Register && prepared.EntryInstalled)
-            {
-                hostSlots.Remove(slot.Handle.Slot);
-                slot.Alive = false;
-                observerCount--;
-            }
-
-            prepared = default;
-        }
+        
 
         // Empty reverse buckets stay available only until the current transaction seals or rolls back.
         // This allows inverse writes to reuse their exact local bucket without allocating a replacement.
@@ -697,9 +647,6 @@ namespace WorldSpatial.V1.StaticObservers
             internal ObserverSlot Slot;
             internal HostMutationKind Kind;
             internal StaticSubscriptionBook.PreparedView Book;
-            internal int AppliedChanges;
-            internal bool EntryInstalled;
-            internal bool BookInstalled;
         }
 
         private ObserverSlot? FindAlive(ObserverHandle observer)

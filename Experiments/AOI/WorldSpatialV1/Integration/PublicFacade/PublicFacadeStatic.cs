@@ -152,37 +152,19 @@ public sealed partial class PublicAoiWorld
             return StaticCommitStatus.Rejected;
         }
 
-        staticPrecision.BeginCacheCommit(staticIndex.PreparedMembershipChanges, staticObservers.RetiredObservers);
+        staticPrecision.InvalidateRemoved(staticIndex.PreparedMembershipChanges, staticObservers.RetiredObservers);
         staticObservers.CollectNetChanges(staticIndex, preparedStaticBatches);
         return status;
     }
 
     private void CompleteStaticDomain()
     {
-        staticPrecision.CompleteCacheCommit();
+        
         staticObservers.Complete();
         staticIndex.CompleteStagedCommit();
     }
 
-    private void RollbackStaticDomain()
-    {
-        try
-        {
-            staticPrecision.RollbackCacheCommit();
-        }
-        finally
-        {
-            try
-            {
-                staticObservers.Rollback();
-            }
-            finally
-            {
-                staticIndex.RollbackStagedCommit();
-                preparedStaticBatches.Clear();
-            }
-        }
-    }
+    
 
     private void DispatchStaticBatches(long version)
     {

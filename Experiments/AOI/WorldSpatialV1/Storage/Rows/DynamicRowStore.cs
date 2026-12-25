@@ -268,28 +268,6 @@ public sealed class DenseHandleRows
 {
     private readonly EntityHandleStore handles;
     private readonly List<EntityHandle> rows;
-    private readonly List<RowUndo> rowUndo = new();
-    private bool rowTransactionActive;
-    private long previousTailSwaps;
-    private long previousRemapFailures;
-
-    /// <summary>一次真实行写入的前像：尾插只需原Count；删除还保存hole与原tail身份。</summary>
-    private readonly struct RowUndo
-    {
-        public readonly int Count;
-        public readonly int Row;
-        public readonly EntityHandle Removed;
-        public readonly EntityHandle Tail;
-
-        public RowUndo(int count, int row, EntityHandle removed, EntityHandle tail)
-        {
-            Count = count;
-            Row = row;
-            Removed = removed;
-            Tail = tail;
-        }
-    }
-
 #if C2_ATOMIC_TEST
     /// <summary>仅测试用：真实行写入完成且撤销记录已保存后注入故障，生产构建没有此入口。</summary>
     internal Action<string>? AfterRowWrite { get; set; }
@@ -314,61 +292,9 @@ public sealed class DenseHandleRows
         rows.EnsureCapacity(checked(rows.Count + additional));
     }
 
-    /// <summary>开启局部行事务；仅记真实行写入，不复制现有密集表。</summary>
-    internal void BeginRowTransaction()
-    {
-        if (rowTransactionActive)
-        {
-            throw new InvalidOperationException("A dense row transaction is already active.");
-        }
-        rowTransactionActive = true;
-        previousTailSwaps = TailSwaps;
-        previousRemapFailures = RemapFailures;
-    }
-
-    /// <summary>在调用方确认有关写入全部成功后释放局部撤销记录；不提交其他域。</summary>
-    internal void CompleteRowTransaction()
-    {
-        RequireRowTransaction();
-        rowUndo.Clear();
-        rowTransactionActive = false;
-    }
-
-    /// <summary>仅逆序恢复实际行写入和计数；调用方同时负责撤销身份表暂存行映射。</summary>
-    internal void RollbackRowTransaction()
-    {
-        RequireRowTransaction();
-        for (int i = rowUndo.Count - 1; i >= 0; i--)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.DynamicRowStore.341", 1);
-#endif
-            RowUndo previous = rowUndo[i];
-            if (previous.Row == previous.Count)
-            {
-                // 尾插：后续变化都已逐条复原，原Count即该尾插的下标。
-                rows.RemoveAt(previous.Row);
-            }
-            else
-            {
-                // 删除：原数组空间不会因RemoveAt缩小，恢复原tail、hole及Count。
-                rows.Add(previous.Tail);
-                rows[previous.Row] = previous.Removed;
-            }
-        }
-        TailSwaps = previousTailSwaps;
-        RemapFailures = previousRemapFailures;
-        rowUndo.Clear();
-        rowTransactionActive = false;
-    }
-
-    private void RequireRowTransaction()
-    {
-        if (!rowTransactionActive)
-        {
-            throw new InvalidOperationException("No active dense row transaction.");
-        }
-    }
+    internal void BeginRowTransaction() { }
+    internal void CompleteRowTransaction() { }
+    internal void RollbackRowTransaction() { }
 
     public void Append(EntityHandle handle)
     {
@@ -377,24 +303,13 @@ public sealed class DenseHandleRows
         {
             throw new InvalidOperationException("Invalid dense row append identity or row.");
         }
-        if (rowTransactionActive)
-        {
-            rowUndo.EnsureCapacity(checked(rowUndo.Count + 1));
-        }
         rows.Add(handle);
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.DenseRow", 1);
 #endif
-        if (rowTransactionActive)
-        {
-            rowUndo.Add(new RowUndo(count, count, default, default));
 #if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.DenseRow", 1);
+        AfterRowWrite?.Invoke("append");
 #endif
-#if C2_ATOMIC_TEST
-            AfterRowWrite?.Invoke("append");
-#endif
-        }
     }
 
     public bool TryRemove(EntityHandle handle, int row)
@@ -405,21 +320,10 @@ public sealed class DenseHandleRows
         }
         int last = rows.Count - 1;
         EntityHandle tail = rows[last];
-        if (rowTransactionActive)
-        {
-            rowUndo.EnsureCapacity(checked(rowUndo.Count + 1));
-        }
         if (row != last && !handles.StageRemap(tail, row))
         {
             RemapFailures++;
             return false;
-        }
-        if (rowTransactionActive)
-        {
-            rowUndo.Add(new RowUndo(rows.Count, row, handle, tail));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Journal.DenseRow", 1);
-#endif
         }
         if (row != last)
         {
@@ -434,10 +338,7 @@ public sealed class DenseHandleRows
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Affected.DenseRow", 1);
 #endif
 #if C2_ATOMIC_TEST
-        if (rowTransactionActive)
-        {
-            AfterRowWrite?.Invoke(row == last ? "remove-tail" : "remove-swap");
-        }
+        AfterRowWrite?.Invoke(row == last ? "remove-tail" : "remove-swap");
 #endif
         return true;
     }

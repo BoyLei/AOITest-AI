@@ -69,6 +69,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         private readonly MovementInputStore movement;
         private readonly FatRegionBackend backend;
         private readonly SafetyWindowBook inner;
+        internal bool DirectHost {set=>inner.DirectHost=value;}
         private readonly bool predictionEnabled;
 
         public SafetyGate(EntityDueBook dueBook, MovementInputStore movement, FatRegionBackend backend, SafetyWindowBook inner, bool predictionEnabled)

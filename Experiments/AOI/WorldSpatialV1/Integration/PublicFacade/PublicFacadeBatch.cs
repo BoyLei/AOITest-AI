@@ -287,6 +287,7 @@ public sealed partial class DeadlineAoiHost
     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
+    internal bool ClosedWrite;
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
         List<PublicPositionWrite> positions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
@@ -307,12 +308,13 @@ public sealed partial class DeadlineAoiHost
         int applied = 0;
         bool staticChanged = false;
         List<EntityDue> dueItems = new List<EntityDue>();
-        bool previousStaging = transactionStaging;
-        bool committed = false;
-        transactionStaging = true;
-        try
+        ClosedWrite = true;
+        atomicHostActive = transactionStaging = safety.DirectHost = true;
+        movement.BeginTransaction();
+        publication.OpenNotices();
+        subscriptions.OpenNotices();
+        dispatcher.OpenNotices();
         {
-            BeginHostCommitScope();
             DrainDueInto(dueItems);
             bool firstDrainEmpty = dueItems.Count == 0;
             if (nowTick > oldTick)
@@ -350,24 +352,13 @@ public sealed partial class DeadlineAoiHost
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
-            InstallHostIdentity();
-            committed = true;
-            CompleteHostCommitScope();
+            movement.Handles.Commit();
+            movement.EndTransaction();
+            atomicHostActive = transactionStaging = safety.DirectHost = false;
+            publication.FlushNotices();
+            subscriptions.FlushNotices();
+            dispatcher.FlushNotices();
             return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
-        }
-        finally
-        {
-            try
-            {
-                if (!committed)
-                {
-                    RollbackHostCommitScope();
-                }
-            }
-            finally
-            {
-                transactionStaging = previousStaging;
-            }
         }
     }
 

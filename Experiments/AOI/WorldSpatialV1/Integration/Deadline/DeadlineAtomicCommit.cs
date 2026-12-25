@@ -79,7 +79,7 @@ public sealed partial class DeadlineAoiHost
 
     private void AddLiveEntity(EntityHandle entity)
     {
-        if (atomicHostActive && !liveBefore.ContainsKey(entity))
+        if (atomicHostActive && !ClosedWrite && !liveBefore.ContainsKey(entity))
         {
             liveBefore.Add(entity, liveEntities.Contains(entity));
 #if C2_ATOMIC_TEST
@@ -91,7 +91,7 @@ public sealed partial class DeadlineAoiHost
 
     private void RemoveLiveEntity(EntityHandle entity)
     {
-        if (atomicHostActive && !liveBefore.ContainsKey(entity))
+        if (atomicHostActive && !ClosedWrite && !liveBefore.ContainsKey(entity))
         {
             liveBefore.Add(entity, liveEntities.Contains(entity));
 #if C2_ATOMIC_TEST
@@ -103,7 +103,7 @@ public sealed partial class DeadlineAoiHost
 
     private void RememberLayerState(EntityHandle entity)
     {
-        if (atomicHostActive && !layerBefore.ContainsKey(entity))
+        if (atomicHostActive && !ClosedWrite && !layerBefore.ContainsKey(entity))
         {
             layerStates.TryGetValue(entity, out LayerCoverageState previous);
             layerBefore.Add(entity, previous);
@@ -130,7 +130,7 @@ public sealed partial class DeadlineAoiHost
 
     private void AddPreparedBatch(PublishedObserverBatch batch)
     {
-        if (atomicHostActive)
+        if (atomicHostActive && !ClosedWrite)
         {
             preparedBatches.Add(batch);
 #if C2_ATOMIC_TEST

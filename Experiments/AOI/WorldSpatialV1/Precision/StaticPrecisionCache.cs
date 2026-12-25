@@ -25,7 +25,7 @@ namespace WorldSpatial.V1.Precision
         private readonly Dictionary<Pair, Entry> entries = new();
         private readonly Dictionary<StaticKey, HashSet<ObserverHandle>> byKey = new();
         private readonly Dictionary<ObserverHandle, HashSet<StaticKey>> byObserver = new();
-        private readonly List<KeyValuePair<Pair, Entry>> removed = new();
+        private readonly List<Pair> unlinkKeys = new();
         private long hits;
         private long misses;
         private long invalidations;
@@ -33,8 +33,8 @@ namespace WorldSpatial.V1.Precision
         private long outsideProofs;
         private long exactTests;
 
-        internal bool IsCommitting { get; private set; }
-        internal int PendingUndoCount => removed.Count;
+        
+        
         internal StaticPrecisionDiagnostics Diagnostics => new(entries.Count, hits, misses, invalidations,
             insideProofs, outsideProofs, exactTests);
 
@@ -91,15 +91,15 @@ namespace WorldSpatial.V1.Precision
         }
 
         /// <summary>只读取本次真实移除的完整身份。安装期禁止外部精判，反查保留原状直到确认。</summary>
-        internal void BeginCommit(ReadOnlySpan<StaticMembershipDelta> changes,
+        internal void Invalidate(ReadOnlySpan<StaticMembershipDelta> changes,
             ReadOnlySpan<ObserverHandle> retiredObservers)
         {
-            if (IsCommitting)
+            if (unlinkKeys.Count != 0)
             {
                 throw new InvalidOperationException("Static precision commit already active.");
             }
 
-            IsCommitting = true;
+
             try
             {
                 // A04 每个实际格一条差量。仅对有缓存的移除键展开一次观察者集合。
@@ -147,9 +147,10 @@ namespace WorldSpatial.V1.Precision
             }
             catch
             {
-                RollbackCommit();
+
                 throw;
             }
+            UnlinkRemoved();
         }
 
         private void Remove(Pair pair)
@@ -157,40 +158,28 @@ namespace WorldSpatial.V1.Precision
             // 同时退役观察者和场景时，第二次命中同一对已无条目，首写原值不会被覆盖。
             if (entries.TryGetValue(pair, out Entry entry))
             {
-                removed.Add(new KeyValuePair<Pair, Entry>(pair, entry));
+                unlinkKeys.Add(pair);
                 entries.Remove(pair);
             }
         }
 
-        internal void CompleteCommit()
+        private void UnlinkRemoved()
         {
-            foreach (var old in removed)
+            foreach (var pair in unlinkKeys)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticPrecisionCache.155", 1);
 #endif
-                Pair pair = old.Key;
+                
                 Unlink(byKey, pair.Key, pair.Observer);
                 Unlink(byObserver, pair.Observer, pair.Key);
             }
-            invalidations += removed.Count;
-            removed.Clear();
-            IsCommitting = false;
+            invalidations += unlinkKeys.Count;
+            unlinkKeys.Clear();
+            
         }
 
-        internal void RollbackCommit()
-        {
-            // 安装期只有删除，原字典容量足够，反查不需要重建。
-            foreach (var old in removed)
-            {
-#if C2_ATOMIC_TEST
-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.StaticPrecisionCache.169", 1);
-#endif
-                entries.Add(old.Key, old.Value);
-            }
-            removed.Clear();
-            IsCommitting = false;
-        }
+        
 
         private static void Link<TKey, TValue>(Dictionary<TKey, HashSet<TValue>> index, TKey key, TValue value)
             where TKey : notnull

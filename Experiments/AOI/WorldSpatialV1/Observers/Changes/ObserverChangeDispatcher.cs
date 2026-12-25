@@ -80,6 +80,65 @@ public sealed class ObserverChangeDispatcher
     }
 
     /// <summary>联合成功后释放旧态日志，再发送已准备的公开成员流；调用者须在所有域固化后执行，通知失败不撤回已提交状态。</summary>
+    private bool deferNotices;
+    internal void OpenNotices()
+    {
+        if (deferNotices || scopeActive || notifying || readingSnapshot) throw new InvalidOperationException("Invalid notification boundary.");
+        deferNotices = true;
+    }
+
+    internal void FlushNotices()
+    {
+        if (!deferNotices || notifying || readingSnapshot)
+        {
+            throw new InvalidOperationException("观察者分发事务当前不可完成。");
+        }
+        deferNotices = false;
+        if (pendingFlows.Count == 0)
+        {
+            return;
+        }
+        Exception? firstError = null;
+        notifying = true;
+        try
+        {
+            foreach (PendingFlow flow in pendingFlows)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverChangeDispatcher.98", 1);
+#endif
+                ObserverMemberFlowHandler? subscribers = MemberFlow;
+                if (subscribers == null)
+                {
+                    continue;
+                }
+                foreach (Delegate subscriber in subscribers.GetInvocationList())
+                {
+#if C2_ATOMIC_TEST
+                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Local.ObserverChangeDispatcher.105", 1);
+#endif
+                    try
+                    {
+                        ((ObserverMemberFlowHandler)subscriber)(flow.Observer, flow.Version, flow.Kind, flow.Changes);
+                    }
+                    catch (Exception error)
+                    {
+                        firstError ??= error;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            pendingFlows.Clear();
+            notifying = false;
+        }
+        if (firstError != null)
+        {
+            ExceptionDispatchInfo.Capture(firstError).Throw();
+        }
+    }
+
     internal void CompleteCommitScope()
     {
         if (!scopeActive || notifying || readingSnapshot)
@@ -1285,7 +1344,7 @@ public sealed class ObserverChangeDispatcher
         notifying = true;
         try
         {
-            if (scopeActive)
+            if (scopeActive || deferNotices)
             {
                 if (MemberFlow != null)
                 {

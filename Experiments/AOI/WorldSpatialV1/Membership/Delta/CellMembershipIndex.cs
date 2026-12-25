@@ -244,7 +244,6 @@ public sealed class CellMembershipIndex
 #endif
             CellKey cell = scratchRemoved[i];
             current.Remove(cell);
-            RecordUndo(MembershipUndoKind.ForwardCellRemoved, entity, cell, null, current);
         }
         for (int i = 0; i < scratchAdded.Count; i++)
         {
@@ -253,19 +252,16 @@ public sealed class CellMembershipIndex
 #endif
             CellKey cell = scratchAdded[i];
             current.Add(cell);
-            RecordUndo(MembershipUndoKind.ForwardCellAdded, entity, cell, null, current);
         }
         if (current.Count == 0)
         {
             memberships.Remove(entity);
-            RecordUndo(MembershipUndoKind.ForwardEntryRemoved, entity, default, null, current);
         }
         else
         {
             memberships[entity] = current;
             if (!hadMembership)
             {
-                RecordUndo(MembershipUndoKind.ForwardEntryCreated, entity, default, null, current);
             }
         }
         WriteWatermark(entity, previous);
@@ -306,7 +302,6 @@ public sealed class CellMembershipIndex
             }
         }
         memberships.Remove(entity);
-        RecordUndo(MembershipUndoKind.ForwardEntryRemoved, entity, default, null, existing);
         WriteWatermark(entity, previous);
         BucketRemoves += removedCount;
         Version++;
@@ -380,7 +375,6 @@ public sealed class CellMembershipIndex
         {
             throw new InvalidOperationException("当前正式成员与反向桶不一致。");
         }
-        RecordUndo(MembershipUndoKind.BucketMemberRemoved, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
         // 只计成功修改的桶成员，事务回滚不扣减。独立前缀避免重复计入原有 Bucket 汇总。
@@ -396,7 +390,6 @@ public sealed class CellMembershipIndex
         if (bucket.Count == 0)
         {
             buckets.Remove(cell);
-            RecordUndo(MembershipUndoKind.BucketRemoved, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06Structure", 1);
 #endif
@@ -420,7 +413,6 @@ public sealed class CellMembershipIndex
         {
             bucket = new HashSet<EntityHandle>();
             buckets.Add(cell, bucket);
-            RecordUndo(MembershipUndoKind.BucketCreated, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06Structure", 1);
 #endif
@@ -429,7 +421,6 @@ public sealed class CellMembershipIndex
         {
             throw new InvalidOperationException("当前正式成员与反向桶不一致。");
         }
-        RecordUndo(MembershipUndoKind.BucketMemberAdded, entity, cell, bucket, null);
 #if C2_ATOMIC_TEST
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06", 1);
         // 只计成功修改的桶成员，事务回滚不扣减。独立前缀避免重复计入原有 Bucket 汇总。
@@ -472,13 +463,6 @@ public sealed class CellMembershipIndex
         if (previous.Existed && previous.Generation == entity.Generation)
         {
             return;
-        }
-        if (membershipTransactionActive && !watermarkBackups.ContainsKey(entity.Slot))
-        {
-            watermarkBackups.Add(entity.Slot, previous);
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.MembershipWatermark", 1);
-#endif
         }
         generationWatermarks[entity.Slot] = entity.Generation;
     }
