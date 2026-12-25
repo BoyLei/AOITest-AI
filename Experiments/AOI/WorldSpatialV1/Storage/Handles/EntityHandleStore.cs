@@ -62,6 +62,9 @@ public sealed class EntityHandleStore
     private readonly HashSet<int> touchedSlots;
     private Slot[] slots;
     private int allocated;
+    // 下界之前的槽均已占用或耗尽。撤销只恢复已提交下界，发号水位仍然单调递增。
+    private int firstPossibleFree;
+    private int committedFirstPossibleFree;
 
     /// <summary>创建世界私有的槽表；代次上限是包含边界，耗尽后退休不回绕。</summary>
     public EntityHandleStore(WorldSession owner, int initialCapacity = 16, long generationLimit = long.MaxValue)
@@ -109,7 +112,7 @@ public sealed class EntityHandleStore
                 return default;
             }
         }
-        int slot = SelectCreateSlot(entityId);
+        int slot = SelectCreateSlot(entityId, out int nextFirstPossibleFree);
         if (slot < 0)
         {
             return default;
@@ -125,6 +128,7 @@ public sealed class EntityHandleStore
         touchedSlots.Add(slot);
         workingById[entityId] = slot;
         recordedRows[handle] = row;
+        firstPossibleFree = nextFirstPossibleFree;
         return handle;
     }
 
@@ -137,6 +141,7 @@ public sealed class EntityHandleStore
         }
         int slot = handle.Slot;
         recordedRows[handle] = row;
+        firstPossibleFree = Math.Min(firstPossibleFree, slot);
         if (working.TryGetValue(slot, out WorkingBinding current))
         {
             if (workingById.TryGetValue(current.Key, out int indexedSlot) && indexedSlot == slot &&
@@ -282,9 +287,11 @@ public sealed class EntityHandleStore
             PrepareCommit();
             installing = true;
             InstallCommit();
+            committedFirstPossibleFree = firstPossibleFree;
         }
         catch
         {
+            firstPossibleFree = committedFirstPossibleFree;
             if (installing)
             {
                 RestoreCommit();
@@ -493,6 +500,7 @@ public sealed class EntityHandleStore
     /// <summary>丢弃本批工作层改动；已对调用方发出的待提交世代永不回绕复用。</summary>
     public void AbortPending()
     {
+        firstPossibleFree = committedFirstPossibleFree;
         ClearWorking();
     }
 
@@ -504,17 +512,19 @@ public sealed class EntityHandleStore
         touchedSlots.Clear();
     }
 
-    private int SelectCreateSlot(long entityId)
+    private int SelectCreateSlot(long entityId, out int nextFirstPossibleFree)
     {
         if (committedById.TryGetValue(entityId, out int oldSlot) &&
             CurrentHandle(oldSlot) == default &&
             (!working.ContainsKey(oldSlot) || working[oldSlot].Handle == default) &&
             slots[oldSlot].LastIssued < generationLimit && slots[oldSlot].LastIssued < long.MaxValue)
         {
+            // 同业务标识先取原槽；若跨过更低的空槽，不得抬高下界。
+            nextFirstPossibleFree = oldSlot == firstPossibleFree ? oldSlot + 1 : firstPossibleFree;
             return oldSlot;
         }
         // 本批每个活跃业务 ID 独占一个槽，数量等于已分配槽数时没有空槽可复用。
-        int scanStart = workingById.Count == allocated ? allocated : 0;
+        int scanStart = workingById.Count == allocated ? allocated : firstPossibleFree;
         for (int i = scanStart; i < allocated; i++)
         {
 #if C2_ATOMIC_TEST
@@ -523,6 +533,7 @@ public sealed class EntityHandleStore
             if (CurrentHandle(i) == default && slots[i].LastIssued < generationLimit &&
                 slots[i].LastIssued < long.MaxValue)
             {
+                nextFirstPossibleFree = i + 1;
                 return i;
             }
         }
@@ -538,6 +549,7 @@ public sealed class EntityHandleStore
             committedById.EnsureCapacity(length);
             workingById.EnsureCapacity(length);
         }
+        nextFirstPossibleFree = next;
         int slot = allocated++;
         slots[slot].Committed = default;
         slots[slot].LastIssued = 0;
