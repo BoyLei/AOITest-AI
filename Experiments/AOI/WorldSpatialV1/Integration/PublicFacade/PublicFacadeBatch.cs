@@ -422,12 +422,16 @@ public sealed partial class DeadlineAoiHost
             ? null
             : new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
         HashSet<EntityHandle> removed = null;
-        for (int i = 0; i < operations.Count; i++)
+        // 仅确切的 List 可直接取槽。子类可能重新实现只读接口，混批也保留原访问顺序。
+        List<PublicBatchSlot> direct = publishedOnly && operations.GetType() == typeof(List<PublicBatchSlot>)
+            ? (List<PublicBatchSlot>)operations
+            : null;
+        for (int i = 0; i < (direct != null ? direct.Count : operations.Count); i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
 #endif
-            PublicBatchSlot slot = operations[i];
+            PublicBatchSlot slot = direct != null ? direct[i] : operations[i];
             if (slot.Kind == PublicBatchKind.SetPosition)
             {
                 PublicPositionWrite sample = positions[slot.PositionIndex];
