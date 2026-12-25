@@ -35,25 +35,25 @@ internal enum PublicBatchKind
     UnloadStatic
 }
 
-/// <summary>唯一受理序列的物理槽。原命令与位置段下标二选一，合并坐标不改变槽序。</summary>
+/// <summary>唯一受理序列的物理槽。位置和运动共用下标字段，合并坐标不改变槽序。</summary>
 internal readonly struct PublicBatchSlot
 {
-    // 下标加一，默认槽不会误指向第一段坐标。
-    private readonly int positionToken;
+    // 位置用正数，运动用负数，零保留给对象命令。两个列表均按零基下标读写。
+    private readonly int token;
     public PublicBatchOperation Command { get; }
-    public int PositionIndex => positionToken - 1;
-    public PublicBatchKind Kind => positionToken != 0 ? PublicBatchKind.SetPosition : Command.Kind;
+    public int PositionIndex => token - 1;
+    public int MotionIndex => ~token;
+    public PublicBatchKind Kind => token > 0 ? PublicBatchKind.SetPosition
+        : token < 0 ? PublicBatchKind.SetMotion : Command.Kind;
 
-    internal PublicBatchSlot(int positionIndex)
-    {
-        Command = null;
-        positionToken = checked(positionIndex + 1);
-    }
+    internal PublicBatchSlot(int positionIndex) : this(null, checked(positionIndex + 1)) { }
 
-    private PublicBatchSlot(PublicBatchOperation command)
+    internal static PublicBatchSlot ForMotion(int index) => new(null, ~index);
+
+    private PublicBatchSlot(PublicBatchOperation command, int token = 0)
     {
         Command = command;
-        positionToken = 0;
+        this.token = token;
     }
 
     public static implicit operator PublicBatchSlot(PublicBatchOperation command)
@@ -77,41 +77,20 @@ internal readonly struct PublicPositionWrite
     }
 }
 
-/// <summary>A24 的非位置命令。创建仍携带初始位置，换计划仍使用原命令池。</summary>
+internal readonly record struct PublicMotionWrite(EntityHandle Entity, MotionPlan Plan);
+
+/// <summary>除位置段和运动计划外的命令，创建仍携带初始位置。</summary>
 internal sealed class PublicBatchOperation
 {
     public PublicBatchKind Kind { get; init; }
-    private EntityHandle entity;
-
-    public EntityHandle Entity
-    {
-        get => entity;
-        init => entity = value;
-    }
-
+    public EntityHandle Entity { get; init; }
     public long EntityId { get; init; }
     public Position Position { get; init; }
-
-    private MotionPlan plan;
-
-    public MotionPlan Plan
-    {
-        get => plan;
-        init => plan = value;
-    }
-
-    /// <summary>仅供尚未入队的换计划命令使用，完整覆盖含代次的句柄与运动计划。</summary>
-    internal void ResetMotion(EntityHandle handle, MotionPlan newPlan)
-    {
-        entity = handle;
-        plan = newPlan;
-    }
-
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
     public BakedCell[] Coverage { get; init; }
 
-    /// <summary>仅观察者命令按需持有本条命令的句柄和视域，换计划命令池不持有此对象。</summary>
+    /// <summary>仅观察者命令按需持有本条命令的句柄和视域。</summary>
     private sealed class ObserverData
     {
         internal ObserverHandle Handle;
@@ -289,7 +268,7 @@ public sealed partial class DeadlineAoiHost
     /// </summary>
     internal bool ClosedWrite;
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
-        List<PublicPositionWrite> positions, Func<StaticCommitStatus> beginStatic,
+        List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
     {
@@ -298,7 +277,7 @@ public sealed partial class DeadlineAoiHost
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, positions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -321,7 +300,7 @@ public sealed partial class DeadlineAoiHost
             {
                 dueBook.AdvanceTo(nowTick);
             }
-            if (!ApplyEntityOperations(operations, positions, hasLayerCoverage, ref applied, out bool entityChanged))
+            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -369,7 +348,7 @@ public sealed partial class DeadlineAoiHost
         public Position Position;
     }
 
-    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
         int transformCapacityHint,
         out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
     {
@@ -427,20 +406,22 @@ public sealed partial class DeadlineAoiHost
                 transforms[sample.Entity] = simulated;
                 continue;
             }
-            PublicBatchOperation op = slot.Command;
-            if (publishedOnly)
+            if (slot.Kind == PublicBatchKind.SetMotion)
             {
-                // 观察者更新没有实体目标，视域与静态域仍由后续步骤准备。
-                if (op.Kind == PublicBatchKind.UpdateObserver)
-                {
-                    hasObserverOperations = true;
-                    continue;
-                }
-                // 剩余仅换计划，在此核发布态存在性，执行时按命令顺序复核工作态修订。
-                if (!movement.ContainsEntity(op.Entity, latest: false))
+                EntityHandle entity = motions[slot.MotionIndex].Entity;
+                // 计划修订在执行时按原序核验。混批不得退回读取本批已删除的身份。
+                if (publishedOnly ? !movement.ContainsEntity(entity, latest: false)
+                    : (removed != null && removed.Contains(entity)) || !ResolveSimulated(entity, transforms, out _))
                 {
                     return false;
                 }
+                continue;
+            }
+            PublicBatchOperation op = slot.Command;
+            if (publishedOnly)
+            {
+                // 此路径剩余的只有观察者更新。
+                hasObserverOperations = true;
                 continue;
             }
             // 已在本批移除的旧身份不能再回退查找上一次发布的几何。
@@ -510,7 +491,6 @@ public sealed partial class DeadlineAoiHost
                     removed.Add(op.Entity);
                     transforms.Remove(op.Entity);
                     break;
-                case PublicBatchKind.SetMotion:
                 case PublicBatchKind.InvalidateMotion:
                 case PublicBatchKind.LayerCoverage:
                     // 只核实体目标在本批顺序下存在，不在此卡更改运动计划或覆盖语义。
@@ -558,7 +538,7 @@ public sealed partial class DeadlineAoiHost
         return false;
     }
 
-    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
         bool hasLayerCoverage,
         ref int applied, out bool stateChanged)
     {
@@ -616,7 +596,8 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetMotion:
-                    if (PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
+                    PublicMotionWrite motion = motions[slot.MotionIndex];
+                    if (PublicSetMotion(motion.Entity, motion.Plan) != WriteStatus.Queued)
                     {
                         return false;
                     }

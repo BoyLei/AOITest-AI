@@ -24,12 +24,10 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly DeadlineAoiHost host;
     private readonly StaticSpatialIndex staticIndex;
     private readonly ScratchBufferPool<ZoneChange> callbackPool;
-    private const int MaxCachedMotionOperations = 4096;
     private readonly List<PublicBatchSlot> pending = new();
     private readonly List<PublicPositionWrite> positionOperations = new();
     private int mergedPositionWriteCount;
-    private readonly List<PublicBatchOperation> motionOperations = new();
-    private int usedMotionOperations;
+    private readonly List<PublicMotionWrite> motionOperations = new();
     private readonly Dictionary<EntityHandle, PendingTransform> validationTransforms = new();
     private readonly List<ObserverHandle> reservedObservers = new();
     private readonly HashSet<ObserverHandle> pendingObservers = new();
@@ -638,7 +636,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         try
         {
             staticObservers.Begin();
-            result = host.PublicCommitTick(nowTick, pending, positionOperations, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
+            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();
@@ -662,7 +660,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
         positionOperations.Clear();
-        usedMotionOperations = 0;
+        motionOperations.Clear();
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
@@ -895,31 +893,19 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         return index;
     }
 
-    /// <summary>每次换计划独占一条命令直至清批，保留同一实体的全部修订顺序，超出缓存上限的命令只入队。</summary>
+    /// <summary>逐次保留完整的句柄和计划，即使相邻两条属于同一实体。</summary>
     private void QueueMotionOperation(EntityHandle handle, MotionPlan plan)
     {
-        PublicBatchOperation operation;
-        if (usedMotionOperations < motionOperations.Count)
+        int index = motionOperations.Count;
+        motionOperations.Add(new PublicMotionWrite(handle, plan));
+        try
         {
-            operation = motionOperations[usedMotionOperations];
+            pending.Add(PublicBatchSlot.ForMotion(index));
         }
-        else
+        catch
         {
-            operation = new PublicBatchOperation
-            {
-                Kind = PublicBatchKind.SetMotion
-            };
-            if (motionOperations.Count < MaxCachedMotionOperations)
-            {
-                motionOperations.Add(operation);
-            }
-        }
-
-        operation.ResetMotion(handle, plan);
-        pending.Add(operation);
-        if (usedMotionOperations < motionOperations.Count)
-        {
-            usedMotionOperations++;
+            motionOperations.RemoveAt(index);
+            throw;
         }
     }
 
@@ -1012,7 +998,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         mergedPositionWriteCount = 0;
         validationTransforms.Clear();
         positionOperations.Clear();
-        usedMotionOperations = 0;
+        motionOperations.Clear();
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
@@ -1230,8 +1216,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         validationTransforms.Clear();
         positionOperations.Clear();
         positionOperations.TrimExcess();
-        usedMotionOperations = 0;
         motionOperations.Clear();
+        motionOperations.TrimExcess();
         pendingObservers.Clear();
         pendingRemovedObservers.Clear();
         for (int i = 0; i < reservedObservers.Count; i++)
