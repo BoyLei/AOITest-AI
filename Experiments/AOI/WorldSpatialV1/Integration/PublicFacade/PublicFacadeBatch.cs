@@ -1110,9 +1110,25 @@ public sealed partial class DeadlineAoiHost
             CellDelta change = changes[i];
             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
         }
-        if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
+        // 私有宿主在前次成功发布时用同一组格登记和更新两端，闭写失败的世界不能再用。
+        bool compact = false;
+#if !C2_ATOMIC_TEST
+        compact = ClosedWrite && atomicHostActive && transactionStaging && prepared == null
+            && changes.Count != 0 && subscriptions.ObserverCount > 0
+            && subscriptions.ObserverCount == dispatcher.ObserverCount
+            && version > 0 && dispatcher.LastPublishedVersion == version - 1;
+#endif
+        int kept = 0;
+        WriteStatus membership = compact
+            ? subscriptions.ApplyMemberChangesCore(subscriptionChanges, changes, out kept)
+            : subscriptions.ApplyMemberChanges(subscriptionChanges);
+        if (membership != WriteStatus.Queued)
         {
             return false;
+        }
+        if (compact && kept < changes.Count)
+        {
+            changes.RemoveRange(kept, changes.Count - kept);
         }
         List<ObserverSubscriptionUpdate> pendingUpdates = new List<ObserverSubscriptionUpdate>();
         for (int i = 0; prepared != null && i < prepared.UpdateOrder.Count; i++)

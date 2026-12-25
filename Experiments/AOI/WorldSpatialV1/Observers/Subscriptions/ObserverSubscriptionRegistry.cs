@@ -549,6 +549,14 @@ public sealed class ObserverSubscriptionRegistry
     /// <summary>应用一批格成员关系增删；仅影响订阅对应格的观察者，每个有净变化观察者最多收到一条批次。</summary>
     public WriteStatus ApplyMemberChanges(ReadOnlySpan<CellMembershipChange> changes)
     {
+        return ApplyMemberChangesCore(changes, null, out _);
+    }
+
+    /// <summary>宿主可传入与输入逐行对应的独立净差副本，仅将有订阅的行稳定压到前缀。</summary>
+    internal WriteStatus ApplyMemberChangesCore(ReadOnlySpan<CellMembershipChange> changes,
+        List<CellDelta>? dispatchRows, out int kept)
+    {
+        kept = 0;
         if (changes.IsEmpty)
         {
             return WriteStatus.Queued;
@@ -571,6 +579,7 @@ public sealed class ObserverSubscriptionRegistry
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverSubscriptionRegistry.439", 1);
 #endif
             CellMembershipChange change = changes[i];
+            bool subscribed = false;
             for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
             {
 #if C2_ATOMIC_TEST
@@ -581,6 +590,7 @@ public sealed class ObserverSubscriptionRegistry
                 {
                     continue;
                 }
+                subscribed = true;
                 if (!beforeBySlot.TryGetValue(slotIndex, out Dictionary<EntityHandle, Zone>? before))
                 {
                     before = new Dictionary<EntityHandle, Zone>();
@@ -594,6 +604,14 @@ public sealed class ObserverSubscriptionRegistry
                 {
                     beforeBySlot.Remove(slotIndex);
                 }
+            }
+            if (subscribed && dispatchRows != null)
+            {
+                if (kept != i)
+                {
+                    dispatchRows[kept] = dispatchRows[i];
+                }
+                kept++;
             }
         }
         if (!anyChanged)
