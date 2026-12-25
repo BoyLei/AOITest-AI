@@ -304,14 +304,16 @@ public sealed partial class DeadlineAoiHost
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
         List<PublicPositionWrite> positions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
-        IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+        IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null,
+        PublicAoiWorld admissionSource = null)
     {
         ThrowIfDisposed();
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, positions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !ValidateBatchGeometry(operations, positions, transformCapacityHint, out int acceptedCreateCount,
+                out bool hasLayerCoverage, out bool hasObserverOperations, admissionSource)
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -394,7 +396,8 @@ public sealed partial class DeadlineAoiHost
 
     private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
         int transformCapacityHint,
-        out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+        out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations,
+        PublicAoiWorld admissionSource = null)
     {
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
@@ -416,6 +419,11 @@ public sealed partial class DeadlineAoiHost
 #endif
                 publishedOnly = CanUsePublishedGeometry(batch[i].Kind);
             }
+        }
+        if (publishedOnly && admissionSource != null &&
+            admissionSource.MatchesAcceptedPositions(this, operations, positions, movement))
+        {
+            return true;
         }
         // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
         Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly
