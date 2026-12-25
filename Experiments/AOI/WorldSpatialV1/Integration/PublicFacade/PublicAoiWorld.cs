@@ -27,7 +27,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly List<PublicBatchSlot> pending = new();
     private readonly List<PublicPositionWrite> positionOperations = new();
     private int mergedPositionWriteCount;
-    private readonly List<PublicMotionWrite> motionOperations = new();
+    private readonly List<PublicMotionWrite> motionOperations = new(AoiRuntimeDefaults.MotionCommandInitialCapacity);
     private readonly Dictionary<EntityHandle, PendingTransform> validationTransforms = new();
     private readonly List<ObserverHandle> reservedObservers = new();
     private readonly HashSet<ObserverHandle> pendingObservers = new();
