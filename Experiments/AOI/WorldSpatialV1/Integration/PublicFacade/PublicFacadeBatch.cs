@@ -146,9 +146,51 @@ public sealed partial class DeadlineAoiHost
         return movement.Handles.TryResolveWritable(entity, out _);
     }
 
+    // 严格单位朝向、零局部中心时，各轴原界在 ±2L 内，扩张后仍在 ±4L 内。
+    // 4L 正是 ValidateCellsForBox 的 2^14 格快判界。只证明可表示，不生成或替代真实登记盒。
+    private bool CanProveSimplePlacement(in Position position, in ShapeConfig shape, in Rotation orientation)
+    {
+        // 负零、退化尺寸和临界值交给原算法。
+        static bool PositiveZero(double value) => BitConverter.DoubleToInt64Bits(value) == 0;
+        static bool Inside(double value, double bound) =>
+            Math.Abs(value) < bound && BitConverter.DoubleToInt64Bits(value) != long.MinValue;
+        static bool PositiveBelow(double value, double bound) => value > 0 && value < bound;
+
+        double width = options.CellWidth;
+        double limit = width * (1 << 12);
+        if (!(width > 0 && double.IsNormal(width) && double.IsFinite(4 * limit)
+            && (options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large)
+            && PositiveBelow(options.SafetyMargin, limit)
+            && Inside(position.X, limit) && Inside(position.Y, limit) && Inside(position.Z, limit)
+            && orientation.W == 1 && PositiveZero(orientation.X) && PositiveZero(orientation.Y) && PositiveZero(orientation.Z)
+            && PositiveZero(shape.LocalCenter.X) && PositiveZero(shape.LocalCenter.Y) && PositiveZero(shape.LocalCenter.Z)
+            && ShapeGeometry.IsValidShape(shape)))
+        {
+            return false;
+        }
+        return shape.Kind switch
+        {
+            ShapeKind.Box => PositiveBelow(shape.Size.X * 0.5, limit) && PositiveBelow(shape.Size.Y * 0.5, limit)
+                && PositiveBelow(shape.Size.Z * 0.5, limit),
+            ShapeKind.Sphere => PositiveBelow(shape.Radius, limit),
+            _ => false
+        };
+    }
+
+#if W1_PLACEMENT_TEST
+    private int placementFallbackCount;
+#endif
+
     /// <summary>校验给定实际位姿/体型能否映射到有限动态格索引，不改变任何状态。</summary>
     internal bool PublicCanPlace(Position position, ShapeConfig shape, Rotation orientation)
     {
+        if (CanProveSimplePlacement(in position, in shape, in orientation))
+        {
+            return true;
+        }
+#if W1_PLACEMENT_TEST
+        placementFallbackCount++;
+#endif
         if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z))
         {
             return false;
