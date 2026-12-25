@@ -1,0 +1,14 @@
+public static class TraceMove{
+ static long[] c=new long[24],start=new long[24],elapsed=new long[24],samples=new long[24],empty=new long[24],seq=new long[24];
+ static long now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ public static void A(int i){
+ c[i]++;if(i>2&&((++seq[i]+i*7)%31)!=0)return;
+ long a=now();empty[i]+=now()-a;samples[i]++;start[i]=now();}
+ public static void Z(int i){if(start[i]!=0){elapsed[i]+=now()-start[i];start[i]=0;}}
+ public static void Hit(int i)=>c[i]++;
+ public static void Dump(int j){
+ for(int i=0;i<24;i++){
+ if(j>=0)Console.Error.WriteLine($"M,{j},{i},{c[i]},{samples[i]},{elapsed[i]},{empty[i]},{System.Diagnostics.Stopwatch.Frequency}");
+ c[i]=samples[i]=elapsed[i]=empty[i]=start[i]=0;}
+ }
+}

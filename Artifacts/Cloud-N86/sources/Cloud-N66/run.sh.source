@@ -1,0 +1,7 @@
+source config
+python3 instrument.py
+for a in A C;do mkdir -p "$a";cp ../n64/U/{Cross.runtimeconfig.json,WorldSpatial*.dll} "$a/";csc -define:$a -out:$a/Repeat.dll Repeat.cs;done
+for k in A1 C1 C2 A2;do run $k Repeat X71 Cross;done
+for k in C3 A3 A4 C4;do run $k Repeat Cross X71;done
+export DOTNET_JitDisasm="Map:Copy" DOTNET_JitStdOutFile=$PWD/jit.txt DOTNET_TieredCompilation=0
+run Cjit Repeat X71

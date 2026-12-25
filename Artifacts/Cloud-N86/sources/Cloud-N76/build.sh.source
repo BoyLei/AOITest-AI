@@ -1,0 +1,8 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+for a in U B D;do
+ cp "$w"/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/*.{dll,json} ../n63/U/Cross71.dll ../n73/U/{Self24,Independent24}.dll $a/
+ if [[ $a != U ]];then csc $a 24 -target:library -out:$a/WorldSpatial.A24.dll @$a.rsp;fi
+done
+for a in U B;do for t in Self24 Independent24;do run $a$t $t;tail -1 raw/$a$t;done;done
+for a in D U B;do run ${a}71 Cross71 1;tail -1 raw/${a}71;done

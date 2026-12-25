@@ -1,0 +1,16 @@
+from pathlib import Path
+import csv,statistics as st,math
+out=csv.writer(open('stats.csv','w'))
+out.writerow('target count arm samples mean median p95 max mean_B pause_hits r1mean r2mean r3mean r4mean'.split())
+for n in ['12']:
+ for c in ['17625','4406','0']:
+  for v in 'AB':
+   times=[];alloc=[];pause=[];blocks=[]
+   for j in '1234':
+    rows=list(csv.DictReader(open('logs/'+n+'-'+v+j+'.csv')))
+    assert len(rows)==144
+    rr=[x for x in rows if x['n']==c and int(x['round'])>=16]
+    assert len(rr)==32
+    t=[float(x['ms']) for x in rr];times+=t;blocks.append(st.mean(t))
+    alloc.extend(int(x['bytes']) for x in rr);pause.extend(float(x['pause_ms']) for x in rr)
+   out.writerow([n,c,v,len(times),st.mean(times),st.median(times),sorted(times)[math.ceil(.95*len(times))-1],max(times),st.mean(alloc),sum(t>0 for t in pause),*blocks])

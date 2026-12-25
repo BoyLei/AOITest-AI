@@ -1,0 +1,10 @@
+source ./env
+ulimit -c 0
+for name in "$@";do
+ a=${name%%-*};m=${name#*-}
+ TRACE43="$PWD/raw/$name.trace" dotnet "$a/Frames.dll" "$m" 6 4 "$a" >raw/$name.csv 2>raw/$name.err &
+ pid=$!
+ echo "$(date -u +%FT%TZ) $name $pid"
+ wait "$pid" || { cat raw/$name.err;exit 1; }
+ echo "$(date -u +%FT%TZ) $name exit=0"
+done

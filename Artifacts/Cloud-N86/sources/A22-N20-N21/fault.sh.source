@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+export MSBUILDDISABLENODEREUSE=1
+dotnet build fault -c Release -p:Dir="$PWD/macro/U" --configfile s21/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/fault.build
+for v in U C;do
+ cp fault/bin/Release/net10.0/Fault.* macro/$v/
+ dotnet macro/$v/Fault.dll >logs/fault.$v 2>&1
+done
+cmp logs/fault.U logs/fault.C

@@ -1,0 +1,16 @@
+set -eu
+source ../../bin/env
+exec 9>../../a22.lock
+flock -n 9
+export DOTNET_STARTUP_HOOKS="$PWD/Trace.dll"
+ulimit -c 0
+for x in Ux1 Bx1 Bx2 Ux2;do
+ a=${x:0:1}
+ dotnet "$a/Cross.dll" 7 >raw/$x.csv 2>logs/$x
+ echo "$x done"
+done
+for x in Uobs Bobs;do
+ a=${x:0:1}
+ dotnet "$a/BenchmarkRunner.dll" --session --scenario p01-move100-obs3-dense-dispersed --arms F1 --seed 20261224 --rounds 1 --warmup 0 --source-root "$PWD/../n56/4c443b67/Experiments/AOI/WorldSpatialV1" --out "$PWD/raw/$x" >raw/$x.txt 2>logs/$x
+ echo "$x done"
+done

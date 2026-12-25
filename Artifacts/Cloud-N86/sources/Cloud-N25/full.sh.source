@@ -1,0 +1,10 @@
+set -eu
+ulimit -c 0
+bash -x candidate.sh >logs/candidate 2>&1
+bash check.sh
+for v in U B;do
+ (cd "$v";sha256sum WorldSpatial*.dll BenchmarkRunner.dll Recompute.dll|sort -k2)>logs/$v.sha
+ cp ../n22/MU/Edge.* M$v/
+ dotnet M$v/Edge.dll >logs/edge.$v 2>&1
+done
+cmp logs/edge.U logs/edge.B

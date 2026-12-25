@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Membership.Delta;
+using Status = WorldSpatial.V1.Membership.Delta.MembershipChangeStatus;
+
+internal static class Standalone
+{
+    static readonly WorldSession Owner = new(7062, 2);
+    static readonly EntityHandle A = new(Owner, int.MaxValue, 11);
+    static readonly EntityHandle B = new(Owner, int.MaxValue, 12);
+    static readonly EntityHandle C = new(Owner, int.MaxValue, 13);
+    static readonly EntityHandle Peer = new(Owner, 0, 1);
+    static readonly CellKey F = new(IndexLayer.Fine, -7, 8);
+    static readonly CellKey G = new(IndexLayer.Fine, -6, 8);
+    static readonly CellKey K = new(IndexLayer.Coarse, -7, 8);
+    static readonly CellKey L = new(IndexLayer.Large, 0, 0);
+    static readonly CellKey S = new(IndexLayer.Static, -7, 8);
+    static int checks;
+    static readonly List<string> errors = new();
+
+    static void Expect(bool valid, string label)
+    {
+        checks++;
+        if (!valid) errors.Add(label);
+    }
+
+    static void Change(CellMembershipIndex index, EntityHandle h, Status verdict,
+                       int added, int removed, params CellKey[] cells)
+    {
+        long adds = index.BucketAdds, removes = index.BucketRemoves;
+        long v = index.Version + (verdict == Status.Applied ? 1 : 0);
+        var result = index.SetMembership(h, cells);
+        Expect(result.Status == verdict && result.AddedCount == added &&
+               result.RemovedCount == removed && result.Version == v &&
+               index.Version == v && index.BucketAdds == adds + added &&
+               index.BucketRemoves == removes + removed,
+               $"set {h.Slot}/{h.Generation}: expected {verdict} +{added}-{removed}, got {result}");
+    }
+
+    static void Read(CellMembershipIndex index, CellKey key, params EntityHandle[] wanted)
+    {
+        long visits = index.BucketVisits;
+        var dest = new EntityHandle[wanted.Length];
+        var r = index.ReadCell(key, dest);
+        Expect(r.Status == CellReadStatus.Complete && r.Required == wanted.Length &&
+               r.Written == wanted.Length && new HashSet<EntityHandle>(dest).SetEquals(wanted) &&
+               r.Version == index.Version && index.BucketVisits == visits + 1,
+               $"read {key} expected {string.Join<EntityHandle>(",", wanted)} got {r}");
+    }
+
+    static void PublicCases()
+    {
+        var x = new CellMembershipIndex(Owner);
+        var y = new CellMembershipIndex(Owner);
+        Change(x, A, Status.Applied, 1, 0, F);
+        Change(y, A, Status.Applied, 1, 0, S);
+        Change(x, A, Status.Applied, 1, 0, F, G);
+        Change(x, A, Status.Unchanged, 0, 0, G, F);
+        Change(x, A, Status.Applied, 1, 1, G, K);
+        Read(x, F); Read(x, G, A); Read(x, K, A);
+        Change(x, A, Status.Applied, 0, 1, K);
+        Change(x, Peer, Status.Applied, 1, 0, K);
+        var small = new[] { C };
+        var shortRead = x.ReadCell(K, small);
+        Expect(shortRead.Status == CellReadStatus.InsufficientCapacity &&
+               shortRead.Required == 2 && shortRead.Written == 0 &&
+               small[0] == C && shortRead.Version == x.Version, "short buffer");
+        Change(x, new EntityHandle(new WorldSession(7063, 2), A.Slot, A.Generation), Status.InvalidHandle, 0, 0, G);
+        Change(x, new EntityHandle(new WorldSession(7062, 3), A.Slot, A.Generation), Status.InvalidHandle, 0, 0, G);
+        Change(x, new EntityHandle(Owner, A.Slot, 10), Status.StaleGeneration, 0, 0, G);
+        Change(x, B, Status.Conflict, 0, 0, G);
+        Change(x, A, Status.InvalidInput, 0, 0, K, K);
+        Change(x, A, Status.InvalidInput, 0, 0, F, new CellKey((IndexLayer)99, 0, 0));
+        Read(x, G); Read(x, K, A, Peer);
+        Expect(x.ClearMembership(A).RemovedCount == 1, "remove old");
+        Change(x, B, Status.Applied, 2, 0, L, S);
+        Expect(x.ClearMembership(A).Status == Status.StaleGeneration, "stale clear");
+        Change(x, B, Status.Applied, 0, 2);
+        Change(x, C, Status.Applied, 1, 0, F);
+        Read(x, K, Peer); Read(x, F, C); Read(x, S); Read(x, L);
+        Expect(x.EntityCount == 2 && x.BucketCount == 2, "sparse counters");
+        Read(y, S, A); Read(y, F);
+        Change(y, A, Status.Unchanged, 0, 0, S);
+        Expect(y.EntityCount == 1 && y.BucketCount == 1 && y.Version == 1, "independent indexes");
+    }
+
+    // Only the transaction lifecycle is internal. All observations and mutations
+    // use the public API. Report this independently of the public suite.
+    static void Tx(CellMembershipIndex x, string verb)
+    {
+        var op = typeof(CellMembershipIndex).GetMethod(verb + "MembershipTransaction",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        if (op == null) throw new MissingMethodException(verb);
+        op.Invoke(x, null);
+    }
+
+    static void RollbackCases()
+    {
+        var x = new CellMembershipIndex(Owner);
+        Change(x, A, Status.Applied, 2, 0, F, G);
+        Change(x, Peer, Status.Applied, 1, 0, F);
+        Read(x, F, A, Peer);
+        var saved = (x.Version, x.BucketAdds, x.BucketRemoves, x.BucketVisits, x.BucketCount, x.EntityCount);
+        Tx(x, "Begin");
+        Change(x, A, Status.Applied, 1, 1, G, K);
+        Expect(x.ClearMembership(A).RemovedCount == 2, "tx remove A");
+        Change(x, B, Status.Applied, 1, 0, L);
+        Change(x, B, Status.Applied, 0, 1);
+        Change(x, C, Status.Applied, 1, 0, S);
+        Change(x, new EntityHandle(Owner, 99999999, 5), Status.Applied, 1, 0, L);
+        Read(x, S, C);
+        Tx(x, "Rollback");
+        Expect(saved == (x.Version, x.BucketAdds, x.BucketRemoves, x.BucketVisits, x.BucketCount, x.EntityCount),
+               "rollback counters");
+        Read(x, F, A, Peer); Read(x, G, A); Read(x, K); Read(x, L); Read(x, S);
+        Change(x, A, Status.Unchanged, 0, 0, F, G);
+        Change(x, B, Status.Conflict, 0, 0, L);
+        Change(x, new EntityHandle(Owner, 99999999, 1), Status.Applied, 1, 0, K);
+        Tx(x, "Begin");
+        Expect(x.ClearMembership(A).RemovedCount == 2, "retry remove A");
+        Change(x, B, Status.Applied, 1, 0, L);
+        Tx(x, "Complete");
+        Read(x, L, B); Read(x, F, Peer); Read(x, G);
+        Expect(x.ClearMembership(A).Status == Status.StaleGeneration, "old after retry");
+    }
+
+    static int Main(string[] args)
+    {
+        if (args.Length == 0) PublicCases();
+        else if (args.Length == 1 && args[0] == "rollback") RollbackCases();
+        else throw new ArgumentException("Use no arguments or rollback");
+        foreach (string error in errors) Console.Error.WriteLine(error);
+        Console.WriteLine($"scope={(args.Length == 0 ? "public" : "rollback")} checks={checks} errors={errors.Count}");
+        return errors.Count == 0 ? 0 : 1;
+    }
+}

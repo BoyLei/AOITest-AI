@@ -1,0 +1,21 @@
+from pathlib import Path as P
+import xml.etree.ElementTree as E,shutil
+w=P('src/Experiments/AOI/WorldSpatialV1')
+b=P('D');shutil.copytree('U',b,dirs_exist_ok=True)
+marks={'DeadlineAoiHost.cs':{502:'Mark20.Begin();',507:1,512:2,536:21,560:22,563:'if(Mark20.on){Mark20.Next(23);Mark20.on=false;}'},'SafetyWindowBook.cs':{585:3,896:4,919:5,927:8,933:9,940:19,947:20},'FatRegionBackend.cs':{569:6,570:7,462:10,466:11,467:12,488:13,833:14,834:15,490:16,505:17,506:18}}
+for m,sub in [('08','DynamicBackend/FatRegion'),('10','Prediction/Safety'),('24','Integration/PublicFacade')]:
+ proj='WorldSpatial.A'+m
+ xml=E.parse(w/sub/(proj+'.csproj'));dest=P('D'+m);dest.mkdir(exist_ok=True)
+ for g in xml.findall('ItemGroup'):
+  for e in list(g):
+   if e.tag=='ProjectReference':g.remove(e);continue
+   if e.tag!='Compile':continue
+   f=w/sub/e.get('Include');e.set('Include',f.name)
+   a=f.read_text().splitlines(True)
+   for i,k in marks.get(f.name,{}).items():a[i-1]=(k if isinstance(k,str) else f'if(Mark20.on)Mark20.Next({k});')+'\n'+a[i-1]
+   (dest/f.name).write_text(''.join(a))
+ g=E.SubElement(xml.getroot(),'ItemGroup')
+ for dep in b.glob('WorldSpatial*.dll'):
+  if dep.stem not in [proj,'WorldSpatial.A22','WorldSpatial.A24','WorldSpatial.A23'] and not(m=='08' and dep.stem=='WorldSpatial.A10'):E.SubElement(g,'Reference',Include=str(dep.resolve()))
+ if m=='08':E.SubElement(g,'Compile',Include='../mark.cs')
+ xml.write(dest/(proj+'.csproj'))

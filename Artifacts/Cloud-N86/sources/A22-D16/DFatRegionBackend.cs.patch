@@ -1,0 +1,62 @@
+--- 
++++ 
+@@ -463,15 +463,15 @@
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+-        RememberRegion(entity, region);
+-        WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
++D16.Mark(8);
+        RememberRegion(entity, region);
++D16.Mark(9);
+        WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+         bool geometryChanged = pose.Orientation != region.LastPose.Orientation
+             || pose.ShapeVersion != region.LastPose.ShapeVersion
+             || shape != region.Shape;
+         bool isDue = nowTick >= region.NextCheckTick;
+         if (!geometryChanged && !isDue && region.FatBounds.Contains(tightBounds))
+         {
+-            region.LastPose = pose;
++D16.Mark(33);
+            region.LastPose = pose;
+             region.Shape = shape;
+             region.TightBounds = tightBounds;
+ #if C2_ATOMIC_TEST
+@@ -485,9 +485,9 @@
+         RecheckCount++;
+         long priorRevision = region.ReservationRevision;
+         WorldBounds priorFat = region.FatBounds;
+-        if (TrySelectFatBoundsWithinCoverage(region, pose, tightBounds, out WorldBounds selected))
+-        {
+-            if (geometryChanged)
++D16.Mark(10);
+        if (TrySelectFatBoundsWithinCoverage(region, pose, tightBounds, out WorldBounds selected))
++        {
++D16.Mark(11);
+            if (geometryChanged)
+             {
+                 region.Plan = null;
+                 InvalidationCount++;
+@@ -502,8 +502,8 @@
+                 AfterRegionWrite?.Invoke("actual-fat");
+             }
+ #endif
+-            Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
+-            return new FatRegionResult(
++D16.Mark(12);
+            Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
++D16.Mark(13);
+            return new FatRegionResult(
+                 entity,
+                 FatRegionOutcome.Rechecked,
+                 region.FatBounds,
+@@ -513,7 +513,7 @@
+                 0,
+                 0);
+         }
+-        RegistrationExtent rebuiltExtent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
++D16.Mark(14);
+        RegistrationExtent rebuiltExtent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
+         WorldBounds rebuiltBounds = rebuiltExtent.Bounds;
+         CellKey[] targetCells = FatCoverageRules.CellsForBox(rebuiltBounds, settings.Layer, settings.CellWidth);
+         MembershipUpdate update = membership.SetMembership(entity, targetCells);

@@ -1,0 +1,16 @@
+import sys,pathlib
+fine=sys.argv[1]=='F'
+before={88:'TraceMove.A(0);',99:'TraceMove.A(1);',154:'TraceMove.A(2);'}
+after={93:'TraceMove.Z(0);',148:'TraceMove.Z(1);',160:'TraceMove.Z(2);'}
+if fine:
+ for i,x,y in [(3,287,293),(4,277,277),(5,322,322),(6,550,553),(7,511,522),(8,523,523),(9,524,532),(10,131,132),(11,133,133),(12,221,226)]:
+  before[x]=f'TraceMove.A({i});';after[y]=f'TraceMove.Z({i});'
+ for x,i in [(558,13),(564,14),(572,15),(685,16),(664,17),(106,18),(193,19),(271,20),(221,21)]:
+  if x in (193,221):continue
+  before[x]=f'TraceMove.Hit({i});'
+for k,line in enumerate(open('stock.cs'),1):
+ if k in before:print(before[k])
+ if fine and k in (277,322):line=line.replace('return ','var ok = ')
+ print(line,end='')
+ if k in after:print(after[k]+('return ok;' if k in (277,322) else ''))
+print(open('meter.cs').read())

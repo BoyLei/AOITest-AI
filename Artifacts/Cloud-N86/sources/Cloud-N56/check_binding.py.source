@@ -1,0 +1,26 @@
+"""Run separately for each arm in a clean, dedicated process. Fail closed."""
+import sys,subprocess,hashlib,json,uuid
+from pathlib import Path
+def check(condition,msg):
+ if not condition: raise SystemExit("INVALID "+str(msg))
+def verify(root,sha):
+ root=Path(root).resolve()
+ def git(*args):return subprocess.check_output(['git','-C',str(root),'rev-parse',*args],text=True).strip()
+ check(len(sha)==40 and git('HEAD')==sha,sha)
+ check(not subprocess.check_output(['git','-C',str(root),'status','--porcelain','--untracked-files=no']),root)
+ out=root/'isolated-release'
+ modules={}
+ for row in (root/'binding.log').read_text().splitlines():
+  if not row.startswith('load,'):continue
+  _,ctx,n,mid,h,path=row.split(',',5)
+  p=Path(path).resolve()
+  check(ctx=='Default' and n not in modules and p==(out/(n+'.dll')).resolve() and p.parent==out and uuid.UUID(mid).int and hashlib.sha256(p.read_bytes()).hexdigest().upper()==h,row)
+  modules[n]=(mid,h)
+ check({'WorldSpatial.A10','WorldSpatial.A24','Pair'}<=modules.keys(),list(modules))
+ return dict(source=sha,tree=git('HEAD^{tree}'),modules=modules)
+if __name__=='__main__':
+ _,a,x,b,y=sys.argv
+ left,right=verify(a,x),verify(b,y)
+ u,v=left['modules'],right['modules']
+ check(x!=y and u.keys()==v.keys() and u['Pair']==v['Pair'] and any(u[k][1]!=v[k][1] for k in u if k!='Pair'),'arms')
+ print(json.dumps([left,right],indent=2))

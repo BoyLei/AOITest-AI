@@ -1,0 +1,88 @@
+--- U.cs	2026-12-25 14:16:51.619029943 +0000
++++ B.cs	2026-12-25 14:16:51.629378027 +0000
+@@ -370,11 +370,44 @@
+ #endif
+                 publishedOnly = CanUsePublishedGeometry(batch[i].Kind);
+             }
++            if (publishedOnly)
++            {
++                for (int i = 0; i < batch.Count; i++)
++                {
++#if C2_ATOMIC_TEST
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
++#endif
++                    PublicBatchSlot slot = batch[i];
++                    if (slot.Kind == PublicBatchKind.SetPosition)
++                    {
++                        PublicPositionWrite sample = positions[slot.PositionIndex];
++                        if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
++                            || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
++                            return false;
++                    }
++                    else if (slot.Kind == PublicBatchKind.SetMotion)
++                    {
++                        if (!movement.ContainsEntity(motions[slot.MotionIndex].Entity, latest: false))
++                            return false;
++                    }
++                    else
++                    {
++                        hasObserverOperations = true;
++                    }
++                }
++                return true;
++            }
+         }
++        return ValidateSimulatedBatch(operations, positions, motions, transformCapacityHint,
++            ref acceptedCreateCount, ref hasLayerCoverage, ref hasObserverOperations);
++    }
++
++    private bool ValidateSimulatedBatch(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
++        List<PublicMotionWrite> motions, int transformCapacityHint, ref int acceptedCreateCount,
++        ref bool hasLayerCoverage, ref bool hasObserverOperations)
++    {
+         // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
+-        Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly
+-            ? null
+-            : new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
++        var transforms = new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
+         HashSet<EntityHandle> removed = null;
+         for (int i = 0; i < operations.Count; i++)
+         {
+@@ -385,15 +418,6 @@
+             if (slot.Kind == PublicBatchKind.SetPosition)
+             {
+                 PublicPositionWrite sample = positions[slot.PositionIndex];
+-                if (publishedOnly)
+-                {
+-                    if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
+-                        || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+-                    {
+-                        return false;
+-                    }
+-                    continue;
+-                }
+                 if ((removed != null && removed.Contains(sample.Entity))
+                     || !ResolveSimulated(sample.Entity, transforms, out SimulatedTransform simulated, cacheOnRead: false)
+                     || !PublicCanPlace(sample.Position, simulated.Shape, simulated.Rotation))
+@@ -408,20 +432,13 @@
+             {
+                 EntityHandle entity = motions[slot.MotionIndex].Entity;
+                 // 计划修订在执行时按原序核验。混批不得退回读取本批已删除的身份。
+-                if (publishedOnly ? !movement.ContainsEntity(entity, latest: false)
+-                    : (removed != null && removed.Contains(entity)) || !ResolveSimulated(entity, transforms, out _))
++                if ((removed != null && removed.Contains(entity)) || !ResolveSimulated(entity, transforms, out _))
+                 {
+                     return false;
+                 }
+                 continue;
+             }
+             PublicBatchOperation op = slot.Command;
+-            if (publishedOnly)
+-            {
+-                // 此路径剩余的只有观察者更新。
+-                hasObserverOperations = true;
+-                continue;
+-            }
+             // 已在本批移除的旧身份不能再回退查找上一次发布的几何。
+             if (removed != null && removed.Contains(op.Entity))
+             {

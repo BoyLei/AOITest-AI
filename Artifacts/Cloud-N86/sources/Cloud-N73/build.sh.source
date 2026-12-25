@@ -1,0 +1,17 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+csc B 12 -target:library -nullable:enable -out:B/WorldSpatial.A12.dll @12.rsp
+csc B 24 -target:library -out:B/WorldSpatial.A24.dll @24.rsp
+for n in 12 24;do
+ for s in Self Independent;do
+ dir=$w/tests/Independent/A$n
+ if [[ $s == Self ]];then dir=$w/Integration/PublicFacade/SelfTest;[[ $n == 24 ]]||dir=$w/Deadline/EntityDue/SelfTest;fi
+ csc U none -out:U/$s$n.dll $dir/*.cs
+ cp U/$s$n.dll B/
+ for a in U B;do
+  k=$a$s$n
+  code=0;DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/$s$n.dll >raw/$k 2>logs/$k || code=$?
+  echo "$k $code";echo $code >logs/$k.exit;tail -1 raw/$k|cut -c1-120
+ done
+ done
+done

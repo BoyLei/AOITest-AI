@@ -1,0 +1,45 @@
+from pathlib import Path as P
+p=P('bridge/MovementInputStore.cs')
+s=p.read_text().replace('        private bool purePosition;', '''        private bool purePosition;
+        private EntityHandle[]? testOrder;
+        internal void ArmFixture(EntityHandle[] knownPositions) => testOrder = knownPositions;''').replace('snapshotPhase = SnapshotPhase.Preparing;', '''snapshotPhase = SnapshotPhase.Preparing;
+            purePosition = testOrder != null;''').replace('            if (mayHaveAdditions)','''            if (purePosition)
+            {
+                if (backup.Count != 0 || mayHaveAdditions) throw new InvalidOperationException();
+                snapshotPhase = SnapshotPhase.Installed;
+                return;
+            }
+            if (mayHaveAdditions)''').replace('            ClearBatch();\n            snapshotPhase = SnapshotPhase.None;','''            if(purePosition)
+            {
+                snapshotPhase = SnapshotPhase.Preparing;
+                PublishPure(testOrder!, testOrder!.Length);
+                testOrder = null;
+                return;
+            }
+            ClearBatch();
+            snapshotPhase = SnapshotPhase.None;''',1)
+p.write_text(s)
+p=P('w3/Program.cs')
+s=p.read_text().replace('        Require(world.SetPosition(entity, start)', '''        var s = Field<MovementInputStore>(Field<DeadlineAoiHost>(world, "host"), "movement");
+        var arm = s.GetType().GetMethod("ArmFixture",Instance);
+        Require(world.SetPosition(entity with {Generation=entity.Generation+1},start)==WriteStatus.InvalidHandle &&
+           world.SetPosition(entity,new Position(double.NaN,0,0))==WriteStatus.InvalidInput,"reject");
+        arm?.Invoke(s,new object[]{new[]{entity}});
+        Require(world.SetPosition(entity, start)''').replace('        Require(world.SetPosition(entity, far) == WriteStatus.Queued && world.Tick(11)', '''        arm?.Invoke(s,new object[]{new[]{entity}});
+        Require(world.SetPosition(entity, far) == WriteStatus.Queued && world.Tick(11)''')
+p.write_text(s)
+s=P('../n28/pair/Program.cs').read_text().replace('PredictionLimitTicks=200','PredictionLimitTicks=2000').replace('),80,1,MotionTrust', '),5000,1,MotionTrust')
+a=s.index('Must(w.Tick(20)');b=s.index('long re=',a)
+s=s[:a]+'''Must(w.Tick(20)==TickStatus.Published,"set plan");
+var f=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+var host=w.GetType().GetField("host",f).GetValue(w);
+var mv=host.GetType().GetField("movement",f).GetValue(host);
+var armIt=mv.GetType().GetMethod("ArmFixture",f)?.CreateDelegate<Action<EntityHandle[]>>(mv);
+var keys=h.Take(n).ToArray();
+Console.Error.WriteLine("armed "+(armIt!=null));
+'''+s[b:]
+s=s.replace('var t=100+20*j;', 'var t=40+20*j;armIt?.Invoke(keys);').replace('P(i,4+j)','P(i,1+j)').replace('P(i,3+rounds)','P(i,rounds)').replace('x.HasPlan==plan(i)','x.HasPlan&&x.HasCertificate')
+a=s.index(' Must(status==TickStatus.Published');b=s.index(' probe?.Invoke',a)
+s=s[:a]+''' Must(status==TickStatus.Published&&w.RecheckCount==re&&w.PoseOnlySampleCount==(j+1)*n&&w.ProcessedDueCount==0&&w.PublishedVersion==version+j+1,"path");
+'''+s[b:]
+P('rep/Program.cs').write_text(s)

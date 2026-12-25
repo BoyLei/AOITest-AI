@@ -1,0 +1,3 @@
+source config
+csc B none -out:B/Strict.dll Strict.cs
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig B/BenchmarkRunner.runtimeconfig.json B/Strict.dll >raw/BStrict 2>logs/BStrict

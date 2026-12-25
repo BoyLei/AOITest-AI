@@ -1,0 +1,19 @@
+from pathlib import Path as P
+import hashlib
+for row in P('../n64/driver.git').read_text().splitlines():
+ rev,h,path=row.split()
+ data=(P('../n64/Win71')/P(path).name).read_bytes()
+ assert rev=='9ee4b4f644a830ea831a86f6143f2314c6372c08' and hashlib.sha1(b'blob %d\0'%len(data)+data).hexdigest()==h
+s=P('../n64/Win71/Cross71.cs').read_text()
+s=s.replace('        void Verify(bool after)','''        const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        var host=typeof(PublicAoiWorld).GetField("host",flags).GetValue(w);
+        var router=(WorldSpatial.V1.Membership.LayerRouter.DynamicLayerRouter)host.GetType().GetField("layerRouter",flags).GetValue(host);
+        var membership=(WorldSpatial.V1.Membership.Delta.CellMembershipIndex)host.GetType().GetField("membership",flags).GetValue(host);
+        void Verify(bool after)''')
+s=s.replace('                bool found = members.TryGetValue(key, out var expected);','''                bool found = members.TryGetValue(key, out var expected);
+                var temp=new EntityHandle[2];
+                var fine=router.ReadCell(new CellKey(IndexLayer.Fine,key.X,key.Z),temp);
+                Check(fine.Required==fine.Written&&fine.Written==(found?1:0)&&(!found||temp[0]==expected),"fine internal",key.X);
+                var coarse=membership.ReadCell(key,temp);
+                Check(coarse.Required==coarse.Written&&coarse.Written==(found?1:0)&&(!found||temp[0]==expected),"coarse internal",key.X);''')
+P('Keys.cs').write_text(s)

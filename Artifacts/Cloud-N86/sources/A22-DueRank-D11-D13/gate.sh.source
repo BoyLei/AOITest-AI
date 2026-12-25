@@ -1,0 +1,5 @@
+set -eu
+for v in d11 d12 d13; do
+ (cd $v && dotnet ../..//tail8/vu1/Tools/CSharpStyleGate/bin/Debug/net10.0/CSharpStyleGate.dll .) >logs/$v.gate 2>&1 || echo $? >logs/$v.gate.exit
+ tail -1 logs/$v.gate
+done

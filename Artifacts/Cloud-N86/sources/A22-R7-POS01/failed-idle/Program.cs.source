@@ -1,0 +1,44 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+const int N=17689;
+var worlds=new List<PublicAoiWorld>();
+var handles=new List<EntityHandle[]>();
+var shape=new ShapeConfig(ShapeKind.Sphere,default,default,0.35,0);
+int tick=0;
+int SizeOf(Type t)=> (int)typeof(Unsafe).GetMethods().Single(m=>m.Name=="SizeOf").MakeGenericMethod(t).Invoke(null,null);
+string Inspect(string name){
+ var obj=typeof(PublicAoiWorld).GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(worlds[0]);
+ var type=obj.GetType();
+ return $"{type.GetProperty("Count").GetValue(obj)},{type.GetProperty("Capacity").GetValue(obj)},{SizeOf(type.GetGenericArguments()[0])}";
+}
+void Sample(string stage){
+ string lists=Inspect("pending")+","+Inspect("positionOperations");
+ GC.Collect(2,GCCollectionMode.Forced,true,true); GC.WaitForPendingFinalizers();GC.Collect(2,GCCollectionMode.Forced,true,true);
+ long heap=GC.GetTotalMemory(false);
+ long rss=long.Parse(File.ReadLines("/proc/self/status").First(s=>s.StartsWith("VmRSS:")).Split((char[])null,StringSplitOptions.RemoveEmptyEntries)[1])*1024;
+ Console.WriteLine($"{stage},{worlds.Count},{heap},{rss},{lists}");
+}
+void Move(int n){
+ for(int r=0;r<2;r++){
+  tick++;
+  for(int j=0;j<worlds.Count;j++){
+   var w=worlds[j];
+   for(int i=0;i<n;i++)if(w.SetPosition(handles[j][i],new Position(8*i+4+r,0,3))!=WriteStatus.Queued)throw new Exception("admit");
+   if(w.Tick(tick)!=TickStatus.Published || w.PendingStagedCount!=0)throw new Exception("tick");
+  }
+ }
+}
+Console.WriteLine("stage,worlds,heap_B,rss_B,pendingCount,pendingCap,pendingWidth,positionCount,positionCap,positionWidth");
+for(int j=0;j<4;j++){
+ var w=new PublicAoiWorld(new WorldSession(817+j,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=N+4,CellWidth=8});
+ var h=new EntityHandle[N];worlds.Add(w);handles.Add(h);
+ for(int i=0;i<N;i++)h[i]=w.Create(i+1L,new Position(8*i+3,0,3),shape);
+ if(w.Tick(0)!=TickStatus.Published)throw new Exception("create");
+ if(j==0)Sample("one");
+}
+Move(0);Sample("idle");Move(1763);Sample("sparse");Move(17625);Sample("full");Move(1763);Sample("backSparse");Move(0);Sample("backIdle");
+GC.KeepAlive(handles);foreach(var w in worlds)w.Dispose();

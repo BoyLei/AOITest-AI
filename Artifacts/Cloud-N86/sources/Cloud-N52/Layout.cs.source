@@ -1,0 +1,29 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Reflection;
+using System.Reflection.Emit;
+class Program {
+ static int Size(Type t)=>(int)typeof(Unsafe).GetMethod("SizeOf").MakeGenericMethod(t).Invoke(null,null);
+ static int Offset(Type t, FieldInfo f){
+ var m=new DynamicMethod("offset",typeof(int),Type.EmptyTypes,typeof(Program).Module,true);
+ var g=m.GetILGenerator();var l=g.DeclareLocal(t);
+ g.Emit(OpCodes.Ldloca_S,l);g.Emit(OpCodes.Ldflda,f);g.Emit(OpCodes.Conv_I);g.Emit(OpCodes.Ldloca_S,l);g.Emit(OpCodes.Conv_I);g.Emit(OpCodes.Sub);g.Emit(OpCodes.Conv_I4);g.Emit(OpCodes.Ret);
+ return m.CreateDelegate<Func<int>>()();}
+ static void Main(){
+ Console.WriteLine($"pid={Environment.ProcessId} runtime={Environment.Version}");
+ var asm=Directory.GetFiles("binding","WorldSpatial*.dll").Select(p=>AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(p))).ToArray();
+ if(asm.Length!=21)throw new Exception();
+ foreach(var a in asm){
+ var n=a.GetName().Name+".dll";var h=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(a.Location))).ToLowerInvariant();
+ if(a.Location!=Path.GetFullPath("binding/"+n)||!File.ReadAllLines("Thin.sha").Contains(h+"  Thin/frames/"+n))throw new Exception();
+ Console.WriteLine($"{AssemblyLoadContext.GetLoadContext(a).Name} {a.Location} {a.ManifestModule.ModuleVersionId} {h}");}
+ foreach(var c in asm.SelectMany(a=>a.GetTypes()).Where(t=>new[]{"MovementInputStore","SafetyWindowBook","EntityDueBook"}.Contains(t.Name)))foreach(var f in c.GetFields(BindingFlags.NonPublic|BindingFlags.Instance).Where(f=>new[]{"stagedStates","publishedStates","certificates","appointments","pendingDue"}.Contains(f.Name))){var ent=f.FieldType.GetField("_entries",BindingFlags.Instance|BindingFlags.NonPublic).FieldType.GetElementType();Console.WriteLine($"DICT {c.Name}.{f.Name} size={Size(ent)} valueOffset={Offset(ent,ent.GetField("value",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance))}");}
+ foreach(var t in asm.SelectMany(a=>a.GetTypes()).Where(t=>t.IsValueType && ("PublicPositionWrite PublicBatchSlot EntitySnapshot CertificateBefore SafetyCertificate CertificateEntry SlotAppointment EntityAppointment DeadlineTicket EntityDue FatReservation MotionPlan EntityHandle ShapeConfig SafetySampleResult Position Rotation").Split(' ').Contains(t.Name))){
+ Console.WriteLine($"{t.FullName} {Size(t)} {t.Assembly.GetName().Name}");
+ foreach(var f in t.GetFields(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).OrderBy(f=>Offset(t,f)))
+ Console.WriteLine($" {Offset(t,f),3} {Size(f.FieldType),3} {f.FieldType.Name} {f.Name.Split('>')[0].TrimStart('<')}");}
+ }}

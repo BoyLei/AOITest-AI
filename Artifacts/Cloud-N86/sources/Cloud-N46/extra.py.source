@@ -1,0 +1,13 @@
+from pathlib import Path
+import csv,statistics as s
+rows=[r for t in ['BAB','BBA'] for r in csv.DictReader(open('raw/'+t+'.csv'))]
+for m in ['sync','spread','renew']:
+ x=[r for r in rows if r['mode']==m]
+ print(m,'incl warm max',*[max(float(r['ms']) for r in x if r['arm']==k) for k in ['U','B']])
+ a,b=[[float(r['ms']) for r in x if r['arm']==k and int(r['round'])>=0] for k in ['U','B']]
+ print('median paired delta',s.median(j-i for i,j in zip(a,b)))
+for file in ['logs/U.asm','logs/B.asm']:
+ lines=Path(file).read_text().splitlines()
+ for i,l in enumerate(lines):
+  if 'Assembly listing' in l and 'IssueCertificate' in l and '(Tier1)' in l:
+   print(file,*[t.strip() for t in lines[i:i+38] if 'rsp-' in t or 'rax, -0x' in t or 'rax, 48' in t])

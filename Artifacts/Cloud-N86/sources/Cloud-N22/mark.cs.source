@@ -1,0 +1,10 @@
+using System;
+using System.Diagnostics;
+public static class N22{
+ public static bool on,inside;
+ static long clock,seq;
+ public static long[] count=new long[32],hits=new long[32],ns=new long[32];
+ public static void Start(){inside=true;on=++seq%61==0;count[0]++;if(on)clock=Stopwatch.GetTimestamp();}
+ public static void T(int i){count[i]++;if(on){long t=Stopwatch.GetTimestamp();ns[i]+=t-clock;hits[i]++;clock=Stopwatch.GetTimestamp();}}
+ public static void Dump(int j){if(j>=0)Console.Error.WriteLine("P,"+j+","+string.Join(",",count)+","+string.Join(",",hits)+","+string.Join(",",ns));Array.Clear(count);Array.Clear(hits);Array.Clear(ns);}
+}

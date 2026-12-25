@@ -1,0 +1,12 @@
+import csv,statistics as st
+with open('cost.csv','w') as out:
+ print('scene,tick,zone,function,count,r0_ms,r1_ms,r2_ms,median_ms,max_ms',file=out)
+ for s in '03':
+  m=[list(map(int,r[1:])) for r in csv.reader(open('logs/E'+s)) if r[0]=='meter'][22:]
+  for r in csv.DictReader(open('groups.csv')):
+   if r['scene']!=s:continue
+   t=int(r['tick']);z=int(r['zone']);k=r['operation']
+   if k=='recheck':continue
+   j=5+40*z+4*'submit commit actualBox expand member predict checkBox coverage recheck due'.split().index(k)
+   v=[q[j]*q[j+2]/q[j+1]/1e6 for q in m if q[0]==t]
+   print(s,t,z,k,r['count'],*(round(d,4) for d in v+[st.median(v),max(v)]),sep=',',file=out)

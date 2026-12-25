@@ -1,0 +1,6 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH=$PWD
+bash pb.sh
+cp pair/bin/Release/net10.0/Pair.dll U/
+LOAD=same dotnet driver/bin/Release/net10.0/Driver.dll U 4 >logs/smoke.csv 2>logs/smoke.err

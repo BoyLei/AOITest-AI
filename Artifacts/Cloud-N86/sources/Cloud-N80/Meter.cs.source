@@ -1,0 +1,23 @@
+using System;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+public static class M80{
+ const int size=19000,K=10;
+ static long[] t=new long[K],cost=new long[K*size];static int[] n=new int[K*size];static EntityHandle[] id=new EntityHandle[size];
+ static bool[] pick=new bool[size];static int rot;
+ static long[] a=new long[4*K*4];static int[] zones=new int[4];
+ public static void Open(){Array.Clear(a);Array.Clear(zones);Array.Clear(n);Array.Clear(cost);Array.Clear(id);rot+=19;for(int i=0;i<size;i++)pick[i]=((unchecked((uint)(i+rot)*2654435761u)>>29)==0);}
+ public static void Begin(int k,EntityHandle h){
+ int i=h.Slot;if(id[i]!=h){if(id[i]!=default)throw new Exception("generation");id[i]=h;}
+ n[i*K+k]++;if(pick[i])t[k]=Stopwatch.GetTimestamp();
+ }
+ public static void End(int k,EntityHandle h){if(pick[h.Slot])cost[h.Slot*K+k]+=Stopwatch.GetTimestamp()-t[k];}
+ public static void Collect(EntityHandle h,int z){
+ int i=h.Slot;zones[z]++;
+ if(id[i]!=h)return;
+ for(int j=0;j<K;j++){int x=i*K+j,b=(z*K+j)*4;
+ a[b]+=n[x];a[b+1]+=pick[i]?n[x]:0;a[b+2]+=cost[x];a[b+3]=Math.Max(a[b+3],cost[x]);}
+ id[i]=default;
+ }
+ public static void Close(long tick){foreach(var h in id)if(h!=default)throw new Exception("missing");Console.Error.WriteLine($"meter,{tick},{string.Join(',',zones)},{string.Join(',',a)}");}
+}

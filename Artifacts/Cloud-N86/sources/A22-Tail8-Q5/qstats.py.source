@@ -1,0 +1,14 @@
+import csv,statistics as st
+from pathlib import Path
+with open('qstats.csv','w') as out:
+ w=csv.writer(out);w.writerow('version group n mean_ms median_ms max_ms min_B mean_B max_B'.split())
+ for v in 'BC':
+  d=[]
+  for file in sorted(Path('queue').glob(v+'*.csv')):
+   rows=list(csv.DictReader(open(file)))
+   assert rows[-1]['phase']=='commit' and rows[-1]['changes']=='9704'
+   d.extend(r for r in rows if r['phase'].startswith('enqueue'))
+  for cold in (True,False):
+   g=[r for r in d if (r['phase']=='enqueue0')==cold]
+   times=[float(r['admitMs']) for r in g];alloc=[int(r['threadBytes']) for r in g]
+   w.writerow([v,'first' if cold else 'reuse',len(g),st.mean(times),st.median(times),max(times),min(alloc),st.mean(alloc),max(alloc)])

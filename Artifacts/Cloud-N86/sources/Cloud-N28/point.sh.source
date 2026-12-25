@@ -1,0 +1,13 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+dotnet build point -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/point.build
+for x in U B;do cp -rT "$x" "P$x";cp point/bin/Release/net10.0/Pair.dll "P$x/";done
+mkdir -p local
+ln -sfn ../PU local/U
+ln -sfn ../PB local/B
+cd local
+for arm in UB BU;do
+dotnet ../driver/bin/Release/net10.0/Driver.dll $arm 96 >$arm.csv 2>$arm.err &
+pid=$!;echo "$arm $pid";wait $pid;echo "$arm exit 0"
+done

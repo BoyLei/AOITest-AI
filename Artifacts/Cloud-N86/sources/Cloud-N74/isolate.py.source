@@ -1,0 +1,50 @@
+from pathlib import Path as P
+p=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs')
+s=['']+p.read_text().splitlines()
+def r(i,j):return '\n'.join(s[i:j+1])+'\n'
+a=r(1,len(s))
+b=r(1,372)+'''            if (publishedOnly)
+            {
+                for (int i = 0; i < batch.Count; i++)
+                {
+'''+r(381,383)+'''                    PublicBatchSlot slot = batch[i];
+                    if (slot.Kind == PublicBatchKind.SetPosition)
+                    {
+                        PublicPositionWrite sample = positions[slot.PositionIndex];
+                        if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
+                            || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+                            return false;
+                    }
+                    else if (slot.Kind == PublicBatchKind.SetMotion)
+                    {
+                        if (!movement.ContainsEntity(motions[slot.MotionIndex].Entity, latest: false))
+                            return false;
+                    }
+                    else
+                    {
+                        hasObserverOperations = true;
+                    }
+                }
+                return true;
+            }
+        }
+        return ValidateSimulatedBatch(operations, positions, motions, transformCapacityHint,
+            ref acceptedCreateCount, ref hasLayerCoverage, ref hasObserverOperations);
+    }
+
+    private bool ValidateSimulatedBatch(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+        List<PublicMotionWrite> motions, int transformCapacityHint, ref int acceptedCreateCount,
+        ref bool hasLayerCoverage, ref bool hasObserverOperations)
+    {
+'''+r(374,374)+'''        var transforms = new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
+'''+r(378,387)+r(397,410)+'''                if ((removed != null && removed.Contains(entity)) || !ResolveSimulated(entity, transforms, out _))
+'''+r(413,418)+r(425,len(s))
+for n,t in [('U',a),('B',b)]:
+ P(n+'.cs').write_text(t)
+ for i,z in sorted({279:2,285:3,297:4,301:5,305:6,314:7,319:8,326:9,332:10,335:11,338:12}.items(),reverse=True):
+  q=t.splitlines();q.insert(i-1,f'Stamp.Mark({z});');t='\n'.join(q)+'\n'
+ t=t.replace('            if (publishedOnly)\n            {\n                for','            Stamp.Mark(20);\n            if (publishedOnly)\n            {\n                for') if n=='B' else t.replace(r(379,379),'        Stamp.Mark(20);\n'+r(379,379),1)
+ d='D' if n=='U' else 'E'
+ P(d+'.cs').write_text(t)
+ P(d+'.rsp').write_text(P('J.rsp').read_text().replace('\nFacade.cs','\n'+d+'.cs'))
+P('B.rsp').write_text(P('../n71/24.rsp').read_text().replace('\nFacade.cs','\nB.cs').replace('Meter.cs',''))

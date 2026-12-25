@@ -1,0 +1,16 @@
+set -eu
+ulimit -c 0
+sha256sum -c prior/modules.sha
+python3 gen.py
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll binding/WorldSpatial*.dll binding/Types.dll;do refs+=("-r:$r");done
+csc(){ dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ "${refs[@]}" "$@"; }
+for k in 16 32 128 17625;do csc -target:library -out:binding/Block$k.dll Block$k.cs;done
+csc -out:binding/Replay.dll Replay.cs Probe.cs
+sha256sum binding/*.dll >logs/modules.sha
+run(){ dotnet exec --runtimeconfig ../n44/Thin/frames/Frames.runtimeconfig.json binding/Replay.dll "$@" >raw/$1.csv 2>logs/$1.log;tail -1 logs/$1.log; }
+run AB Scalar,Block 32
+run BA Block,Scalar 32
+run sizes Scalar,Block16,Block32,Block,Block128,Block17625 24
+run probe PA,PB 24
+DOTNET_JitDisasm='Scalar:Run Block:Run Calc:Finish ShapeGeometry:ComputeBounds BoundaryPredictor:Predict' DOTNET_JitStdOutFile="$PWD/logs/code" run asm Scalar,Block 6

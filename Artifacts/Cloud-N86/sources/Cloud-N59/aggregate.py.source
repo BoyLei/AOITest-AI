@@ -1,0 +1,13 @@
+import json,statistics as st,math
+from pathlib import Path
+for a in 'UB':
+ fs=[]
+ for k in ['obs0','obs3']:
+  d=Path('raw')/(a+k)/'round-0-F1'
+  r=json.loads((d/'receipt.json').read_text())
+  assert r['stopwatchFrequency']==10**9 and r['status']=='Completed'
+  fs.extend(json.loads(l) for l in (d/'trace.jsonl').read_text().splitlines())
+ for label in 'Normal Safety Recheck'.split():
+  z=[f for f in fs if f['segment']=='Normal' and (label=='Normal' or (f['poseOnlyDelta']==17625)==(label=='Safety'))]
+  t=sorted(r['durationTicks']/1e6 for r in z)
+  print(a,label,st.mean(t),t[math.ceil(.95*len(t))-1],max(t),st.mean(r['allocatedBytes'] for r in z))

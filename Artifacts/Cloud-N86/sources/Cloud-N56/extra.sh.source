@@ -1,0 +1,27 @@
+set -euo pipefail
+source ../../bin/env
+exec 9>../../a22.lock
+flock -n 9
+root=$PWD
+for a in 88a94ccc 4c443b67;do
+ mkdir -p $a/Tools
+ cp -r Tools/WinInt59 $a/Tools/
+ for n in Steady Cross Life59;do
+  (cd $a;dotnet build Tools/WinInt59/$n/$n.csproj -c Release -m:1 -p:Optimize=true -p:UseSharedCompilation=false -p:NuGetAudit=false --disable-build-servers)>logs/$a/$n.build 2>&1
+  d=$a/Tools/WinInt59/$n/bin/Release/net10.0
+  sha256sum "$d"/*.dll >logs/$a/$n.hashes
+  for p in "$d"/WorldSpatial*.dll;do cmp "$p" "$a/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/${p##*/}";done
+ done
+done
+for n in Steady Cross Life59;do
+ order='88a94ccc 4c443b67';arg=''
+ if [ "$n" == Cross ];then order='4c443b67 88a94ccc';arg=15;fi
+ for a in $order;do
+  echo "$n $a" |tee -a logs/extra
+  code=0
+  (cd $a;DOTNET_STARTUP_HOOKS="$root/Trace.dll" dotnet Tools/WinInt59/$n/bin/Release/net10.0/$n.dll $arg) >logs/$a/$n.csv 2>logs/$a/$n.err || code=$?
+  echo $code >logs/$a/$n.exit
+  test "$code" = 0
+  grep -E '^start|^end' logs/$a/$n.err |tee -a logs/extra
+ done
+done

@@ -1,0 +1,9 @@
+import csv,math,statistics as st
+f=list(csv.DictReader(open('frames.csv')))
+w=csv.writer(open('steady.csv','w'));w.writerow('segment phase arm n mean median p95 max mean_bytes'.split())
+for seg in ['Peak','Due','First-sparse-sim','First-dense-disp']:
+ for phase in ['warmup','round0','round1-4']:
+  for v in 'AB':
+   rows=[r for r in f if r['session'][0]==v and r['segment']==seg.split('-')[0] and (not seg.startswith('First') or r['session'][2:]==seg[6:]) and ('warmup' if r['round'].startswith('warm') else 'round0' if r['round']=='round-0-F1' else 'round1-4')==phase]
+   z=sorted(float(r['ms']) for r in rows)
+   if z:w.writerow([seg,phase,v,len(z),*[round(a,5) for a in [st.mean(z),st.median(z),z[math.ceil(len(z)*.95)-1],max(z),st.mean(int(r['bytes']) for r in rows)]]])

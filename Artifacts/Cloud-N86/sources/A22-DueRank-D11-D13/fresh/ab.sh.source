@@ -1,0 +1,23 @@
+set -eu
+W=Experiments/AOI/WorldSpatialV1
+dir=$PWD/../../r8abc/C/src/$W/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0
+dotnet build probe/Due.csproj -c Release -p:Optimize=true -p:UseSharedCompilation=false --disable-build-servers -m:1 -p:Dir="$dir" -o "$PWD/base" --configfile "$PWD/../d11/$W/Benchmarks/Cloud/NuGet.Config" >logs/probe.build
+(cd base; sha256sum *.dll) >logs/orig.sha
+for n in 12;do
+ m=Providers
+ if [ "$n" = 12 ];then m=EntityDue;fi
+ cp -r base "bin$n"
+ cp "../d13/$W/Deadline/$m/bin/Release/net10.0/WorldSpatial.A$n.dll" "bin$n/"
+ (cd bin$n; sha256sum *.dll) >logs/d$n.sha
+ diff logs/orig.sha logs/d$n.sha >logs/d$n.diff || test $? = 1
+ test "$(grep -c '^>' logs/d$n.diff)" = 1
+ for v in A1 B1 B2 A2 B3 A3 A4 B4;do
+  dst=base
+  if [ "${v:0:1}" = B ];then dst=bin$n;fi
+  dotnet "$dst/Due.dll" "$n" >logs/$n-$v.csv 2>logs/$n-$v.err &
+  pid=$!
+  echo "$n $v $pid"
+  wait $pid
+  echo "$n $v exit 0"
+ done
+done

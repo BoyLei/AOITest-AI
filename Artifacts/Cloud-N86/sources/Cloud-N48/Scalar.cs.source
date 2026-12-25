@@ -1,0 +1,13 @@
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+public sealed class Scalar:IKernel{
+ readonly HashSet<BakedCell> cells=new();
+ public void Run(Row[] input,Result[] output){
+  for(int i=0;i<input.Length;i++){
+   ref readonly var r=ref input[i];
+   Hot h=Calc.Read(r.State);
+   var b=Calc.Bounds(in h);
+   output[i]=Calc.Finish(in r,in h,b,cells);
+  }
+ }
+}

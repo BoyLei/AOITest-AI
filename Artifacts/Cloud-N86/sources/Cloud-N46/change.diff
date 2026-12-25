@@ -1,0 +1,70 @@
+--- ../n44/src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 09:02:16.094065530 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 09:17:09.783419811 +0000
+@@ -209,6 +209,10 @@
+     /// <summary>调用 A09 BoundaryPredictor 的累计次数；普通窗口内样本不增加该计数。</summary>
+     public long BoundaryPredictionCount { get; private set; }
+ 
++    // Keep large default certificate temporaries off the successful issue path.
++    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
++    private static SafetyIssueResult IssueFailure(SafetyIssueStatus status) => new SafetyIssueResult(status, default);
++
+     /// <summary>
+     /// 仅在可验证输入齐备时签发证书：权威已提交（事务内为局部提交）快照与 A08 快照、预约版本一致且无待提交修改，
+     /// 经 A09 按实际登记覆盖、形状、可信直线计划与期限得到严格向前的保守截至时刻；失败不保留旧证书。
+@@ -217,40 +221,40 @@
+     {
+         if (!IsOwned(entity))
+         {
+-            return new SafetyIssueResult(SafetyIssueStatus.InvalidHandle, default);
++            return IssueFailure(SafetyIssueStatus.InvalidHandle);
+         }
+ 
+         if (nowTick < 0)
+         {
+-            return new SafetyIssueResult(SafetyIssueStatus.InvalidInput, default);
++            return IssueFailure(SafetyIssueStatus.InvalidInput);
+         }
+ 
+         if (!TryGetActualForMaintenance(entity, out EntitySnapshot snapshot))
+         {
+             RemoveCertificate(entity);
+-            return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
++            return IssueFailure(SafetyIssueStatus.NotRegistered);
+         }
+ 
+         RemoveCertificate(entity);
+         RemoveCertificatesForSlot(entity.Slot, entity);
+         if (movement.TryGetPending(entity, out _))
+         {
+-            return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
++            return IssueFailure(SafetyIssueStatus.Conflict);
+         }
+ 
+         if (!backend.TryBorrowForPrediction(entity, out FatRegionBackend.PredictionRegion region))
+         {
+-            return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
++            return IssueFailure(SafetyIssueStatus.NotRegistered);
+         }
+ 
+         if (!ProofGeometryMatches(snapshot, in region))
+         {
+-            return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
++            return IssueFailure(SafetyIssueStatus.Conflict);
+         }
+ 
+         if (!snapshot.HasMotionPlan)
+         {
+-            return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
++            return IssueFailure(SafetyIssueStatus.Unproven);
+         }
+ 
+         // 单写者仅在撤证钩子结束后借用格集，A09 同步读取，签证前归还。
+@@ -281,7 +285,7 @@
+ 
+             if (!hasLayerCell)
+             {
+-                return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
++                return IssueFailure(SafetyIssueStatus.Unproven);
+             }
+ 
+             BoundaryRequest request = new BoundaryRequest(

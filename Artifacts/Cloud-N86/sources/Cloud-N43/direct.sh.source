@@ -1,0 +1,14 @@
+set -eu
+python3 local.py
+source <(sed -n '/^refs=/,/^for r /p' build.sh)
+csc="$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll"
+dotnet "$csc" -nologo -optimize+ -nullable:enable -out:Self.dll "${refs[@]}" src/Experiments/AOI/WorldSpatialV1/Prediction/Boundaries/SelfTest/Program.cs
+dotnet "$csc" -nologo -optimize+ -target:library -out:Direct.dll "${refs[@]}" Direct.cs
+for x in A B;do
+ cp Self.dll "$x"/frames/
+ dotnet exec --runtimeconfig A/frames/Frames.runtimeconfig.json "$x"/frames/Self.dll >logs/self$x
+ mkdir -p T$x/frames;cp "$x"/frames/*.dll T$x/frames;cp Direct.dll T$x/frames/Pair.dll
+done
+cmp logs/self{A,B}
+bash measure.sh T predict 24
+python3 analyze.py Tpredict >direct.result

@@ -1,0 +1,7 @@
+import csv,math
+z=csv.writer(open("sensitivity.csv","w"))
+z.writerow(["omit","arm","n","p90","p94","p95","p96","p99","gt3","gt4","gt5"])
+for omit in "01234":
+ for v in "AB":
+  t=sorted(float(x["ms"]) for i in "1234" if i!=omit for x in csv.DictReader(open(f"hot/logs/12-{v}{i}.csv")) if x["n"]=="17625" and int(x["round"])>=16)
+  z.writerow([omit,v,len(t),*[t[math.ceil(p*len(t)/100)-1] for p in (90,94,95,96,99)],*[sum(x>p for x in t) for p in (3,4,5)]])

@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using S=WorldSpatial.V1.Membership.Delta.MembershipChangeStatus;
+
+internal static class Check {
+ static readonly WorldSession Owner=new WorldSession(7060,2);
+ static int checks;
+ static void Assert(bool b,string s){checks++;if(!b)throw new Exception(s);}
+ static void Index(){
+  var m=new CellMembershipIndex(Owner);
+  var model=new Dictionary<EntityHandle,HashSet<CellKey>>();
+  var h=new EntityHandle(Owner,int.MaxValue-1,5);
+  var next=new EntityHandle(Owner,h.Slot,6);
+  var other=new EntityHandle(Owner,4,1);
+  var a=new CellKey(IndexLayer.Fine,-1,int.MinValue);
+  var b=new CellKey(IndexLayer.Fine,0,int.MaxValue);
+  var c=new CellKey(IndexLayer.Coarse,a.X,a.Z);
+  var d=new CellKey(IndexLayer.Large,0,0);
+  var e=new CellKey(IndexLayer.Static,1,2);
+  var bad=new CellKey((IndexLayer)99,1,2);
+  var keys=new[]{a,b,c,d,e};
+  long version=0,adds=0,rems=0;
+  void Step(string name,EntityHandle x,S expected,bool clear,params CellKey[] targets){
+   int plus=0,minus=0;
+   if(expected==S.Applied||expected==S.Unchanged){
+    if(!model.TryGetValue(x,out var old))old=new HashSet<CellKey>();
+    var target=new HashSet<CellKey>(targets);
+    foreach(var q in target)if(!old.Contains(q))plus++;
+    foreach(var q in old)if(!target.Contains(q))minus++;
+    if(target.Count==0)model.Remove(x);else model[x]=target;
+    if(plus+minus>0)version++;
+    adds+=plus;rems+=minus;
+   }
+   var z=clear?m.ClearMembership(x):m.SetMembership(x,targets);
+   Assert(z.Status==expected&&z.AddedCount==plus&&z.RemovedCount==minus&&z.Version==version,name+" decision "+z);
+   Assert(m.Version==version&&m.BucketAdds==adds&&m.BucketRemoves==rems&&m.EntityCount==model.Count,name+" counters");
+   int buckets=0;
+   string mask="";
+   foreach(var q in keys){
+    var want=new HashSet<EntityHandle>();
+    foreach(var pair in model)if(pair.Value.Contains(q))want.Add(pair.Key);
+    var buf=new EntityHandle[3];
+    var r=m.ReadCell(q,buf);
+    Assert(r.Status==CellReadStatus.Complete&&r.Version==version&&r.Required==want.Count&&r.Written==want.Count,name+" bucket");
+    mask+=want.Count.ToString();
+    if(want.Count>0){
+     buckets++;
+     EntityHandle[] sentinel={other};
+     var shortRead=m.ReadCell(q,sentinel.AsSpan(0,want.Count-1));
+     Assert(shortRead.Status==CellReadStatus.InsufficientCapacity&&shortRead.Written==0&&shortRead.Required==want.Count&&sentinel[0]==other,name+" short");
+    }
+    for(int i=0;i<r.Written;i++)Assert(want.Remove(buf[i]),name+" wrong generation");
+   }
+   Assert(m.BucketCount==buckets,name+" bucket count");
+   Console.WriteLine($"index,{name},{z.Status},{version},{plus},{minus},{adds},{rems},{mask},{m.EntityCount},{m.BucketVisits}");
+  }
+  Step("other",other,S.Applied,false,b);
+  Step("one",h,S.Applied,false,a);
+  Step("same",h,S.Unchanged,false,a);
+  Step("bad-right",h,S.InvalidInput,false,a,bad);
+  Step("bad-left",h,S.InvalidInput,false,bad,a);
+  Step("duplicate-old",h,S.InvalidInput,false,a,a);
+  Step("duplicate-new",h,S.InvalidInput,false,b,b);
+  Step("foreign",new EntityHandle(new WorldSession(7060,3),h.Slot,5),S.InvalidHandle,false,a,b);
+  Step("new-while-live",next,S.Conflict,false,a,b);
+  Step("unchanged-after-fail",h,S.Unchanged,false,a);
+  Step("retain-left",h,S.Applied,false,a,b);
+  Step("reverse",h,S.Unchanged,false,b,a);
+  Step("shrink",h,S.Applied,false,a);
+  Step("retain-right",h,S.Applied,false,b,a);
+  Step("shrink-other",h,S.Applied,false,b);
+  Step("cross",h,S.Applied,false,a);
+  Step("same-xz-different-layer",h,S.Applied,false,c,a);
+  Step("reduce",h,S.Applied,false,c);
+  Step("disjoint",h,S.Applied,false,b,d);
+  Step("multi",h,S.Applied,false,a,b,c,d,e);
+  Step("back",h,S.Applied,false,e);
+  Step("static-and-large",h,S.Applied,false,e,d);
+  Step("remove",h,S.Applied,true);
+  Step("reborn",next,S.Applied,false,a);
+  Step("stale-apply",h,S.StaleGeneration,false,a,b);
+  Step("stale-remove",h,S.StaleGeneration,true);
+  Step("retry",next,S.Applied,false,b,a);
+  Step("empty",next,S.Applied,false);
+  Step("other-still-present",other,S.Unchanged,false,b);
+  Step("last",other,S.Applied,true);
+  Assert(m.ReadCell(bad,Span<EntityHandle>.Empty).Status==CellReadStatus.InvalidCell,"bad layer");
+ }
+ static ViewRect Rect(int x,int z)=>new ViewRect(x*8,z*8,x*8+7.999,z*8+7.999);
+ static ViewSpec View(int x)=>new ViewSpec(Rect(x,0),Rect(x,50));
+ static void Public(){
+  using var w=new PublicAoiWorld(Owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=128,CellWidth=8,PredictionEnabled=true});
+  var l=w.RegisterObserver(View(0));var r=w.RegisterObserver(View(1));
+  var changes=new List<(ObserverHandle o,long v,ZoneChange z)>();
+  w.Changed+=(o,v,zs)=>{foreach(var z in zs)changes.Add((o,v,z));};
+  var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+  var sphere=new ShapeConfig(ShapeKind.Sphere,default,default,.5,0);
+  var a=w.Create(101,new Position(4,0,4),box);var b=w.Create(102,new Position(12,0,4),sphere);
+  Assert(w.Tick(0)==TickStatus.Published&&w.GetState(l,a)==Zone.Visible&&w.GetState(r,b)==Zone.Visible,"initial");
+  changes.Clear();
+  long rc=w.RecheckCount,rb=w.RebuildCount;
+  Assert(w.SetPosition(a,new Position(8,0,4))==WriteStatus.Queued&&w.SetPosition(b,new Position(8,0,4))==WriteStatus.Queued,"boundary writes");
+  Assert(changes.Count==0&&w.GetState(r,a)==Zone.Hidden&&w.GetState(l,b)==Zone.Hidden,"old visibility");
+  Assert(w.Tick(1)==TickStatus.Published&&w.RecheckCount>rc&&w.RebuildCount>rb,"mixed recheck");
+  foreach(var x in new[]{a,b}){
+   Assert(w.TryGetPublishedEntity(x,out var st)&&st.RegisteredCells.Length==2,"two cells");
+   Assert(w.GetState(l,x)==Zone.Visible&&w.GetState(r,x)==Zone.Visible,"both visible");
+  }
+  Assert(changes.Count==2&&changes.Exists(t=>t.o==r&&t.z.Entity==a&&t.z.New==Zone.Visible)&&changes.Exists(t=>t.o==l&&t.z.Entity==b&&t.z.New==Zone.Visible),"net entries");
+  Assert(w.Tick(2)==TickStatus.Unchanged&&changes.Count==2,"no repeats");
+  Assert(w.Remove(a)==WriteStatus.Queued&&w.Tick(3)==TickStatus.Published&&changes.Count==4,"two exits");
+  Assert(w.GetState(l,a)==Zone.NotFound&&w.GetState(r,a)==Zone.NotFound&&w.GetState(r,b)==Zone.Visible,"removed");
+  var n=w.Create(101,new Position(8,0,4),box);
+  Assert(n.Slot==a.Slot&&n.Generation>a.Generation&&w.Tick(4)==TickStatus.Published,"reborn");
+  Assert(w.Remove(a)==WriteStatus.InvalidHandle&&w.SetPosition(a,new Position(5,0,4))==WriteStatus.InvalidHandle,"reject stale");
+  Assert(changes.Count==6&&changes[4].z.Entity==n&&changes[5].z.Entity==n&&w.GetState(l,n)==Zone.Visible&&w.GetState(r,n)==Zone.Visible,"new entries");
+  foreach(var t in changes)Console.WriteLine($"event,{t.o.Slot},{t.v},{t.z.Entity.Slot},{t.z.Entity.Generation},{t.z.Old},{t.z.New}");
+  Console.WriteLine($"world,{w.PublishedVersion},{w.RecheckCount-rc},{w.RebuildCount-rb},{changes.Count}");
+ }
+ static void Main(){Index();Public();Console.WriteLine($"PASS checks={checks}");}
+}

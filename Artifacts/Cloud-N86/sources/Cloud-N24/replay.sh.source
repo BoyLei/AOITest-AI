@@ -1,0 +1,12 @@
+set -eu
+# Run in a new directory with src checked out at the recorded baseline.
+mkdir -p logs
+export MSBUILDDISABLENODEREUSE=1
+gcc -O2 -shared -fPIC probe.c -o libprobe.so
+bash reference/build.sh
+bash start.sh
+sed -i "s|../n20/mk.py|reference/mk20.py|" mk.py
+bash clean.sh
+bash erun.sh
+python3 result.py
+bash size.sh

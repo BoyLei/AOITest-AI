@@ -1,0 +1,25 @@
+--- ../n28/src/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs	2026-12-25 04:59:58.000000000 +0000
++++ src/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs	2026-12-25 07:23:10.930524887 +0000
+@@ -657,10 +657,22 @@
+         private void Touch(EntityHandle handle, in EntitySnapshot previous)
+         {
+             EnsureSnapshotWritable();
++#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++            // 只向独立前像表借槽。已存在时保留最早前像，包括同批创建的缺失标记。
++            {
++                ref BackupEntry entry = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(backup, handle, out bool exists);
++                if (exists)
++                {
++                    return;
++                }
++                entry = new BackupEntry(true, previous);
++            }
++#else
+             if (!backup.TryAdd(handle, new BackupEntry(true, previous)))
+             {
+                 return;
+             }
++#endif
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Journal.PoseBackup", 1);
+ #endif

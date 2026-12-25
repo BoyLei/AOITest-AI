@@ -1,0 +1,65 @@
+import csv,json,math,hashlib,uuid,statistics as st
+from pathlib import Path as P
+from collections import defaultdict
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def verify(k):
+ assert P('logs/'+k+'.exit').read_text().strip()=='0',k
+ d={}
+ for r in csv.reader(open('logs/'+k)):
+  if r[0]!='load':continue
+  _,ctx,n,mid,h,p=r
+  assert ctx=='Default' and uuid.UUID(mid).int and n not in d and P(p)==(P('.' if n=='Trace' else k[0])/(n+'.dll')).resolve() and sha(p).upper()==h,(k,r)
+  d[n]=(mid,h)
+ assert 'WorldSpatial.A07' in d and 'WorldSpatial.A06' in d
+ return d
+def check(key):
+ a,b=verify('U'+key),verify('B'+key)
+ assert a.keys()==b.keys() and [k for k in a if a[k]!=b[k]]==['WorldSpatial.A07']
+ print('binding',key,len(a),a['WorldSpatial.A07'][1][:12],b['WorldSpatial.A07'][1][:12])
+def rows(key):return list(csv.DictReader(open('raw/'+key+'.csv')))
+def biz(row):return {k:v for k,v in row.items() if k not in 'ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia durationTicks allocatedBytes'.split()}
+g=defaultdict(list);out=csv.writer(open('paired.csv','w'));out.writerow('name key U_ms B_ms U_B B_B'.split())
+def add(n,k,t,u):
+ out.writerow([n,k,*t,*u]);g[n].append((*t,*u))
+hz=json.load(open('raw/Uobs0/round-0-F1/receipt.json'))['stopwatchFrequency']
+for key in ['Local','Cross','Steady']:
+ check(key)
+ x,y=rows('U'+key),rows('B'+key)
+ assert len(x)=={'Local':23,'Cross':7,'Steady':160}[key] and list(map(biz,x))==list(map(biz,y))
+ for a,b in zip(x,y):
+  if key=='Local':
+   if int(a['frame'])>=0:
+    for z in ['ms','cpu']:add('Local_'+z,a['frame'],[float(r[z]) for r in [a,b]],[int(r['bytes']) for r in [a,b]])
+   continue
+  if key=='Cross':
+   assert int(a['actual'])==17625 and int(a['hz'])==hz
+   if int(a['round'])<3:continue
+   n='Cross'
+  else:
+   if int(a['frame'])<=20:continue
+   n=['Straight','Reverse'][int(a['mode'])]
+  add(n,a.get('round',a.get('frame')),[int(t['total'])*1e3/hz for t in [a,b]],[int(t['alloc']) for t in [a,b]])
+for key in ['obs0','obs3']:
+ check(key)
+ for rid in ['warmup-0-F1','round-0-F1']:
+  records=[]
+  for arm in 'UB':
+   d=P('raw')/(arm+key)/rid;r=json.loads((d/'receipt.json').read_text())
+   assert r['stopwatchFrequency']==hz and r['seed']==20261224 and r['status']=='Completed' and r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9' and r['arm']=='F1' and r['entityCount']==17689 and r['traceSha256']==sha(d/'trace.jsonl')
+   records.append([json.loads(line) for line in (d/'trace.jsonl').read_text().splitlines()])
+  x,y=records
+  assert len(x)==11 and list(map(biz,x))==list(map(biz,y))
+  for a,b in zip(x,y):
+   assert not a['firstDifference']
+   if rid.startswith('warm'):continue
+   n=a['segment'];labels=[n]
+   if n=='Normal':labels+=['Safety' if a['poseOnlyDelta']==17625 else 'Recheck']
+   for name in labels:add(name,key+'-'+str(a['tick']),[r['durationTicks']*1e3/hz for r in [a,b]],[r['allocatedBytes'] for r in [a,b]])
+for n,r in g.items():
+ print(n,len(r),sum(a>b for a,b,c,d in r),'B faster')
+ for i,t in enumerate(['U','B']):
+  xs=sorted(s[i] for s in r);print(t,tuple(round(x,5) for x in [st.mean(xs),xs[math.ceil(.95*len(xs))-1],max(xs),st.mean(s[i+2] for s in r)]))
+for k in ['Edge','Notice']:
+ check(k)
+ a,b=(P('raw/'+x+k+'.csv').read_text() for x in 'UB')
+ assert a==b and 'PASS' in a;print(k,a.splitlines()[-1])

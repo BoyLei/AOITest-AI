@@ -1,0 +1,2 @@
+source config
+for k in Ua Ba Bb Ub;do run $k Local perf;done

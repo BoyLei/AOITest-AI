@@ -1,0 +1,26 @@
+from pathlib import Path
+import sys,hashlib,json
+for a in 'UB':
+ rel='Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs'
+ p=Path(a+'src')/rel
+ b=p.read_bytes()
+ if a=='U':assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==json.load(open('../n47/source.json'))['files'][rel]['sha']
+ assert hashlib.sha256(b).hexdigest()==Path('../n49/source.sha').read_text().splitlines()[a=='B'].split()[0]
+ s=p.read_text()
+ def before(x,y):
+  global s
+  assert s.count(x)==1,x
+  s=s.replace(x,y+'\n            '+x)
+ before('internal bool ClosedWrite;', 'internal static long[] Times50=new long[10]; static void Stamp50(int n)=>Times50[n]=System.Diagnostics.Stopwatch.GetTimestamp();')
+ before('ReserveForRegistrations(acceptedCreateCount);','Stamp50(0);')
+ before('dueBook.AdvanceTo(nowTick);','Stamp50(1);')
+ before('if (!ApplyEntityOperations(', 'Stamp50(2);')
+ lst='publicDueItems' if a=='B' else 'dueItems'
+ before('DrainDueInto('+lst+');','Times50[8]='+lst+'.Capacity; Stamp50(3);')
+ before('if (!ProcessDueItems(', 'Stamp50(4); Times50[9]='+lst+'.Capacity;')
+ tail=s.index('private bool ProcessDueItems(')
+ n=s.index('List<CellDelta> batchChanges',tail)
+ s=s[:n]+'Stamp50(5); '+s[n:]
+ before('bool observerChanged = observerBatch','Stamp50(6);')
+ before('return new PublicBatchTickResult(true,','Stamp50(7);')
+ p.write_text(s)

@@ -1,0 +1,17 @@
+from pathlib import Path
+import csv,json,statistics,math,collections
+w=csv.writer(open('pose.csv','w'))
+w.writerow('side arm input pose samples recheck rebuild frames mean_ms p95_ms max_ms mean_bytes'.split())
+for side in ['before','after']:
+ for arm in ['F0','F1']:
+  d=collections.defaultdict(list)
+  for file in Path(side+'/raw').glob('p01-move100-*/round-*-'+arm+'/trace.jsonl'):
+   hz=json.loads(file.with_name('receipt.json').read_text())['stopwatchFrequency']
+   for line in file.read_text().splitlines():
+    f=json.loads(line)
+    if f['segment']=='Normal':
+     d[tuple(f[k] for k in 'inputSetPosition poseOnlyDelta recheckSamplesDelta recheckCountDelta rebuildCountDelta'.split())].append((1000*f['durationTicks']/hz,f['allocatedBytes']))
+  assert sum(map(len,d.values()))==192
+  for k,v in sorted(d.items()):
+   t,b=zip(*v)
+   w.writerow([side,arm,*k,len(t),statistics.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t),statistics.mean(b)])

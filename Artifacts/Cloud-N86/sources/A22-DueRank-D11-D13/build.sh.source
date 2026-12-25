@@ -1,0 +1,10 @@
+set -eu
+for n in 11 12;do
+ w=d$n/Experiments/AOI/WorldSpatialV1
+ m=$w/Deadline/Providers
+ if [ "$n" = 12 ];then m=$w/Deadline/EntityDue;fi
+ git -C d$n diff --check
+ git -C d$n diff >logs/d$n.patch
+ dotnet build "$m/SelfTest/SelfTest.csproj" -c Release -p:Optimize=true -p:UseSharedCompilation=false --disable-build-servers -m:1 --configfile "$w/Benchmarks/Cloud/NuGet.Config" >logs/d$n.build
+ dotnet "$m/SelfTest/bin/Release/net10.0/SelfTest.dll" >logs/d$n.self 2>&1
+done

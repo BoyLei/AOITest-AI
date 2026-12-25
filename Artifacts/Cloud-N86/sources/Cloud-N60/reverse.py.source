@@ -1,0 +1,11 @@
+from verify import *
+import json
+pair('Urev','Brev')
+def trace(k):
+ r=[json.loads(l) for l in open('raw/'+k+'/round-0-F1/trace.jsonl')]
+ for seg in ['Normal','Due']:
+  z=[v for v in r if v['segment']==seg];t=[v['durationTicks']/1e6 for v in z]
+  print(k,seg,round(st.mean(t),4),round(max(t),4),st.mean(v['allocatedBytes'] for v in z))
+ return [{c:v for c,v in f.items() if c not in ['durationTicks','allocatedBytes']} for f in r]
+assert trace('Urev')==trace('Brev')==trace('Uobs')==trace('Bobs')
+print('PASS')

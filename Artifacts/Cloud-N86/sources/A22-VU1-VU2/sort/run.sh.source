@@ -1,0 +1,17 @@
+set -eu
+m=vu2/Experiments/AOI/WorldSpatialV1/Observers/Subscriptions
+cp -r qsbinC sortbin
+cp "$m/bin/Release/net10.0/WorldSpatial.A13.dll" sortbin/
+for v in qsbinC sortbin;do (cd $v; sha256sum *.dll) >sort/$v.sha;done
+diff sort/qsbinC.sha sort/sortbin.sha >sort/dll.diff || test $? = 1
+test $(grep -c '^>' sort/dll.diff) = 1
+grep -q 'WorldSpatial.A13.dll' sort/dll.diff
+for v in AD1 BD1 BD2 AD2 AU1 BU1 BU2 AU2;do
+ dir=qsbinC
+ if [ "${v:0:1}" = B ];then dir=sortbin;fi
+ dotnet "$dir/Probe.dll" "${v:1:1}" >sort/$v.csv 2>sort/$v.err &
+ pid=$!
+ echo "$v $pid"
+ wait $pid
+ echo "$v exit 0"
+done

@@ -1,0 +1,39 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Reflection;
+static void Must(bool ok,string msg){if(!ok)throw new Exception(msg);}
+const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+object Field(object obj,string name)=>obj.GetType().GetField(name,f).GetValue(obj);
+using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=17769,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+const int n=17625;
+Position P(int i,double dx)=>new Position(4.5+8*(i%133)+dx,0,4.5+8*(i/133));
+var h=Enumerable.Range(0,17689).Select(i=>w.Create(i+1,P(i,0),shape)).ToArray();
+Must(w.Tick(0)==TickStatus.Published,"seed");
+for(int i=0;i<n;i++)Must(w.SetMotion(h[i],new MotionPlan(new Position(.05,0,.03),80,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"motion");
+Must(w.Tick(20)==TickStatus.Published&&w.Tick(80)==TickStatus.Published,"expire");
+var b=Field(Field(w,"host"),"backend");
+var journal=(System.Collections.IDictionary)Field(b,"regionBefore");
+int taken=0;
+b.GetType().GetProperty("AfterRegionWrite",f).SetValue(b,(Action<string>)(point=>{
+ if(point!="invalidate"||journal.Count!=n)return;
+ taken++;
+ var a=(int[])Field(journal,"_buckets");
+ var keys=journal.Keys.Cast<EntityHandle>().ToArray();Must(keys.SequenceEqual(h.Take(n)),"keys");
+ Console.WriteLine($"actual n={n} capacity={a.Length} occupied={a.Count(x=>x!=0)}");
+ foreach(var style in new[]{"original","slotgen"}){
+ var bins=new int[a.Length];long visits=0;
+ foreach(var k in keys){uint v=style=="original"?(uint)k.GetHashCode():unchecked((uint)k.Slot+(uint)k.Generation*2654435761u);
+ visits+=bins[v%(uint)a.Length]++;}
+ Console.WriteLine($"{style} occupied={bins.Count(x=>x!=0)} chainMax={bins.Max()} priorEntries={visits}");
+ }
+}));
+for(int i=0;i<n;i++)Must(w.SetPosition(h[i],P(i,.001))==WriteStatus.Queued,"queue");
+Must(w.Tick(100)==TickStatus.Published&&taken==1,"sample");

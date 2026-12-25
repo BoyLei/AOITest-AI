@@ -1,0 +1,60 @@
+from pathlib import Path
+import csv,hashlib,statistics as st,math,zipfile,json,subprocess
+for name,r in json.load(open('source.json'))['files'].items():
+ assert subprocess.check_output(['git','hash-object','../n44/src/'+name],text=True).strip()==r['local']==r['sha']
+print('source matches',len(json.load(open('source.json'))['files']))
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def fmt(a):return ' '.join('%.4f'%v for v in (st.mean(a),st.median(a),sorted(a)[math.ceil(.95*len(a))-1],max(a)))
+out=[]
+for n,expected in [(45,'f83e8fa1e83b6baf239138c4fc07c1f4aa25e97422f657b40d13af8f0d99586a'),(46,'17671ae745ed3b046676edad805aad169f68a0e2842e9c9770e36385ac2d05c9')]:
+ archive=Path('../../Cloud-N%d.zip'%n)
+ assert sha(archive)==expected
+ z=zipfile.ZipFile(archive)
+ def get(p):
+  b=z.read(p)
+  assert (Path('../n%d'%n)/p).read_bytes()==b
+  return b.decode().splitlines()
+ print(n,expected)
+ for tag in (['UAB','UBA','DAB','DBA'] if n==45 else ['DAB']):
+  logs=get('raw/'+tag+'.log'); rows=list(csv.DictReader(get('raw/'+tag+'.csv')))
+  mods={};ms={}
+  for line in logs:
+   if line.startswith('DLL,'):
+    if n==45:
+     _,arm,m,p,h=line.split(',');dir=Path('../n45',tag[0],arm,'frames').resolve();mid=''
+    else:
+     _,arm,m,mid,h,p=line.split(',');dir=Path('../n46',arm,'frames').resolve()
+    p=Path(p)
+    assert dir==p.parent and sha(p)==h.lower()
+    if (n==45 and tag[0]=='U' and arm=='Thin') or (n==46 and arm=='U'):
+     assert sha(Path('../n44/Thin/frames',p.name))==h.lower()
+    mods[m,arm,p.name]=(mid,h)
+   if line.startswith('M,'):
+    _,a,m,j,k,t,*v=line.split(',')
+    ms[a,m,j,k,t]=list(map(int,v))
+  assert len(mods)==(12 if n==45 else 126)
+  for m in set(r['mode'] for r in rows):
+   for x in (['12','24'] if n==45 else ['08','10','24']):
+    a,b=('Base','Thin') if n==45 else ('U','D')
+    u,v=[mods[m,arm,'WorldSpatial.A'+x+'.dll'] for arm in (a,b)]
+    assert u[1]!=v[1] and (n==45 or u[0]!=v[0])
+  print(tag,logs[0],len(mods),'identity checks',len(rows),'rows')
+  for r in rows:
+   if (n==45 and r['arm']!='Thin') or (n==46 and r['arm']!='D') or tag[0]!='D' or int(r['round'])<0:continue
+   m=r['mode'];j=r['round'];k=r['bucket'];t=r['tick']
+   v=ms[r['arm'],m,j,k,t];cnt=int(r['expected'])
+   assert int(r['due'])==cnt==int(r['rechecks'])==int(r['predictions'])==int(r['registrations']) and int(r['issued'])==(cnt if m=='renew' else 0) and r['rebuilds']=='0' and r['status']=='Published'
+   if n==45:assert v[13:16]==[cnt,0,cnt]
+   if n==46:assert v[100:109]==[cnt,cnt,0,0,0,1,0,cnt,cnt] and v[109:114]==([0,cnt,0,cnt,0] if m=='renew' else [cnt,0,cnt,0,cnt])
+   loop=v[5 if n==45 else 90]/1e6
+   tick=float(r['ms']);other=tick-loop;allow=5-other
+   out.append(dict(n=n,tag=tag,mode=m,j=j,k=k,t=t,cnt=cnt,tick=tick,thread=float(r['cpu_ms']),gc=float(r['pause_ms']),loop=loop,other=other,allowed_ms=allow,allowed_ns=allow*1e6/cnt,ns=loop*1e6/cnt,tail=v[6 if n==45 else 91]/1e6,publish=v[7 if n==45 else 92]/1e6))
+with open('frames.csv','w') as f:
+ w=csv.DictWriter(f,fieldnames=out[0].keys());w.writeheader();w.writerows(out)
+for n,m in [(45,'sync'),(45,'spread'),(46,'sync'),(46,'spread'),(46,'renew')]:
+ a=[r for r in out if r['mode']==m and r['n']==n]
+ print(n,m,'frames',len(a),'tickets',sum(x['cnt'] for x in a),'other>5',sum(x['other']>5 for x in a),'loop>5',sum(x['loop']>5 for x in a))
+ for key in ['tick','loop','other','allowed_ns','ns']:print(key,fmt([r[key] for r in a]))
+ for label in ('tick','loop'):
+  r=max(a,key=lambda x:x[label])
+  print('max',label,r['tag'],r['j'],r['k'],*[round(r[k],4) for k in ['tick','loop','other','tail','publish','gc']])

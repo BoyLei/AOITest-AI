@@ -1,0 +1,9 @@
+set -eu
+bash sort/build.sh >sort/stdout 2>sort/stderr || { test "$(tail -1 sort/style.log)" = "Owned C# files: 60; violations: 4"; cmp vu/style.log sort/style.log; }
+grep -q 'PASS A13' sort/self.log
+cp vu2/Experiments/AOI/WorldSpatialV1/Observers/Subscriptions/bin/Release/net10.0/WorldSpatial.A13.dll sort/il/bin/Release/net10.0/
+dotnet sort/il/bin/Release/net10.0/Probe.dll >sort/new-il.log
+if grep -q 'box ' sort/new-il.log; then exit 1;fi
+bash sort/run.sh >sort/run.log 2>sort/run.err
+echo 0 >sort/run.exit
+python3 sort/stats.py

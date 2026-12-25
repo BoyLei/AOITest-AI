@@ -1,0 +1,16 @@
+from pathlib import Path
+d=Path('src/Experiments/AOI/WorldSpatialV1')
+def edit(f,path,spans,pre,post):
+ for i,x,y in spans:
+  pre[x]=pre.get(x,'')+f'Cost.A({i});'
+  post[y]=f'Cost.Z({i});'+post.get(y,'')
+ with (d/path).open('w') as o:
+  if f!='base':print('using Cost=WorldSpatial.V1.Membership.Delta.Cost;',file=o)
+  for n,l in enumerate(open(f),1):
+   if n in pre:print(pre[n],file=o)
+   print(l,end='',file=o)
+   if n in post:print(post[n],file=o)
+  if f=='base':print(open('meter.cs').read(),file=o)
+edit('base','Membership/Delta/CellMembershipIndex.cs',[(0,192,199),(1,200,200),(2,207,210),(3,211,211),(4,375,375),(5,379,383),(6,398,399),(7,419,427),(8,428,432),(9,239,270),(10,271,274)],{192:'Cost.H(11);',204:'Cost.H(12);',207:'if(targetCells.Length==1 && oldCells?.Count==1) Cost.H(13);',421:'Cost.H(14);',219:'Cost.H(15,addedCount);Cost.H(16,removedCount);'}, {})
+edit('host','Integration/Deadline/DeadlineAoiHost.cs',[(36,1351,1352),(37,1105,1114)],{1110:'Cost.H(38);',1370:'Cost.H(39);',1374:'Cost.H(40);'}, {})
+edit('layer','Integration/Deadline/DeadlineLayerPrecision.cs',[(41,543,543),(42,553,560)],{561:'Cost.A(43);Cost.offset=18;'},{561:'Cost.offset=0;Cost.Z(43);'})

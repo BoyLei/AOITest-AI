@@ -1,0 +1,76 @@
+using System;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+class Driver{
+ [DllImport("libc",EntryPoint="clock_gettime")]static extern int Clock(int id,out Timespec t);
+ [StructLayout(LayoutKind.Sequential)]struct Timespec{public long S,N;}
+ static long Cpu(){Check(Clock(3,out var t)==0);return t.S*1000000000+t.N;}
+ static void Check(bool ok,[System.Runtime.CompilerServices.CallerLineNumber]int line=0){if(!ok)throw new Exception($"check failed {line}");}
+ static void Main(string[] args){
+  var seen=new HashSet<Guid>();var hashes=new HashSet<string>();
+  foreach(string file in Directory.GetFiles("list","*.dll")){
+   string path=Path.GetFullPath(file);var asm=AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+   string name=asm.GetName().Name;string sha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+   Check(asm.Location==path&&AssemblyLoadContext.GetLoadContext(asm)==AssemblyLoadContext.Default);
+   if(name.StartsWith("WorldSpatial"))Check(sha==Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("../n44/Thin/frames/"+name+".dll"))));
+   if(name=="Fresh"||name=="Reuse")Check(seen.Add(asm.ManifestModule.ModuleVersionId)&&hashes.Add(sha));
+   Console.Error.WriteLine($"DLL,Default,{path},{asm.ManifestModule.ModuleVersionId},{sha}");
+  }
+  Check(seen.Count==2);
+  Console.Error.WriteLine($"pid={Environment.ProcessId} ticketBytes={System.Runtime.CompilerServices.Unsafe.SizeOf<EntityDue>()} ref={System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<EntityDue>()}");
+  Console.WriteLine("mode,round,arm,count,wall,cpu,bytes,g0,pause,capacity");
+  foreach(string mode in args[1].Split(',')){
+   var owner=new WorldSession(23,1);
+   const int n=17625;
+   var flags=BindingFlags.NonPublic|BindingFlags.Instance;
+   using var x=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+144});
+   using var y=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+144});
+   var books=new EntityDueBook[2];var consume=new Func<EntityDue,bool>[2];var drain=new Action<List<EntityDue>>[2];var arms=new IListArm[]{new Fresh(),new Reuse()};
+   for(int a=0;a<2;a++){
+    var host=typeof(PublicAoiWorld).GetField("host",flags).GetValue(a==0?x:y);
+    var book=books[a]=(EntityDueBook)host.GetType().GetField("dueBook",flags).GetValue(host);
+    drain[a]=host.GetType().GetMethod("DrainDueInto",flags).CreateDelegate<Action<List<EntityDue>>>(host);
+    consume[a]=book.GetType().GetMethod("TryConsumePendingDue",flags).CreateDelegate<Func<EntityDue,bool>>(book);
+    Check(arms[a].GetType().Assembly.GetName().Name==(a==0?"Fresh":"Reuse"));
+   }
+   var output=new List<EntityDue>[2];long seq=0;
+   for(int j=-8;j<32;j++){
+    long t=100+j*2;
+    int count=mode=="sync"?n:mode=="spread"?4407:mode=="alternating"&&j%2==0?n:0;
+    for(int a=0;a<2;a++){
+     for(int i=0;i<count;i++){
+      long due=t;
+      Check(books[a].Arm(new EntityHandle(owner,i,1),j+10,due).Status==DueUpdateStatus.Scheduled);
+     }
+     books[a].AdvanceTo(t);
+    }
+    void Time(int a){
+     int g=GC.CollectionCount(0);long pause=GC.GetTotalPauseDuration().Ticks;
+     long bytes=GC.GetAllocatedBytesForCurrentThread(),cpu=Cpu(),start=Stopwatch.GetTimestamp();
+     var list=arms[a].Drain(drain[a]);
+     long elapsed=Stopwatch.GetTimestamp()-start;cpu=Cpu()-cpu;bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+     int gc=GC.CollectionCount(0)-g;pause=GC.GetTotalPauseDuration().Ticks-pause;
+     output[a]=list;Check(list.Count==count);
+     Console.WriteLine($"{(count==0?"empty":mode)},{j},{(a==0?"A":"B")},{count},{elapsed*1000.0/Stopwatch.Frequency:R},{cpu/1e6:R},{bytes},{gc},{pause/1e4},{list.Capacity}");
+    }
+    int first=((j&1)==0)==(args[0]=="AB")?0:1;Time(first);Time(1-first);
+    for(int i=0;i<count;i++){
+     EntityDue z=output[0][i];
+     Check(z==output[1][i]&&z.Entity==new EntityHandle(owner,i,1)&&z.DueTick==t&&z.MotionRevision==j+10&&z.AppointmentRevision==++seq);
+     Check(consume[0](z)&&consume[1](z));
+    }
+   }
+  }
+  Console.Error.WriteLine("PASS");
+ }
+}

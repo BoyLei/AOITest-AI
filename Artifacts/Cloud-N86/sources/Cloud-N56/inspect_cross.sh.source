@@ -1,0 +1,39 @@
+set -eu
+source ../../bin/env
+d=4c443b67/Tools/WinInt59/Cross/bin/Release/net10.0
+cp -r "$d" inspect/cross
+python3 - <<'PY'
+from pathlib import Path
+s=Path('Tools/WinInt59/Cross/Cross.cs').read_text()
+anchor='long mid=w.ProcessedDueCount-before-early;'
+assert s.count(anchor)==1
+Path('inspect/turn.cs').write_text(s.replace(anchor,anchor+"""
+  {
+   const System.Reflection.BindingFlags bf=System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+   object h=w.GetType().GetField("host",bf).GetValue(w);
+   object pub=h.GetType().GetField("publication",bf).GetValue(h);
+   var net=(WorldSpatial.V1.Ports.CellDelta[])pub.GetType().GetProperty("LastPublishedChanges").GetValue(pub);
+   int adds=0;
+   var uniq=new System.Collections.Generic.HashSet<WorldSpatial.V1.Ports.CellKey>();
+   foreach(var item in net){ if(item.Added)adds++;uniq.Add(item.Cell); }
+   Console.Error.WriteLine($"NET,160,{net.Length},{adds},{uniq.Count},{System.Runtime.CompilerServices.Unsafe.SizeOf<WorldSpatial.V1.Ports.CellDelta>()}");
+  }"""))
+PY
+diff -u Tools/WinInt59/Cross/Cross.cs inspect/turn.cs >inspect/turn.diff || test $? = 1
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll "$d"/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:inspect/cross/Cross.dll "${refs[@]}" inspect/turn.cs
+DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet inspect/cross/Cross.dll 1 >inspect/cross.csv 2>inspect/cross.err
+python3 - <<'PY'
+import csv,hashlib,pathlib
+P=pathlib.Path
+def keys(p):
+ r=next(csv.DictReader(open(p)))
+ return [r[k] for k in 'round mode count cert reuse outside actual cell multi d200 early mid due digest version pose size hz'.split()]
+assert keys('inspect/cross.csv')==keys('logs/4c443b67/Cross.csv')
+def mods(p):
+ return {x[2]:x[4] for x in csv.reader(open(p)) if x[0]=='load'}
+a,b=mods('inspect/cross.err'),mods('logs/4c443b67/Cross.err')
+assert a.keys()==b.keys() and [k for k in a if a[k]!=b[k]]==['Cross']
+print('PASS',next(l for l in open('inspect/cross.err') if l.startswith('NET,')))
+PY

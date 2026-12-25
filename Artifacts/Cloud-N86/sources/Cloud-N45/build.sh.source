@@ -1,0 +1,11 @@
+set -eu
+w=Experiments/AOI/WorldSpatialV1
+python3 instrument.py
+for arm in Base Thin;do
+ for p in Deadline/EntityDue Integration/PublicFacade;do
+  q=$arm/$w/$p
+  dotnet build "$q" -m:1 -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >>logs/$arm.build || { tail -10 logs/$arm.build;exit 1; }
+  cp "$q"/bin/Release/net10.0/WorldSpatial.A{12,24}.dll D/$arm/frames/ 2>/dev/null||true
+ done
+ cmp "$arm/$w/Deadline/EntityDue/bin/Release/net10.0/WorldSpatial.A12.dll" D/$arm/frames/WorldSpatial.A12.dll
+done

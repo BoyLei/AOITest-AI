@@ -1,0 +1,19 @@
+s=open('base').read()
+a=s.index('        if (!CellDeltaRules.TryCollectSet')
+b=s.index('        int addedCount',a)
+print(s[:a]+'''        // 已排除同格。两个合法单元素集合的差量必为一删一增。
+        // 沿用后续反向桶、正向集合、撤销、版本和水位的原顺序。
+        if (targetCells.Length == 1 && oldCells is { Count: 1 } && CellDeltaRules.IsValidCell(targetCells[0]))
+        {
+            scratchRemoved.Clear();
+            scratchAdded.Clear();
+            foreach (CellKey previousCell in oldCells)
+            {
+                scratchRemoved.Add(previousCell);
+            }
+            scratchAdded.Add(targetCells[0]);
+        }
+        else
+        {
+'''+''.join('    '+l for l in s[a:b].splitlines(True))+'''        }
+'''+s[b:],end='')

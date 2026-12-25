@@ -1,0 +1,25 @@
+from pathlib import Path as P
+import csv,statistics as s,math
+out=csv.writer(open('point.csv','w'))
+out.writerow('mode process arm n wallMean wallMedian wallP95 wallMax cpuMean cpuMedian cpuP95 cpuMax bytes wallWins cpuWins'.split())
+def stats(v):return [s.mean(v),s.median(v),sorted(v)[math.ceil(.95*len(v))-1],max(v)]
+for mode in ['edge','interior','shuffle']:
+ allpairs=[]
+ for run in ['UB','BU','all']:
+  if run!='all':
+   err=P('local/'+run+'.err').read_text()
+   assert err.count('collision pass')==2 and err.count('pass ')==2
+   r=list(csv.reader(open('local/'+run+'.csv')))[1:]
+   assert len(r)==192
+   rows=[t for t in r if t[1]==mode and int(t[2])>=8]
+   pairs=[]
+   for i in range(0,len(rows),2):
+    u,b=sorted(rows[i:i+2],key=lambda x:x[0]!='U')
+    assert u[0]=='U' and b[0]=='B' and u[1:4]==b[1:4] and u[7]==b[7]
+    pairs.append((u,b))
+   assert len(pairs)==24
+   allpairs.extend(pairs)
+  else:pairs=allpairs
+  for k,arm in enumerate(['U','B','delta']):
+   def v(i):return [float(x[k][i]) if k<2 else float(x[1][i])-float(x[0][i]) for x in pairs]
+   out.writerow([mode,run,arm,len(pairs),*[round(z,6) for z in stats(v(4))+stats(v(5))+[s.mean(v(6))]],*[sum(float(b[i])<float(u[i]) for u,b in pairs) for i in (4,5)]])

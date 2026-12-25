@@ -1,0 +1,10 @@
+set -eu
+ulimit -c 0
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Size.dll "${refs[@]}" Size.cs
+for a in U B;do cp Size.dll $a/frames/;done
+for m in high low ten all;do for a in U B;do
+ DOTNET_STARTUP_HOOKS="$PWD/Hook.dll" dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json $a/frames/Size.dll $m >logs/$a.$m 2>logs/$a.$m.paths
+ cat logs/$a.$m
+done;done

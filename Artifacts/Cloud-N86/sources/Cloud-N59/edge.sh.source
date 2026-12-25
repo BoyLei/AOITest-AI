@@ -1,0 +1,18 @@
+set -euo pipefail
+source ../../bin/env
+exec 9>../../a22.lock
+flock -n 9
+ulimit -c 0
+refs=()
+for p in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/WorldSpatial*.dll;do refs+=("-r:$p");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Notice.dll "${refs[@]}" Sparse.cs Notice.cs
+for a in B U;do cp Notice.dll $a/;done
+for name in Edge Notice;do
+ for a in B U;do
+  k=$a$name
+  code=0
+  DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet exec --runtimeconfig "$a/Cross.runtimeconfig.json" "$a/$name.dll" >raw/$k.csv 2>logs/$k || code=$?
+  echo $code >logs/$k.exit
+  echo "$k $code"
+ done
+done

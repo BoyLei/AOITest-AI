@@ -1,0 +1,8 @@
+set -eu
+python3 sparse.py
+dotnet build S24 -c Release -p:Optimize=true -p:GenerateDependencyFile=false -p:UseSharedCompilation=false -m:1 --disable-build-servers --configfile ../r8abc/C/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >S24.log
+cp S24/bin/Release/net10.0/WorldSpatial.A24.dll S/
+(cd S;sha256sum *.dll)>S.sha
+diff ../r8abc/C/dll.sha256 S.sha >S.diff || test $? = 1
+test "$(grep -c '^>' S.diff)" = 1
+python3 sample.py

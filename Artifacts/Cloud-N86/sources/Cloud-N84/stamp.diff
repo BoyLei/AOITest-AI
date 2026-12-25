@@ -1,0 +1,20 @@
+--- ../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs	2026-12-25 10:40:20.648734052 +0000
++++ Driver.cs	2026-12-25 15:22:16.930175792 +0000
+@@ -289,7 +289,9 @@
+                         }
+                     }
+ 
++                    long beforeTick = Stopwatch.GetTimestamp();
+                     TickStatus tickStatus = world.Tick(plan.Tick);
++                    long afterTick = Stopwatch.GetTimestamp();
+                     operationDigest = A22Canon.FnvAdd(operationDigest, (long)tickStatus);
+                     int queryVisibleCalls = 0;
+                     int queryVisibleWritten = 0;
+@@ -334,6 +336,7 @@
+                     long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                     long end = Stopwatch.GetTimestamp();
+                     long durationTicks = end - start;
++                    Console.Error.WriteLine($"split,{runId},{plan.Tick},{beforeTick-start},{afterTick-beforeTick},{end-afterTick}");
+ 
+                     sample.DurationTicks = durationTicks;
+                     sample.AllocatedBytes = allocatedAfter - allocatedBefore;

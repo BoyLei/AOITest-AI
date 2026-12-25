@@ -1,0 +1,29 @@
+import csv,sys,math,statistics as s
+from pathlib import Path
+def read(f):return list(csv.DictReader(open('raw/'+f+'.csv')))
+def metrics(v):return '/'.join('%.3f'%x for x in [s.mean(v),s.median(v),sorted(v)[math.ceil(.95*len(v))-1],max(v)])
+for which in sys.argv[1:]:
+ local=which.startswith('L')
+ pairs=[]
+ for r in 'AB':
+  a=read(which+r)
+  ab=[[t for t in a if t['arm'][-1]==k] for k in 'AB']
+  assert len(ab[0])==len(ab[1])
+  if local:
+   for rows,k in zip(ab,'AB'):
+    stage=read(which+r+'.'+k)
+    assert len(stage)==len(rows)
+    for x,y in zip(rows,stage):
+     assert x['due']==y['due'] and int(y['tracked'])==(17625 if k=='A' else 0)
+     x['loop']=int(y['loop_ns'])/1e6;x['last']=int(y['last_ns'])/1e6;x['local']=x['loop']+x['last']
+  for a,b in zip(*ab):
+   for k in list(a)[1:6]+list(a)[13:25]:assert a[k]==b[k],(k,a,b)
+   a['proc']=b['proc']=r
+   if int(a['round'])>=0:pairs.append((a,b))
+ print(which,len(pairs),'mean/median/P95/max')
+ for k in (['local','loop','last'] if local else [])+['ms','cpu_ms','bytes']:
+  x,y=[[float(r[i][k]) for r in pairs] for i in (0,1)]
+  print(k,metrics(x),metrics(y),'wins',sum(b<a for a,b in zip(x,y)),'process mean difference',*[round(s.mean(float(b[k])-float(a[k]) for a,b in pairs if a['proc']==j),4) for j in 'AB'])
+ for i in [0,1]:
+  m=max((r[i] for r in pairs),key=lambda r:float(r['ms']))
+  print(i,'peak',m['proc'],m['round'],m['bucket'],m['ms'],m['cpu_ms'],'GCs',sum(int(r[i]['g0']) for r in pairs))

@@ -1,0 +1,35 @@
+from pathlib import Path
+import csv,math,statistics as s,hashlib
+def summary(xs):return '/'.join('%.5f'%x for x in [s.mean(xs),s.median(xs),sorted(xs)[math.ceil(len(xs)*.95)-1],max(xs)])
+for prefix in ['','L']:
+ d={}
+ for rev in ['AB','BA']:
+  log=Path('logs/'+prefix+rev+'.log').read_text().splitlines()
+  assert log[-1]=='PASS'
+  ids={}
+  for line in log:
+   if line.startswith('DLL,'):
+    _,ctx,path,mid,h=line.split(',')
+    p=Path(path)
+    assert ctx=='Default' and p.parent==Path('list' if prefix else 'binding').resolve()
+    assert hashlib.sha256(p.read_bytes()).hexdigest()==h.lower()
+    if p.name.startswith('WorldSpatial'):assert p.read_bytes()==(Path('../n44/Thin/frames')/p.name).read_bytes()
+    ids[p.stem]=mid,h
+  assert len(ids)==25
+  a,b=('Fresh','Reuse') if prefix else ('Scalar','Block')
+  assert all(x!=y for x,y in zip(ids[a],ids[b]))
+  print(prefix+rev,log[25],a,ids[a][0],b,ids[b][0])
+  rows=list(csv.DictReader(open('raw/'+prefix+rev+'.csv')))
+  assert len(rows)==(240 if prefix else 192)
+  for i in range(0,len(rows),2):
+   a,b=sorted(rows[i:i+2],key=lambda r:r['arm'])
+   assert a['arm']=='A' and b['arm']=='B' and a['mode']==b['mode'] and a['round']==b['round'] and a['count']==b['count']
+   if int(a['round'])>=0:d.setdefault(a['mode'],[]).append((a,b,rev))
+ for m,ds in d.items():
+  print(m,len(ds),'mean/median/P95/max')
+  for k in ['wall','cpu','bytes']:
+   a,b=[[float(row[i][k]) for row in ds] for i in [0,1]]
+   print(k,summary(a),summary(b),'wins',sum(x>y for x,y in zip(a,b)),'paired median',round(s.median(y-x for x,y in zip(a,b)),5),'mean delta each',*[round(s.mean(float(y[k])-float(x[k]) for x,y,z in ds if z==rev),5) for rev in ['AB','BA']])
+  for i in [0,1]:
+   r=max(ds,key=lambda row:float(row[i]['wall']))
+   print('peak',r[2],r[i]['arm'],r[i]['round'],r[i]['wall'],r[i]['pause'],'gc frames',sum(int(x[i]['g0'])>0 for x in ds),'capacity',r[i].get('capacity'))

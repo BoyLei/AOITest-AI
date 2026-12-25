@@ -1,0 +1,6 @@
+source ./env
+s=src/$w/Prediction/Safety
+python3 probe.py >$s/SafetyWindowBook.cs
+build $s probe
+cp -rT U D
+cp $s/bin/Release/net10.0/WorldSpatial.A10.dll D/

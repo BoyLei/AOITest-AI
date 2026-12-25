@@ -1,0 +1,5 @@
+set -eu
+test "$(cat verify.exit)" = 0
+(hostname;dotnet --info;grep 'model name' /proc/cpuinfo|head -1;cat /sys/fs/cgroup/cpu.{max,stat};ps -eo pid,comm,pcpu --sort=-pcpu|head -9)>machine
+python3 run.py
+cat /sys/fs/cgroup/cpu.stat >>machine

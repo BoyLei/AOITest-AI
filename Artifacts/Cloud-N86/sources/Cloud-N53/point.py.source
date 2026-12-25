@@ -1,0 +1,19 @@
+from pathlib import Path
+s=Path('Size.cs').read_text().split(' Check(w.Tick(80)')[0]+'''
+ var method=book.GetType().GetMethod("TryGetCurrentEntry",F);
+ typeof(Multi).GetMethod("Sample").MakeGenericMethod(method.GetParameters()[1].ParameterType.GetElementType()).Invoke(null,new object[]{method,book,h,k});
+ GC.KeepAlive(w);
+ }
+ delegate bool Lookup<T>(EntityHandle e,out T entry);
+ public static void Sample<T>(MethodInfo method,object book,EntityHandle[] h,int k){
+ var lookup=method.CreateDelegate<Lookup<T>>(book);
+ Console.Error.WriteLine($"pid={Environment.ProcessId} {method} size={System.Runtime.CompilerServices.Unsafe.SizeOf<T>()}");
+ for(int r=-12;r<24;r++){
+ int got=0;long b=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ for(int i=0;i<h.Length;i++)if(lookup(h[i],out _))got++;
+ var ms=Stopwatch.GetElapsedTime(t).TotalMilliseconds;long alloc=GC.GetAllocatedBytesForCurrentThread()-b;Check(got==k);
+ Console.WriteLine($"{r},{got},{ms},{alloc}");
+ }
+ }}
+'''
+Path('Point.cs').write_text(s)

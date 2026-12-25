@@ -1,0 +1,23 @@
+using System.Runtime.Loader;
+using System.Reflection;
+var versions=args[0];int rounds=int.Parse(args[1]);
+var samples=new Dictionary<char,IEnumerator<string>>();
+foreach(var v in versions){
+ var dir=Path.GetFullPath(v.ToString());
+ var ctx=new AssemblyLoadContext(v.ToString());
+ ctx.Resolving+=(_,n)=>ctx.LoadFromAssemblyPath(Path.Combine(dir,n.Name+".dll"));
+ var asm=ctx.LoadFromAssemblyPath(Path.Combine(dir,"Pair.dll"));
+ samples[v]=((IEnumerable<string>)asm.GetType("Slice").GetMethod("Run").Invoke(null,new object[]{rounds})).GetEnumerator();
+}
+Console.WriteLine("arm,round,entry,tick,total,bytes,pause,recheck,registration,version,rebuild,prediction,due");
+for(int i=0;i<rounds;i++){
+ foreach(var v in i%2==0?versions:versions.Reverse()){
+  if(!samples[v].MoveNext())throw new Exception("unexpected");
+  Console.WriteLine(v+","+samples[v].Current);
+ }
+}
+foreach(var item in samples){
+ if(item.Value.MoveNext())throw new Exception("extra");
+ var ctx=AssemblyLoadContext.GetLoadContext(item.Value.GetType().Assembly);
+ foreach(var a in ctx.Assemblies.Where(x=>x.GetName().Name is "WorldSpatial.A08" or "WorldSpatial.A10" or "WorldSpatial.A24"))Console.Error.WriteLine(a.Location);
+}

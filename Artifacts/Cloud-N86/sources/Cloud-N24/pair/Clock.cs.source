@@ -1,0 +1,17 @@
+using System.Runtime.InteropServices;
+using System.Diagnostics;
+[StructLayout(LayoutKind.Sequential)]
+struct Obs{
+ public long tid,core,run,wait,slices,v,iv,periods,throttles,throttleus,groupus,steal,minflt,majflt;
+ public string Delta(Obs x)=>$"{tid},{core},{x.core},{x.run-run},{x.wait-wait},{x.slices-slices},{x.v-v},{x.iv-iv},{x.periods-periods},{x.throttles-throttles},{x.throttleus-throttleus},{x.groupus-groupus},{x.steal-steal},{x.minflt-minflt},{x.majflt-majflt}";
+}
+static class Clock{
+ [DllImport("probe")] public static extern long cpu();
+ [DllImport("probe")] public static extern long res();
+ [DllImport("probe")] public static extern void snapshot(out Obs o);
+ public static void Init(){
+ snapshot(out var a);long[] x=new long[2001];for(int i=0;i<x.Length;i++){long t=cpu();x[i]=cpu()-t;}
+ Array.Sort(x);snapshot(out var b);
+ Console.Error.WriteLine($"clock=3 resolution_ns={res()} adjacent_ns={x[0]}/{x[1000]}/{x[1900]}/{x[^1]} wall_hz={Stopwatch.Frequency} tid={a.tid} run={b.run-a.run}");
+ }
+}

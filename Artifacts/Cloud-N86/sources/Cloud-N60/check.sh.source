@@ -1,0 +1,8 @@
+source config
+csc -r:U/WorldSpatial.A06.dll -out:Check.dll Check.cs
+for a in B U;do
+ cp Check.dll "$a/"
+ run ${a}check Check
+done
+cmp raw/Ucheck.csv raw/Bcheck.csv
+python3 -B -c "from verify import pair;pair('Ucheck','Bcheck');pair('Uself','Bself')"

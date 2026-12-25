@@ -1,0 +1,15 @@
+import csv
+from pathlib import Path as P
+o=csv.writer(open('retained.csv','w'))
+o.writerow('chunk phase arm worlds entries buckets values managedLive rss allocTotal allocTick version rechecks'.split())
+for chunk in [1024,17689]:
+ def get(v):
+  data=list(csv.DictReader(open('mem/'+v+'-'+str(chunk)+'.csv')))
+  assert len(data)==11
+  return [(r['phase'],[int(n) for k,n in r.items() if k!='phase']) for r in data]
+ a=get('U');b=get('B')
+ for i,((p,x),(q,y)) in enumerate(zip(a,b)):
+  assert p==q and x[:3]==y[:3] and x[-2:]==y[-2:] and y[3]==(y[1] if p!='afterRelease' else 0)
+  for v,z in [('U',x),('B',y),('delta',[k-j for j,k in zip(x,y)])]:o.writerow([chunk,p,v,*z])
+ u,c=[r[-2][1][4]-r[-1][1][4] for r in (a,b)]
+ print('chunk',chunk,'U B incremental managed bytes after releasing three journals',u,c,c-u,'per world',(c-u)/3)

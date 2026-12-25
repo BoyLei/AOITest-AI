@@ -1,0 +1,9 @@
+from pathlib import Path
+p=Path('b06/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs')
+s=p.read_text().replace('        for (int i = 0; i < scratchRemoved.Count; i++)','''        // 已有集合原地增删，非空时字典仍持有同一引用。测试回调可能重入，保留原写回。
+        bool writeEntry = oldCells is null;
+#if C2_ATOMIC_TEST
+        writeEntry |= BeforeBucketWrite is not null;
+#endif
+        for (int i = 0; i < scratchRemoved.Count; i++)''',1).replace('        else\n        {\n            memberships[entity] = current;', '        else if (writeEntry)\n        {\n            memberships[entity] = current;',1)
+p.write_text(s)

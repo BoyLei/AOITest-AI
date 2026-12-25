@@ -1,0 +1,47 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index 601c9d7..6ded0a6 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -824,7 +824,7 @@ public sealed class FatRegionBackend
+         {
+             FatCoverageRules.GetCellRange(tightBounds, settings.Layer, settings.CellWidth,
+                 out minX, out maxX, out minZ, out maxZ);
+-            if (!FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ))
++            if (!CoversTightRange(region, minX, maxX, minZ, maxZ))
+             {
+                 return false;
+             }
+@@ -845,6 +845,33 @@ public sealed class FatRegionBackend
+         return true;
+     }
+ 
++    /// <summary>等长多格按登记顺序逐格核对层与坐标；子范围和其他情况仍查显式集合。</summary>
++    private bool CoversTightRange(EntityRegion region, int minX, int maxX, int minZ, int maxZ)
++    {
++        CellKey[] cells = region.OrderedCells;
++        long width = (long)maxX - minX + 1;
++        long depth = (long)maxZ - minZ + 1;
++        if (cells.Length > 1 && width <= cells.Length && depth <= cells.Length
++            && width * depth == cells.Length)
++        {
++            // CellsForBox 按 X、Z 升序生成。不能只比较首尾，内部缺格也必须拒绝。
++            int index = 0;
++            for (long x = minX; x <= maxX; x++)
++            {
++                for (long z = minZ; z <= maxZ; z++)
++                {
++                    CellKey cell = cells[index++];
++                    if (cell.Layer != settings.Layer || cell.X != x || cell.Z != z)
++                    {
++                        return false;
++                    }
++                }
++            }
++            return true;
++        }
++        return FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ);
++    }
++
+     private WorldBounds TruncateToCovered(WorldBounds current, WorldBounds desired, HashSet<CellKey> covered)
+     {
+         WorldBounds result = current;

@@ -1,0 +1,68 @@
+using System;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.StaticIndex;
+class Local {
+ const BindingFlags F=BindingFlags.Instance|BindingFlags.NonPublic;
+ static readonly WorldSession owner=new(7686,7);
+ static readonly ShapeConfig box=new(ShapeKind.Box,default,new Position(16,1,1),0,0);
+ static T Get<T>(object o,string n)=>(T)o.GetType().GetField(n,F).GetValue(o);
+ static Func<EntityHandle,bool,bool> Sync(DeadlineAoiHost h)=>typeof(DeadlineAoiHost).GetMethod("SyncRouterFromA08",F).CreateDelegate<Func<EntityHandle,bool,bool>>(h);
+ static void Test(bool b,string n){if(!b)throw new Exception(n);}
+ static void Cases(){
+ using var h=new DeadlineAoiHost(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{CellWidth=8,FineCellLimit=1,CoarseCellLimit=1,CoarseRatio=2});
+ var sync=Sync(h);var router=Get<DynamicLayerRouter>(h,"layerRouter");
+ var x=h.Add(99,new Position(-12,0,-4),box);
+ Test(router.TryGetRoute(x,out var a)&&a==DynamicRoute.Fine,"fine");
+ Test(!sync(new EntityHandle(new WorldSession(7686,6),x.Slot,x.Generation),true)&&!sync(new EntityHandle(owner,x.Slot,x.Generation+1),true),"foreign/wrong");
+ foreach(var pair in new[]{(-8,DynamicRoute.Coarse),(-16,DynamicRoute.Large),(-36,DynamicRoute.Fine)}){
+ Test(h.SetPosition(x,new Position(pair.Item1,0,-4))==WriteStatus.Queued,"change");
+ Test(router.TryGetRoute(x,out var r)&&r==pair.Item2,"route "+r);
+ Console.WriteLine("route "+r);
+ }
+ var d=h.UpdateLayerCoverage(x,new BakedCell[]{new(-3,0),new(-4,0)});
+ Test(d.Status==LayerRouteStatus.Applied,"explicit");
+ var v=router.Version;Test(sync(x,false)&&v==router.Version&&router.TryGetRoute(x,out var e)&&e==DynamicRoute.Coarse,"explicit retained");
+ Test(h.Remove(x)==WriteStatus.Queued,"remove");
+ var y=h.Add(100,new Position(-8,0,-4),box);
+ Test(y.Slot==x.Slot&&y.Generation>x.Generation&&!sync(x,true)&&sync(y,true),"rebirth");
+ Test(router.ApplyCoverage(x,new BakedCell[]{new(-2,-1),new(-1,-1)}).Status!=LayerRouteStatus.Applied,"old rejected");
+ Console.WriteLine("edge ok");
+ }
+ static void Batch(int size,int n,int rounds){
+ using var h=new DeadlineAoiHost(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{CellWidth=8,Capacity=n+1});
+ var backend=Get<FatRegionBackend>(h,"backend");var m=Get<CellMembershipIndex>(h,"membership");
+ var router=Get<DynamicLayerRouter>(h,"layerRouter");var sync=Sync(h);
+ var handles=new EntityHandle[n];var dst=new EntityHandle[1];
+ Position Pos(int i,int f)=>new Position(-64*(i%133)-32*(f%2)+(size==3?4:0),0,-64*(i/133)+(size==4?0:4));
+ for(int i=0;i<n;i++){var x=handles[i]=new EntityHandle(owner,i,1);
+ Test(backend.Register(x,new RealPose(x,Pos(i,0),Rotation.Identity,1,1),box,null,0).Outcome==FatRegionOutcome.Registered&&sync(x,false),"setup");}
+ for(int f=1;f<=rounds;f++){
+ for(int i=0;i<n;i++){var x=handles[i];backend.ApplyActual(x,new RealPose(x,Pos(i,f),Rotation.Identity,f+1,1),box,f);Test(backend.ReadRegisteredCells(x).Length==size,"length");}
+ foreach(bool reuse in new[]{false,true}){
+ long v=router.Version;
+ long j=JitInfo.GetCompilationTime(true).Ticks,g=GC.GetTotalPauseDuration().Ticks,c=Clock.Now(),b=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ foreach(var x in handles)if(!sync(x,true))throw new Exception("sync");
+ long dt=Stopwatch.GetTimestamp()-t; b=GC.GetAllocatedBytesForCurrentThread()-b;c=Clock.Now()-c;g=GC.GetTotalPauseDuration().Ticks-g;j=JitInfo.GetCompilationTime(true).Ticks-j;
+ Test(router.Version-v==(reuse?0:n),"version");
+ Console.WriteLine($"{size},{f},{(reuse?1:0)},{dt},{c},{j},{g},{b},{router.Version}");
+ }
+ for(int i=0;i<n;i++){
+ var x=handles[i];var p=Pos(i,f);
+ foreach(var k in backend.ReadRegisteredCells(x)){
+ Test(k.Layer==IndexLayer.Coarse && k.X>=Math.Floor((p.X-8)/8)&&k.X<=Math.Floor((p.X+8)/8)&&k.Z>=Math.Floor((p.Z-1)/8)&&k.Z<=Math.Floor((p.Z+1)/8),"keys");
+ Test(m.ReadCell(k,dst).Written==1&&dst[0]==x,"source");Test(router.ReadCell(new CellKey(IndexLayer.Fine,k.X,k.Z),dst).Written==1&&dst[0]==x,"target");
+ var old=new CellKey(k.Layer,k.X+(f%2==1?4:-4),k.Z);
+ Test(m.ReadCell(old,dst).Written==0&&router.ReadCell(new CellKey(IndexLayer.Fine,old.X,old.Z),dst).Written==0,"removed");
+ }}
+ }}
+ static void Main(string[] args){Batch(3,256,8);}
+}

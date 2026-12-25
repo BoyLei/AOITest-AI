@@ -1,0 +1,11 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+sed '155i\                Extra.P(handle);
+167i\                    Extra.A(handle);
+' $w/MovementInput/MovementInputStore.cs >MovementInputStore.cs
+sed '301i\            Extra.Open(nowTick);
+305i\            Extra.End();
+' $w/Integration/PublicFacade/PublicFacadeBatch.cs >Facade.cs
+csc E 03 -nullable:enable -target:library -out:E/WorldSpatial.A03.dll @extra.rsp
+csc E 24 -nullable:enable -target:library -out:E/WorldSpatial.A24.dll @24.rsp
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet E/BenchmarkRunner.dll --session --scenario p01-move100-obs0-dense-simultaneous --arms F1 --seed 20261224 --rounds 3 --warmup 2 --source-root "$(realpath "$w")" --out "$PWD/raw/E0" >logs/E0.out 2>logs/E0

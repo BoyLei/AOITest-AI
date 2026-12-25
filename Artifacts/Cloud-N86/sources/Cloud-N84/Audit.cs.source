@@ -1,0 +1,28 @@
+using System;
+using WorldSpatial.V1.Benchmarks.Cloud;
+using WorldSpatial.V1.Contracts;
+using static WorldSpatial.V1.Benchmarks.Cloud.A22Canon;
+class Audit{
+ static void Main(){
+ var fixture=BenchmarkFixture.Build(BenchmarkFixtureCatalog.Get("p01-move100-obs0-dense-simultaneous"));
+ Console.WriteLine(fixture.ScriptSha256);
+ foreach(var arm in new[]{"F0","F1"}){
+ int n=fixture.TotalLogicalEntities;
+ Position[] positions=new Position[n];ShapeConfig[] shapes=new ShapeConfig[n];int[] versions=new int[n];bool[] plans=new bool[n];
+ foreach(var f in fixture.Frames){
+ foreach(var op in f.Operations){
+ int i=op.Index;
+ switch(op.Kind){
+ case ScriptOpKind.CreateEntity:positions[i]=op.Position;shapes[i]=op.Shape;versions[i]=1;break;
+ case ScriptOpKind.SetPosition:positions[i]=op.Position;versions[i]++;if(arm=="F0"||f.Tick==100||f.Tick==200)plans[i]=false;break;
+ case ScriptOpKind.RemoveEntity:versions[i]=0;break;
+ case ScriptOpKind.SetMotion:plans[i]=true;break;
+ default:throw new Exception();}}
+ ulong h=FnvStart();int active=0;
+ for(int i=0;i<n;i++){if(versions[i]==0){h=FnvAdd(h,0L);continue;}
+ var p=positions[i];var s=shapes[i];
+ h=FnvAdd(h,1L);h=FnvAdd(h,p.X);h=FnvAdd(h,p.Y);h=FnvAdd(h,p.Z);
+ h=FnvAdd(h,(long)s.Kind);h=FnvAdd(h,s.Size.X);h=FnvAdd(h,s.Size.Y);h=FnvAdd(h,s.Size.Z);h=FnvAdd(h,s.Radius);h=FnvAdd(h,s.Height);
+ h=FnvAdd(h,versions[i]);h=FnvAdd(h,1L);h=FnvAdd(h,plans[i]);h=FnvAdd(h,s.Size.X==40?36:1);
+ if(plans[i])active++;}
+ Console.WriteLine($"{arm},{f.Tick},{Hex(h)},{active}");}}}}

@@ -1,0 +1,12 @@
+set -eu
+source ../../bin/env
+exec 9>../../a22.lock
+flock -n 9
+ulimit -c 0
+base=../n56/4c443b67/Tools/WinInt59/Cross/bin/Release/net10.0
+csc(){
+ local a=$1 n=$2;shift 2
+ local refs=()
+ for p in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll "$a"/WorldSpatial*.dll;do [[ $p == "$a/WorldSpatial.A$n.dll" ]] || refs+=("-r:$p");done
+ dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -define:NET7_0_OR_GREATER,NET8_0_OR_GREATER,NET9_0_OR_GREATER,NET10_0_OR_GREATER,NET,NETCOREAPP "${refs[@]}" "$@"
+}

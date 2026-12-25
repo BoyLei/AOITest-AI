@@ -1,0 +1,8 @@
+source ./env
+mkdir -p "$1"
+for proj in frames app check;do
+ if [ -f "$proj/Program.cs" ];then
+ build "$proj" "$1$proj"
+ cp -r "$proj/bin/Release/net10.0" "$1/$proj"
+ fi
+done

@@ -1,0 +1,38 @@
+--- ../n40/src/Experiments/AOI/WorldSpatialV1/Prediction/Boundaries/BoundaryPredictor.cs	2026-12-25 08:39:17.682856822 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Prediction/Boundaries/BoundaryPredictor.cs	2026-12-25 09:03:26.004711949 +0000
+@@ -96,7 +96,7 @@
+     }
+ 
+     /// <summary>检查请求中与网格和形状无关的数值与配置是否处于可计算域；不改变调用方集合。</summary>
+-    private static bool IsStructurallyValid(BoundaryRequest request)
++    private static bool IsStructurallyValid(in BoundaryRequest request)
+     {
+         if (request.NowTick < 0 || request.TicksPerSecond <= 0)
+         {
+@@ -192,7 +192,7 @@
+     }
+ 
+     /// <summary>计算实体完整形状在当前姿态下的世界轴对齐包围范围；旋转、局部中心与尺寸都参与。</summary>
+-    private static bool TryComputeShapeBounds(BoundaryRequest request, out SweepBounds bounds, out BoundaryFailure failure)
++    private static bool TryComputeShapeBounds(in BoundaryRequest request, out SweepBounds bounds, out BoundaryFailure failure)
+     {
+         bounds = default;
+         failure = BoundaryFailure.None;
+@@ -285,7 +285,7 @@
+     /// 格按 floor 闭区间规则占用；同刻闭态和事后态分别验证，近异时不能提前吞掉事件。
+     /// </summary>
+     private static bool TryComputeEdgeTicks(
+-        BoundaryRequest request,
++        in BoundaryRequest request,
+         SweepBounds shape,
+         long capTicks,
+         out long edgeTickLimit,
+@@ -953,7 +953,7 @@
+             Math.Max(shape.MaxZ, shape.MaxZ + dz));
+     }
+ 
+-    private static BoundaryResult Fail(BoundaryRequest request, BoundaryFailure failure)
++    private static BoundaryResult Fail(in BoundaryRequest request, BoundaryFailure failure)
+     {
+         return new BoundaryResult(
+             BoundaryOutcome.Unprovable,

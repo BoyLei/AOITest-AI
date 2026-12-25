@@ -1,0 +1,15 @@
+set -eu
+w=Experiments/AOI/WorldSpatialV1
+p=$w/tests/Independent/T04FinalDensePose
+a=$w/DynamicBackend/FatRegion
+mkdir -p macro
+git -C src archive 56ee2b12 "$w" |tar xf - -C macro
+build(){ dotnet build "$@" -c Release -p:Optimize=true -p:DefineConstants=C2_ATOMIC_TEST -m:2 --configfile macro/$w/Benchmarks/Cloud/NuGet.Config; }
+build macro/$p >logs/macro.build
+d=macro/$p/bin/Release/net10.0
+cp -r "$d" macro/U
+for v in U B;do
+ if [ "$v" = B ];then cp "src/$a/FatRegionBackend.cs" "macro/$a/";build "macro/$a" >logs/macroB.build;cp -r macro/U macro/B;cp "macro/$a/bin/Release/net10.0/WorldSpatial.A08.dll" macro/B/;fi
+ dotnet "macro/$v/WorldSpatial.T04.FinalDensePose.dll" >logs/rollback.$v 2>&1
+done
+cmp logs/rollback.U logs/rollback.B

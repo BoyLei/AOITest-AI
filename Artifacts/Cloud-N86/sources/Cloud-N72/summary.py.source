@@ -1,0 +1,18 @@
+from stats import *
+ref=rows('U1')
+for k in ['U1','D1','D2','U2','Uj1','Jj1','Jn1','Un1','Un2','Jn2','Jj2','Uj2','Ucode']:
+ m=load(k)
+ assert m['WorldSpatial.A24']==load({'D':'D1','U':'U1','J':'Jj1'}[k[0]])['WorldSpatial.A24']
+ d=rows(k)
+ assert len(d)==80 and all(all(v[t]==r[t] for t in ['frame','mode','count','reuse','digest','version'])for v,r in zip(d,ref))
+ for start in [0,20]:
+  series=d[start:]
+  p=max(series,key=lambda x:int(x['total']))
+  print(k,start,stats([int(i['total'])/1e6 for i in series]),'tick',stats([int(i['tick'])/1e6 for i in series]),'peak',p['frame'],round(int(p['tick'])/1e6,3),round(int(p['ctick'])/1e6,3),'jit',int(p.get('jt',0))/1e4,'pause',sum(int(i['pause']) for i in series),'JITmax',max((int(i.get('jt',0))/1e4,i['frame']) for i in series))
+ if k.startswith('J'):
+  prev=0
+  for line in csv.reader(open('logs/'+k)):
+   if line[0]!='mark':continue
+   f,j,w,c,b,q=map(int,line[1:])
+   if f>20 and j and q-prev>1000:print('compile',k,f,j,(q-prev)/1e4)
+   prev=q

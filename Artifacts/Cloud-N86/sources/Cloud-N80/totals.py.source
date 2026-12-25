@@ -1,0 +1,6 @@
+import csv,json
+for s in '03':
+ for z in '0123':
+  r=[v for v in csv.DictReader(open('groups.csv')) if v['scene']==s and v['zone']==z]
+  if r:print(s,z,[(k,sum(int(v['count']) for v in r if v['operation']==k)) for k in 'submit commit actualBox expand member predict checkBox coverage recheck due'.split()])
+ print([(f['tick'],f['callbackChanges'],f['inputObserverUpdate'],f['issuedCertificatesDelta'],f['rebuildCountDelta']) for f in map(json.loads,open('raw/U'+s+'/round-0-F1/trace.jsonl'))])

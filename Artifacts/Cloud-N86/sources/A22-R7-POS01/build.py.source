@@ -1,0 +1,14 @@
+from bench import *
+d=Path.cwd()
+old=R/'runs/round7/after'
+a=d/'A'
+a.mkdir()
+for f in old.iterdir():
+ if f.is_file() and f.name!='tree.tar' and not f.name.startswith(('formal','independent','raw','end','pid')): shutil.copy2(f,a)
+w=old/'src'/W
+b=w/C/'BenchmarkRunner/bin/Release/net10.0'
+assert source(a,w)==read(a/'binding.json')['source'] and hashes(b,b.glob('*.dll'))==(a/'dll.sha256').read_text()
+assert cmd(d,'sdk','dotnet','--info')==(old.parent/'sdk.log').read_text()
+write(d/'machine.json',machine())
+prepare(d/'B','8cf73a2187bb4f82d42d090f42305a7c04409781')
+for n in ('arms','fixtures','plan'):assert (a/(n+'.log')).read_bytes()==(d/'B'/(n+'.log')).read_bytes()

@@ -1,0 +1,26 @@
+set -eu
+test "$(cat logs/build.exit)" = 0
+exec 8<../../a22.lock
+flock -x 8
+p=$PWD/check12
+a=$PWD/../r8abc/C/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0
+b=$PWD/d12/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/bin/Release/net10.0/WorldSpatial.A12.dll
+mkdir -p "$p/home" "$p/tmp"
+export DOTNET_CLI_HOME="$p/home" NUGET_PACKAGES="$p/packages" TMPDIR="$p/tmp" HOME="$p/home"
+dotnet build "$p/Check.csproj" -c Release -p:Optimize=true -p:SourceDll="$a" -o "$p/A" --configfile "$PWD/d12/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config" -p:UseSharedCompilation=false --disable-build-servers >"$p/build.log" 2>&1
+for f in "$p"/A/WorldSpatial*.dll;do cmp "$f" "$a/$(basename "$f")";done
+mkdir -p "$p/B"
+cp "$p"/A/* "$p/B/"
+cp "$b" "$p/B/"
+for v in A B;do
+ (cd "$p/$v" && sha256sum *.dll) >"$p/$v.sha"
+done
+diff "$p/A.sha" "$p/B.sha" >"$p/diff.txt" || test $? = 1
+test "$(grep -c '^>' "$p/diff.txt")" = 1
+grep -q '^> .*  WorldSpatial.A12.dll$' "$p/diff.txt"
+for v in A B;do
+ dotnet "$p/$v/Check.dll" >"$p/$v.log" 2>"$p/$v.err"
+ echo "$v exit 0"
+done
+cmp "$p/A.log" "$p/B.log"
+echo "identical outputs"

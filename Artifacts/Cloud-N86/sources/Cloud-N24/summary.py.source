@@ -1,0 +1,39 @@
+import csv,math,statistics as s,sys
+from pathlib import Path as P
+from collections import defaultdict
+def output(name,cols):
+ w=csv.writer(open(name+'.csv','w'));w.writerow(cols.split());return lambda *x:w.writerow([round(v,6) if isinstance(v,float) else v for v in x])
+def p95(x):return sorted(x)[math.ceil(.95*len(x))-1]
+summary=output('summary','mode arm n wallMean wallMedian wallP95 wallMax cpuMean cpuMedian cpuP95 cpuMax gapMean gapP95 gapMax waitMean waitP95 waitMax involuntaryRows migratedRows throttleRows gcRows pauseRows avgBytes corrWallCpu corrWallWait stealMean')
+tails=output('tails','mode file round wall cpu gap rqWait runtime involuntary voluntary core0 core1 throttles throttleMs gc0 gc1 gc2 pauseMs vmStealTicks threadMinflt')
+rank=output('rank','mode stage callsPerFrame n medianRawNs medianBlankNs netMedianNs netMeanNs netP95Ns netMaxNs frameMedianNsXcallsMs')
+stages='A08.ValidateLookupRemember A08.ComputeBoundsGeometry A08.SelectCoverage A08.RebuildExtentCells A08.ReplaceRegionSet A08.InvalidateLookupRememberWrite A08.Reschedule A06.ValidateGenerationOld A06.CollectAndDelta A06.BucketsAndUndo A06.ForwardUndoWatermark A10.ValidateCertificate A10.BorrowRegistered A03.WriteAndCommitSample A08.ApplyMotion A03.SetMotionCommit A10.IssueInclPredict A09.PredictNested A10.KeepIssue A06.SingleCheck'.split()
+for mode in sys.argv[1:] or ['same','cross','mix']:
+ r=[];tt=defaultdict(list);cc=defaultdict(list)
+ for f in sorted(P('raw').glob(mode+'*.csv')):
+  rows=list(csv.DictReader(f.open()));log=f.with_suffix('.err').read_text().splitlines()
+  h=[x for x in log if x.startswith('pass ')]
+  assert len(h)==2 and h[0]==h[1] and len(rows)==56,(f,h)
+  for i in range(0,len(rows),2):
+   a,b=rows[i:i+2]
+   assert a['arm']!=b['arm'] and all(a[k]==b[k] for k in 'round recheck registration version rebuild prediction due tid'.split())
+   if int(a['round'])>=8:r.extend([{**{k:float(v) for k,v in q.items() if k!='arm'},'file':f.stem,'arm':q['arm']} for q in [a,b]])
+  for l in log:
+   if l[:2] not in ['T,','R,']:continue
+   j,k,t,b=map(int,l.split(',')[1:])
+   if j<8:continue
+   if l[0]=='T':tt[k].append((t,b))
+   else:cc[k].append((t,b))
+ for arm in 'UD':
+  a=[q for q in r if q['arm']==arm];assert len(a)==40
+  def col(key,factor=1):return [q[key]*factor for q in a]
+  def nz(key):return sum(x>0 for x in col(key))
+  w=col('tick');cpu=col('cpu_ns',1e-6);g=[x-y for x,y in zip(w,cpu)];wait=col('wait_ns',1e-6)
+  summary(mode,arm,len(a),s.mean(w),s.median(w),p95(w),max(w),s.mean(cpu),s.median(cpu),p95(cpu),max(cpu),s.mean(g),p95(g),max(g),s.mean(wait),p95(wait),max(wait),nz('involuntary'),sum(q['core0']!=q['core1'] for q in a),nz('throttles'),sum(q['g0']+q['g1']+q['g2']>0 for q in a),nz('pause'),s.mean(col('bytes')),s.correlation(w,cpu),s.correlation(w,wait) if max(wait)>0 else '',s.mean(col('steal_ticks')))
+  if arm=='U':
+   for q in sorted(a,key=lambda x:-x['tick']):
+    tails(mode,q['file'],int(q['round']),q['tick'],q['cpu_ns']/1e6,q['tick']-q['cpu_ns']/1e6,q['wait_ns']/1e6,q['runtime_ns']/1e6,q['involuntary'],q['voluntary'],q['core0'],q['core1'],q['throttles'],q['throttled_us']/1000,q['g0'],q['g1'],q['g2'],q['pause']/1e4,q['steal_ticks'],q['minflt'])
+ for k in sorted(cc):
+  n=sum(t for t,b in cc[k])/40;v=tt[k];assert len(v)==sum(b for t,b in cc[k])
+  net=[t-b for t,b in v];med=s.median(net)
+  rank(mode,stages[k],n,len(v),s.median(t for t,b in v),s.median(b for t,b in v),med,s.mean(net),p95(net),max(net),med*n/1e6)

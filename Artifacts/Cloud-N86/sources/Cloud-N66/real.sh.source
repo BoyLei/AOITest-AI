@@ -1,0 +1,5 @@
+source config
+sed 's/Apply(m,initial);Verify(m,before,buf);/Apply(m,initial);/' Repeat.cs > Real.cs
+for a in A C;do csc -define:$a -out:$a/Real.dll Real.cs;done
+for k in Ar1 Cr1 Cr2 Ar2;do run $k Real X71 Cross;done
+for k in Cr3 Ar3 Ar4 Cr4;do run $k Real Cross X71;done

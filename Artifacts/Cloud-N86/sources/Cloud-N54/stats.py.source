@@ -1,0 +1,33 @@
+from pathlib import Path
+import csv,statistics as st,hashlib,math
+def read(n):
+ return [dict(x,run=n) for x in csv.DictReader(open(n+'.csv')) if int(x['round'])>=0]
+def mean(q,k):return round(st.mean(float(x[k]) for x in q),4)
+def emit(label,rows):
+ for a in sorted({x['arm'] for x in rows}):
+  q=[x for x in rows if x['arm']==a];t=sorted(float(x['wall']) for x in q);peak=max(q,key=lambda x:float(x['wall']))
+  print(label,a,len(q),'mean med P95 max',mean(q,'wall'),round(st.median(t),4),t[math.ceil(.95*len(q))-1],max(t),'cpu',mean(q,'cpu'),'peak',peak)
+  if 'jits' in peak:print('events', {k:sum(float(x[k])>0 for x in q) for k in ('gc','pause','bytes','throttled','iv','maj','jits')})
+  if peak.get('read'):
+   for k in ['read','geometry','request','predict','save','blank']:
+    print(k,mean(q,k),round(st.median(float(x[k]) for x in q),4),'adjMean',round(mean(q,k)-mean(q,'blank'),4))
+def pair(q,a,b):
+ ds={}
+ for x in q:ds.setdefault((x['run'],x['round']),{})[x['arm']]=float(x['wall'])
+ z=[v[b]-v[a] for v in ds.values()];print('paired delta',a,b,st.mean(z),st.median(z),sum(i<0 for i in z))
+ for r in sorted({x['run'] for x in q}):
+  print(r,st.mean(v[b]-v[a] for k,v in ds.items() if k[0]==r))
+p=[x for x in read('prior/AB')+read('prior/BA') if x['mode']=='mixed'];emit('old',p);pair(p,'A','B')
+for runs in [['AB','BA'],['sizes'],['probe'],['plain','reverse'],['phases']]:
+ q=[]
+ for n in runs:
+  l=Path('logs/'+n+'.log').read_text().splitlines()
+  assert l[-1]=='PASS'
+  dll=[x.split(',') for x in l if x.startswith('DLL,')]
+  assert len(dll)==30 and len({x[3] for x in dll})==30
+  for _,ctx,f,mid,sha in dll:
+   assert ctx=='Default' and Path(f).parent==Path('binding').resolve() and hashlib.sha256(Path(f).read_bytes()).hexdigest().upper()==sha
+  print(n,l[-5:])
+  q+=read('raw/'+n)
+ emit(runs,q)
+ if runs[0] in ['AB','plain']:pair(q,'Scalar','Block')

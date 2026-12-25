@@ -1,0 +1,8 @@
+source config
+csc U none -out:U/Repeated.dll Repeated.cs;cp U/Repeated.dll B/
+python3 extra.py
+csc U none -out:U/Keys.dll Keys.cs;cp U/Keys.dll B/
+for a in U B;do run ${a}keys Keys 1;done
+for a in U B;do run ${a}repeat Repeated;done
+csc U none -out:U/Three.dll Three.cs Clock.cs;cp U/Three.dll B/
+for a in U B;do run ${a}three Three;done

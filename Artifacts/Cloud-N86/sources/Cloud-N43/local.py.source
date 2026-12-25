@@ -1,0 +1,21 @@
+from pathlib import Path
+s=Path('Pair.cs').read_text().replace('using System.Diagnostics;', 'using System.Diagnostics;using WorldSpatial.V1.Prediction.Boundaries;')
+s=s[:s.index('        using var w')] + '''        var input=new BoundaryRequest[N];
+        for(int i=0;i<N;i++){
+          int x=i%160,z=i/160;
+          input[i]=new BoundaryRequest(80,1000,new Position(4.5+8*x,0,4.5+8*z),Rotation.Identity,new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0),new MotionPlan(new Position(i%2==0?.05:-.04,0,i%3==0?.03:-.02),200,1,MotionTrust.GuaranteedLinear),8,new HashSet<BakedCell>{new(x,z)},60,new RegionLimits(200,300,500),140);
+        }
+        var results=new BoundaryResult[N];
+        for(int j=-warm;j<rounds;j++){
+          long b=GC.GetAllocatedBytesForCurrentThread(),cpu=Cpu(),t=Stopwatch.GetTimestamp();
+          for(int i=0;i<N;i++)results[i]=BoundaryPredictor.Predict(input[i]);
+          long duration=Stopwatch.GetTimestamp()-t;
+          cpu=Cpu()-cpu;b=GC.GetAllocatedBytesForCurrentThread()-b;
+          for(int i=0;i<N;i++)Check(results[i].IsProven && results[i].NextCheckTick==140,"predict");
+          Console.WriteLine($"{arm},{mode},{j},0,80,{N},{duration*1000d/Stopwatch.Frequency},{cpu/1e6},{b},0,0,0,0,Proven");
+          yield return j;
+        }
+    }
+}
+'''
+Path('Direct.cs').write_text(s)

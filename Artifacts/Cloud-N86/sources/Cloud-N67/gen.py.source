@@ -1,0 +1,16 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+for i,path in [('06','Membership/Delta/CellMembershipIndex.cs'),('08','DynamicBackend/FatRegion/FatRegionBackend.cs')]:
+ p=w/path;s=p.read_text()
+ for fld,tag in [('buckets','rev'),('memberships','mb'),('scratchTarget','tmp'),('regions','regions'),('regionBefore','undo')]:
+  s=s.replace(' '+fld+' = new();',' '+fld+' = new(Meter.'+tag+');')
+ s=s.replace('new HashSet<CellKey>();','new HashSet<CellKey>(Meter.fw);').replace('new HashSet<EntityHandle>();','new HashSet<EntityHandle>(Meter.bucket);')
+ for k in ['cells','targetCells']:s=s.replace('new HashSet<CellKey>('+k+')','new HashSet<CellKey>('+k+',Meter.grid)')
+ P(p.name).write_text(s)
+ P(i+'.rsp').write_text(P('../n61/src/D/'+i+'.rsp').read_text().replace('src/D/','').replace('MeterLib.cs','Meter.cs'))
+for name in ['Mixed','Legacy']:
+ s=P('../n66/'+name+'.cs').read_text()
+ s='\n'.join(l for l in s.splitlines() if not any(k in l for k in ['Capture.Start','Capture.Visits','Capture.Finish']))
+ s=s.replace('Capture.Mid();','').replace('status=w.Tick(160);','Meter.on=true;status=w.Tick(160);Meter.on=false;').replace('var status = w.Tick(160);','Meter.on=true;var status = w.Tick(160);Meter.on=false;')
+ s=s.replace('Console.WriteLine($"{round},','Meter.Log();Console.WriteLine($"{round},')
+ P(name+'.cs').write_text(s)

@@ -1,0 +1,15 @@
+import csv,collections,hashlib,itertools
+for scene in ['X71','Cross']:
+ p='../n66/raw/'+scene+'.events'
+ print(scene,hashlib.sha256(open(p,'rb').read()).hexdigest())
+ ops=[];keys=collections.defaultdict(set);slots=[]
+ for row in csv.reader(open(p)):
+  if row[0]!='1':continue
+  _,idx,op,l,x,z,w,s,slot,g=map(int,row)
+  h=(w,s,slot,g)
+  ops.append((h,idx));keys[idx,l,x,z].add(h)
+ runs=[k for k,_ in itertools.groupby(ops)]
+ ids=[k for k,_ in itertools.groupby(h for h,idx in runs)]
+ assert len(ids)==len(set(ids))==17625
+ print('writes',len(ops),'index runs',len(runs),'entity runs',len(ids),'layer order',collections.Counter(tuple(q[1] for q in r) for h,r in itertools.groupby(runs,key=lambda t:t[0])))
+ print('adjacent slots',sum(b[2]==a[2]+1 for a,b in zip(ids,ids[1:])), 'distinct touched keys',len(keys),'multiple writers',sum(len(s)>1 for s in keys.values()))

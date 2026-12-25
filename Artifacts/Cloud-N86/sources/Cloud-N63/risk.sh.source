@@ -1,0 +1,12 @@
+source config
+csc -r:../n62/U/WorldSpatial.A06.dll -out:Risk.dll Risk.cs
+for a in U B;do
+ mkdir -p $a;cp ../n62/$a/*.{dll,json} $a/
+ cp Risk.dll $a/
+ run ${a}risk Risk
+ run ${a}edge Standalone
+ code=0
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet exec --runtimeconfig "$a/Cross.runtimeconfig.json" "$a/Standalone.dll" rollback >raw/${a}rb.csv 2>logs/${a}rb || code=$?
+ echo $code >logs/${a}rb.exit
+done
+for a in B U;do run ${a}rev Risk reverse;done

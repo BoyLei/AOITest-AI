@@ -1,0 +1,11 @@
+set -eu
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -nullable:enable -out:Self.dll "${refs[@]}" src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SelfTest/Program.cs
+for arm in U B;do
+ cp Self.dll "$arm/frames/"
+ DOTNET_STARTUP_HOOKS="$PWD/Hook.dll" dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json "$arm/frames/Self.dll" >logs/$arm.self 2>logs/$arm.self.paths
+ grep 'WorldSpatial.A10,' logs/$arm.self.paths
+ cat logs/$arm.self
+done
+cmp logs/{U,B}.self

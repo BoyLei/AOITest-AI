@@ -1,0 +1,5 @@
+set -eu
+p=src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade
+dotnet build "$p" -m:1 -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >logs/build || { tail logs/build;exit 1; }
+cp "$p/bin/Release/net10.0/WorldSpatial.A24.dll" B/frames/
+python3 preload.py B

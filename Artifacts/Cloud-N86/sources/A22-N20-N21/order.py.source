@@ -1,0 +1,32 @@
+from pathlib import Path
+root=Path('s21/Experiments/AOI/WorldSpatialV1')
+p=root/'DynamicBackend/FatRegion/FatRegionBackend.cs'
+s=p.read_text().replace('InvalidateAndApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)','''InvalidateAndApplyActual(
+        EntityHandle entity, Position position, Rotation orientation, long poseVersion,
+        int acceptedWriteCount, long shapeVersion, ShapeConfig shape, long nowTick)''').replace('#if C2_ATOMIC_TEST\n        if (hasCallback)','''        RealPose pose = new RealPose(entity, position, orientation, poseVersion + acceptedWriteCount, shapeVersion);
+#if C2_ATOMIC_TEST
+        if (hasCallback)''')
+p.write_text(s)
+p=root/'Prediction/Safety/SafetyWindowBook.cs'
+s=p.read_text()
+i=s.index('        RealPose proposed',s.index('private SafetySampleResult RecheckAndPublish'))
+j=s.index('        if (IsBackendFailure',i)
+s=s[:i]+'''        FatRegionResult checkedActual;
+        if (keepMotion)
+        {
+            RealPose proposed = new RealPose(
+                entity,
+                position,
+                snapshot.Orientation,
+                snapshot.PoseVersion + acceptedWriteCount,
+                snapshot.ShapeVersion);
+            checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
+        }
+        else
+        {
+            checkedActual = backend.InvalidateAndApplyActual(
+                entity, position, snapshot.Orientation, snapshot.PoseVersion,
+                acceptedWriteCount, snapshot.ShapeVersion, snapshot.Shape, nowTick);
+        }
+'''+s[j:]
+p.write_text(s)

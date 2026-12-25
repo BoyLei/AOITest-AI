@@ -1,0 +1,9 @@
+set -eu
+source ./env
+p=src/$w/Integration/PublicFacade
+arm=$1
+cp "$arm.cs" "$p/PublicFacadeBatch.cs"
+dotnet build "$p" -c Release -m:2 -p:Optimize=true -p:BuildProjectReferences=false --no-restore >logs/$arm.build || { tail -8 logs/$arm.build;exit 1; }
+mkdir -p "$arm/frames"
+cp -rT A/frames "$arm/frames"
+cp "$p/bin/Release/net10.0/WorldSpatial.A24.dll" "$arm/frames/"

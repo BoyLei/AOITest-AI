@@ -1,0 +1,14 @@
+using System.Reflection;
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Ports;
+var method=typeof(SubscriptionCellSet).GetMethod("CompareCells",BindingFlags.Static|BindingFlags.NonPublic);
+var b=method.GetMethodBody().GetILAsByteArray();
+Console.WriteLine(Convert.ToHexString(b));
+Console.WriteLine(Enum.GetUnderlyingType(typeof(IndexLayer)));
+for(int i=0;i+4<b.Length;i++){
+ try{
+ int token=BitConverter.ToInt32(b,i+1);
+ if(b[i]==0x8C)Console.WriteLine($"box {method.Module.ResolveType(token)}");
+ if(b[i]==0x6F||b[i]==0x28)Console.WriteLine($"call {method.Module.ResolveMethod(token).DeclaringType} {method.Module.ResolveMethod(token)}");
+ }catch(ArgumentException){}
+}

@@ -1,0 +1,8 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Deadline.EntityDue;
+public sealed class Fresh:IListArm{
+ public List<EntityDue> Drain(Action<List<EntityDue>> collect){
+  var list=new List<EntityDue>();collect(list);return list;
+ }
+}

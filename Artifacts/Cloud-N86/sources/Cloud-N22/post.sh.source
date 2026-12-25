@@ -1,0 +1,4 @@
+set -eu
+python3 depth.py
+(cd src; dotnet ../../tail8/vu1/Tools/CSharpStyleGate/bin/Debug/net10.0/CSharpStyleGate.dll .)>logs/style 2>&1 && echo 0 >logs/style.exit || echo $? >logs/style.exit
+(git -C src rev-parse HEAD; git -C src diff --stat;dotnet --info;grep -m1 'model name' /proc/cpuinfo;cat /sys/fs/cgroup/{cpu.max,memory.max})>logs/environment

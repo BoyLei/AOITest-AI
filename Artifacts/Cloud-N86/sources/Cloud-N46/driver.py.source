@@ -1,0 +1,14 @@
+from pathlib import Path
+s=Path('../n45/Runner.cs').read_text()
+s=s.replace('var run=ctx.LoadFromAssemblyPath','''foreach(var a in ctx.Assemblies){
+                var file=a.Location;
+                string sha=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
+                Check(Path.GetFullPath(dir+"/frames/"+a.GetName().Name+".dll")==file && sha==File.ReadAllText(file+".sha").Trim(),"INVALID "+file);
+                Console.Error.WriteLine($"DLL,{dir},{mode},{a.ManifestModule.ModuleVersionId},{sha},{file}");
+            }
+            var run=ctx.LoadFromAssemblyPath''').replace('mode=="sync"?1:4,6,4','mode=="spread"?4:1,int.Parse(args[2]),4').replace('new[]{"sync","spread"}','args[3].Split(\',\')').replace('Load("Base",mode)','Load("U",mode)').replace('Load("Thin",mode)','Load(args[1],mode)').replace('i<6;i++','i<int.Parse(args[2]);i++')
+s=s.replace('new[]{typeof(PublicAoiWorld).Assembly','new[]{typeof(WorldSpatial.V1.DynamicBackend.FatRegion.FatRegionBackend).Assembly,typeof(PublicAoiWorld).Assembly').replace('Console.Error.WriteLine($"DLL,{arm}', 'Console.Error.WriteLine($"TYPE,{arm}')
+s=s.replace('typeof(WorldSpatial.V1.Deadline.EntityDue.EntityDueBook).Assembly.GetType("WorldSpatial.V1.Deadline.EntityDue.Meter45")','typeof(WorldSpatial.V1.DynamicBackend.FatRegion.FatRegionBackend).Assembly.GetType("WorldSpatial.V1.DynamicBackend.FatRegion.Meter46")')
+s=s.replace('PredictionLimitTicks=200','PredictionLimitTicks=mode=="renew"?60:200').replace('velocity,Due(i%groups),revision','velocity,Due(i%groups)+(mode=="renew"?120:0),revision').replace('issued==0','issued==(mode=="renew"?N:0)').replace('Check(!w.TryGetAppointment','''if(mode=="renew") Check(w.TryGetAppointment(handles[i],out var next) && next.DueTick==start+120 && next.MotionRevision==revision && w.TryGetCertificate(handles[i],out var cert) && cert.ExpiresTick==next.DueTick && cert.MotionRevision==revision,"renew");
+                else Check(!w.TryGetAppointment''')
+Path('Runner.cs').write_text(s)

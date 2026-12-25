@@ -1,0 +1,29 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Linq;
+using H=WorldSpatial.V1.Contracts.EntityHandle;
+using K=WorldSpatial.V1.Ports.CellKey;
+static class Stats {
+ static object Field(object x,string name)=>x.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(x);
+ static void Table(IDictionary d,string label){
+ int cap=((int[])Field(d,"_buckets")).Length;
+ var n=new int[cap];var dist=new HashSet<int>();int sets=0,multi=0,shared=0;
+ foreach(DictionaryEntry row in d){
+ int hash=row.Key.GetHashCode();dist.Add(hash);n[(uint)hash%cap]++;
+ if(row.Value is HashSet<H> h){sets++;if(h.Count>1){multi++;if(h.Select(a=>(uint)a.GetHashCode()%h.EnsureCapacity(0)).Distinct().Count()<h.Count)shared++;}}
+ }
+ Console.WriteLine($"dist,{label},{d.Count},{cap},{dist.Count},{n.Count(v=>v>0)},{n.Max()},{n.Sum(v=>v*(v-1)/2)},{sets},{multi},{shared}");
+ }
+ public static void Snapshot(object w,string key){
+ var host=Field(w,"host");
+ Table((IDictionary)Field(Field(host,"backend"),"regions"),key+"-regions");
+ int i=0;foreach(var x in new[]{Field(host,"membership"),Field(Field(host,"layerRouter"),"membership")}){
+ foreach(var k in new[]{"buckets","memberships"})Table((IDictionary)Field(x,k),key+i+k);
+ i++;}
+ }
+ public static long c,t,b;
+ public static void Begin(){c=Meter.Cpu();t=System.Diagnostics.Stopwatch.GetTimestamp();b=GC.GetAllocatedBytesForCurrentThread();}
+ public static void End(){long cpu=Meter.Cpu()-c,wall=System.Diagnostics.Stopwatch.GetTimestamp()-t,bytes=GC.GetAllocatedBytesForCurrentThread()-b;Console.WriteLine($"tick,{wall},{cpu},{bytes}");}
+}

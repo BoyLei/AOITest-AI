@@ -1,0 +1,15 @@
+using System;
+using System.Diagnostics;
+using System.Runtime;
+public static class Count77{
+ static long start,cpu,j,g,al;
+ static int[] n=new int[40];static int phase;
+ public static void Add(int i){n[i]++;}
+ public static void Box(){n[phase]++;}
+ public static void Tick(){phase=1;}
+ public static void Start(){phase=2;j=JitInfo.GetCompilationTime(true).Ticks;g=GC.GetTotalPauseDuration().Ticks;al=GC.GetAllocatedBytesForCurrentThread();cpu=Clock.Now();start=Stopwatch.GetTimestamp();}
+ public static void End(long tick){
+ long wall=Stopwatch.GetTimestamp()-start,ct=Clock.Now()-cpu,b=GC.GetAllocatedBytesForCurrentThread()-al;
+ long jit=JitInfo.GetCompilationTime(true).Ticks-j,gc=GC.GetTotalPauseDuration().Ticks-g;
+ Console.Error.WriteLine($"count,{tick},{wall},{ct},{jit},{gc},{b},{string.Join(',',n)}");Array.Clear(n);phase=3;}
+}

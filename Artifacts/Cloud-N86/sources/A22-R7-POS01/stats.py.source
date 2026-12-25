@@ -1,0 +1,54 @@
+import pathlib,json,hashlib,math,csv,statistics as st
+from collections import defaultdict,Counter
+P=pathlib.Path
+get=lambda p:json.loads(p.read_bytes())
+h=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+S=['tick','segment','operationStatusDigest','entityDigest','observerDigest','callbackChanges','callbackChecksum']
+Z=['operationRejectCount','publishFailuresDelta','observerSyncFailuresDelta','expectedPositionMismatches','expectedExistenceMismatches','expectedShapeMismatches']
+g=defaultdict(list); checks=Counter();diff=Counter();strict=Counter();seen={}; host=None
+out=csv.writer(open('pairs.csv','w'))
+out.writerow('block scenario round frame arm segment path writes pose recheck A_ms B_ms A_B B_B'.split())
+for x in sorted(P('raw').glob('*/*')):
+ block=int(x.parent.name);sid=x.name;move=sid.split('-')[1][4:]
+ assert move in ['100','10','0']
+ for run in ['warmup-0','round-0','round-1','round-2']:
+  warm=run.startswith('warm')
+  for arm in ['F0','F1']:
+   frames=[]
+   for v in 'AB':
+    y=x/v/'out'/(run+'-'+arm);r=get(y/'receipt.json');f=y/'trace.jsonl'
+    host=host or r['machine']
+    assert get(x/v/'exit.json')['exit']==0 and get(x/v/'out/session.json')['status']=='CompletedLocal'
+    assert r['machine']==host and r['stopwatchFrequency']==1000000000 and r['scenarioId']==sid and r['arm']==arm and r['warmup']==warm and r['exitCode']==0 and r['traceSha256']==h(f)
+    assert r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9' and not r['providerSwitched'] and r['appliedPredictionEnabled']==(arm=='F1') and r['seed']==20261224 and r['entityCount']==17689 and not r['localSmoke']
+    assert r['sourceTreeSha256']==get(P(v)/'binding.json')['source']==h(P(v)/'source.sha256')
+    sig=(r['fixtureHash'],r['scriptSha256'])
+    assert seen.setdefault(sid,sig)==sig
+    a=[json.loads(l) for l in f.read_text().splitlines()]
+    assert len(a)==11 and all(t['frameIndex']==i and t['tick']==i*20 and not t['firstDifference'] and all(t[k]==0 for k in Z) for i,t in enumerate(a))
+    frames.append(a)
+   if arm=='F0':zero=frames
+   elif not warm:
+    for v,u,w in zip('AB',zero,frames):
+     strict[v]+=sum(any(a[k]!=b[k] for k in S) for a,b in zip(u,w))
+   for i,(a,b) in enumerate(zip(*frames)):
+    assert a.keys()==b.keys()
+    for k in a.keys()-{'durationTicks','allocatedBytes'}:
+     if a[k]!=b[k]:diff[arm,k]+=1
+    seg=a['segment'];n=a['inputSetPosition'];p=a['poseOnlyDelta'];r=a['recheckCountDelta']
+    path='PoseOnly' if n and n==p and not r else ('Recheck' if n and n==r and not p else 'other')
+    checks['warm' if warm else 'formal',arm,seg,path]+=1
+    if warm:continue
+    pair=[a['durationTicks']/1e6,b['durationTicks']/1e6,a['allocatedBytes'],b['allocatedBytes']]
+    out.writerow([block,sid,run,i,arm,seg,path,n,p,r,*pair])
+    for group in [seg]+(['NonFirst'] if seg!='First' else [])+([path] if seg=='Normal' and path!='other' else []):
+     for label in [move,sid,move+'#'+str(block)]:g[label,arm,group].append(pair)
+print('hosts',host,'strict',strict,'differences',diff,'paired',sum(checks.values()),'fields',len(a)-2)
+assert sum(checks.values())==1056
+with open('checks.csv','w') as f:
+ w=csv.writer(f);w.writerow(['set','arm','segment','path','pairs']);w.writerows([*k,v] for k,v in sorted(checks.items()))
+with open('stats.csv','w') as f:
+ w=csv.writer(f);w.writerow('scope arm group n meanA meanB pct p95A p95B maxA maxB bytesA bytesB medianA medianB faster'.split())
+ for k,v in sorted(g.items()):
+  a,b,c,d=map(sorted,zip(*v));n=len(v);i=math.ceil(n*.95)-1
+  w.writerow([*k,n,st.mean(a),st.mean(b),100*(sum(b)/sum(a)-1),a[i],b[i],max(a),max(b),st.mean(c),st.mean(d),st.median(a),st.median(b),sum(t[1]<t[0] for t in v)])

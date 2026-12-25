@@ -1,0 +1,17 @@
+import math
+for i in [30,45,60,90,120,15,75]:
+ y=math.sin(math.radians(i/2));w=math.cos(math.radians(i/2));n=math.sqrt(y*y+w*w)
+ def calc(y,w):
+  return (1-2*y*y,2*w*y)
+ a,b=calc(y*(1/n),w*(1/n)); c,d=calc(y/n,w/n)
+ for x in [.1,.25,.5,1,1.5,-.1,-.25,-.5,-1,-1.5]:
+  for z in [.1,.25,.5,1,1.5,-.1,-.25,-.5,-1,-1.5]:
+   for size in [1,2,.5]:
+    ex=(abs(a)+abs(b))*size/2
+    ey=(abs(c)+abs(d))*size/2
+    xx=8-(a*x+b*z)-ex
+    for X in [xx,math.nextafter(xx,0),math.nextafter(xx,10)]:
+     m=(X+(a*x+b*z))+ex
+     p=(X+c*x+d*z)+ey
+     if m<8 and p>=8:
+      print(i,y,w,x,z,size,X,m,p);exit()

@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Safety;
+namespace WorldSpatial.V1.Integration.Deadline;
+public sealed partial class DeadlineAoiHost {
+ delegate bool Proc(List<EntityDue> tickets,long tick,bool empty,ref int count);
+ static void Check(bool b,string msg){if(!b)throw new Exception(msg);}
+ static void Main(string[] args){
+ int n=int.Parse(args[0]);int rounds=int.Parse(args[1]);int offset=int.Parse(args[2]);
+ using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+144,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var h=(DeadlineAoiHost)typeof(PublicAoiWorld).GetField("host",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(w);
+ var handles=new EntityHandle[n];var apps=new EntityAppointment[n];var certs=new SafetyCertificate[n];
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ for(int i=0;i<n;i++){handles[i]=w.Create(i+1,new Position(4+8*(i%160),0,4+8*(i/160)),shape);Check(handles[i]!=default,"create");}
+ Check(w.Tick(0)==TickStatus.Published,"create tick");
+ for(int i=0;i<n;i++)Check(w.SetMotion(handles[i],new MotionPlan(new Position(1,0,0),80,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"motion");
+ Check(w.Tick(20)==TickStatus.Published,"motion tick");
+ for(int i=0;i<n;i++){
+ Check(h.TryGetAppointment(handles[i],out apps[i])&&apps[i].DueTick==80,"setup appointment "+apps[i].DueTick);
+ Check(h.TryGetCertificate(handles[i],out certs[i]),"setup cert");}
+ Console.Error.WriteLine($"n={n},snapshot={Unsafe.SizeOf<EntitySnapshot>()},issue={Unsafe.SizeOf<SafetyIssueResult>()},ticket={Unsafe.SizeOf<EntityDue>()}");
+ var procs=new Proc[]{h.ProcessDueItems,h.DueB,h.DueC};string[] perm={"ABC","CBA","BCA","ACB","CAB","BAC"};
+ var tickets=new List<EntityDue>(n);var invalid=new List<EntityDue>();long initial=h.RecheckCount;
+ Console.WriteLine("round,arm,n,ms,bytes,pause,pred,issued,rechecks");
+ for(int j=-7;j<rounds;j++)foreach(char arm in perm[(j+12+offset)%6]){
+ var proc=procs[arm-'A'];tickets.Clear();h.transactionStaging=true;
+ try{
+ h.BeginHostCommitScope();h.DrainDueInto(tickets);Check(tickets.Count==0,"first");
+ h.dueBook.AdvanceTo(80);h.DrainDueInto(tickets);Check(tickets.Count==n,"second");
+ for(int i=0;i<n;i++){var t=tickets[i];Check(t.Entity==handles[i]&&t.MotionRevision==1&&t.DueTick==80&&t.AppointmentRevision==apps[i].AppointmentRevision,"order");}
+ int count=0;
+ if(j==-7){
+ var t=tickets[0]; invalid.Clear();invalid.Add(t with {MotionRevision=2});invalid.Add(t with {AppointmentRevision=t.AppointmentRevision+1});invalid.Add(t with {DueTick=81});invalid.Add(t with {Entity=new EntityHandle(h.Owner,t.Entity.Slot,t.Entity.Generation+1)});
+ Check(proc(invalid,80,false,ref count)&&count==0,"reject stale");
+ Check(h.SetMotion(t.Entity,new MotionPlan(new Position(1,0,0),160,2,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"same tick");
+ invalid.Clear();invalid.Add(t);Check(proc(invalid,80,false,ref count)&&count==0,"superseded");
+ Check(h.TryGetAppointment(t.Entity,out var newer)&&newer.MotionRevision==2,"new ticket");
+ } else {
+ long pred=h.BoundaryPredictionCount,issued=h.IssuedCertificateCount,re=h.RecheckCount;
+ long pause=GC.GetTotalPauseDuration().Ticks,bytes=GC.GetAllocatedBytesForCurrentThread(),start=Stopwatch.GetTimestamp();
+ bool ok=proc(tickets,80,true,ref count);
+ long end=Stopwatch.GetTimestamp();bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;pause=GC.GetTotalPauseDuration().Ticks-pause;
+ Check(ok&&count==n&&h.BoundaryPredictionCount-pred==n&&h.IssuedCertificateCount==issued&&h.RecheckCount-re==n&&h.CertificateCount==0,$"result ok={ok} count={count} pred={h.BoundaryPredictionCount-pred} issued={h.IssuedCertificateCount-issued} re={h.RecheckCount-re} cert={h.CertificateCount}");
+ Check(h.ProcessedDueCount==n,"processed");count=0;Check(proc(tickets,80,false,ref count)&&count==0,"duplicate");
+ for(int i=0;i<n;i++)Check(!h.TryGetAppointment(handles[i],out _)&&h.backend.ReadRegisteredCells(handles[i]).Length==1,"grid");
+ Console.WriteLine($"{j},{arm},{n},{(end-start)*1000.0/Stopwatch.Frequency},{bytes},{pause},{h.BoundaryPredictionCount-pred},{h.IssuedCertificateCount-issued},{h.RecheckCount-re}");
+ }
+ }finally{h.RollbackHostCommitScope();h.transactionStaging=false;}
+ Check(h.NowTick==20&&h.ProcessedDueCount==0&&h.RecheckCount==initial,"rollback");
+ for(int i=0;i<n;i++)Check(h.TryGetAppointment(handles[i],out var a)&&a==apps[i]&&h.TryGetCertificate(handles[i],out var c)&&c==certs[i],"restore");
+ }
+ Check(w.Tick(80)==TickStatus.Published&&h.ProcessedDueCount==n,"final tick");
+ Console.Error.WriteLine("pass");
+ }
+}

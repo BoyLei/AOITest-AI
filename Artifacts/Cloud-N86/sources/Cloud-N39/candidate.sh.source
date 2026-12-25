@@ -1,0 +1,9 @@
+source ./env
+python3 thin.py
+build src/$w/Integration/PublicFacade thin
+mkdir -p Thin
+for proj in app check frames;do
+ cp -rT Base/$proj Thin/$proj
+ cp src/$w/Integration/PublicFacade/bin/Release/net10.0/WorldSpatial.A{12,24}.dll Thin/$proj/
+done
+dotnet Thin/check/Check.dll >logs/Thin.check 2>&1

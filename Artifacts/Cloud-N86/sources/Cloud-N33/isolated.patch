@@ -1,0 +1,32 @@
+--- a/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
++++ b/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
+@@ -204,11 +204,26 @@
+             WriteWatermark(entity, previous);
+             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
+         }
+-        if (!CellDeltaRules.TryCollectSet(targetCells, scratchTarget))
++        // 已排除同格。两个合法单元素集合的差量必为一删一增。
++        // 沿用后续反向桶、正向集合、撤销、版本和水位的原顺序。
++        if (targetCells.Length == 1 && oldCells is { Count: 1 } && CellDeltaRules.IsValidCell(targetCells[0]))
+         {
+-            return new MembershipUpdate(Version, MembershipChangeStatus.InvalidInput, 0, 0);
++            scratchRemoved.Clear();
++            scratchAdded.Clear();
++            foreach (CellKey previousCell in oldCells)
++            {
++                scratchRemoved.Add(previousCell);
++            }
++            scratchAdded.Add(targetCells[0]);
++        }
++        else
++        {
++            if (!CellDeltaRules.TryCollectSet(targetCells, scratchTarget))
++            {
++                return new MembershipUpdate(Version, MembershipChangeStatus.InvalidInput, 0, 0);
++            }
++            CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);
+         }
+-        CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);
+         int addedCount = scratchAdded.Count;
+         int removedCount = scratchRemoved.Count;
+         if (addedCount == 0 && removedCount == 0)

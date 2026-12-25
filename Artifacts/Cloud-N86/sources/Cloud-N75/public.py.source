@@ -1,0 +1,20 @@
+exec(open('analysis.py').read().split("for s in '03':")[0])
+from collections import defaultdict
+v=defaultdict(list)
+for o in 'ab':
+ compare('U0'+o,'B0'+o,['WorldSpatial.A08','WorldSpatial.A10'])
+ for a in 'UB':
+  k=a+'0'+o;d,r=trace(k);assert len(r)==55
+  assert all(d[n]==load(a+'Independent10')[n] for n in ['WorldSpatial.A08','WorldSpatial.A10'])
+  print(k,next(x for x in csv.reader(open('logs/'+k)) if x[0]=='end'))
+  for (run,t),(meta,ms,b) in r.items():
+   if not run.startswith('round'):continue
+   f=meta[2];label=f['segment']
+   if label=='Normal':label='recheck' if f['recheckSamplesDelta'] else 'pose'
+   for j in [label,'all','move' if t>0 else 'create']:
+    v[a,j].append((ms,b,k,run,t))
+  print(k,'recheck',v[a,'recheck'][-3:])
+for label in sorted(set(j for a,j in v)):
+ z=[v[a,label] for a in 'UB']
+ x,y=[stats([r[0] for r in q]) for q in z]
+ print(label,x,y,[round((b/a-1)*100,2) for a,b in zip(x,y)],'maxalloc',[max(r[1] for r in q) for q in z],'peak',[max(q)[2:] for q in z])

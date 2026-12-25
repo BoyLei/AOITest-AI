@@ -1,0 +1,5 @@
+from pathlib import Path as P
+s=P('Runner.cs').read_text();a=s.index('foreach(var hh in handles)');b=s.index('M80.Close(plan.Tick);',a)+len('M80.Close(plan.Tick);')
+s=s[:a]+P('post.txt').read_text()+s[b:];s=s.replace('EntityHandle[] handles = new EntityHandle[total];','var prev80 = new Dictionary<EntityHandle,int>(); EntityHandle[] handles = new EntityHandle[total];')
+P('RunnerE.cs').write_text(s)
+P('22e.rsp').write_text(P('22.rsp').read_text().replace('Runner.cs\n','Runner.cs\n').replace('\nRunner.cs\n','\nRunnerE.cs\n')+'\nWake.cs')

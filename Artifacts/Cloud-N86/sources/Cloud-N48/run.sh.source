@@ -1,0 +1,11 @@
+set -eu
+ulimit -c 0
+sha256sum -c logs/modules.sha
+for order in AB BA;do
+ modes=expire,renew,mixed
+ if [ $order = BA ];then modes=mixed,renew,expire;fi
+ cat /sys/fs/cgroup/cpu.stat
+ dotnet exec --runtimeconfig ../n44/Thin/frames/Frames.runtimeconfig.json binding/Main.dll "$order" "$modes" 24 >raw/$order.csv 2>logs/$order.log
+ echo "$order exit=0"
+done
+cat /sys/fs/cgroup/cpu.stat

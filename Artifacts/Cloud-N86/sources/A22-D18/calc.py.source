@@ -1,0 +1,15 @@
+import csv,statistics as s,math
+from pathlib import Path as P
+x=csv.writer(open('stats.csv','w'));x.writerow('group arm batches mean_ms median_ms p95_ms max_ms mean_ns_per_ticket median_ns_per_ticket positive'.split())
+allrows=[]
+for i in range(5):
+ if i<4:
+  r=list(csv.DictReader(open(f'{i}.csv')))
+  assert len(r)==88 and 'matches=17625,pred=17625,issued=0\npass' in P(f'{i}.err').read_text()
+  r=[a for a in r if int(a['round'])>=0];allrows+=r
+ else:r=allrows
+ a,b=[[float(q['ms']) for q in r if q['arm']==v] for v in 'AB']
+ assert len(a)==len(b)==(32 if i<4 else 128) and len(set(q['checksum'] for q in r))==1
+ print(i,sum(int(q['bytes']) for q in r),sum(int(q['pause']) for q in r))
+ for k,v in [('read',a),('copy',b),('paired',[u-w for u,w in zip(a,b)])]:
+  x.writerow([i,k,len(v),*[round(y,6) for y in (s.mean(v),s.median(v),sorted(v)[math.ceil(len(v)*.95)-1],max(v),s.mean(v)*1e6/17625,s.median(v)*1e6/17625)],sum(y>0 for y in v)])

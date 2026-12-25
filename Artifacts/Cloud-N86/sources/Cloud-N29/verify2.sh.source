@@ -1,0 +1,7 @@
+set -eu
+diff -u <(grep -v "^I05.A03.A03_ASSEMBLY" logs/verify.MU) <(grep -v "^I05.A03.A03_ASSEMBLY" logs/verify.MB)
+for v in C S;do
+cp $v/WorldSpatial*.dll T04/
+dotnet T04/WorldSpatial.T04.P01.Independent.dll all >logs/T04.$v 2>&1
+cmp logs/T04.U logs/T04.$v
+done

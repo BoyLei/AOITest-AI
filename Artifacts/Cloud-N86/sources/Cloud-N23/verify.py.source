@@ -1,0 +1,38 @@
+from pathlib import Path as P
+import csv,re,statistics
+out=csv.writer(open('coverage.csv','w'));out.writerow('arm workload frame kind registered width depth changed contained hashProbesPerCall sameRange calls totalHash'.split())
+mout=csv.writer(open('member.csv','w'));mout.writerow('arm workload frame forwardReads sameRefWrites bucketReadsRemove emptyDrops bucketReadsAdd newBuckets undo firstBackupPath orderedCalls orderedCells'.split())
+def parse(f):
+ rows=[];m=[]
+ logs=P('logs/'+f+'.err').read_text().splitlines()
+ for line in logs:
+  if line.startswith('G,'):
+   j,k,n,w,d,delta,inside,h,s,c=map(int,re.findall('[0-9]+',line))
+   rows.append([j,k,n,w,d,delta,inside,h,s,c,h*c])
+  if line.startswith('M,'):m.append(list(map(int,line.split(',')[1:])))
+ assert len(m)==8
+ a=list(csv.DictReader(open('logs/'+f+'.csv')))
+ return rows,m,[x for x in logs if x.startswith('pass ')],a
+for mode in ['mix','same','cross']:
+ base,r,summary,raw=parse(mode)
+ for code in ['', 'E','F']:
+  if code=='F' and mode=='mix':continue
+  f=code+mode
+  if not P('logs/'+f+'.err').exists():continue
+  rows,m,h,a=parse(f)
+  assert h==summary and len(h)==1 and all(all(u[k]==v[k] for k in 'round recheck registration version rebuild prediction due'.split()) for u,v in zip(raw,a))
+  for row in rows:out.writerow([code or 'D',mode]+row)
+  for row in m:mout.writerow([code or 'D',mode]+row)
+  for i in range(8):
+   assert sum(z[-2] for z in rows if z[0]==i)==(18507 if mode=='mix' else 17625)
+   assert sum(z[5] for z in rows if z[0]==i)==0
+   if code=='E':assert sum(z[-1] for z in base if z[0]==i)-sum(z[-1] for z in rows if z[0]==i)==m[i][-1]
+   if code=='F':assert r[i][:2]+[0]+r[i][3:]==m[i]
+  print(f,'hash/frame',sum(z[-1] for z in rows)/8,'m',*[statistics.mean(l) for l in zip(*m)][1:])
+  if mode=='mix':
+   for k in range(3):
+    print(k,sum(z[-1] for z in rows if z[1]==k)/8)
+   if not code:
+    removed=sum(z[-1] for z in rows if z[2]>1 and z[3]*z[4]==z[2])/8
+    assert removed==52875
+    print('N22 hash savings by matching full multi-cell range',removed)

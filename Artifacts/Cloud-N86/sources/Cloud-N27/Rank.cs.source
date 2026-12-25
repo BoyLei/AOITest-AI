@@ -1,0 +1,15 @@
+using System;
+using System.Runtime.InteropServices;
+public static class Rank{
+ [DllImport("probe")]public static extern long cpu();
+ public static int calls,seq,n;
+ public static long[] d=new long[1024],z=new long[1024];
+ public static void Dump(int j){
+ if(j>=0){
+ string arm=System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(typeof(Rank).Assembly.Location));
+ Console.Error.WriteLine($"C,{arm},{j},{calls}");
+ for(int i=0;i<n;i++)Console.Error.WriteLine($"T,{arm},{j},{d[i]},{z[i]}");
+ }
+ calls=n=0;
+ }
+}

@@ -1,0 +1,31 @@
+import csv,statistics as s,collections as c,math
+names='开始准备 安装发布表 结束及清账 受理读公开变换 预检公开快照 工作快照读取 维护快路径判断 工作表定位及校验 首写留旧值 更新及原槽写回 安装读工作表 安装写发布表 待维护冲突检查 慢路径 采样内提交 全部局部提交 登记待维护 首记成功 新增键扫描 空 公开读取'.split()
+def stats(v):return [round(f(v),6) for f in (s.mean,s.median,lambda l:sorted(l)[math.ceil(len(l)*.95)-1],max)]
+out=csv.writer(open('detail.csv','w'))
+out.writerow(['mode','arm','order','j','name','calls','sampleN','raw_ms','empty_ms','diff_ms'])
+for p in ['safe','cross']:
+ ds=c.defaultdict(list);cnt=c.defaultdict(set)
+ for order in ['UCF','FCU']:
+  f='logs/'+p+order
+  rows=list(csv.DictReader(open(f+'.csv')));assert len(rows)==90
+  lines=open(f+'.err').readlines()
+  h=[x for x in lines if x.startswith('pass ')];assert len(h)==3 and len(set(h))==1
+  print(p,order,h[0].strip())
+  m=[x for x in lines if x.startswith('M,')];assert len(m)==30*48
+  for j in range(12,30):
+   r=rows[3*j:3*j+3]
+   assert len(set(tuple(a[k] for k in 'recheck registration version rebuild prediction due'.split()) for a in r))==1
+   for a in r:
+    ds[a['arm']+'Tick'].append(float(a['tick']));ds[a['arm']+'CPU'].append(float(a['cpu_ns'])/1e6)
+   for k in range(48):
+    _,jj,i,n,num,t,e,hz=map(int,['0']+m[j*48+k].strip().split(',')[1:])
+    assert jj==j and i==k%24 and hz==10**9
+    arm=[a['arm'] for a in r if a['arm']!='U'][k//24]
+    if i>=len(names) or (arm=='C' and i>2):continue
+    name=arm+names[i];cnt[name].add(n)
+    scale=n/max(1,num)/1e6
+    out.writerow([p,arm,order,j,names[i],n,num,t*scale,e*scale,(t-e)*scale])
+    ds[name].append((t-e)*scale)
+ for key in sorted(ds):
+  if cnt[key]!={0}:print(key,cnt[key],*stats(ds[key]))
+ print('zero',[k for k in cnt if cnt[k]=={0}])

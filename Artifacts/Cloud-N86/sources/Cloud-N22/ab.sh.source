@@ -1,0 +1,5 @@
+set -eu
+test "$(cat logs/candidate.exit)" = 0
+sed 's/for x in same cross mix;do/for x in mix same cross;do\n rounds=28; if [ "$x" = mix ];then rounds=48;fi/;s/"$3"/"$rounds"/' run.sh >trials.sh
+bash trials.sh ab B
+python3 stat.py ab 8

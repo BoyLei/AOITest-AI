@@ -1,0 +1,7 @@
+import csv,statistics as s,glob,math
+names='work_snapshot explicitCoverage validate_cert borrow_before pending_snapshot invalidate_lookup remember_first invalidate_write proposed_pose actual_valid actual_lookup remember_again bounds_geometry select_tight extent candidate_cells region_write reschedule result write_commit sample_return idle_cancel final_cells return'.split()
+out=csv.writer(open('rank.csv','w'));out.writerow('name n median_frame_ns_per_call mean_ns_per_call'.split())
+rr=[x for f in glob.glob("diag/*/mark.csv") for x in csv.DictReader(open(f)) if int(x['round'])>=16]
+for i,n in enumerate(names):
+ a=[(int(x['ns']),int(x['n'])) for x in rr if int(x['id'])==i];cnt=sum(x[1] for x in a)
+ if a:out.writerow([n,cnt,round(s.median([t/c for t,c in a]),2),round(sum(x[0] for x in a)/cnt,2)])

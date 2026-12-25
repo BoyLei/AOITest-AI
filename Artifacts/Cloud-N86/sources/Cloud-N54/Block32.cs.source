@@ -1,0 +1,18 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Geometry;
+public sealed class Block32:IKernel{
+ const int Count=32;
+ readonly HashSet<BakedCell> cells=new();
+ readonly Hot[] hot=new Hot[Count];
+ readonly WorldBounds[] boxes=new WorldBounds[Count];
+ public void Run(Row[] input,Result[] output){
+  for(int start=0;start<input.Length;start+=Count){
+   int n=Math.Min(Count,input.Length-start);
+   for(int j=0;j<n;j++)hot[j]=Calc.Read(input[start+j].State);
+   for(int j=0;j<n;j++)boxes[j]=Calc.Bounds(in hot[j]);
+   for(int j=0;j<n;j++)output[start+j]=Calc.Finish(in input[start+j],in hot[j],boxes[j],cells);
+  }
+ }
+}

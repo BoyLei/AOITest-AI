@@ -1,0 +1,43 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Prediction.Safety;
+using WorldSpatial.V1.Benchmarks.Cloud;
+class Local{
+ static void Assert(bool p){if(!p)throw new Exception();}
+ static FatRegionBackend New()=>new(new WorldSession(1,1),new CellMembershipIndex(new(1,1)),new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+ static void Main(){
+ var b=New();var f=BenchmarkFixture.Build(BenchmarkFixtureCatalog.Get("p01-move100-obs0-dense-simultaneous"));const int n=17625;
+ var h=new EntityHandle[n];var q=new ShapeConfig[n];var pose=new RealPose[n];var plans=new MotionPlan[n];
+ for(int i=0;i<n;i++){h[i]=new EntityHandle(new(1,1),i,1);var o=f.Frames[0].Operations[i];q[i]=o.Shape;
+ pose[i]=new(h[i],o.Position,Rotation.Identity,1,1);
+ Assert(b.Register(h[i],pose[i],q[i],null,0).Outcome==FatRegionOutcome.Registered);}
+ foreach(var op in f.Frames[5].Operations){
+ var i=op.Index;
+ if(op.Kind==ScriptOpKind.SetPosition)pose[i]=pose[i] with{Position=op.Position,PoseVersion=4};
+ else if(op.Kind==ScriptOpKind.SetMotion)plans[i]=op.Plan;else throw new Exception();}
+ for(int r=0;r<16;r++){
+ for(int i=0;i<n;i++){
+ pose[i]=pose[i] with{PoseVersion=4+r};
+ b.InvalidateMotion(h[i],100);
+ Assert(b.ApplyActual(h[i],pose[i],q[i],100).Outcome==FatRegionOutcome.Rechecked);}
+ long before=b.RecheckCount,sc=b.RegistrationScalarCount;
+ long gc=GC.GetTotalPauseDuration().Ticks,j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks,alloc=GC.GetAllocatedBytesForCurrentThread(),cpu=Clock.Now(),t=System.Diagnostics.Stopwatch.GetTimestamp();
+ for(int i=0;i<n;i++){
+ b.InvalidateMotion(h[i],100);
+ Assert(b.ApplyActual(h[i],pose[i],q[i],100).Outcome==FatRegionOutcome.Rechecked);
+ b.ApplyMotion(h[i],plans[i],100);}
+ long delta=System.Diagnostics.Stopwatch.GetTimestamp()-t;cpu=Clock.Now()-cpu;alloc=GC.GetAllocatedBytesForCurrentThread()-alloc;j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j;gc=GC.GetTotalPauseDuration().Ticks-gc;
+ Assert(b.RecheckCount-before==n&&b.RegistrationScalarCount-sc==n);
+ long dig=0;
+ for(int i=0;i<n;i++){Assert(b.TryGetSnapshot(h[i],out var x));Assert(x.Pose==pose[i]&&x.Shape==q[i]&&x.Plan==plans[i]&&x.TightBounds==ShapeGeometry.ComputeBounds(q[i],pose[i].Position,pose[i].Orientation));
+ unchecked{dig=dig*31+x.Reservation.DueTick+x.Reservation.Revision*13+BitConverter.DoubleToInt64Bits(x.FatBounds.MinX);
+ foreach(var c in x.RegisteredCells)dig=(dig*31+c.X)*31+c.Z;}}
+ Console.WriteLine($"{r},{delta},{cpu},{alloc},{j},{gc},{dig},{b.RecheckCount},{b.RegistrationScalarCount}");}
+ }}

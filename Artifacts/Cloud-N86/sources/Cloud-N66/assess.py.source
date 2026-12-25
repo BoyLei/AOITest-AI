@@ -1,0 +1,24 @@
+exec(open('audit.py').read().split("for k in ['HTurn'")[0])
+for tag,n in [('f',2),('p',2),('s',1),('r',4)]:
+ name='Real' if tag=='r' else 'Repeat'
+ for scene in (['X71','Cross'] if tag=='r' else ['X71']):
+  ids=[]
+  for a in 'AC':
+   d=[]
+   for i in range(1,n+1):
+    k=a+tag+(str(i) if n>1 else '')
+    data=load(k)
+    if i==1:ids.append(data[name])
+    assert ids[-1]==data[name]
+    rr=[r for r in rows(k) if r['scene']==scene and int(r['round'])>=0]
+    assert len(rr)==12
+    d.append(rr)
+   print(scene,a+tag,[(j,stats([int(r[j])/1e6 for b in d for r in b])) for j in ('write','read','rcpu','bytes')])
+   if tag=='r':print('write means,max', [stats([int(r['write'])/1e6 for r in b])[::2] for b in d])
+  assert ids[0]!=ids[1]
+for k in ['Averify','Cverify','Cjit','Ctier']:
+ assert load(k)
+for k in ['Ar','Cr']:
+ for s in ['X71','Cross']:
+  d=[r for i in range(1,5) for r in rows(k+str(i)) if r['scene']==s and int(r['round'])>=0]
+  print(k,s,'write peak',max(d,key=lambda r:int(r['write'])),'exact avg bytes',st.mean(int(r['bytes']) for r in d))

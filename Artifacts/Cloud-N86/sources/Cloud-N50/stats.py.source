@@ -1,0 +1,46 @@
+from pathlib import Path
+import csv,statistics as st,hashlib
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest().upper()
+assert sha('../../Cloud-N49.zip')=='1F97A89317C92C4D54407B5B450B751C2DD198AED7B59C880F3737D64F7043C4'
+for p in ['logs/cap1.paths','logs/cap2.paths']:
+ for l in Path(p).read_text().splitlines():
+  if l.startswith('load,Default,WorldSpatial.'):
+   _,_,name,mid,h,file=l.split(',')
+   assert Path(file).parent==Path('Ret').resolve() and sha(file)==h==sha('../n49/B/frames/'+name+'.dll')
+   if name.endswith('A24'):print(name,h)
+data=[]
+for order in ['AB','BA']:
+ pre='raw/B'+order
+ lines=Path(pre+'.log').read_text().splitlines();print(lines[0])
+ assert sum(l.startswith('DLL,') for l in lines)==42
+ ids=set()
+ for l in lines:
+  if l.startswith('DLL,'):
+   _,a,_,mid,h,file=l.split(',')
+   assert Path(file).parent==Path(a+'/frames').resolve() and sha(file)==h
+   if file.endswith('A24.dll'):
+    ids.add(mid);assert 'TYPE,'+a+',spread,'+file+','+h in lines;print(a,mid,h)
+ assert len(ids)==2
+ rows={tuple(r[:5]):r for r in list(csv.reader(open(pre+'.csv')))[1:]}
+ assert len(rows)==80
+ for l in lines:
+  if not l.startswith('M,'):continue
+  s=l.split(',');r=rows[tuple(s[1:6])];other=rows[('U' if r[0]=='B' else 'B',*r[1:5])]
+  assert r[5]==other[5] and r[13:]==other[13:]
+  start,end,hz,*parts,c0,c1=map(int,s[6:])
+  cuts=[start,*parts,end]
+  durations=[(y-x)*1000/hz for x,y in zip(cuts,cuts[1:])]
+  assert min(durations)>=0 and abs(sum(durations)-float(r[6]))<1e-6
+  assert c0==(0 if r[0]=='U' or (r[2],r[3])==('-4','0') else 4407)
+  data.append([order,r[0],int(r[2]),int(r[3]),int(r[4]),float(r[6]),float(r[7]),float(r[9]),c0,c1,*durations])
+assert len(data)==160
+hdr='order arm round bucket tick ms cpu gc cap0 cap1 enter prepare advance input collect loop cells publish return'.split()
+with open('stages.csv','w') as f:w=csv.writer(f);w.writerow(hdr);w.writerows(data)
+for a in 'UB':
+ q=[r for r in data if r[1]==a and r[2]>=0]
+ print(a,len(q))
+ for r in [max(q,key=lambda x:x[i]) for i in (5,14)]+[x for x in q if x[0]=='AB' and x[4]==1080]:
+  print(' '.join(str(k)+'='+str(round(v,4) if type(v)==float else v) for k,v in zip(hdr,r)))
+ for i in [5,14,15,16,17]:
+  v=sorted(x[i] for x in q);print(hdr[i],round(st.mean(v),4),round(v[45],4),max(v))
+ print('loop largest',sum(x[15]==max(x[10:]) for x in q))

@@ -1,0 +1,17 @@
+import csv
+from pathlib import Path as P
+for mode in ['same','cross','mix']:
+ def log(x):return P('logs/'+x+mode+'.err').read_text().splitlines()
+ def c(x):return [[int(z) for z in l.split(',')[2:]] for l in log(x) if l.startswith('C,')]
+ d=c('')
+ for arm in ['E','F']:
+  v=c(arm)
+  assert len(v)==len(d)==20
+  for a,b in zip(d,v):
+   for k in range(18):
+    if arm=='E' and k in (14,8):continue
+    assert a[k]==b[k],(mode,k,a[k],b[k])
+   if arm=='E':assert a[1]==b[8]==a[14]-b[14]
+  def chk(x):return [l for l in log(x) if l.startswith(('path ','pass ','ver='))]
+  assert chk('')==chk(arm)
+  print(mode,arm,v[-1],'hits',sum(v[-1][k] for k in (4,5,13,14,15,16)))

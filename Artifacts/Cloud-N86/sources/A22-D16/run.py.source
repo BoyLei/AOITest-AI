@@ -1,0 +1,19 @@
+from pathlib import Path as P
+import subprocess as sp, json,time
+d=P.cwd()
+for i,m in enumerate('UTDDTU'):
+ for s in (['sparse-sim','dense-disp'] if i%2==0 else ['dense-disp','sparse-sim']):
+  p=next(P('../r8abc/raw/0').glob('*'+s+'*/C/args.json'));args=json.loads(p.read_text())
+  args[6]='F1';args[8]='2'
+  x=d/'raw'/(m+str(i)+s)
+  x.mkdir(parents=True)
+  if m!='U':args[1]=str(d/m/'BenchmarkRunner.dll')
+  args[-1]=str(x/'out')
+  (x/'args.json').write_text(json.dumps(args))
+  with open(x/'stdout','w') as out,open(x/'stderr','w') as err:
+   proc=sp.Popen(args,cwd=x,stdout=out,stderr=err)
+   print(x.name,proc.pid,time.time(),flush=True)
+   rc=proc.wait()
+   print(x.name,'exit',rc,time.time(),flush=True)
+  assert rc==0 and len(list(x.glob('out/*/trace.jsonl')))==3
+  if m!='U':assert (x/'mark.csv').exists()

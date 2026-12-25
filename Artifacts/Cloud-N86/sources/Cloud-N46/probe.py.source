@@ -1,0 +1,15 @@
+from pathlib import Path
+def mark(path,lines,extra={},tail=''):
+ p=Path('src/Experiments/AOI/WorldSpatialV1')/path
+ ss=(Path('../n44')/p).read_text().splitlines()
+ out=[]
+ for i,x in enumerate(ss,1):
+  if i in lines:out.append('Meter46.Mark(%d);'%lines[i])
+  if i in extra:out.append(extra[i])
+  out.append(x)
+ p.write_text('\n'.join(out)+'\n'+tail)
+mark('Integration/PublicFacade/PublicFacadeBatch.cs',{897:1,909:2,921:3,927:10,928:11,929:24,933:30},
+ {336:'Meter46.Start(dueItems.Count);',892:'Meter46.Begin(i,tick);',934:'Meter46.End();',936:'Meter46.Phase(90);Meter46.V[101]=touched.Count;',948:'Meter46.V[102]++;',951:'Meter46.V[103]=batchChanges.Count;',953:'Meter46.V[104]++;',340:'Meter46.Phase(91);',818:'Meter46.V[105]++;',347:'Meter46.Phase(92);',348:'Meter46.V[106]=netChanges.Length;',359:'Meter46.Phase(93);'})
+mark('DynamicBackend/FatRegion/FatRegionBackend.cs',{460:4,464:5,465:6,485:7,502:8,503:9},{465:'if(pose.Position==region.LastPose.Position && pose.Orientation==region.LastPose.Orientation && shape==region.Shape) Meter46.V[107]++;',482:'if(isDue)Meter46.V[108]++;',703:'Meter46.V[109]++;',717:'Meter46.V[110]++;'},Path('Meter.cs').read_text())
+mark('Prediction/Safety/SafetyWindowBook.cs',{228:12,234:13,241:14,246:15,256:16,287:17,300:18,306:19,387:20,413:21,434:22},{276:'Meter46.V[111]++;',278:'Meter46.V[112]++;',395:'Meter46.V[113]++;'})
+mark('Integration/Deadline/DeadlineAoiHost.cs',{1008:25,1036:26,1069:27,1070:28,1013:29})

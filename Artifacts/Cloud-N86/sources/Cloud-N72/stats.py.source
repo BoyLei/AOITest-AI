@@ -1,0 +1,39 @@
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+from collections import Counter
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==P('.' if k=='Trace' else x[0],k+'.dll').resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+from collections import defaultdict
+def probe(k):
+ m=load(k);assert 'WorldSpatial.A24' in m
+ r=rows(k);assert len(r)==80
+ f=[{j:int(x) for j,x in t.items()} for t in r]
+ assert all(t['reuse']==17625 for t in f)
+ print(k)
+ for series in [f,f[20:]]:
+  a=max(series,key=lambda t:t['total'])
+  print('total',stats([t['total']/1e6 for t in series]),'tick',stats([t['tick']/1e6 for t in series]),'peak',a['frame'],[round(a[j]/1e6,4) for j in ('input','tick','cinput','ctick')],a['pause'],[sum(t[j] for t in series) for j in ('g0','g1','g2')])
+ t=defaultdict(dict)
+ for row in csv.reader(open('logs/'+k)):
+  if row[0]=='mark':
+   i,j,*s=map(int,row[1:]);t[i][j]=s
+ if t:
+  for j in [1,2,20,*range(3,18)]:
+   l={3:20,20:2}.get(j,j-1)
+   v=[(i,*[b-a for a,b in zip(t[i][l],t[i][j])]) for i in range(21,81)]
+   print(j, stats([a[1]/1e6 for a in v]),max(v,key=lambda a:a[1]),'peakFrame',v[max(f[20:],key=lambda t:t['total'])['frame']-21])
+ return [{j:t[j] for j in ['frame','count','mode','reuse','digest','version']} for t in f]
+if __name__=='__main__':
+ ref=probe('U1')
+ for k in ['D1','D2','U2']:assert probe(k)==ref

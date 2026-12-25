@@ -1,0 +1,4 @@
+set -eu
+export DOTNET_JitDisasm="*SafetyWindowBook:IssueCertificate *SafetyWindowBook:AcceptPrediction *DeadlineAoiHost:FinishDueAppointment"
+export DOTNET_JitStdOutFile="$PWD/logs/$1.asm"
+dotnet $1/frames/Frames.dll sync 2 2 $1 >logs/$1.jit.csv 2>logs/$1.jit

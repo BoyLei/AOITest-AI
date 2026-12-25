@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.Ports;
+
+internal static class Edge
+{
+    static readonly WorldSession W = new WorldSession(7041, 2);
+    static readonly EntityHandle H = new EntityHandle(W, 9, 4);
+    static readonly EntityHandle Next = new EntityHandle(W, 9, 5);
+    static readonly CellKey Large = new CellKey(IndexLayer.Large, 0, 0);
+    static int checks;
+    static void Check(bool condition, string where)
+    {
+        checks++;
+        if (!condition) throw new InvalidOperationException(where + " #" + checks);
+    }
+    static int Down(int i, int q) => (int)Math.Floor((decimal)i / q);
+    static CellKey Fine(BakedCell b) => new CellKey(IndexLayer.Fine, b.X, b.Z);
+    static CellKey Coarse(BakedCell b, int q) => new CellKey(IndexLayer.Coarse, Down(b.X,q), Down(b.Z,q));
+    static void Read(DynamicLayerRouter r, CellKey key, EntityHandle h, bool live)
+    {
+        int n = live ? 1 : 0;
+        EntityHandle[] dst = new EntityHandle[1];
+        CellReadResult s = r.ReadCell(key, dst);
+        Check(s.Status == CellReadStatus.Complete && s.Required == n && s.Written == n && s.Version == r.Version && dst[0] == (live ? h : default), "bucket " + key);
+        if (live)
+        {
+            var shortRead = r.ReadCell(key, Span<EntityHandle>.Empty);
+            Check(shortRead.Status == CellReadStatus.InsufficientCapacity && shortRead.Required == 1 && shortRead.Written == 0, "short read");
+        }
+    }
+    static void Pair(BakedCell a, BakedCell b, int q, int fine, int coarse)
+    {
+        var r = new DynamicLayerRouter(W,new LayerPolicy(fine,coarse,q));
+        CellKey ca = Coarse(a,q), cb = Coarse(b,q);
+        int c = ca == cb ? 1 : 2;
+        var expect = fine >= 2 ? DynamicRoute.Fine : coarse >= c ? DynamicRoute.Coarse : DynamicRoute.Large;
+        int n = expect == DynamicRoute.Fine ? 2 : expect == DynamicRoute.Coarse ? c : 1;
+        var d = r.ApplyCoverage(H,new[]{a,b});
+        Check(d.Status == LayerRouteStatus.Applied && d.Route == expect && d.FineCellCount == 2 && d.CoarseCellCount == c && d.AddedCells == n && d.RemovedCells == 0 && !d.RouteChanged, "first pair");
+        long v = r.Version;
+        var rev = r.ApplyCoverage(H,new[]{b,a});
+        Check(rev.Status == LayerRouteStatus.Unchanged && rev.Version == v && rev.Route == expect && rev.FineCellCount == 2 && rev.CoarseCellCount == c && rev.AddedCells == 0 && rev.RemovedCells == 0, "reverse pair");
+        Check(r.ApplyCoverage(H,new[]{a,a}).Status == LayerRouteStatus.InvalidInput, "duplicate");
+        Check(r.ApplyCoverage(Next,new[]{a,b}).Status == LayerRouteStatus.Conflict, "overlap");
+        Check(r.ApplyCoverage(new EntityHandle(new WorldSession(7041,3),9,4),new[]{a,b}).Status == LayerRouteStatus.InvalidHandle, "foreign");
+        Check(r.Version == v && r.BucketCount == n && r.BucketAdds == n && r.BucketRemoves == 0 && r.EntityCount == 1 && r.TryGetRoute(H,out var route) && route == expect, "preserve");
+        foreach(var item in new[]{a,b})
+        {
+            Read(r,Fine(item),H,expect == DynamicRoute.Fine);
+            Read(r,Coarse(item,q),H,expect == DynamicRoute.Coarse);
+        }
+        Read(r,Large,H,expect == DynamicRoute.Large);
+        Check(r.Remove(H).Status == LayerRouteStatus.Applied && r.BucketCount == 0 && !r.TryGetRoute(H,out _), "remove");
+        Check(r.ApplyCoverage(Next,new[]{b,a}).Status == LayerRouteStatus.Applied, "new generation");
+        long v2 = r.Version;
+        Check(r.ApplyCoverage(H,new[]{a,b}).Status == LayerRouteStatus.StaleGeneration && r.Remove(H).Status == LayerRouteStatus.StaleGeneration && r.Version == v2, "stale");
+        Read(r,expect == DynamicRoute.Fine ? Fine(a) : expect == DynamicRoute.Coarse ? ca : Large,Next,true);
+        Console.WriteLine($"pair,{q},{fine},{coarse},{a.X},{a.Z},{b.X},{b.Z},{d.Route},{c},{r.Version},{r.BucketAdds},{r.BucketRemoves},{r.BucketVisits}");
+    }
+    static void Migrate()
+    {
+        var r = new DynamicLayerRouter(W,new LayerPolicy(2,1,4));
+        var a=new BakedCell(-4,-4); var b=new BakedCell(-1,-1); var c=new BakedCell(-3,-2); var d=new BakedCell(0,-1);
+        var cells=new[]{new[]{a,b},new[]{c,b,a},new[]{c,b,d},new[]{d,b}};
+        var routes=new[]{DynamicRoute.Fine,DynamicRoute.Coarse,DynamicRoute.Large,DynamicRoute.Fine};
+        var keys=new[]{new[]{Fine(a),Fine(b)},new[]{Coarse(a,4)},new[]{Large},new[]{Fine(d),Fine(b)}};
+        for(int i=0;i<cells.Length;i++)
+        {
+            var z=r.ApplyCoverage(H,cells[i]);
+            Check(z.Status==LayerRouteStatus.Applied && z.Route==routes[i] && z.RouteChanged==(i!=0) && z.AddedCells==keys[i].Length && z.RemovedCells==(i==0?0:keys[i-1].Length) && r.RouteMigrations==i && r.BucketCount==keys[i].Length, "migration");
+            foreach(var key in new[]{Fine(a),Fine(b),Fine(c),Fine(d),Coarse(a,4),Coarse(d,4),Large})
+                Read(r,key,H,Array.IndexOf(keys[i],key)>=0);
+            Console.WriteLine($"migration,{z.Route},{z.FineCellCount},{z.CoarseCellCount},{z.AddedCells},{z.RemovedCells},{r.Version},{r.RouteMigrations}");
+        }
+    }
+    static void Main()
+    {
+        var pairs = new (BakedCell,BakedCell)[]{
+            (new(-4,-4),new(-1,-1)),(new(-5,-4),new(-4,-4)),(new(-1,-1),new(-1,0)),
+            (new(0,0),new(1,1)),(new(0,-1),new(0,-2)),(new(int.MinValue,int.MinValue),new(int.MinValue+1,int.MinValue+1)),
+            (new(int.MaxValue,int.MaxValue),new(int.MaxValue-1,int.MaxValue-1)),(new(int.MinValue,int.MaxValue),new(int.MaxValue,int.MinValue))};
+        foreach(var q in new[]{1,2,3,4,int.MaxValue})
+            foreach(var p in pairs)
+                foreach(var limits in new[]{(2,0),(3,1),(1,1),(1,2),(0,0)})
+                    Pair(p.Item1,p.Item2,q,limits.Item1,limits.Item2);
+        Migrate();
+        Console.WriteLine("PASS checks="+checks);
+    }
+}

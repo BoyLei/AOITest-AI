@@ -1,0 +1,10 @@
+source config
+python3 jit.py
+mkdir -p J;cp U/*.{dll,json} J/
+csc J 24 -target:library -out:J/WorldSpatial.A24.dll @J.rsp Clock.cs
+csc U none -out:U/JRun.dll JRun.cs Clock.cs;cp U/JRun.dll J/
+for k in Uj1 Jj1 Jn1 Un1 Un2 Jn2 Jj2 Uj2;do
+a=${k:0:1}
+if [[ $k == ?n? ]];then export DOTNET_TC_OnStackReplacement=0;else unset DOTNET_TC_OnStackReplacement;fi
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/JRun.dll >raw/$k.csv 2>logs/$k;echo $k
+done

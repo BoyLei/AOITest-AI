@@ -1,0 +1,12 @@
+public static class Cost {
+ static int[] c=new int[35],n=new int[35];
+ static long[,] net=new long[35,1024],blank=new long[35,1024];
+ static long start;
+ static int seq,chosen;
+ static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ public static void Next(){chosen=(++seq)%29;}
+ public static void A(int i){c[i]++;if(chosen!=i)return;long a=Now();blank[i,n[i]]=Now()-a;start=Now();}
+ public static void Z(int i){if(chosen==i){long b=Now();net[i,n[i]++]=b-start;}}
+ public static void H(int i){c[i]++;}
+ public static void Dump(int j){if(j>=0){Console.Error.WriteLine($"C,{j},"+string.Join(",",c));for(int i=0;i<n.Length;i++)for(int k=0;k<n[i];k++)Console.Error.WriteLine($"T,{j},{i},{net[i,k]},{blank[i,k]}");} Array.Clear(n);Array.Clear(c);}
+}

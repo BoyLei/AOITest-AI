@@ -1,0 +1,6 @@
+source config
+export DOTNET_TieredPGO=0
+for k in Ap1 Cp1 Cp2 Ap2;do run $k Repeat X71;done
+unset DOTNET_TieredPGO
+export DOTNET_TC_CallCountingDelayMs=60000 DOTNET_TC_OnStackReplacement=0 DOTNET_JitDisasm="Map:Copy"
+for k in Cs As;do export DOTNET_JitStdOutFile=$PWD/$k.txt;run $k Repeat X71;done

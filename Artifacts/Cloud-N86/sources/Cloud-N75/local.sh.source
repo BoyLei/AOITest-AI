@@ -1,0 +1,21 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+python3 candidate.py
+mkdir -p B;cp U/*.{json,dll} B/
+for n in 08 10;do
+ diff -u Base$n.cs New$n.cs >$n.diff || test $? = 1
+ csc B $n -target:library -nullable:enable -out:B/WorldSpatial.A$n.dll @B$n.rsp
+done
+for n in 08 10;do
+ dir=$w/Prediction/Safety;[[ $n == 10 ]]||dir=$w/DynamicBackend/FatRegion
+ for t in Self Independent;do
+ path=$dir/SelfTest;[[ $t == Self ]]||path=$w/tests/Independent/A$n
+ csc U none -nullable:enable -out:U/$t$n.dll $path/*.cs
+ cp U/$t$n.dll B/
+ for a in U B;do
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/$t$n.dll >raw/$a$t$n 2>logs/$a$t$n
+ tail -1 raw/$a$t$n |cut -c1-140
+ done
+ cmp raw/U$t$n raw/B$t$n
+ done
+done

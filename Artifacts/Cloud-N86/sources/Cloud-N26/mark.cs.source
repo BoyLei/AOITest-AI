@@ -1,0 +1,30 @@
+using System;
+using System.Runtime.InteropServices;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Contracts;
+public static class Rank{
+ [DllImport("probe")]static extern long cpu();
+ public static int phase;
+ public static long[] c=new long[24],seq=new long[12],starts=new long[12],empty=new long[12];
+ static long[,] d=new long[12,1024],z=new long[12,1024];
+ static int[] n=new int[12];
+ static Rank(){for(int i=0;i<12;i++)seq[i]=i*37%127;}
+ public static void Begin(int i){
+ if(phase==0||++seq[i]%127!=0)return;
+ cpu();long a=cpu(),b=cpu();empty[i]=b-a;starts[i]=cpu();
+ }
+ public static void End(int i){
+ if(starts[i]==0)return;
+ long t=cpu();d[i,n[i]]=t-starts[i];z[i,n[i]++]=empty[i];starts[i]=0;
+ }
+ public static bool Compare(ReadOnlySpan<CellKey> a,ReadOnlySpan<CellKey> b){
+ c[9]++;c[10]+=a.Length;if(a==b)c[11]++;Begin(6);bool same=a.SequenceEqual(b);End(6);if(same)c[12]++;phase=4;return same;
+ }
+ public static void Dump(int j){
+ if(j>=0){
+ Console.Error.WriteLine("C,"+j+","+string.Join(",",c));
+ for(int i=0;i<n.Length;i++)for(int k=0;k<n[i];k++)Console.Error.WriteLine($"T,{j},{i},{d[i,k]},{z[i,k]}");
+ }
+ Array.Clear(c);Array.Clear(n);Array.Clear(starts);
+ }
+}

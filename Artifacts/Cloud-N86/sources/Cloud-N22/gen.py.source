@@ -1,0 +1,17 @@
+from pathlib import Path as P
+s=P('../n20/pair/Program.cs').read_text()
+s=s.replace('const int n=', '''string mode=Environment.GetEnvironmentVariable("LOAD");
+bool mix=mode=="mix";
+bool plan(int i)=>mix&&i%20==0;
+string arm=Path.GetFileName(Path.GetDirectoryName(typeof(Slice).Assembly.Location));
+var probe=typeof(WorldSpatial.V1.Membership.Delta.CellMembershipIndex).Assembly.GetType("N22")?.GetMethod("Dump");
+const int n=''').replace('4.5+8*(i%133)','4.5+8*(i%133)+(k>=4&&k%2==0?(mode=="cross"&&i%25==0?8:plan(i)?1:0):0)').replace('P(i,0),shape','P(i,0),!mix||i%3==0?shape:i%3==1?new ShapeConfig(ShapeKind.Sphere,default,default,4.6,0):new ShapeConfig(ShapeKind.Capsule,default,default,1,3)')
+s=s.replace('for(int j=0;', '''probe?.Invoke(null,new object[]{-1});
+for(int j=0;''').replace(' long a=', ''' if(mix)for(int i=0;i<n;i+=20)Must(w.SetMotion(h[i],new MotionPlan(new Position(.01,0,0),t+5000,j+2,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"plan");
+ long a=''')
+s=s.replace('w.BoundaryPredictionCount==pred&&w.ProcessedDueCount==n&&w.RebuildCount==build&&w.RegistrationScalarCount==reg+(j+1)*n','w.ProcessedDueCount==n&&(mode!="same"||w.RebuildCount==build&&w.RegistrationScalarCount==reg+(j+1)*n)').replace(' yield return',' probe?.Invoke(null,new object[]{j});\n yield return').replace('w.PublishedVersion}"','w.PublishedVersion},{w.RebuildCount-build},{w.BoundaryPredictionCount-pred},{w.ProcessedDueCount}"')
+s=s.replace('!x.HasPlan&&!x.HasCertificate&&x.RegisteredCells.Length==1','x.HasPlan==plan(i)&&x.RegisteredCells.Length>=1').replace('for(int i=0;i<n;i++){\n Must(w.Try','long hash=0;for(int i=0;i<n;i++){\n Must(w.Try').replace(' if(i==0)', ''' foreach(var c in x.RegisteredCells)hash=unchecked(hash*31+c.X*133L+c.Z+(long)c.Layer);
+ hash=unchecked(hash*31+x.ReservationRevision+(x.HasCertificate?1:0));
+ if(i==0)''').replace('Console.Error.WriteLine("pass");','Console.Error.WriteLine("pass "+hash);')
+P('pair/Program.cs').write_text(s)
+p=P('driver/Program.cs');p.write_text(p.read_text().replace('registration,version"','registration,version,rebuild,prediction,due"'))

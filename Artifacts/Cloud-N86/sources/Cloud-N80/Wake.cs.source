@@ -1,0 +1,15 @@
+using System;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+public static class Wake80{
+ public static long Next(long now,EntityHandle h,HostEntitySnapshot state, EntityAppointment ticket, int z,bool dirty){
+ if(dirty||z==3||h!=state.Entity||!state.HasPlan||!state.HasCertificate||h!=ticket.Entity||state.RegisteredCells.Length==0)return now;
+ var c=state.Certificate;
+ if(c.Entity!=h||c.Plan!=state.Plan||c.Plan.Trust!=MotionTrust.GuaranteedLinear||c.Shape!=state.Shape||c.Orientation!=state.Orientation||
+ c.ShapeVersion!=state.ShapeVersion||c.ReservationRevision!=state.ReservationRevision||ticket.MotionRevision!=c.MotionRevision||c.IssuedTick>now||ticket.DueTick!=c.ExpiresTick)return now;
+ long cap=Math.Min(Math.Min(ticket.DueTick,state.ReservationDueTick),c.Plan.ValidUntilTick);
+ if(cap<=now)return now;
+ return now+Math.Min(cap-now,z==2?200L:500L);
+ }
+}

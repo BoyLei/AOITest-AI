@@ -1,0 +1,12 @@
+import csv,statistics as s
+from pathlib import Path as P
+o=csv.writer(open('deep.csv','w'));o.writerow('case label callsPerFrame samples medianNs meanNs'.split())
+for x in ['cross','mix']:
+ r=[list(map(int,line.split(',')[2:])) for line in P('deep/'+x+'.err').read_text().splitlines() if line.startswith('P,') and int(line.split(',')[1])>=8]
+ assert len(r)==20
+ for k,v in ({26:'owned_generation',17:'old_read_single_test',27:'remove_start',28:'remove_lookup_remove_undo',29:'empty_cleanup_add_start',30:'lookup_add_undo',31:'bucket_new',16:'new_region_set'} if x=='cross' else {22:'ordered_ranges',23:'compared_cells',24:'hash_fallback',25:'hash_lookups',6:'range_check'}).items():
+  z=[p[k+64]/p[k+32] for p in r if p[k+32]]
+  o.writerow([x,v,s.mean(p[k] for p in r),sum(p[k+32] for p in r),round(s.median(z),2) if z else '',round(s.mean(z),2) if z else ''])
+ a=list(csv.DictReader(open('deep/'+x+'.csv')))
+ b=list(csv.DictReader(open('ab/'+x+'-BU.csv')))
+ assert len(a)==28 and all(all(q[k]==b2[k] for k in 'round recheck registration version rebuild prediction due'.split()) for q,b2 in zip(a,[t for t in b if t['arm']=='B']))

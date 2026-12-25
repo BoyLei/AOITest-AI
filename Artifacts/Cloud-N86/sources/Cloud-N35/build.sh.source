@@ -1,0 +1,6 @@
+source ./env
+python3 probe.py
+p=src/$w/Integration/PublicFacade
+build $p diag
+cp -rT U D
+cp $p/bin/Release/net10.0/WorldSpatial.A{08,10,24}.dll D/

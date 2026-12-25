@@ -1,0 +1,8 @@
+source config
+for n in Steady Life59;do
+ for a in U B;do cp ../n56/4c443b67/Tools/WinInt59/$n/bin/Release/net10.0/$n.{dll,runtimeconfig.json,deps.json} $a/;done
+done
+for p in U/WorldSpatial*.dll;do cmp $p ../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/${p##*/};done
+cat /sys/fs/cgroup/cpu.stat >logs/pre
+python3 run.py >logs/process
+cat /sys/fs/cgroup/cpu.stat >logs/post

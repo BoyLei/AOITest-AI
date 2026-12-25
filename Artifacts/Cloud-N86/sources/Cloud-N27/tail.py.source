@@ -1,0 +1,9 @@
+import csv,statistics as s
+from pathlib import Path as P
+o=csv.writer(open('tails.csv','w'));o.writerow('process arm maxround tick28 cpu28 version medianTickAll wait28'.split())
+for f in sorted(P('raw').glob('*.csv')):
+ rows=list(csv.DictReader(open(f)))[24:]
+ for a in 'UB':
+  r=[x for x in rows if x['arm']==a]
+  t=next(x for x in r if x['round']=='28')
+  o.writerow([f.stem,a,max(r,key=lambda x:float(x['tick']))['round'],t['tick'],t['cpu_ns'],t['version'],s.median(float(x['tick']) for x in r),t['wait_ns']])

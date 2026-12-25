@@ -1,0 +1,134 @@
+"""Read-only audit of the Cross71 ABBA run. Invoke from the n63 directory."""
+import csv
+import hashlib
+import math
+import statistics
+import uuid
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+keys = ("Uw1", "Bw1", "Bw2", "Uw2")
+header = "round,input,tick,total,hz,alloc,pause100ns,g0,g1,g2,batches,changes".split(",")
+source = "9ee4b4f644a830ea831a86f6143f2314c6372c08"
+changed = "WorldSpatial.A06"
+
+
+def require(condition, detail):
+    if not condition:
+        raise SystemExit(f"INVALID: {detail}")
+
+
+def source_check():
+    files = set()
+    for row in (root / "driver.git").read_text().splitlines():
+        rev, blob, filename = row.split()
+        require(rev == source, row)
+        name = Path(filename).name
+        data = (root / "Win71" / name).read_bytes()
+        git_object = b"blob %d\x00" % len(data) + data
+        require(hashlib.sha1(git_object).hexdigest() == blob, filename)
+        files.add(name)
+    require(files == {"Cross71.cs", "Cross71.csproj", "README.md"}, "driver manifest")
+
+
+def bindings(key):
+    trace = root / "logs" / key
+    with trace.open() as stream:
+        rows = list(csv.reader(stream))
+    require(len(rows) > 2 and rows[0][0] == "start" and rows[1][0] == "end",
+            f"{key} incomplete or unexpected Trace")
+    pid = int(rows[0][1])
+    require(pid == int(rows[1][1]) and pid > 0, f"{key} PID")
+    start, end = rows[0][-1], rows[1][-1]
+    require(start < end, f"{key} interval")
+    log_exit = trace.with_suffix(".exit")
+    if log_exit.exists():
+        require(int(log_exit.read_text()) == 0, f"{key} exit")
+    loaded = {}
+    for row in rows[2:]:
+        require(len(row) == 6 and row[:2] == ["load", "Default"], f"{key} {row}")
+        name, mvid, digest, path = row[2:]
+        target = (root if name == "Trace" else root / key[0]) / (name + ".dll")
+        require(Path(path) == target and name not in loaded, f"{key} binding {name}")
+        require(uuid.UUID(mvid).int != 0, f"{key} MVID {name}")
+        require(hashlib.sha256(target.read_bytes()).hexdigest() == digest.lower(),
+                f"{key} SHA {name}")
+        loaded[name] = (mvid, digest)
+    required = {"Cross71", "Trace", changed, "WorldSpatial.A07", "WorldSpatial.A08",
+                "WorldSpatial.A24", "WorldSpatial.Contracts", "WorldSpatial.Handles"}
+    require(required <= set(loaded), f"{key} missing {required - set(loaded)}")
+    print(key, "pid", pid, "exit", "0" if log_exit.exists() else "not recorded",
+          "MVID/SHA", changed, *loaded[changed])
+    return pid, start, end, loaded
+
+
+def read(key):
+    with (root / "raw" / (key + ".csv")).open(newline="") as stream:
+        reader = csv.DictReader(stream)
+        require(reader.fieldnames == header, f"{key} header")
+        rows = [{k: int(v) for k, v in row.items()} for row in reader]
+    require([r["round"] for r in rows] == list(range(15)), f"{key} rounds")
+    for r in rows:
+        require(min(r.values()) >= 0 and min(r["hz"], r["input"], r["tick"]) > 0
+                and r["total"] == r["input"] + r["tick"]
+                and (r["batches"], r["changes"]) == (3, 266), f"{key} invalid {r}")
+        for col in ("input", "tick", "total"):
+            r[col] *= 1000 / r["hz"]
+        r["pause"] = r["pause100ns"] / 10000
+        r["key"] = key
+    return rows
+
+
+def stats(rows):
+    values = sorted(r["total"] for r in rows)
+    peak = max(rows, key=lambda r: r["total"])
+    return (statistics.mean(values), values[math.ceil(.95 * len(values)) - 1],
+            values[-1], peak)
+
+
+def describe(name, rows):
+    avg, p95, high, peak = stats(rows)
+    gc = [sum(r[f"g{i}"] for r in rows) for i in range(3)]
+    means = " ".join(f"{x}={statistics.mean(r[x] for r in rows):.3f}"
+                     for x in ("input", "tick", "alloc", "pause"))
+    print(f"{name}: mean/p95/max ms={avg:.6f}/{p95:.6f}/{high:.6f} {means}",
+          f"GC={gc} peak={peak['key']}:{peak['round']} peak_pause_ms={peak['pause']:.4f}",
+          f"target_3ms={high <= 3}")
+
+
+def diff(name, a, b):
+    left, right = stats(a)[:3], stats(b)[:3]
+    fields = []
+    for metric, x, y in zip(("mean", "p95", "max"), left, right):
+        outcome = "REGRESSION" if y > x else "lower" if y < x else "equal"
+        fields.append(f"{metric}={y-x:+.6f}ms {(y/x-1)*100:+.2f}% {outcome}")
+    print(f"{name} B-U", *fields)
+
+
+source_check()
+pids, bound, data = set(), {}, {}
+prior = ""
+for key in keys:
+    pid, start, end, loaded = bindings(key)
+    require(pid not in pids and prior <= start, f"{key} ABBA identity or order")
+    prior = end
+    pids.add(pid)
+    require(bound.setdefault(key[0], loaded) == loaded, f"{key} unstable DLLs")
+    data[key] = read(key)
+require(len({r["hz"] for records in data.values() for r in records}) == 1, "timer frequency")
+u, b = bound["U"], bound["B"]
+require(u.keys() == b.keys(), "loaded name set")
+for field in (0, 1):
+    require({n for n in u if u[n][field] != b[n][field]} == {changed}, f"unexpected DLL diff {field}")
+print("Trace paths, MVID and SHA checked. Cross71", *u["Cross71"])
+for phase, portion in (("startup", slice(0, 3)), ("steady", slice(3, 15)), ("all", slice(None))):
+    subset = {k: data[k][portion] for k in keys}
+    for key in keys:
+        describe(f"{phase} {key}", subset[key])
+    for suffix in ("1", "2"):
+        diff(f"{phase} pair {suffix}", subset["Uw" + suffix], subset["Bw" + suffix])
+    a = subset["Uw1"] + subset["Uw2"]
+    b = subset["Bw1"] + subset["Bw2"]
+    describe(f"{phase} U pooled", a)
+    describe(f"{phase} B pooled", b)
+    diff(f"{phase} pooled", a, b)

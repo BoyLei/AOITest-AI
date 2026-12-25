@@ -1,0 +1,43 @@
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.MovementInput;using WorldSpatial.V1.Prediction.Safety;using WorldSpatial.V1.DynamicBackend.FatRegion;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+static void Must(bool ok,string msg){if(!ok)throw new Exception(msg);}
+const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+static object Field(object obj,string name)=>obj.GetType().GetField(name,f).GetValue(obj);
+ using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=8,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var h=w.Create(1,new Position(4,0,4),shape);
+ Must(w.Tick(0)==TickStatus.Published,"seed");
+ Must(w.TryGetPublishedEntity(h,out var old),"old");
+ var host=Field(w,"host");var backend=Field(host,"backend");
+var router=(DynamicLayerRouter)Field(host,"layerRouter");
+var narrow=typeof(DynamicLayerRouter).GetMethod("HasRegisteredRoute",f)?.CreateDelegate<Func<EntityHandle,bool>>(router);
+void Check(EntityHandle e,bool expected){
+ var ok=router.TryGetRoute(e,out var route);
+ Must(ok==expected&&(ok?route!=DynamicRoute.None:route==DynamicRoute.None),"public route");
+ if(narrow!=null)Must(narrow(e)==ok,"narrow");
+ Console.WriteLine($"{e} {ok} {route}");
+}
+Check(h,true);Check(h with{Generation=h.Generation+1},false);
+Check(h with{Owner=new WorldSession(23,2)},false);
+Check(h with{Owner=new WorldSession(22,1)},false);
+Check(h with{Slot=h.Slot+1},false);Check(default,false);
+typeof(DynamicLayerRouter).GetMethod("BeginRouteTransaction",f).Invoke(router,null);
+router.Remove(h);Check(h,false);
+typeof(DynamicLayerRouter).GetMethod("RollbackRouteTransaction",f).Invoke(router,null);
+Check(h,true);
+router.Remove(h);Check(h,false);
+foreach(var x in new[]{4.1,12.1,4.1}){
+ Must(w.SetPosition(h,new Position(x,0,4))==WriteStatus.Queued,"queue");
+ Must(w.Tick(w.PublishedVersion*20)==TickStatus.Published,"publish");
+ Check(h,true);
+ Must(w.TryGetPublishedEntity(h,out var e)&&e.X==x,"pose");
+ Console.WriteLine($"{e.PoseVersion} {e.ReservationRevision} {string.Join(',',e.RegisteredCells.ToArray())}");
+}
+Console.WriteLine("PASS");

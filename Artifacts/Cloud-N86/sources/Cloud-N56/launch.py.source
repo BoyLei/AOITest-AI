@@ -1,0 +1,48 @@
+import os,sys,hashlib,subprocess,json,uuid,platform,time
+from pathlib import Path as P
+A='88a94ccc'
+B='4c443b67'
+W='Experiments/AOI/WorldSpatialV1'
+D='Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0'
+S=['p01-move100-obs0-dense-simultaneous','p01-move100-obs3-dense-dispersed']
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def run(a,s):
+ d=(P(a)/W/D).resolve()
+ o=P('logs')/a/s
+ out=P('raw')/a/s
+ assert not out.exists()
+ cmd=['dotnet',str(d/'BenchmarkRunner.dll'),'--session','--scenario',s,'--arms','F1','--seed','20261224','--rounds','3','--warmup','2','--source-root',str((P(a)/W).resolve()),'--out',str(out.resolve())]
+ o.with_suffix('.cmd').write_text(json.dumps(cmd))
+ with o.with_suffix('.out').open('x') as log,o.with_suffix('.err').open('x') as err:
+  p=subprocess.Popen(cmd,env={**os.environ,'DOTNET_STARTUP_HOOKS':str(P('Trace.dll').resolve())},stdout=log,stderr=err)
+  print(time.time(),a,s,p.pid,flush=True)
+  code=p.wait()
+  o.with_suffix('.exit').write_text(str(code))
+  assert code==0,(a,s,code)
+ verify(a,s)
+def verify(a,s):
+ d=(P(a)/W/D).resolve()
+ lines=(P('logs')/a/(s+'.err')).read_text().splitlines()
+ modules={}
+ for l in lines:
+  if not l.startswith('load,'):continue
+  _,ctx,n,mid,h,f=l.split(',',5)
+  if n=='Trace':continue
+  assert ctx=='Default' and n not in modules and P(f)==d/(n+'.dll') and sha(P(f)).upper()==h and uuid.UUID(mid).int,l
+  modules[n]=(mid,h)
+ assert {'WorldSpatial.Handles','WorldSpatial.A24','WorldSpatial.A22','BenchmarkRunner'}<=modules.keys(),modules.keys()
+ print(a,len(modules),next(l for l in lines if l.startswith('end,')),flush=True)
+ return modules
+def prep():
+ for a in (A,B):
+  assert not subprocess.check_output(['git','-C',a,'status','--porcelain','--untracked-files=no'])
+  x=P('logs')/a
+  assert all(s in (x/'list').read_text() for s in S)
+  assert 'arm=F1 predictionEnabled=true requestedProvider=FishMMO expectedProviderId=fishmmo-timerwheel-1155a0dee2f9 availability=Available' in (x/'arms').read_text()
+  subprocess.run(['sha256sum','-c','--quiet',x/'hashes'],check=True)
+ assert (P('logs')/A/'list').read_bytes()==(P('logs')/B/'list').read_bytes()
+ assert sha(P(A)/W/D/'WorldSpatial.Handles.dll')!=sha(P(B)/W/D/'WorldSpatial.Handles.dll')
+if __name__=='__main__':
+ prep()
+ for i,s in enumerate(S):
+  for a in ((A,B) if i==0 else (B,A)):run(a,s)

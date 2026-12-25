@@ -1,0 +1,86 @@
+--- ../n24/src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs	2026-12-25 04:59:58.000000000 +0000
++++ src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs	2026-12-25 06:49:11.672484561 +0000
+@@ -143,7 +143,8 @@
+     private readonly OnDemandGeometry geometry;
+     private readonly FatRegionSettings settings;
+     private readonly Dictionary<EntityHandle, EntityRegion> regions = new();
+-    private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new();
++    private readonly Dictionary<EntityHandle, int> regionBefore = new();
++    private RegionBefore[] beforeValues = Array.Empty<RegionBefore>();
+     private bool regionTransactionActive;
+     private bool spatialTransactionActive;
+     private (long Registration, long Recheck, long Rebuild, long Expansion, long Truncation, long Invalidation, long Removed) previousCounts;
+@@ -243,7 +244,7 @@
+     internal void CompleteRegionTransaction()
+     {
+         RequireRegionTransaction();
+-        regionBefore.Clear();
++        ClearRegionJournal();
+         regionTransactionActive = false;
+     }
+ 
+@@ -252,33 +253,40 @@
+     {
+         RequireRegionTransaction();
+         // 先移除本批新纪录，随后恢复既有纪录，避免恢复期间额外扩大正式字典。
+-        foreach (KeyValuePair<EntityHandle, RegionBefore> item in regionBefore)
++        foreach (KeyValuePair<EntityHandle, int> item in regionBefore)
+         {
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.FatRegionBackend.232", 1);
+ #endif
+-            if (!item.Value.HadRegion)
++            if (!beforeValues[item.Value].HadRegion)
+             {
+                 regions.Remove(item.Key);
+             }
+         }
+ 
+-        foreach (KeyValuePair<EntityHandle, RegionBefore> item in regionBefore)
++        foreach (KeyValuePair<EntityHandle, int> item in regionBefore)
+         {
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.FatRegionBackend.240", 1);
+ #endif
+-            if (item.Value.HadRegion)
++            if (beforeValues[item.Value].HadRegion)
+             {
+-                regions[item.Key] = item.Value.Restore();
++                regions[item.Key] = beforeValues[item.Value].Restore();
+             }
+         }
+ 
+         (RegistrationCount, RecheckCount, RebuildCount, ExpansionCount, TruncationCount, InvalidationCount, RemovedCount) = previousCounts;
+-        regionBefore.Clear();
++        ClearRegionJournal();
+         regionTransactionActive = false;
+     }
+ 
++    /// <summary>释放已写前像持有的引用，再重置完整句柄到连续位置的映射。</summary>
++    private void ClearRegionJournal()
++    {
++        Array.Clear(beforeValues, 0, regionBefore.Count);
++        regionBefore.Clear();
++    }
++
+     private void RequireRegionTransaction()
+     {
+         if (!regionTransactionActive)
+@@ -291,7 +299,16 @@
+     {
+         if (regionTransactionActive && !regionBefore.ContainsKey(entity))
+         {
+-            regionBefore.Add(entity, new RegionBefore(region));
++            int index = regionBefore.Count;
++            if (index == beforeValues.Length)
++            {
++                // 沿用原字典的容量阶梯，扩容失败时已有位置和前像仍有效。
++                int capacity = regionBefore.EnsureCapacity(index + 1);
++                Array.Resize(ref beforeValues, capacity);
++            }
++            RegionBefore before = new RegionBefore(region);
++            regionBefore.Add(entity, index);
++            beforeValues[index] = before;
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Region", 1);
+ #endif

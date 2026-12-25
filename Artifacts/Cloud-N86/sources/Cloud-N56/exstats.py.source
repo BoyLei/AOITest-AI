@@ -1,0 +1,39 @@
+from launch import *
+import csv,math,statistics as st
+def read(a,n):
+ d=P(a)/'Tools/WinInt59'/n/'bin/Release/net10.0'
+ x=P('logs')/a
+ assert (x/(n+'.exit')).read_text().strip()=='0'
+ bind={}
+ for line in (x/(n+'.err')).read_text().splitlines():
+  if not line.startswith('load,'):continue
+  _,ctx,k,mid,h,f=line.split(',',5)
+  if k=='Trace':continue
+  assert ctx=='Default' and k not in bind and uuid.UUID(mid).int and P(f)==d.resolve()/(k+'.dll') and sha(P(f)).upper()==h
+  if k!=n:assert sha(P(f))==sha(P(a)/W/D/(k+'.dll'))
+  bind[k]=h
+ assert {'WorldSpatial.Handles','WorldSpatial.A24',n}<=bind.keys()
+ return list(csv.DictReader(open(x/(n+'.csv')))),bind
+def biz(row):
+ return {k:v for k,v in row.items() if k not in 'input tick total alloc gc0 gc1 gc2 j g tin ttick tall ta ia'.split()}
+for n in ['Steady','Cross','Life59']:
+ x,u=read(A,n);y,v=read(B,n)
+ assert u.keys()==v.keys() and u['WorldSpatial.Handles']!=v['WorldSpatial.Handles']
+ assert list(map(biz,x))==list(map(biz,y)),n
+ assert len(x)==dict(Steady=160,Cross=15,Life59=49)[n]
+ print('PASS',n,len(u),len(x))
+ for label in (['Straight','Reverse'] if n=='Steady' else [n]):
+  for a,rows in [(A,x),(B,y)]:
+   if n=='Steady':z=[r for r in rows if r['mode']==str(int(label=='Reverse')) and int(r['frame'])>20]
+   if n=='Cross':
+    assert all(int(r['actual'])==17625 for r in rows)
+    z=rows[3:]
+   if n=='Life59':
+    z=[r for r in rows if r['phase']=='measure']
+    print('gc',a,[sum(int(r['gc'+str(i)]) for r in z) for i in range(3)])
+   assert len(z)==dict(Steady=60,Cross=12,Life59=32)[n]
+   hz=json.loads((P('raw')/a/S[0]/'round-0-F1/receipt.json').read_text())['stopwatchFrequency']
+   assert all(int(r.get('frequency',r.get('hz',hz)))==hz for r in z)
+   t=sorted(int(r['total'])*1e3/hz for r in z)
+   alloc=[int(r['alloc']) for r in z]
+   print(label,a,round(st.mean(t),4),round(t[math.ceil(.95*len(t))-1],4),round(max(t),4),sum(k>5 for k in t),round(st.mean(alloc),1),max(alloc))

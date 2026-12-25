@@ -1,0 +1,20 @@
+from stats import *
+ref=rows('U1')
+for k in ['Ua','Ba','Bb','Ub','Basm','Uasm','UIndependent','BIndependent','USelf','BSelf']:
+ d=load(k)
+ assert d['WorldSpatial.A24']==load(k[0]+'Self')['WorldSpatial.A24']
+ if k.endswith(('Self','Independent')):continue
+ if k[0]=='B':
+  orig=load('Ua');assert set(orig)==set(d) and {j for j in d if d[j]!=orig[j]}=={'WorldSpatial.A24'}
+ assert len(rows(k))==80
+ for r,s in zip(rows(k),ref):
+  assert all(r[j]==s[j] for j in ['frame','count','mode','version','digest','reuse'])
+ print('ok',k)
+for cut in [0,20]:
+ for order in ['a','b','ab']:
+  for arm in 'UB':
+   s=[(arm+i,{k:int(v) for k,v in r.items()})for i in order for r in rows(arm+i)[cut:]]
+   pk=max(s,key=lambda a:a[1]['total']);t=pk[1]
+   v=stats([q['total']/1e6 for k,q in s])
+   if arm=='U':orig=v
+   print(cut,arm+order,v,'pct',[round(100*(x/y-1),2)for x,y in zip(v,orig)],'peak',pk[0],t['frame'],[round(t[j]/1e6,4)for j in ['input','tick','cinput','ctick']],round(t['jt']/1e4,4),'allocMax',max(q['alloc'] for k,q in s),'pause+gc',[sum(q[j] for k,q in s)for j in ['pause','g0','g1','g2']])

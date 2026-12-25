@@ -1,0 +1,18 @@
+from pathlib import Path as P
+s=P('../n20/mk.py').read_text().replace("P('D'","P('E'")
+marks={'DeadlineAoiHost.cs':{502:'Rank.phase=1;try{',536:'Rank.phase=3;',575:'}finally{Rank.phase=0;}'},'SafetyWindowBook.cs':{594:'Rank.c[0]++;if(hasSnapshot&&!hasCurrentCertificate&&!keepMotion)Rank.c[1]++; Rank.phase=2;',595:'Rank.c[2]+=registeredBefore.Length; Rank.phase=1;',939:'Rank.c[3]++;'},'FatRegionBackend.cs':{577:'if(Rank.phase==1){Rank.c[4]++;Rank.Begin(2);}',581:'if(Rank.phase==1){Rank.End(2);Rank.Begin(3);}',584:'Rank.c[0]++;Rank.c[1]++;Rank.c[2]+=registeredBefore.Length;Rank.c[8]++;',586:'if(Rank.phase==1)Rank.End(3);',462:'if(Rank.phase==1){Rank.c[5]++;Rank.Begin(4);}',466:'if(Rank.phase==1)Rank.End(4);',294:'if(Rank.phase==1)Rank.c[6]++;',533:'if(Rank.phase==1)Rank.c[7]++;'}}
+s=s[:s.index('marks=')]+'marks='+repr(marks)+'\n'+s[s.index('for m,sub'):]
+exec(s)
+p=P('E24/DeadlineAoiHost.cs')
+p.write_text(p.read_text().replace('before.SequenceEqual(backend.ReadRegisteredCells(entity))','Rank.Compare(before, backend.ReadRegisteredCells(entity))',1))
+p=P('E08/FatRegionBackend.cs')
+p.write_text(p.read_text().replace('return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlySpan<CellKey>.Empty;', '''int phase=Rank.phase;
+ if(phase==0)return regions.TryGetValue(entity,out EntityRegion? other)?other.OrderedCells:ReadOnlySpan<CellKey>.Empty;
+ Rank.c[12+phase]++;int stage=phase==2?0:phase==3?5:7;
+ Rank.Begin(stage);
+ bool ok=regions.TryGetValue(entity,out EntityRegion? region);
+ Rank.End(stage);if(!ok){Rank.c[17]++;return ReadOnlySpan<CellKey>.Empty;}
+ if(phase==2)Rank.Begin(1);
+ ReadOnlySpan<CellKey> result=region!.OrderedCells;
+ if(phase==2)Rank.End(1);
+ return result;'''))

@@ -1,0 +1,25 @@
+from verify import *
+def report(x,t,b):
+ print(x,round(st.mean(t),5),round(st.median(t),5),round(sorted(t)[math.ceil(.95*len(t))-1],5),round(max(t),5),int(st.mean(b)))
+import json
+def biz(r):return {k:v for k,v in r.items() if k not in 'input tick total alloc j g tin ttick tall ta ia'.split()}
+for n in '12':
+ pair('Ux'+n,'Bx'+n)
+ for a in 'UB':
+  x=a+'x'+n
+  r=rows(x)
+  assert len(r)==7 and all(int(f['actual'])==17625 for f in r) and list(map(biz,r))==list(map(biz,rows('Ux1')))
+  report(x,[int(f['total'])*1e3/int(f['hz']) for f in r[3:]],[int(f['alloc']) for f in r[3:]])
+for a in 'UB':
+ r=[f for n in '12' for f in rows(a+'x'+n)[3:]]
+ report(a+'cross',[int(f['total'])*1e3/int(f['hz']) for f in r],[int(f['alloc']) for f in r])
+pair('Uobs','Bobs')
+def trace(p):
+ fs=[json.loads(s) for s in open(str(p)+'/round-0-F1/trace.jsonl')]
+ assert len(fs)==11
+ for f in fs:
+  del f['durationTicks'],f['allocatedBytes']
+  assert not f['firstDifference']
+ return fs
+assert trace('raw/Uobs')==trace('raw/Bobs')==trace('../n56/raw/4c443b67/p01-move100-obs3-dense-dispersed')
+print('PASS three observers & Cross')

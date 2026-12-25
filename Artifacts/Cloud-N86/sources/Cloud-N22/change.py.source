@@ -1,0 +1,34 @@
+from pathlib import Path
+p=Path('src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs')
+s=p.read_text()
+s=s.replace('if (!FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ))','if (!CoversTightRange(region, minX, maxX, minZ, maxZ))')
+i=s.index('    private WorldBounds TruncateToCovered')
+s=s[:i]+'''    /// <summary>等长多格按登记顺序逐格核对层与坐标；子范围和其他情况仍查显式集合。</summary>
+    private bool CoversTightRange(EntityRegion region, int minX, int maxX, int minZ, int maxZ)
+    {
+        CellKey[] cells = region.OrderedCells;
+        long width = (long)maxX - minX + 1;
+        long depth = (long)maxZ - minZ + 1;
+        if (cells.Length > 1 && width <= cells.Length && depth <= cells.Length
+            && width * depth == cells.Length)
+        {
+            // CellsForBox 按 X、Z 升序生成。不能只比较首尾，内部缺格也必须拒绝。
+            int index = 0;
+            for (long x = minX; x <= maxX; x++)
+            {
+                for (long z = minZ; z <= maxZ; z++)
+                {
+                    CellKey cell = cells[index++];
+                    if (cell.Layer != settings.Layer || cell.X != x || cell.Z != z)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+        return FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ);
+    }
+
+'''+s[i:]
+p.write_text(s)

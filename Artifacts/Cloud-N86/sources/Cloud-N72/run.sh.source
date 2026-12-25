@@ -1,0 +1,10 @@
+source config
+for a in U B;do for s in Self Independent;do test "$(cat logs/$a$s.exit)" = 0;done;done
+cmp raw/UIndependent raw/BIndependent
+cmp raw/USelf raw/BSelf
+for k in Ua Ba Bb Ub;do
+ a=${k:0:1}
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/JRun.dll >raw/$k.csv 2>logs/$k
+ echo "$k exit=$?"
+done
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll DOTNET_JitDisasm=ApplyEntityOperations DOTNET_JitStdOutFile=$PWD/basm.txt dotnet exec --runtimeconfig B/Cross.runtimeconfig.json B/JRun.dll >raw/Basm.csv 2>logs/Basm

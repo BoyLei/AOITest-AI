@@ -1,0 +1,42 @@
+from pathlib import Path
+import math,statistics as st,csv,collections
+series=collections.defaultdict(list)
+base=None
+for r in 'U1 T1 D1 D2 T2 U2'.split():
+ a=r[0]
+ rows=list(csv.DictReader(open('raw/'+r+'.csv')))
+ assert 'pass arm='+r in Path('raw/'+r+'.err').read_text()
+ assert [int(x['round']) for x in rows]==list(range(-6,12))
+ biz=[{k:v for k,v in x.items() if k not in 'arm ms cpu_ms bytes pause_ms g0 g1 g2'.split()} for x in rows]
+ if not base:base=biz
+ assert base==biz
+ phases={}
+ if a!='U':
+  count=0
+  for line in csv.reader(open('raw/'+r+'.trace')):
+   typ=line[0];j,k,*t=map(int,line[1:])
+   if typ=='C':
+    assert [k]+t==[int(rows[j]['tick']),17625,17625,0,17625,0,0,0,0,0]
+    count+=1
+   elif typ=='P':phases[j,k]=[v/1e6 for v in t]
+   elif j>=6:
+    for key,val in zip(['raw','blank','net'],[t[0],t[1],t[0]-t[1]]):series[a,'sample'+str(k),key+'_ns'].append(val)
+  assert count==18
+ for j in range(6,18):
+  for m,field in enumerate(['ms','cpu_ms']):
+   total=float(rows[j][field])
+   series[a,'Tick',field].append(total)
+   series[r,'Tick',field].append(total)
+   if a=='U':continue
+   x=[phases[j,k][m] for k in range(7)]
+   for name,v in zip(['P'+str(k) for k in range(7)]+['ProcessDueItems','postDrain','rest'],x+[sum(x[:3]),sum(x),total-sum(x)]):
+    series[a,name,field].append(v)
+  series[a,'Tick','bytes'].append(float(rows[j]['bytes']))
+with open('results.csv','w') as f:
+ out=csv.writer(f)
+ out.writerow(['arm','scope','metric','n','mean','median','p95','max'])
+ for keys,x in series.items():
+  out.writerow([*keys,len(x),*[round(y,6) for y in [st.mean(x),st.median(x),sorted(x)[math.ceil(.95*len(x))-1],max(x)]]])
+for a in 'UTD':
+ for idx in sorted(range(24),key=lambda i:series[a,'Tick','ms'][i])[-2:]:
+  print(a+str(idx//12+1),idx%12,[(k,series[a,k,'ms'][idx],series[a,k,'cpu_ms'][idx]) for k in (['Tick'] if a=='U' else ['Tick','P0','P1','P4','rest'])])

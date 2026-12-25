@@ -1,0 +1,16 @@
+from pathlib import Path as P
+root=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+p=root/'Integration/Deadline/DeadlineAoiHost.cs'
+lines=p.read_text().splitlines()
+with open('logs/E.map','w') as f:
+ for i,k in {536:5,1057:34,1064:63,1078:64,1084:35,1087:65,1123:41,1375:40,1008:66,1015:67,1016:68}.items():
+  print(i,k,lines[i-1].strip(),file=f)
+  lines[i-1]=f'Clock61.At({k}); '+lines[i-1]
+q=P('src/E');q.mkdir(exist_ok=True)
+(q/p.name).write_text('\n'.join(lines))
+(q/'24.rsp').write_text(P('src/C/24.rsp').read_text().replace(str(root/'Integration/PublicFacade/../Deadline/DeadlineAoiHost.cs'),str(q/p.name)))
+p=root/'Integration/Deadline/DeadlineLayerPrecision.cs'
+lines=p.read_text().splitlines(); lines[538]='Clock61.At(36); '+lines[538]
+(q/p.name).write_text('\n'.join(lines))
+r=q/'24.rsp';r.write_text(r.read_text().replace(str(root/'Integration/PublicFacade/../Deadline/DeadlineLayerPrecision.cs'),str(q/p.name)))
+assert 'src/E/DeadlineLayerPrecision.cs' in r.read_text() and 'src/E/DeadlineAoiHost.cs' in r.read_text()

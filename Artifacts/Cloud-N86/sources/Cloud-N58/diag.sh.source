@@ -1,0 +1,8 @@
+source config
+python3 probe.py
+build U
+build D
+csc -r:U/WorldSpatial.A07.dll -out:Meter.dll Meter.cs
+for a in D U;do cp Meter.dll "$a/"; done
+run Udiag Meter 6
+run Ddiag Meter 6

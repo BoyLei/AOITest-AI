@@ -1,0 +1,23 @@
+import csv
+from pathlib import Path as P
+o=csv.writer(open('journals.csv','w'));o.writerow('case arm tick commands positions A03 A08 A06Undo route routeUndo cert appointment pendingDue live layer staticScene staticMember staticObserver'.split())
+def get(x):return P('logs/'+x).read_text().splitlines()
+for mode in ['safe.err','cross.err','mix.err','probe']:
+ def rows(v):return [list(map(int,s.split(',')[1:])) for s in get(v+'.'+mode) if s.startswith('N30,')]
+ u,b=rows('D'),rows('E');assert len(u)==len(b)>0
+ for x,y in zip(u,b):
+  assert x[:3]==y[:3] and x[4:]==y[4:]
+  assert y[3]==(0 if x[1]==x[2] and x[2]>0 else x[3])
+  o.writerow([mode,'U',*x]);o.writerow([mode,'B',*y])
+ if mode!='probe':
+  a=[l for l in get('D.'+mode) if l.startswith(('pass ','path ','ver='))]
+  z=[l for l in get('E.'+mode) if l.startswith(('pass ','path ','ver='))]
+  assert a==z and any(l.startswith('pass ') for l in z)
+ print(mode,len(u),u[-1],b[-1])
+assert get('D.functional')==get('E.functional')
+for f in ['test.','extra.','T04.','w3.']:assert get(f+'U')==get(f+'B')
+for f in ['test.','extra.','late.']:assert get(f+'MU')==get(f+'MB')
+for f in sorted(P('raw').glob('*.csv')):
+ r=list(csv.DictReader(open(f)))[24:]
+ print(f.name,[(r[i]['round'],int(r[i]['bytes'])-int(r[i+1]['bytes'])) for i in range(0,len(r),2) if r[i]['bytes']!=r[i+1]['bytes']])
+print('pass')

@@ -1,0 +1,41 @@
+internal static class Meter43 {
+ static long[,] counts=new long[64,64];
+ static long[,,] times=new long[64,300,64];
+ static int j=-1,n,s;
+ static bool active,sampled;
+ static long start;
+ static long Time()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ static Meter43(){ AppDomain.CurrentDomain.ProcessExit+=(_,__)=>Dump(); }
+ internal static void Start(long tick){
+   active=tick%90==80;sampled=false;
+   if(!active)return;
+   counts[++j,0]=tick;n=0;s=0;
+ }
+ internal static void Phase(int k,int val=0){
+   if(active){ counts[j,k]=Time(); if(k==4)counts[j,7]=val; }
+ }
+ internal static void Begin(int k){
+   if(!active)return;
+   counts[j,k]++;
+   sampled=(n++ + j*19)%64==0;
+   if(sampled){start=Time(); Mark(10);}
+ }
+ internal static void Mark(int k){
+   if(!active)return;
+   counts[j,k]++;
+   if(!sampled)return;
+   long next=Time();times[j,s,k]=next-start;start=next;
+ }
+ internal static void End(int k){
+   Mark(k);
+   if(sampled){s++;sampled=false;}
+   if(active)counts[j,6]=s;
+ }
+ static void Dump(){
+  using var w=new System.IO.StreamWriter(Environment.GetEnvironmentVariable("TRACE43")??"meter.csv");
+  for(int i=0;i<=j;i++){
+   w.Write("C,"+i);for(int k=0;k<64;k++)w.Write(","+counts[i,k]);w.WriteLine();
+   for(int h=0;h<counts[i,6];h++){w.Write("S,"+i+","+h);for(int k=10;k<64;k++)w.Write(","+times[i,h,k]);w.WriteLine();}
+  }
+ }
+}

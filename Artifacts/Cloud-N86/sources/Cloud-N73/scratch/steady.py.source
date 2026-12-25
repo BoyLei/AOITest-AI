@@ -1,0 +1,56 @@
+exec(open('analysis.py').read().split("for s in '03':")[0])
+from collections import defaultdict
+g=defaultdict(lambda:defaultdict(list))
+def bind(k):
+ d=load(k)
+ for n in ['WorldSpatial.A12','WorldSpatial.A24']:assert d[n]==load(k[0]+'Independent24')[n]
+for s0 in ['Independent24','Self24','Self12','Independent12','Legacy']:
+ a,b=[load(n+s0) for n in 'UB']
+ assert set(a)==set(b)
+ assert {j for j in a if a[j]!=b[j]}==({'WorldSpatial.A12','WorldSpatial.A24'} if s0.endswith('24') else {'WorldSpatial.A12'})
+ assert P('raw/U'+s0).read_bytes()==P('raw/B'+s0).read_bytes()
+for s in '03':
+ for order in 'ab':
+  keys=[a+s+order for a in 'UB']
+  compare(*keys,['WorldSpatial.A12','WorldSpatial.A24'])
+  for k in keys:
+   modules,frames=trace(k)
+   assert len(frames)==55
+   bind(k)
+   e=next(r for r in csv.reader(open('logs/'+k)) if r[0]=='end')
+   print(k,'pid/gen0/1/2/pause',e[1:6])
+   for (run,t),(meta,ms,b) in frames.items():
+    if not run.startswith('round'):continue
+    f=meta[2]
+    seg=f['segment']
+    for label in (seg,str(t),*( ["safe" if f["poseOnlyDelta"]==17625 else "recheck"] if seg=="Normal" else [] )):
+     g[s,label][k[0]].append((ms,b,k,run,t))
+def report(j):
+ u,b=g[j]['U'],g[j]['B']
+ x,y=[stats([r[0] for r in l]) for l in (u,b)]
+ print(j,x,y,'delta%',tuple(round(100*(q/p-1),2) for p,q in zip(x,y)),'alloc_max',max(r[1] for r in u),max(r[1] for r in b),'peakAt',max(u)[2:],max(b)[2:])
+for s in 'S':
+ for o in 'ab':
+  uk,bk=['%s%s%s'%(a,s,o) for a in 'UB']
+  for k in (uk,bk):
+   bind(k)
+   e=next(r for r in csv.reader(open('logs/'+k)) if r[0]=='end')
+   print(k,'pid/gen0/1/2/pause',e[1:6])
+  a,b=load(uk),load(bk)
+  assert set(a)==set(b) and {n for n in a if a[n]!=b[n]}=={'WorldSpatial.A12','WorldSpatial.A24'}
+  assert len(rows(uk))==len(rows(bk))==(160 if s=='S' else 49)
+  for x,y in zip(rows(uk),rows(bk)):
+   def payload(r):return {k:v for k,v in r.items() if k not in 'input tick total alloc gc0 gc1 gc2'.split()}
+   assert payload(x)==payload(y)
+   label=x.get('phase',x.get('mode'))
+   for k,r in ((uk,x),(bk,y)):
+    freq=int(r.get('frequency',1000000000))
+    for col in ['total','tick']:
+     key=(s,label+col)
+     if s=='S' and int(r['frame'])<=20:key=(s,'warm'+key[1])
+     g[key][k[0]].append((int(r[col])*1000/freq,int(r['alloc']),k,label,int(r['frame'])))
+for j in sorted(g):report(j)
+for j in sorted(g):
+ if j[1] not in ['Peak','Due','0total','1total','measuretotal','safe','recheck']:continue
+ for order in 'ab':
+  print(j,order,[stats([r[0] for r in g[j][a] if r[2].endswith(order)]) for a in 'UB'])

@@ -1,0 +1,14 @@
+import os,subprocess,time
+from pathlib import Path as P
+for n,keys in [('BenchmarkRunner','U0a B0a B0b U0b B3a U3a U3b B3b'),('Steady','USa BSa BSb USb'),('Life59','BLa ULa ULb BLb')]:
+ for k in keys.split():
+  a=k[0];cmd=['dotnet',a+'/'+n+'.dll'];dst='raw/'+k+'.csv'
+  if n=='BenchmarkRunner':
+   sc='p01-move100-'+('obs0-dense-simultaneous' if k[1]=='0' else 'obs3-dense-dispersed')
+   cmd+=['--session','--scenario',sc,'--arms','F1','--seed','20261224','--rounds','3','--warmup','2','--source-root',str(P(('../n56/4c443b67' if a=='U' else 'src')+'/Experiments/AOI/WorldSpatialV1').resolve()),'--out',str(P('raw/'+k).resolve())];dst='logs/'+k+'.out'
+  start=time.monotonic()
+  p=subprocess.Popen(cmd,env=dict(os.environ,DOTNET_STARTUP_HOOKS=str(P('Trace.dll').resolve())),stdout=open(dst,'w'),stderr=open('logs/'+k,'w'))
+  print(k,p.pid,cmd,flush=True)
+  _,st,r=os.wait4(p.pid,0);p.returncode=os.waitstatus_to_exitcode(st)
+  print(k,p.returncode,'wall/CPU sec',time.monotonic()-start,r.ru_utime+r.ru_stime,'invol',r.ru_nivcsw,flush=True)
+  assert not st

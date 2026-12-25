@@ -1,0 +1,47 @@
+--- U.cs	2026-12-25 11:05:40.142859971 +0000
++++ B.cs	2026-12-25 11:07:11.768414790 +0000
+@@ -228,11 +228,15 @@
+             WriteWatermark(entity, previous);
+             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
+         }
+-        if (!CellDeltaRules.TryCollectSet(targetCells, scratchTarget))
++        // 唯一旧格仍在合法的双格目标内时，只新增另一格；保留后续桶写入和版本处理。
++        if (!TryExpandSingle(oldCells, targetCells))
+         {
+-            return new MembershipUpdate(Version, MembershipChangeStatus.InvalidInput, 0, 0);
++            if (!CellDeltaRules.TryCollectSet(targetCells, scratchTarget))
++            {
++                return new MembershipUpdate(Version, MembershipChangeStatus.InvalidInput, 0, 0);
++            }
++            CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);
+         }
+-        CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);
+         int addedCount = scratchAdded.Count;
+         int removedCount = scratchRemoved.Count;
+         if (addedCount == 0 && removedCount == 0)
+@@ -526,6 +530,25 @@
+     }
+ 
+     /// <summary>校验并返回槽的写前水位；旧代或同槽旧代仍有正式成员时拒绝且不修改状态。</summary>
++    private bool TryExpandSingle(HashSet<CellKey>? oldCells, ReadOnlySpan<CellKey> target)
++    {
++        if (target.Length != 2 || oldCells is not { Count: 1 }
++            || !CellDeltaRules.IsValidCell(target[0]) || !CellDeltaRules.IsValidCell(target[1])
++            || target[0] == target[1])
++        {
++            return false;
++        }
++        bool first = oldCells.Contains(target[0]);
++        if (!first && !oldCells.Contains(target[1]))
++        {
++            return false;
++        }
++        scratchRemoved.Clear();
++        scratchAdded.Clear();
++        scratchAdded.Add(target[first ? 1 : 0]);
++        return true;
++    }
++
+     private bool TryValidateGeneration(EntityHandle entity, out WatermarkBackup previous, out MembershipChangeStatus failure)
+     {
+         failure = MembershipChangeStatus.Applied;

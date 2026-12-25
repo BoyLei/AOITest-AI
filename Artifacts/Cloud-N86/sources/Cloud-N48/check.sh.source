@@ -1,0 +1,6 @@
+set -eu
+ulimit -c 0
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll list/WorldSpatial*.dll list/IListArm.dll list/Fresh.dll list/Reuse.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:list/Check.dll "${refs[@]}" Check.cs
+dotnet exec --runtimeconfig ../n44/Thin/frames/Frames.runtimeconfig.json list/Check.dll >logs/check 2>logs/check.bind

@@ -1,0 +1,14 @@
+import statistics as s,csv,sys,math
+from pathlib import Path as P
+folder=P(sys.argv[1]);skip=int(sys.argv[2]);out=csv.writer(open(str(folder)+'.csv','w'))
+out.writerow('name metric n mean median p95 max bytes pausehits'.split())
+allr={}
+for f in sorted(folder.glob('*/hot.csv')):
+ rows=[r for r in csv.DictReader(open(f)) if int(r['round'])>=skip]
+ assert (f.parent/'err').read_text().endswith('pass\n')
+ allr[f.parent.name]=rows
+ allr.setdefault(f.parent.name[0],[]).extend(rows)
+for k,rows in sorted(allr.items()):
+ for metric in ['tick','entry','total']:
+  a=[float(r[metric]) for r in rows]
+  out.writerow([k,metric,len(a),*[round(x,5) for x in [s.mean(a),s.median(a),sorted(a)[math.ceil(.95*len(a))-1],max(a),s.mean(int(r['bytes']) for r in rows),sum(int(r['pause'])>0 for r in rows)]]])

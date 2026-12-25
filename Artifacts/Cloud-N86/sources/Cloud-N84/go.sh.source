@@ -1,0 +1,25 @@
+set -o pipefail
+source config
+repo=../n56/4c443b67
+w=$repo/Experiments/AOI/WorldSpatialV1
+b=$w/Benchmarks/Cloud
+git -C $repo show -s --format='%H %T %P' >gitinfo
+test "$(git -C $repo rev-parse HEAD)" = 4c443b6769c65c562cf34c212f95857d6273c1e6
+git -C $repo diff --exit-code HEAD
+sha256sum -c --quiet ../n56/logs/4c443b67/hashes
+cp ../n56/logs/4c443b67/hashes original.sha
+cp $b/BenchmarkRunner/bin/Release/net10.0/*.{dll,json} D/
+sed '/TickStatus tickStatus = world.Tick(plan.Tick);/i\                    long beforeTick = Stopwatch.GetTimestamp();
+ /TickStatus tickStatus = world.Tick(plan.Tick);/a\                    long afterTick = Stopwatch.GetTimestamp();
+ /long durationTicks = end - start;/a\                    Console.Error.WriteLine($"split,{runId},{plan.Tick},{beforeTick-start},{afterTick-beforeTick},{end-afterTick}");
+' $b/BenchmarkWorldRunner.cs >Driver.cs
+diff -u $b/BenchmarkWorldRunner.cs Driver.cs >stamp.diff || test $? = 1
+sed -n 's/.*<Compile Include="\([^"]*\)".*/\1/p' $b/WorldSpatial.A22.csproj |while read name;do if [[ $name = BenchmarkWorldRunner.cs ]];then echo Driver.cs;else echo $b/$name;fi;done >files.rsp
+echo $b/obj/Release/net10.0/WorldSpatial.A22.AssemblyInfo.cs >>files.rsp
+csc D 22 -r:D/Recompute.dll -nullable:enable -target:library -out:D/WorldSpatial.A22.dll @files.rsp
+{ hostname;uname -a;dotnet --version;lscpu;cat /sys/fs/cgroup/cpu.max; } >env
+export DOTNET_STARTUP_HOOKS=$PWD/Trace.dll
+code=0
+dotnet D/BenchmarkRunner.dll --session --scenario p01-move100-obs0-dense-simultaneous --arms F0,F1 --seed 20261224 --rounds 3 --warmup 2 --source-root "$(realpath "$w")" --out "$PWD/raw" >stdout 2>log || code=$?
+echo $code >exitcode
+exit $code

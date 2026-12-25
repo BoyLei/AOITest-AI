@@ -1,0 +1,21 @@
+import statistics as s,csv,math
+data=open('logs/cross.err').readlines()
+rows=list(csv.DictReader(open('logs/cross.csv')))
+assert len(rows)==48
+for a,b in zip(rows[::2],rows[1::2]):
+ assert all(a[i]==b[i] for i in 'round recheck registration version rebuild prediction due'.split())
+h=[x for x in data if x.startswith('pass ')];assert len(h)==2 and h[0]==h[1]
+c=[];t=[[] for i in range(48)]
+for l in data:
+ if l.startswith(('T,','C,')):
+  j,*r=map(int,l.strip().split(',')[1:])
+  if j<8:continue
+  if l[0]=='C':c.append(r)
+  else:t[r[0]].append(r[1])
+assert len(c)==16
+for v in 'UD':
+ d=[float(a['tick']) for a in rows if a['arm']==v and int(a['round'])>=8]
+ print(v,s.median(d))
+for i,v in enumerate(t):
+ n=[r[i] for r in c]
+ if max(n)>0:print(i,min(n),max(n),s.mean(n),len(v),s.median(v) if v else '-',sorted(v)[math.ceil(.95*len(v))-1] if v else '-')

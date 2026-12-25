@@ -1,0 +1,24 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+s=(w/'Prediction/Safety/SafetyWindowBook.cs').read_text()
+k='        RemoveCertificate(entity);\n        RemoveCertificatesForSlot(entity.Slot, entity);'
+t=s.replace(k,'''        long a=System.Diagnostics.Stopwatch.GetTimestamp();
+        bool removed71=RemoveCertificate(entity);
+        long b=System.Diagnostics.Stopwatch.GetTimestamp();
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        long c=System.Diagnostics.Stopwatch.GetTimestamp();
+        if(removed71) Stage71.Hits++;
+        Stage71.Calls++;
+        Stage71.First+=b-a; Stage71.Second+=c-b;
+        Stage71.Blank+=System.Diagnostics.Stopwatch.GetTimestamp()-c;''',1)
+assert t!=s
+P('Stage.cs').write_text(t+'''
+public static class Stage71 {
+ public static long First,Second,Hits,Calls,Blank;
+ public static void Reset(){First=Second=Hits=Calls=Blank=0;}
+ public static void Dump(long t){System.Console.Error.WriteLine($"issue,{t},{Hits},{Calls},{First},{Second},{Blank}");}
+}
+''')
+P('10.rsp').write_text(P('../n61/src/D/10.rsp').read_text().replace('src/D/SafetyWindowBook.cs','Stage.cs'))
+P('EFacade.cs').write_text(P('Facade.cs').read_text().replace('Meter.End(2);','Meter.End(2);Stage71.Reset();').replace('Meter.End(3);','Meter.End(3);if(dueItems.Count>0)Stage71.Dump(nowTick);'))
+P('E.rsp').write_text(P('24.rsp').read_text().replace('Facade.cs','EFacade.cs'))

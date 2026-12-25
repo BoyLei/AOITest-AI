@@ -1,0 +1,24 @@
+using System;
+using System.Runtime.Loader;
+using System.Reflection;
+using System.IO;
+using System.Security.Cryptography;
+internal static class StartupHook {
+ public static void Initialize() {
+  AppDomain.CurrentDomain.AssemblyLoad+=(_,args)=>{
+   Assembly a=args.LoadedAssembly;
+   string n=a.GetName().Name;
+   if(n=="Pair"||n=="WorldSpatial.A12"||n=="WorldSpatial.A24"||n=="WorldSpatial.A10")
+    Console.Error.WriteLine($"loaded,{AssemblyLoadContext.GetLoadContext(a).Name},{a.Location},{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(a.Location)))}");
+  };
+  AppDomain.CurrentDomain.ProcessExit+=(_,__)=>{
+   foreach(var c in AssemblyLoadContext.All){
+    if (c.Name!="Base"&&c.Name!="Thin")continue;
+    foreach(var n in new[]{"WorldSpatial.A12","WorldSpatial.A24","WorldSpatial.A10"}){
+     var a=c.LoadFromAssemblyName(new AssemblyName(n));
+     Console.Error.WriteLine($"resolved,{c.Name},{AssemblyLoadContext.GetLoadContext(a).Name},{a.Location}");
+    }
+   }
+  };
+ }
+}

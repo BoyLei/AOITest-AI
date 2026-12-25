@@ -1,0 +1,55 @@
+import csv,statistics as st, math, pathlib,hashlib
+from pathlib import Path
+def stat(a):
+ return '/'.join(f'{x:.3f}' for x in (st.mean(a),sorted(a)[math.ceil(.95*len(a))-1],max(a)))
+D={}
+for order in ['AB','BA']:
+ pre='raw/B'+order
+ log=Path(pre+'.log').read_text().splitlines()
+ print(log[0],log[-1])
+ assert len([x for x in log if x.startswith('pass arm=')])==6
+ for mode in ['normal','spread','sync']:
+  ids=[]
+  for a in 'UB':
+   dll=[x.split(',') for x in log if x.startswith(f'DLL,{a},{mode},')]
+   assert len(dll)==21
+   for _,_,_,mid,sha,file in dll:
+    assert Path(file).parent==Path(a+'/frames').resolve() and hashlib.sha256(Path(file).read_bytes()).hexdigest().upper()==sha
+    if file.endswith('A24.dll'):
+     assert f'TYPE,{a},{mode},{file},{sha}' in log
+     ids.append((mid,sha))
+   print(mode,a,*ids[-1]) if mode=='sync' else None
+  assert len(set(x[0] for x in ids))==len(set(x[1] for x in ids))==2
+ for row in list(csv.reader(open(pre+'.csv')))[1:]:
+  a,m,r,k=row[:4];r=int(r)
+  key=(order,m if m!='normal' or k=='-1' else 'afterPose',r,k)
+  D.setdefault(key,{})[a]=row
+for d in D.values():assert d['U'][1:6]+d['U'][13:]==d['B'][1:6]+d['B'][13:]
+assert len(D)==224
+for m in ['sync','spread','normal','afterPose']:
+ keys=[k for k in D if k[1]==m and k[2]>=0]
+ print(m,len(keys),'wins',sum(float(D[k]['B'][6])<float(D[k]['U'][6]) for k in keys))
+ for a in 'UB':
+  def get(i):return [float(D[k][a][i]) for k in keys]
+  print(a,stat(get(6)),stat(get(7)),st.mean(get(8)),sum(get(9)),'peak',keys[get(6).index(max(get(6)))],'first',[(d[a][6],d[a][8]) for k,d in D.items() if k[1]==m and k[2]==-4 and k[3] in ('0','-1')])
+for a in 'UB':
+ t=[];cold=[]
+ for f in sorted(Path('logs').glob(a+'.multi[12]')):
+  for l in f.read_text().splitlines():
+   if l.startswith('tick '):
+    _,r,j,ms,b,c=l.split();(cold if r=='0' else t).append(float(ms))
+   if l.startswith('heap'):print(f,l)
+ if t:print(a,'multi cold',len(cold),stat(cold),'steady',len(t),stat(t))
+for m in ['sync','spread','normal','afterPose']:
+ for order in ['AB','BA']:
+  keys=[k for k in D if k[1]==m and k[2]>=0 and k[0]==order]
+  print(m,order,'paired B-A mean/median',*[fn([float(D[k]['B'][6])-float(D[k]['U'][6]) for k in keys]) for fn in [st.mean,st.median]])
+for a in 'UB':
+ for f in Path('logs').glob(a+'.*.paths'):
+  count=0
+  for line in f.read_text().splitlines():
+   if line.startswith('load,Default,WorldSpatial.'):
+    _,_,name,mid,sha,file=line.split(',')
+    assert Path(file).parent==Path(a+'/frames').resolve() and hashlib.sha256(Path(file).read_bytes()).hexdigest().upper()==sha
+    count+=name=='WorldSpatial.A24'
+  assert count==1

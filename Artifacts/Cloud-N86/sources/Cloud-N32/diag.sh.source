@@ -1,0 +1,10 @@
+set -eu; source ./env; ulimit -c 0
+python3 probe.py >$a/FatRegionBackend.cs
+build $a D
+cp $a/bin/Release/net10.0/WorldSpatial.A08.dll D/
+build cross cross
+for v in D U;do cp cross/bin/Release/net10.0/Pair.dll $v/;done
+for mode in same cross mix;do
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll UD 20 >logs/$mode.csv 2>logs/$mode.err
+ echo "$mode OK"
+done

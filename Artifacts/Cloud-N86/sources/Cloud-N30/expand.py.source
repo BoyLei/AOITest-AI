@@ -1,0 +1,28 @@
+from pathlib import Path as P
+p=P('extra/Program.cs');s=p.read_text().replace('using var w=new PublicAoiWorld', '''foreach(bool predict in new[]{false,true}){
+ using var a=new PublicAoiWorld(new WorldSession(310,predict?1:2),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=1,PredictionEnabled=predict,PredictionLimitTicks=200,TicksPerSecond=1000,SafetyMargin=.25,CellWidth=8});
+ var ids=Enumerable.Range(0,21).Select(i=>a.Create(i+1,new Position(4+i*8,0,4),Unit)).ToArray();
+ var velocity=new MotionPlan(new Position(.5,0,0),2000,1,MotionTrust.GuaranteedLinear);
+ foreach(var id in ids)Need(a.SetMotion(id,velocity)==WriteStatus.Queued,"plan");
+ Need(a.Tick(0)==TickStatus.Published,"init");
+ bool has=a.TryGetAppointment(ids[0],out var ticket);
+ Need(has==predict,"ticket");
+ long t=has?ticket.DueTick:200;
+ var host2=Field<DeadlineAoiHost>(a,"host");var b2=Field<FatRegionBackend>(host2,"backend");var mv=Field<MovementInputStore>(host2,"movement");
+ var field=mv.GetType().GetField("positionListOwnsWriteSet",Instance);
+ var hp=b2.GetType().GetProperty("AfterRegionWrite",Instance);
+ int writes=0;
+ if(hp!=null)hp.SetValue(b2,(Action<string>)(s=>{if(s=="invalidate"){writes++;if(field!=null)Need((bool)field.GetValue(mv),"automatic");}}));
+ for(int i=0;i<20;i++){
+  Need(a.SetPosition(ids[i],new Position(4+i*8,0,4))==WriteStatus.Queued,"first");
+  Need(a.SetPosition(ids[i],new Position(-20-i*8,0,-4))==WriteStatus.Queued,"second");
+ }
+ Need(a.Tick(t)==TickStatus.Published,"same due");
+ Need(a.ProcessedDueCount==(predict?1:0),"consume only unmoved due");
+ for(int i=0;i<20;i++)Need(a.TryGetPublishedEntity(ids[i],out var v)&&v.PoseVersion==3&&v.X==-20-i*8&&!a.TryGetAppointment(ids[i],out _),"cancel old");
+ Need(a.AppointmentFailures==0,"appointment");
+ if(hp!=null)Need(writes==20,"invalidate count");
+ Console.WriteLine($"F{(predict?1:0)} now={a.NowTick} oldDue={ticket.DueTick} due={a.ProcessedDueCount} version={a.PublishedVersion} rechecks={a.RecheckCount} rebuilds={a.RebuildCount}");
+}
+using var w=new PublicAoiWorld''')
+p.write_text(s)

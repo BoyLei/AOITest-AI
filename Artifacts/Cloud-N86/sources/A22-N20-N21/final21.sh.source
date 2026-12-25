@@ -1,0 +1,18 @@
+set -eu
+export MSBUILDDISABLENODEREUSE=1
+mkdir logs/pre21
+mv logs/C.* logs/check21* logs/n21.patch logs/pre21/
+mv C pre21
+if test -d macro/C;then mv macro/C macro/pre21;mv logs/rollback.C logs/macroC.build logs/pre21/;fi
+python3 order.py
+git -C s21 diff --check
+git -C s21 diff >logs/n21.patch
+bash -x check21.sh >logs/check21 2>&1
+echo 0 >logs/check21.exit
+for v in src s21;do
+ (cd "$v";dotnet ../../tail8/vu1/Tools/CSharpStyleGate/bin/Debug/net10.0/CSharpStyleGate.dll .)>logs/gate-$v 2>&1 && echo 0 >logs/gate-$v.exit || echo $? >logs/gate-$v.exit
+done
+bash paired.sh n21 C 64 >logs/p21 2>&1
+echo 0 >logs/p21.exit
+python3 ps.py n21 16 C
+grep -E '^all|delta,tick' n21.csv

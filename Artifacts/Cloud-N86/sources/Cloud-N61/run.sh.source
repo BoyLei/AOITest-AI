@@ -1,0 +1,10 @@
+source config
+for k in "$@";do
+ a=${k:0:1}
+ sha256sum -c --quiet logs/$a.sha
+ code=0
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/Runner.dll 7 >raw/$k.csv 2>logs/$k || code=$?
+ echo $code >logs/$k.exit
+ grep -E '^start|^end' logs/$k
+ test "$code" = 0
+done

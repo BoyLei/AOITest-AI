@@ -1,0 +1,33 @@
+from verify import *
+import sys
+def calc(v):
+ return [st.mean(v),sorted(v)[math.ceil(.95*len(v))-1],max(v)]
+def stats(name,get):
+ t={}
+ for a in 'UB':
+  vs=[get(a+str(i)) for i in range(1,5)]
+  t[a]=[round(n,4) for n in calc([q[0] for v in vs for q in v])+[st.mean(q[1] for v in vs for q in v),st.mean(q[2] for v in vs for q in v)]+[st.mean(q[0] for q in v) for v in vs]]
+  print(name,a,t[a])
+ print('change %',[round((b/u-1)*100,2) if u else None for b,u in zip(t['B'],t['U'])])
+for n in ['edge','self','check','rb']:
+ pair('U'+n,'B'+n)
+ assert rows('U'+n)==rows('B'+n)
+def biz(r):return {k:v for k,v in r.items() if k not in 'input tick total alloc j g tin ttick tall ta ia ms cpu bytes gc'.split()}
+for n in '1234':
+ pair('U'+n,'B'+n)
+ for a in 'UB':
+  r=rows(a+n)
+  assert len(r)==104 and list(map(biz,r))==list(map(biz,rows('U1')))
+for i,name in enumerate(['grow','shrink','shift','same']):
+ stats(name,lambda x:[(float(f['ms']),float(f['cpu']),int(f['bytes'])) for f in rows(x) if int(f['frame'])>=0 and int(f['case'])==i])
+for a in 'UB':
+ print(a,'resident delta',[int(r[1]) for n in '1234' for r in csv.reader(open('logs/'+a+n)) if r[0]=='mem'])
+if len(sys.argv)>1:
+ ref=list(map(biz,rows('Ux1')))
+ for n in '1234':
+  pair('Ux'+n,'Bx'+n)
+  for a in 'UB':
+   r=rows(a+'x'+n)
+   assert len(r)==7 and all(int(f['actual'])==17625 for f in r) and list(map(biz,r))==ref
+ for field in ['total','tick']:
+  stats(field,lambda x:[(int(f[field])*1000/int(f['hz']),int(f['g'])/1e4,int(f['alloc'])) for f in rows(x[0]+'x'+x[1])[3:]])

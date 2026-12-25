@@ -1,0 +1,8 @@
+source config
+sed 's/long pause =/long cpu=Clock.Now(),jit=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;long pause =/;s/long end = Stopwatch.GetTimestamp();/long end = Stopwatch.GetTimestamp();cpu=Clock.Now()-cpu;jit=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-jit;/;s/{used}");/{used},{cpu},{jit}");/;s/batches,changes"/batches,changes,cpu,jit"/' ../n64/Win71/Cross71.cs >Observer.cs
+sed 's/long pose=w/long cpu=Clock.Now();long pose=w/;s/end=Stopwatch.GetTimestamp();$/end=Stopwatch.GetTimestamp();cpu=Clock.Now()-cpu;/;s/{ia}");/{ia},{cpu}");/;s/hz,ia"/hz,ia,cpu"/' ../n56/4c443b67/Tools/WinInt59/Cross/Cross.cs >Old.cs
+cp ../n74/JRun.cs Safe.cs
+for t in Observer Old Safe;do csc U none -out:U/$t.dll $t.cs Clock.cs;cp U/$t.dll B/;done
+cat /sys/fs/cgroup/cpu.stat >logs/pre
+python3 run.py >logs/process
+cat /sys/fs/cgroup/cpu.stat >logs/post

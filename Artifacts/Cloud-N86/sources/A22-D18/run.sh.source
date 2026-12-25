@@ -1,0 +1,16 @@
+set -eu
+ulimit -c 0
+src=../r8abc/C/src/Experiments/AOI/WorldSpatialV1
+(cd "$src/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0";sha256sum -c /workspace/aoi-perf/runs/d16/U.sha --quiet)
+python3 prep.py
+dotnet build -c Release -p:Optimize=true -p:UseSharedCompilation=false --disable-build-servers -m:1 --configfile "$src/Benchmarks/Cloud/NuGet.Config" >build.log
+(cd bin/Release/net10.0;sha256sum *.dll)>dll.sha
+(hostname;dotnet --version;grep 'model name' /proc/cpuinfo|head -1;cat /sys/fs/cgroup/cpu.{max,stat}) >machine
+for i in 0 1 2 3;do
+ dotnet bin/Release/net10.0/WorldSpatial.A24.dll 17625 32 "$i" >"$i.csv" 2>"$i.err" &
+ pid=$!
+ echo "$i $pid"
+ wait $pid
+ echo "$i exit 0"
+done
+cat /sys/fs/cgroup/cpu.stat >>machine

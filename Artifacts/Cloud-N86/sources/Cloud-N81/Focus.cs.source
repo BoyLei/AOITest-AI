@@ -1,0 +1,57 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Diagnostics;
+using System.Runtime;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+static void Must(bool ok){if(!ok)throw new Exception("check failed");}
+static object Get(object x,string n)=>x.GetType().GetField(n,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).GetValue(x);
+const int side=64,N=side*side;
+using var world=new PublicAoiWorld(new(71,81),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=N+12});
+ViewRect Rect(int a,int b,int padding)=>new((a-padding)*8,(b-padding)*8,(a+32+padding)*8-0.01,(b+32+padding)*8-0.01);
+(int,int) Start(int j,int t)=>(4+j*10+t%2*4,5+j*9+t%2*4);
+ViewSpec View(int j,int t){var (a,b)=Start(j,t);return new(Rect(a,b,0),Rect(a,b,4));}
+Zone Truth(int j,int t,int i){
+ var (a,b)=Start(j,t);int x=i%side-a,z=i/side-b;
+ return x>=0&&x<32&&z>=0&&z<32?Zone.Visible:x>=-4&&x<36&&z>=-4&&z<36?Zone.Preload:Zone.Hidden;
+}
+var h=new EntityHandle[N];var obs=new ObserverHandle[3];bool test=args.Length>0;
+for(int j=0;j<3;j++)obs[j]=world.RegisterObserver(View(j,0));
+for(int i=0;i<N;i++)h[i]=world.Create(i+1,new(4+8*(i%side),0,4+8*(i/side)),new(ShapeKind.Box,default,new(1,1,1),0,0));
+Must(world.Tick(0)==TickStatus.Published);
+var states=(IDictionary)Get(Get(Get(world,"host"),"dispatcher"),"observers");
+object Bucket(int j)=>((IDictionary)Get(states[obs[j]],"CellMembers"))[new CellKey(IndexLayer.Coarse,25,25)];
+var notices=new List<(ObserverHandle,ZoneChange,long)>(6000);
+world.Changed+=(ObserverHandle o,long v,ReadOnlySpan<ZoneChange> changes)=>{foreach(var x in changes) notices.Add((o,x,v));};
+for(int t=1;t<=(test?4:16);t++){
+ notices.Clear();object prior=test?Bucket(0):null;
+ for(int j=0;j<3;j++)Must(world.UpdateObserver(obs[j],View(j,t))==WriteStatus.Queued);
+ long b=GC.GetAllocatedBytesForCurrentThread(),g=GC.GetTotalPauseDuration().Ticks,jit=JitInfo.GetCompilationTime(true).Ticks,c=Clock.Now(),w=Stopwatch.GetTimestamp();
+ var status=world.Tick(t);
+ w=Stopwatch.GetTimestamp()-w;c=Clock.Now()-c;b=GC.GetAllocatedBytesForCurrentThread()-b;g=GC.GetTotalPauseDuration().Ticks-g;jit=JitInfo.GetCompilationTime(true).Ticks-jit;
+ Must(status==TickStatus.Published&&world.CallbackFailures.Count==0);
+ if(test){
+ Must(ReferenceEquals(prior,Bucket(0))==(args[0]=="B")&&!ReferenceEquals(Bucket(0),Bucket(1)));
+ var expected=new HashSet<(ObserverHandle,ZoneChange,long)>();
+ for(int j=0;j<3;j++)for(int i=0;i<N;i++){
+ var old=Truth(j,t-1,i);var cur=Truth(j,t,i);Must(world.GetState(obs[j],h[i])==cur);
+ if(old!=cur)expected.Add((obs[j],new(h[i],old,cur),world.PublishedVersion));
+ }
+ foreach(var item in notices)Must(expected.Remove(item));Must(expected.Count==0);
+ }
+ Console.WriteLine($"{t},{w},{c},{b},{g},{jit},{notices.Count}");
+}
+if(test){
+ int i=25+25*side;object prior=Bucket(0);Must(world.UpdateObserver(obs[0],View(0,5))==WriteStatus.Queued);
+ Must(world.SetPosition(h[i],new(500,0,500))==WriteStatus.Queued&&world.Tick(5)==TickStatus.Published);
+ Must(!ReferenceEquals(prior,Bucket(0)));
+ for(int j=0;j<3;j++)Must(world.GetState(obs[j],h[i])==Zone.Hidden);
+ Must(world.SetPosition(h[i],new(204,0,204))==WriteStatus.Queued&&world.Tick(6)==TickStatus.Published);
+ for(int j=0;j<3;j++)Must(world.GetState(obs[j],h[i])==Zone.Visible);
+ Console.WriteLine("PASS");
+}

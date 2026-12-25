@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Prediction.Safety;
+
+/// <summary>作者的 A10 可信安全时段正反自测：覆盖 M02/M04 窗口内零判断、失效重核、保守截至时刻与旧代隔离；不替代独立测试。</summary>
+internal static class Program
+{
+    private static readonly WorldSession world = new WorldSession(11, 7);
+    private static readonly ShapeConfig unitBox = new ShapeConfig(ShapeKind.Box, default, new Position(1, 1, 1), 0, 0);
+    private static int checks;
+
+    /// <summary>单个自测夹具上下文：真实 A03 输入存储、A06 成员索引、A05 几何、A08 动态后端与 A10 协调器。</summary>
+    private sealed class Context
+    {
+        public Context(
+            WorldSession owner,
+            double cellWidth,
+            double margin,
+            long ticksPerSecond,
+            long predictionLimit,
+            IndexLayer layer,
+            RegionLimits? regions = null)
+        {
+            Membership = new CellMembershipIndex(owner);
+            Geometry = new OnDemandGeometry();
+            Settings = new FatRegionSettings(layer, cellWidth, margin, ticksPerSecond, predictionLimit);
+            Backend = new FatRegionBackend(owner, Membership, Geometry, Settings);
+            Movement = new MovementInputStore(owner, 18000);
+            Book = new SafetyWindowBook(owner, Movement, Backend, regions ?? RegionLimits.None);
+        }
+
+        public CellMembershipIndex Membership { get; }
+
+        public OnDemandGeometry Geometry { get; }
+
+        public FatRegionSettings Settings { get; }
+
+        public FatRegionBackend Backend { get; }
+
+        public MovementInputStore Movement { get; }
+
+        public SafetyWindowBook Book { get; }
+    }
+
+    private static void Expect(bool condition, string label)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException("FAIL " + label);
+        }
+
+        checks++;
+    }
+
+    private static void ExpectThrows<TException>(Action action, string label)
+        where TException : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (TException)
+        {
+            checks++;
+            return;
+        }
+
+        throw new InvalidOperationException("FAIL expected " + typeof(TException).Name + " " + label);
+    }
+
+    private static MotionPlan Plan(Position velocity, long revision, long validUntil = 10000)
+    {
+        return new MotionPlan(velocity, validUntil, revision, MotionTrust.GuaranteedLinear);
+    }
+
+    private static EntityHandle CreateRegistered(
+        Context context,
+        long entityId,
+        Position position,
+        ShapeConfig shape,
+        MotionPlan? plan,
+        Rotation? orientation = null)
+    {
+        EntityHandle handle = context.Movement.Create(entityId, position, shape);
+        Expect(handle != default, "create entity " + entityId);
+        if (plan.HasValue)
+        {
+            Expect(context.Movement.SetMotion(handle, plan.Value) == WriteStatus.Queued, "set motion " + entityId);
+        }
+
+        context.Movement.Commit();
+        RealPose pose = new RealPose(handle, position, orientation ?? Rotation.Identity, 1, 1);
+        FatRegionResult registered = context.Backend.Register(handle, pose, shape, plan, 0);
+        Expect(registered.Outcome == FatRegionOutcome.Registered, "register entity " + entityId);
+        return handle;
+    }
+
+
+ static void Main(){
+ const int n=17625;
+ var ctx=new Context(world,8,0.25,1000,1000,IndexLayer.Coarse);
+ var h=new EntityHandle[n];var pos=new Position[n];
+ for(int i=0;i<n;i++)h[i]=CreateRegistered(ctx,i+1,new Position(4+i%133*8,0,4+i/133*8),unitBox,null);
+ for(int r=1;r<=19;r++){
+ for(int i=0;i<n;i++)pos[i]=new Position(4+i%133*8+r*.001,0,4+i/133*8);
+ long inv=ctx.Backend.InvalidationCount,re=ctx.Backend.RecheckCount;
+ long g=GC.GetTotalPauseDuration().Ticks,c=Clock.Now(),j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks,b=GC.GetAllocatedBytesForCurrentThread(),t=System.Diagnostics.Stopwatch.GetTimestamp();
+ for(int i=0;i<n;i++)if(ctx.Book.ApplyOrdinarySample(h[i],pos[i],r).Status!=SafetySampleStatus.RecheckedPoseWritten)throw new Exception("status");
+ long dt=System.Diagnostics.Stopwatch.GetTimestamp()-t,alloc=GC.GetAllocatedBytesForCurrentThread()-b;
+ j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j;c=Clock.Now()-c;g=GC.GetTotalPauseDuration().Ticks-g;
+ if(ctx.Backend.InvalidationCount-inv!=n||ctx.Backend.RecheckCount-re!=n)throw new Exception("counts");
+ long digest=1;
+ for(int i=0;i<n;i++){
+ if(!ctx.Movement.TryGetPublished(h[i],out var m)||m.Position!=pos[i]||!ctx.Backend.TryGetReservation(h[i],out var a)||a.Entity!=h[i]||a.DueTick!=r)throw new Exception("state");
+ digest=unchecked(31*digest+a.Revision+m.PoseVersion+BitConverter.DoubleToInt64Bits(m.Position.X));}
+ Console.WriteLine($"{r},{dt},{c},{j},{g},{alloc},{digest},{ctx.Backend.RecheckCount},{ctx.Backend.InvalidationCount},{ctx.Backend.RebuildCount}");
+ }
+ }}

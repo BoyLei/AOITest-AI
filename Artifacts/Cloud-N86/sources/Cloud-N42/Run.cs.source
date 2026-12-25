@@ -1,0 +1,22 @@
+using System;
+using System.Runtime.Loader;
+using System.Collections.Generic;
+using System.IO;
+using System.Globalization;
+CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+Console.WriteLine("arm,mode,round,bucket,tick,expected,ms,cpu_ms,bytes,pause_ms,g0,g1,g2,status,due,rechecks,predictions,issued,registrations,rebuilds,version,rejected,appointmentFailures,publishFailures,observerFailures");
+string prefix=args[0],mode=args[1];
+int rounds=int.Parse(args[2]),warm=int.Parse(args[3]);
+IEnumerator<int> Load(string dir){
+ var ctx=new AssemblyLoadContext(dir);
+ ctx.Resolving+=(c,n)=>c.LoadFromAssemblyPath(Path.GetFullPath($"{dir}/frames/{n.Name}.dll"));
+ var method=ctx.LoadFromAssemblyPath(Path.GetFullPath($"{dir}/frames/Pair.dll")).GetType("Program").GetMethod("Run");
+ return ((IEnumerable<int>)method.Invoke(null,new object[]{mode,mode=="sync"?1:4,rounds,warm,dir})).GetEnumerator();
+}
+Console.Error.WriteLine($"pid={Environment.ProcessId} mode={mode} prefix={prefix} first={args[4]}");
+using var a=Load(prefix+args[4]);using var b=Load(prefix+(args[4]=="A"?"B":"A"));
+for(int i=-warm;i<rounds;i++){
+ var first=i%2==0?a:b;var second=i%2==0?b:a;
+ if(!first.MoveNext()||!second.MoveNext()||a.Current!=i||b.Current!=i)throw new Exception("pair");
+}
+if(a.MoveNext()||b.MoveNext())throw new Exception("end");

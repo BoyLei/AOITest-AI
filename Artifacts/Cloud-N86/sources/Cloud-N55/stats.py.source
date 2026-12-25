@@ -1,0 +1,32 @@
+from pathlib import Path
+import hashlib,csv,statistics as st,math
+def stats(v):
+ return [round(x,5) for x in (st.mean(v),st.median(v),sorted(v)[math.ceil(len(v)*.95)-1],max(v))]
+for a in 'UB':
+ vals=[]
+ for p in sorted(Path('prior').glob(a+'*.point')):
+  q=[float(x[2]) for x in csv.reader(open(p)) if int(x[0])>=0]
+  print(p,stats(q));vals+=q
+ print('orig',a,stats(vals))
+ assert len(vals)==48
+ v=[x for f in Path('prior').glob('*.csv') for x in csv.DictReader(open(f)) if x['arm']==a and x['mode']=='normal' and x['bucket']=='-1' and int(x['round'])>=0]
+ print('oldTick',stats([float(x['ms']) for x in v]),max(v,key=lambda x:float(x['ms'])))
+for p in sorted(Path('raw').glob('*.csv')):
+ run=p.stem
+ if run.startswith('world'):continue
+ lines=Path('logs',run).read_text().splitlines()
+ h=0
+ for l in lines:
+  if l.startswith('load,Default,WorldSpatial.'):
+   _,_,name,mid,sha,f=l.split(',')
+   assert Path(f).parent==Path(run[0]+'/frames').resolve() and hashlib.sha256(Path(f).read_bytes()).hexdigest().upper()==sha and Path(f).read_bytes()==(Path('../n53')/run[0]/'frames'/Path(f).name).read_bytes()
+   if name.endswith('A10'):h+=1
+ assert h==1
+ print(run,lines[-1])
+for m,ids in [('all','12'),('ten','1'),('high','1'),('all','3')]:
+ for a in 'UB':
+  data=[r for i in ids for r in csv.reader(open('raw/'+a+i+'.'+m+'.csv')) if int(r[0])>=0]
+  print(m,a,ids)
+  for k in range(4):
+   q=[r for r in data if int(r[1])==k];assert len(q)==24*len(ids)
+   print(k,stats([float(r[3]) for r in q]),'peak',max(q,key=lambda r:float(r[3])))

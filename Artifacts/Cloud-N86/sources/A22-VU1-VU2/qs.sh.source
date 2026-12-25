@@ -1,0 +1,14 @@
+set -eu
+for v in B C; do
+ c=$PWD/../r8abc/$v/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud
+ dir=$c/BenchmarkRunner/bin/Release/net10.0
+ dotnet build qsplit/Probe.csproj -c Release -p:Optimize=true -p:RunnerDir="$dir" -p:BaseIntermediateOutputPath="$PWD/qsobj$v/" -o "$PWD/qsbin$v" -p:UseSharedCompilation=false --disable-build-servers --configfile "$c/NuGet.Config" >qsplit/build$v.log
+ for f in qsbin$v/WorldSpatial*.dll;do cmp "$f" "$dir/$(basename "$f")";done
+done
+for v in BU1 CU1 CD1 BD1 BD2 CD2 CU2 BU2;do
+ dotnet "qsbin${v:0:1}/Probe.dll" "${v:1:1}" >qsplit/$v.csv 2>qsplit/$v.err &
+ pid=$!
+ echo "$v $pid"
+ wait $pid
+ echo "$v exit 0"
+done

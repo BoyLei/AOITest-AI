@@ -1,0 +1,12 @@
+from pathlib import Path as P
+s=P('D16.cs').read_text().replace('internal static void Hit','internal static bool Pick(int i)=>active && ((i+7*n)%32==0);\n internal static bool InFinish;\n internal static void Hit')
+P('Sparse.cs').write_text(s)
+z=P('../r8abc/C/src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs').read_text().splitlines(True)
+for i,k in {917:1,922:2,926:3,934:4,937:5,947:6,948:7,953:15,954:16,955:23,959:24}.items():
+ z[i-1]=('bool take=D16.Pick(i);\n' if i==917 else '')+f'if(take) D16.Mark({k});\n'+('D16.InFinish=take;\n' if i==955 else '')+('D16.InFinish=false;\n' if i==959 else '')+z[i-1]
+for i,s in {350:'D16.Start(nowTick,dueItems.Count,firstDrainEmpty);',354:'D16.Mark(30);',361:'D16.Mark(31);',367:'D16.Mark(32);',370:'D16.End();',962:'D16.Mark(25);',977:'D16.Mark(27);'}.items():z[i-1]=s+'\n'+z[i-1]
+P('S24/PublicFacadeBatch.cs').write_text(''.join(z))
+p=P('S24/DeadlineLayerPrecision.cs')
+s=p.read_text().replace('private bool SyncRouterFromA08(EntityHandle entity, bool allowReuse = true)\n    {','private bool SyncRouterFromA08(EntityHandle entity, bool allowReuse = true)\n    {\n        if(D16.InFinish) D16.Mark(28);')
+assert 'D16.InFinish' in s
+p.write_text(s)

@@ -1,0 +1,8 @@
+using System.Diagnostics;
+internal static class Mark20 {
+ static long[,] ns=new long[200,26],cnt=new long[200,26];static int j,k,i;static long last;
+ internal static bool on;
+ static Mark20(){System.AppDomain.CurrentDomain.ProcessExit+=(_,__)=>{using var w=new System.IO.StreamWriter("mark.csv");w.WriteLine("round,id,n,ns");for(int a=0;a<=j;a++)for(int b=0;b<26;b++)if(cnt[a,b]>0)w.WriteLine($"{a},{b},{cnt[a,b]},{ns[a,b]}");};}
+ internal static void Begin(){j=i/17625;on=((i++%17625+j*17)%64)==0;if(on){k=0;cnt[j,k]++;last=Stopwatch.GetTimestamp();}}
+ internal static void Next(int m){long t=Stopwatch.GetTimestamp();ns[j,k]+=t-last;k=m;cnt[j,k]++;last=t;}
+}

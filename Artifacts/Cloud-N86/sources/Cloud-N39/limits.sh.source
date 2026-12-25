@@ -1,0 +1,5 @@
+set -eu
+refs=()
+for f in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll Thin/check/WorldSpatial*.dll; do refs+=("-r:$f");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Thin/check/Limits.dll "${refs[@]}" limits/Program.cs
+dotnet exec --runtimeconfig Thin/check/Check.runtimeconfig.json Thin/check/Limits.dll >logs/limits

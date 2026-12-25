@@ -1,0 +1,6 @@
+source config
+python3 split.py
+mkdir -p F
+cp D/*.{dll,json} F/
+for n in 06 07 08;do csc F $n -nullable:enable -target:library -out:F/WorldSpatial.A$n.dll @src/F/$n.rsp;done
+sha256sum F/*.dll >logs/F.sha

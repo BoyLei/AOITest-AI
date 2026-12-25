@@ -1,0 +1,20 @@
+from pathlib import Path
+src=Path('../../n39/frames/Program.cs').read_text()
+src=src[:src.index('        string mode')] + '''        string mode=args[0], arm=args[3];
+        int rounds=int.Parse(args[1]), warm=int.Parse(args[2]);
+        Check(mode is "expire" or "renew" or "swap","mode");
+''' +src[src.index('        Console.Error.WriteLine'):src.index('        if (mode != "spread")')] + '''        Run(mode,1,rounds,warm,arm);
+''' +src[src.index('    }\n    static void Run'):]
+src=src.replace('PredictionLimitTicks=200','PredictionLimitTicks=60').replace('int revision=round+warm+1;','int revision=2*(round+warm)+1;').replace('160L*(revision-1)','45L*(revision-1)').replace('velocity,Due(i%groups),revision','velocity,Due(i%groups)+(mode=="expire"?0:120),revision')
+src=src.replace('int expected=(N+groups-1-k)/groups;', '''int expected=mode=="swap"?0:N;
+                if(mode=="swap")
+                 for(int i=0;i<N;i++)
+                  Check(w.SetMotion(handles[i],new MotionPlan(new Position(-.05,0,.03),tick+180,revision+1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"swap");
+''')
+src=src.replace('re==expected && pred==expected && issued==0 && reb==0','re==N && pred==N && issued==(mode=="expire"?0:N) && reb==0')
+src=src.replace('Check(!w.TryGetAppointment','''if(mode!="expire"){
+                  int rev=revision+(mode=="swap"?1:0);
+                  Check(w.TryGetAppointment(handles[i],out var a) && a.DueTick==start+120 && a.MotionRevision==rev &&
+                    w.TryGetCertificate(handles[i],out var c) && c.ExpiresTick==a.DueTick && c.MotionRevision==rev,"future appointment or certificate");
+                } else Check(!w.TryGetAppointment''').replace('==(long)revision*N','==(long)(round+warm+1)*(mode=="swap"?0:N)')
+Path('frames/Program.cs').write_text(src)

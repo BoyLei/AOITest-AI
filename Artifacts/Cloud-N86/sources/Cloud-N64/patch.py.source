@@ -1,0 +1,51 @@
+from pathlib import Path as P
+s=P('U.cs').read_text()
+def sub(a,b):
+ global s
+ assert s.count(a)==1,a
+ s=s.replace(a,b)
+sub('        for (int i = 0; i < scratchRemoved.Count; i++)\n        {\n#if C2_ATOMIC_TEST\n            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.194", 1);','''        // 只在本次更新内转移一个已脱离原键的小桶，不在索引上留存。
+        HashSet<EntityHandle>? spare = null;
+        IndexLayer spareLayer = default;
+        for (int i = 0; i < scratchRemoved.Count; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.194", 1);''')
+sub('if (!TryRemoveBucketMember(entity, scratchRemoved[i]))','if (!TryRemoveBucketMember(entity, scratchRemoved[i], out var detached))')
+sub('''        }
+        for (int i = 0; i < scratchAdded.Count; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.201", 1);''','''#if NET9_0_OR_GREATER && !UNITY_5_3_OR_NEWER && !C2_ATOMIC_TEST
+            if (addedCount != 0 && spare == null && detached != null &&
+                !membershipTransactionActive && detached.Capacity == 3)
+            {
+                spare = detached;
+                spareLayer = scratchRemoved[i].Layer;
+            }
+#endif
+        }
+        for (int i = 0; i < scratchAdded.Count; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.201", 1);''')
+sub('TryAddBucketMember(entity, scratchAdded[i])','TryAddBucketMember(entity, scratchAdded[i], spareLayer, ref spare)')
+sub('TryRemoveBucketMember(entity, cell)','TryRemoveBucketMember(entity, cell, out _)')
+sub('private bool TryRemoveBucketMember(EntityHandle entity, CellKey cell)\n    {','private bool TryRemoveBucketMember(EntityHandle entity, CellKey cell, out HashSet<EntityHandle>? detached)\n    {\n        detached = null;')
+sub('            buckets.Remove(cell);','''            if (buckets.Remove(cell))
+            {
+                detached = bucket;
+            }''')
+sub('private bool TryAddBucketMember(EntityHandle entity, CellKey cell)','private bool TryAddBucketMember(EntityHandle entity, CellKey cell, IndexLayer spareLayer, ref HashSet<EntityHandle>? spare)')
+sub('            bucket = new HashSet<EntityHandle>();','''            if (spare != null && spareLayer == cell.Layer)
+            {
+                bucket = spare;
+                spare = null;
+                // 清掉旧槽自由链，使后续枚举顺序与新桶一致。
+                bucket.Clear();
+            }
+            else
+            {
+                bucket = new HashSet<EntityHandle>();
+            }''')
+P('B.cs').write_text(s)

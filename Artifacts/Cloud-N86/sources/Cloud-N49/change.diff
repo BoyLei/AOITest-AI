@@ -1,0 +1,41 @@
+--- ../n44/src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs	2026-12-25 08:58:31.411238840 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs	2026-12-25 09:38:05.106899574 +0000
+@@ -288,6 +288,8 @@
+     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
+     /// </summary>
+     internal bool ClosedWrite;
++    private readonly List<EntityDue> publicDueItems = new List<EntityDue>();
++
+     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
+         List<PublicPositionWrite> positions, Func<StaticCommitStatus> beginStatic,
+         StaticObserverTransaction staticObservers, int transformCapacityHint,
+@@ -307,7 +309,6 @@
+         int processedDue = 0;
+         int applied = 0;
+         bool staticChanged = false;
+-        List<EntityDue> dueItems = new List<EntityDue>();
+         ClosedWrite = true;
+         atomicHostActive = transactionStaging = safety.DirectHost = true;
+         movement.BeginTransaction();
+@@ -332,10 +333,18 @@
+                 }
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+-            DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
++            // PublicAoiWorld.Tick excludes reentry throughout the batch.
++            try
+             {
+-                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
++                DrainDueInto(publicDueItems);
++                if (!ProcessDueItems(publicDueItems, nowTick, ref processedDue))
++                {
++                    return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
++                }
++            }
++            finally
++            {
++                publicDueItems.Clear();
+             }
+             bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;

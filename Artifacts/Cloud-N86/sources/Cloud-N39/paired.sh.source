@@ -1,0 +1,7 @@
+set -eu
+bash candidate.sh
+cmp logs/{Base,Thin}.check
+source ./env
+build pair runner
+for arm in Base Thin; do cp pair/bin/Release/net10.0/Pair.dll $arm/frames/;done
+dotnet pair/bin/Release/net10.0/Pair.dll >paired.csv 2>logs/paired

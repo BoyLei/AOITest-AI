@@ -1,0 +1,14 @@
+set -eu
+source /workspace/aoi-perf/bin/env
+w=Experiments/AOI/WorldSpatialV1
+for arm in Base Fix;do
+ root=.
+ if [[ "$arm" == Base ]];then root=../n39;fi
+ mkdir -p replay/$arm
+ cp "$root/$arm"/frames/WorldSpatial*.dll replay/$arm/
+ refs=()
+ for dll in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll replay/$arm/*.dll;do refs+=("-r:$dll");done
+ dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -nullable:enable -out:replay/$arm/Legacy.dll "${refs[@]}" src/$w/Integration/Deadline/SelfTest/Program.cs >logs/$arm.legacy-build
+ dotnet exec --runtimeconfig ../n39/Thin/check/Check.runtimeconfig.json replay/$arm/Legacy.dll >logs/$arm.legacy 2>&1 || echo "$arm failed $?"
+ tail -3 logs/$arm.legacy
+done

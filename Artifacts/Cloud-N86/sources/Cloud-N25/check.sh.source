@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+dotnet build checks -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/check.build
+for v in U B MU MB;do
+ cp checks/bin/Release/net10.0/Checks.* "$v/"
+ dotnet "$v/Checks.dll" >logs/check.$v 2>&1
+done
+cmp logs/check.U logs/check.B
+cmp logs/check.MU logs/check.MB

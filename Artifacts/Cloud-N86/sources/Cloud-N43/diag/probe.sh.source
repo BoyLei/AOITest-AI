@@ -1,0 +1,7 @@
+source ./env
+python3 probe.py
+trap "python3 probe.py reset" EXIT
+build src/$w/Integration/PublicFacade diag
+cp -rT U D
+cp src/$w/Integration/PublicFacade/bin/Release/net10.0/WorldSpatial.A{10,24}.dll D/
+(cd D;sha256sum *.dll)>logs/D.sha

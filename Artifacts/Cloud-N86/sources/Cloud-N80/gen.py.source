@@ -1,0 +1,27 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+def emit(src,out,points,marks={}):
+ a=(w/src).read_text().splitlines()
+ edits={}
+ for k,h,b,e in points:
+  edits.setdefault(b,[]).append(f'M80.Begin({k},{h});')
+  edits.setdefault(e,[]).insert(0,f'M80.End({k},{h});')
+ for i,z in marks.items():edits.setdefault(i,[]).append(z)
+ for i in sorted(edits,reverse=True):a.insert(i-1,'\n'.join(edits[i]))
+ P(out+'.cs').write_text('\n'.join(a))
+emit('DynamicBackend/FatRegion/FatRegionBackend.cs','FatRegionBackend',[(2,'entity',464,465),(3,'pose.Owner',874,875),(4,'entity',516,517),(7,'entity',485,487)],{482:'M80.Begin(8,entity);M80.End(8,entity);',513:'M80.End(7,entity);'})
+emit('Prediction/Safety/SafetyWindowBook.cs','Stage',[(1,'entity',564,566),(1,'entity',941,942),(5,'entity',301,302),(6,'certificate.Entity',1074,1075)])
+emit('Integration/PublicFacade/PublicFacadeBatch.cs','Facade',[(9,'due.Entity',874,921)])
+emit('Benchmarks/Cloud/BenchmarkWorldRunner.cs','Runner',[(0,'handles[op.Index]',223,224)],{177:'M80.Open();',336:'''
+foreach(var hh in handles){
+ if(hh==default||!world.TryGetPublishedEntity(hh,out _))continue;
+ int zz=0;
+ foreach(var oo in observers)zz=Math.Max(zz,(int)world.GetState(oo,hh));
+ M80.Collect(hh,zz);
+}
+M80.Close(plan.Tick);
+'''})
+for i in ['05','08','10','24']:
+ P(i+'.rsp').write_text(P('../n77/'+i+'.rsp').read_text().replace('Shape.cs',str(w/'Geometry/ShapeGeometry.cs')).replace('Count.cs','Meter.cs'))
+b=w/'Benchmarks/Cloud'
+P('22.rsp').write_text('\n'.join(['Runner.cs' if p.name=='BenchmarkWorldRunner.cs' else str(p) for p in b.glob('*.cs')]+[str(b/'obj/Release/net10.0/WorldSpatial.A22.AssemblyInfo.cs')]))

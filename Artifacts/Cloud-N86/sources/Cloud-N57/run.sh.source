@@ -1,0 +1,11 @@
+set -eu
+source ../../bin/env
+exec 9>../../a22.lock
+flock -n 9
+export DOTNET_STARTUP_HOOKS="$PWD/Trace.dll"
+ulimit -c 0
+for x in U1 B1 B2 U2;do
+ a=${x:0:1}
+ dotnet exec --runtimeconfig "$a/Cross.runtimeconfig.json" "$a/Probe.dll" >raw/$x.csv 2>logs/$x
+ echo "$x done"
+done

@@ -1,0 +1,46 @@
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==P('.' if k=='Trace' else x[0],k+'.dll').resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+for x in ['self','check','1','2','x1','x2','diag','obs','rev']:
+ a,b='U'+x,('D' if x=='diag' else 'B')+x
+ u,v=load(a),load(b)
+ assert u.keys()==v.keys() and [k for k in u if u[k]!=v[k]]==['WorldSpatial.A06']
+ if x in ['self','check']:
+  assert P('raw/'+a+'.csv').read_bytes()==P('raw/'+b+'.csv').read_bytes()
+ elif x not in ['obs','rev']:
+  assert list(map(biz,rows(a)))==list(map(biz,rows(b)))
+ print(x,'PASS',len(u))
+assert load('Ucontrol')['WorldSpatial.A06']==load('Urules')['WorldSpatial.A06']==load('Udiag')['WorldSpatial.A06']
+for arm in 'UB':
+ l=[r for k in '12' for r in rows(arm+k)[6:]]
+ c=[r for k in '12' for r in rows(arm+'x'+k)[3:]]
+ print(arm,'Local',stats([float(r['ms']) for r in l]),'Cross',stats([int(r['total'])*1e3/int(r['hz']) for r in c]))
+ assert load(arm+'obs')==load(arm+'rev')
+ assert P('logs/'+arm+'rev.exit').read_text().strip()=='0'
+for rid in ['warmup-0-F1','round-0-F1']:
+ baseline=None
+ for x in ['Uobs','Bobs','Brev','Urev']:
+  p=P('raw')/x/rid
+  rc=json.loads((p/'receipt.json').read_text())
+  assert rc['status']=='Completed' and rc['arm']=='F1' and rc['seed']==20261224 and rc['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9' and rc['entityCount']==17689 and rc['scenarioId']=='p01-move100-obs3-dense-dispersed' and rc['traceSha256']==sha(p/'trace.jsonl')
+  f=list(map(json.loads,(p/'trace.jsonl').read_text().splitlines()))
+  identity=[rc[k] for k in ['sourceTreeSha256','fixtureHash','scriptSha256','machine','stopwatchFrequency']]+list(map(biz,f))
+  if baseline is None:baseline=identity
+  assert identity==baseline and len(f)==11 and not any(r['firstDifference'] for r in f)
+  if rid.startswith('warm'):continue
+  print(x,'callbackChanges',sum(r['callbackChanges'] for r in f))
+  for s in ['Normal','Due']:
+   t=[r for r in f if r['segment']==s]
+   print(x,s,stats([r['durationTicks']*1e3/rc['stopwatchFrequency'] for r in t]),st.mean(r['allocatedBytes'] for r in t),[(r['tick'],round(r['durationTicks']*1e3/rc['stopwatchFrequency'],3)) for r in t])

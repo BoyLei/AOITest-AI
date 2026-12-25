@@ -1,0 +1,16 @@
+from pathlib import Path as P
+s=P('stats.py').read_text().replace("P('run.log').read_text()","(P('run.log').read_text()+P('sample.log').read_text())").replace("for m in 'UTD'","for m in 'UTDS'")
+s=s.replace("   if stage.startswith", """   if m=='S':
+    assert all(a[j]['count']==sum((i+7*(pos-1))%32==0 for i in range(n)) for j in [1,2,3,4,5,6,7,15,16,23,28])
+   if stage.startswith""")
+exec(s)
+assert checked==528
+sp=csv.writer(open('sample.csv','w'));sp.writerow(['segment','key','total_sampled','sample_ms','sample_ns_per_call','median_frame_ns_per_call'])
+for seg in ['Peak','Due']:
+ rows=[r for r in frames if r[0][0]=='S' and r[2]==seg]
+ for i in [1,2,3,4,5,6,7,15,16,23,28]:
+  ct=sum(r[47+i] for r in rows);ms=sum(r[8+i] for r in rows)
+  sp.writerow([seg,i,ct,round(ms,5),round(ms*1e6/ct,2),round(st.median(r[8+i]*1e6/r[47+i] for r in rows),2)])
+ gr=[r for r in frames if r[0][0]=='D' and r[2]==seg]
+ for title,ids in [('ApplyActual',range(7,15)),('IssueCertificate',range(16,23)),('读与判定',range(1,4)),('首触',[4,5]),('后续',[30,31,32])]:
+  print(seg,title,stats([sum(r[8+i] for i in ids) for r in gr]))

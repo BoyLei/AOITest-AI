@@ -1,0 +1,20 @@
+source config
+python3 isolate.py
+diff -u U.cs B.cs >candidate.diff || test $? = 1
+for a in U B D E;do
+ cp ../n72/U/*.{dll,json} $a/
+ if [[ $a == B ]];then csc B 24 -target:library -out:B/WorldSpatial.A24.dll @B.rsp;fi
+ if [[ $a == D || $a == E ]];then csc $a 24 -target:library -out:$a/WorldSpatial.A24.dll @$a.rsp Clock.cs;fi
+done
+for a in U B;do
+ for s in Self Independent;do
+  DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/$s.dll >raw/$a$s 2>logs/$a$s
+  tail -1 raw/$a$s
+ done
+done
+cmp raw/USelf raw/BSelf;cmp raw/UIndependent raw/BIndependent
+for k in Da Ea Eb Db;do
+ a=${k:0:1}
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/JRun.dll >raw/$k.csv 2>logs/$k
+ echo "$k exit=$?"
+done

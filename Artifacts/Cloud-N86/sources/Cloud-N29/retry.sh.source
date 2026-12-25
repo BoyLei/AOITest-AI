@@ -1,0 +1,16 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+for p in rep;do dotnet build $p -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/$p.build;done
+cp -rT U R;cp -rT U S
+cp bridge/bin/Release/net10.0/WorldSpatial.A03.dll S/
+for v in R S MU MB;do
+ cp w3/bin/Release/net10.0/Witness* $v/
+ case $v in M*) kind=atomic;;*) kind=release;cp rep/bin/Release/net10.0/Pair.dll $v/;;esac
+ dotnet $v/Witness.dll w3 $kind >logs/w3.$v 2>&1
+done
+mkdir -p frames
+for order in RS SR;do
+ LOAD=same dotnet ../n28/driver/bin/Release/net10.0/Driver.dll $order 36 >frames/$order.csv 2>frames/$order.err &
+ pid=$!;echo $order $pid;wait $pid;echo $order exit 0
+done

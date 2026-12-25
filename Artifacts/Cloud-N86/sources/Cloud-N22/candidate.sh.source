@@ -1,0 +1,34 @@
+set -eu
+w=Experiments/AOI/WorldSpatialV1
+p=$w/DynamicBackend/FatRegion
+python3 change.py
+git -C src diff --check
+git -C src diff >logs/N22.patch
+cp -r U B
+for v in plain macro;do
+ extra=''
+ if [ "$v" = macro ];then extra=-p:DefineConstants=C2_ATOMIC_TEST;fi
+ dotnet build src/$p -c Release -p:Optimize=true $extra --configfile src/$w/Benchmarks/Cloud/NuGet.Config -m:2 >logs/$v.build
+ if [ "$v" = plain ];then
+ cp src/$p/bin/Release/net10.0/WorldSpatial.A08.dll B/
+ else
+ cp -r ../n20/macro/U MU;cp -r MU MB
+ cp src/$p/bin/Release/net10.0/WorldSpatial.A08.dll MB/
+ fi
+done
+for test in $p/SelfTest $w/tests/Independent/A08 $w/tests/Independent/T04P01;do
+ name=${test##*/}
+ cp -r ../n20/src/$test/bin/Release/net10.0 "$name"
+ exe=$(basename "$(find "$name" -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if [ "$name" = T04P01 ];then args=all;fi
+ for v in U B;do
+  cp "$v"/WorldSpatial*.dll "$name/"
+  dotnet "$name/$exe.dll" $args >logs/$name.$v 2>&1
+ done
+ cmp logs/$name.U logs/$name.B
+done
+for test in WorldSpatial.T04.FinalDensePose Fault; do
+ for v in U B;do dotnet M$v/$test.dll >logs/$test.$v 2>&1;done
+ cmp logs/$test.U logs/$test.B
+done

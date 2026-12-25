@@ -1,0 +1,47 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Ports;
+class Probe:IKernel{
+ readonly HashSet<BakedCell> cells=new();
+ readonly Hot[] hot=new Hot[64];
+ readonly WorldBounds[] box=new WorldBounds[64];
+ bool block;
+ public Probe(bool b){block=b;}
+ long r,g,q,p,s,e;
+ static long T()=>Stopwatch.GetTimestamp();
+ public string Last=>$",{r/1e6},{g/1e6},{q/1e6},{p/1e6},{s/1e6},{e/1e6}";
+ public void Run(Row[] rows, Result[] dst){
+  r=g=q=p=s=e=0;
+  if(!block){
+   for(int i=0;i<rows.Length;i++){
+    ref readonly var row=ref rows[i];long t=T();Hot h=Calc.Read(row.State);long t1=T();
+    var b=Calc.Bounds(in h);long t2=T();r+=t1-t;g+=t2-t1;
+    Finish(in row,in h,b,dst,i);
+   }
+  }else for(int start=0;start<rows.Length;start+=64){
+   int n=Math.Min(64,rows.Length-start);
+   for(int j=0;j<n;j++){long t=T();hot[j]=Calc.Read(rows[start+j].State);r+=T()-t;}
+   for(int j=0;j<n;j++){long t=T();box[j]=Calc.Bounds(in hot[j]);g+=T()-t;}
+   for(int j=0;j<n;j++)Finish(in rows[start+j],in hot[j],box[j],dst,start+j);
+  }
+ }
+ void Finish(in Row row,in Hot h,WorldBounds b,Result[] dst,int i){
+  long t=T();var a=row.State;cells.Clear();
+  try{
+   bool found=false;
+   foreach(var c in row.Registered)if(c.Layer==IndexLayer.Coarse){
+    found=true;if(a.Plan.ValidUntilTick<=row.Now)break;
+    cells.Add(new BakedCell(c.X,c.Z));
+   }
+   if(!found)throw new Exception("no layer");
+   var req=new BoundaryRequest(row.Now,1000,h.P,h.Q,h.S,a.Plan,8,cells,row.Limit,new RegionLimits(200,300,500),row.Reservation);
+   long t1=T();var result=BoundaryPredictor.Predict(req);long t2=T();
+   dst[i]=new(a.Entity,row.Ticket,a.PoseVersion,a.ShapeVersion,a.Plan.Revision,b,result);
+   long t3=T();long t4=T();q+=t1-t;p+=t2-t1;s+=t3-t2;e+=t4-t3;
+  }finally{cells.Clear();}
+ }
+}

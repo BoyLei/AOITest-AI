@@ -1,0 +1,13 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+def put(src,out,marks):
+ lines=(w/src).read_text().splitlines()
+ for i,v in sorted(marks.items(),reverse=True):lines.insert(i-1,v if isinstance(v,str) else f'Count77.Add({v});')
+ P(out+'.cs').write_text('\n'.join(lines))
+put('Geometry/ShapeGeometry.cs','Shape',{78:'Count77.Box();'})
+put('Integration/PublicFacade/PublicFacadeBatch.cs','Facade',{279:'Count77.Tick();',301:'Count77.Start();',305:'Count77.End(nowTick);',186:4,197:5,589:6})
+put('Prediction/Safety/SafetyWindowBook.cs','Stage',{542:7,586:8,920:9,934:10,1074:11,949:12,951:13})
+put('DynamicBackend/FatRegion/FatRegionBackend.cs','FatRegionBackend',{464:14,485:15,513:16,856:'bool wasSingle=false;',860:'wasSingle=true;Count77.Add(17);',866:18,874:19,878:'if(sameRange)Count77.Add(20);',884:'Count77.Add(21);if(wasSingle)Count77.Add(22);',708:23})
+P('05.rsp').write_text('\n'.join([str(w/'Geometry'/(x+'.cs')) for x in ['GeometryMath','WorldBounds','BodyGeometry','StaticGeometry','OnDemandGeometry','obj/Release/net10.0/WorldSpatial.A05.AssemblyInfo']]+['Shape.cs','Count.cs','Clock.cs']))
+for n in ['08','10','24']:
+ P(n+'.rsp').write_text(P('../n75/'+n+'.rsp').read_text().split('Probe.cs')[0].replace('Host.cs',str(w/'Integration/Deadline/DeadlineAoiHost.cs')))

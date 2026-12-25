@@ -1,0 +1,35 @@
+from pathlib import Path as P
+import csv,statistics as st,math,hashlib,sys
+def stats(v):
+ return tuple(round(q,3) for q in (st.mean(v),st.median(v),sorted(v)[math.ceil(.95*len(v))-1],max(v)))
+def inspect(k,root):
+ rows=list(csv.DictReader(open(root/'raw'/(k+'.csv'))))
+ assert len(rows)==80
+ raw=list(csv.reader(open(root/'logs'/k)))
+ mods={}
+ for r in raw:
+  if not r or r[0]!='load':continue
+  _,ctx,n,mid,h,path=r
+  assert ctx=='Default' and n not in mods and P(path)==(root/('' if n=='Trace' else k[0])/(n+'.dll')).resolve() and h==hashlib.sha256(P(path).read_bytes()).hexdigest().upper()
+  mods[n]=mid,h
+ assert 'WorldSpatial.A24' in mods
+ print(k)
+ for cut in [0,20]:
+  t=rows[cut:];peak=max(t,key=lambda x:int(x['tick']))
+  print(cut,'tick',stats([int(x['tick'])/1e6 for x in t]),'total',stats([int(x['total'])/1e6 for x in t]),'peakFrame,ms,cpu,jit,gcpause',peak['frame'],*[round(int(peak[j])/f,4) for j,f in [('tick',1e6),('ctick',1e6),('jt',1e4),('pause',1e4)]],'jitFrames',[(x['frame'],int(x['jt'])/1e4) for x in t if int(x['jt'])>0],'gcFrames',sum(int(x['pause'])>0 for x in t))
+ marks={(int(r[1]),int(r[2])):tuple(map(int,r[3:])) for r in raw if r and r[0]=='mark'}
+ if marks:
+  for a,b in [(2,20),(20,3),(2,3),(5,6),(6,17)]:
+   v=[]
+   for i in range(1,81):
+    u=marks[i,a];w=marks[i,b];v.append([(w[j]-u[j])/f for j,f in enumerate([1e6,1e6,1,1e4])])
+   print(k,a,b,stats([x[0] for x in v[20:]]),'cpu',stats([x[1] for x in v[20:]]),'alloc',max(x[2] for x in v[20:]),'jit',[(i+1,x[3]) for i,x in enumerate(v) if x[3]>0])
+ return mods,[(r['frame'],r['mode'],r['count'],r['reuse'],r['digest'],r['version']) for r in rows]
+keys=sys.argv[1:]
+root=P('../n72' if keys[0]=='Uj1' else '.')
+m=[inspect(k,root) for k in keys]
+for d,biz in m:
+ assert biz==m[0][1] and d.keys()==m[0][0].keys()
+ assert {n for n in d if d[n]!=m[0][0][n]}<= {'WorldSpatial.A24'}
+assert len(set(d['WorldSpatial.A24'] for d,_ in m))==2
+print('binding and business verified')

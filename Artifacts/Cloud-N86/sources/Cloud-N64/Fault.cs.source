@@ -1,0 +1,25 @@
+using System;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Membership.Delta;
+class Fault {
+ static void Main(){
+ var owner=new WorldSession(7064,1);var h=new EntityHandle(owner,3,9);
+ var a=new CellKey(IndexLayer.Fine,0,0);var b=new CellKey(IndexLayer.Fine,1,0);
+ const BindingFlags F=BindingFlags.NonPublic|BindingFlags.Instance;
+ foreach(int fail in new[]{1,2}){
+ var m=new CellMembershipIndex(owner);
+ m.SetMembership(h,new[]{a});
+ typeof(CellMembershipIndex).GetMethod("BeginMembershipTransaction",F).Invoke(m,null);
+ int n=0;Func<CellKey,EntityHandle,bool> hook=(k,e)=>++n==fail;
+ typeof(CellMembershipIndex).GetProperty("BeforeBucketWrite",F).SetValue(m,hook);
+ var z=m.SetMembership(h,new[]{b});
+ if(z.Status!=MembershipChangeStatus.Conflict||n!=fail)throw new Exception("missing fault");
+ typeof(CellMembershipIndex).GetMethod("RollbackMembershipTransaction",F).Invoke(m,null);
+ var buffer=new EntityHandle[1];var left=m.ReadCell(a,buffer);var right=m.ReadCell(b,buffer);
+ bool restored=left.Written==1&&right.Written==0&&buffer[0]==h;
+ Console.WriteLine($"fault={fail},status={z.Status},restored={restored},old={left.Written},new={right.Written},v={m.Version}");
+ }
+ }
+}

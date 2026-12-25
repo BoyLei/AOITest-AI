@@ -1,0 +1,18 @@
+using System;
+using System.Diagnostics;
+using System.Runtime;
+public static class M81{
+ public static int[] n=new int[32];
+ static long[] w=new long[15],alloc=new long[15],s=new long[15],b=new long[15];
+ static long c,g,j;
+ static bool hit;
+ public static void Cell(){hit=false;}
+ public static void Hit(){if(!hit)n[3]++;hit=true;}
+ public static void Start(int changes,int observers){
+ Array.Clear(w);Array.Clear(n);Array.Clear(alloc);n[0]=changes;n[1]=observers;
+ c=Clock.Now();g=GC.GetTotalPauseDuration().Ticks;j=JitInfo.GetCompilationTime(true).Ticks;B(0);
+ }
+ public static void B(int i){b[i]=GC.GetAllocatedBytesForCurrentThread();s[i]=Stopwatch.GetTimestamp();}
+ public static void E(int i){w[i]+=Stopwatch.GetTimestamp()-s[i];alloc[i]+=GC.GetAllocatedBytesForCurrentThread()-b[i];}
+ public static void End(long tick){E(0);long cpu=Clock.Now()-c,gc=GC.GetTotalPauseDuration().Ticks-g,jit=JitInfo.GetCompilationTime(true).Ticks-j;Console.Error.WriteLine($"obs,{tick},{cpu},{gc},{jit},{string.Join(',',n)},{string.Join(',',w)},{string.Join(',',alloc)}");}
+}

@@ -1,0 +1,29 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Ports;
+public readonly record struct Row(HostEntitySnapshot State,long Ticket,long Now,long Limit,long Reservation,CellKey[] Registered);
+public readonly record struct Hot(Position P,Rotation Q,ShapeConfig S);
+public readonly record struct Result(EntityHandle Id,long Ticket,long PoseVersion,long ShapeVersion,long MotionRevision,WorldBounds Bounds,BoundaryResult Prediction);
+public static class Calc{
+ public static Hot Read(HostEntitySnapshot a)=>new(new(a.X,a.Y,a.Z),a.Orientation,a.Shape);
+ public static WorldBounds Bounds(in Hot h)=>ShapeGeometry.ComputeBounds(h.S,h.P,h.Q);
+ public static Result Finish(in Row row,in Hot h,WorldBounds b,HashSet<BakedCell> cells){
+  var a=row.State;
+  cells.Clear();
+  try {
+   bool found=false;
+   foreach(var c in row.Registered)if(c.Layer==IndexLayer.Coarse){
+    found=true;if(a.Plan.ValidUntilTick<=row.Now)break;
+    cells.Add(new BakedCell(c.X,c.Z));
+   }
+   if(!found)throw new Exception("no layer");
+   BoundaryResult result=BoundaryPredictor.Predict(new BoundaryRequest(row.Now,1000,h.P,h.Q,h.S,a.Plan,8,cells,row.Limit,new RegionLimits(200,300,500),row.Reservation));
+   return new(a.Entity,row.Ticket,a.PoseVersion,a.ShapeVersion,a.Plan.Revision,b,result);
+  } finally {cells.Clear();}
+ }
+}
+public interface IKernel { void Run(Row[] input, Result[] output); }

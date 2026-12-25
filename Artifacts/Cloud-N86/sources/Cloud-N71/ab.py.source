@@ -1,0 +1,25 @@
+exec(open('analysis.py').read().split("for s in '03':")[0])
+from collections import defaultdict
+g=defaultdict(lambda:defaultdict(list))
+for s in '03':
+ for order in 'ab':
+  keys=[a+s+order for a in 'UB']
+  compare(*keys,['WorldSpatial.A10'])
+  for k in keys:
+   modules,frames=trace(k)
+   assert len(frames)==55
+   assert all(modules[i]==load('U0')[i] for i in modules if i!='WorldSpatial.A10')
+   assert modules['WorldSpatial.A10']==load(k[0]+'Self')['WorldSpatial.A10']
+   e=next(r for r in csv.reader(open('logs/'+k)) if r[0]=='end')
+   print(k,'pid/gen0/1/2/pause',e[1:6])
+   for (run,t),(meta,ms,b) in frames.items():
+    if not run.startswith('round'):continue
+    f=meta[2]
+    seg=f['segment']
+    for label in (seg,str(t)):
+     g[s,label][k[0]].append((ms,b,k,run,t))
+def report(j):
+ u,b=g[j]['U'],g[j]['B']
+ x,y=[stats([r[0] for r in l]) for l in (u,b)]
+ print(j,x,y,'delta%',tuple(round(100*(q/p-1),2) for p,q in zip(x,y)),'alloc_max',max(r[1] for r in u),max(r[1] for r in b),'peakAt',max(u)[2:],max(b)[2:])
+for j in sorted(g):report(j)

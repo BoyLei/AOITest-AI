@@ -1,0 +1,42 @@
+--- ../n28/src/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs	2026-12-25 04:59:58.000000000 +0000
++++ pure/MovementInputStore.cs	2026-12-25 07:24:06.044405168 +0000
+@@ -40,6 +40,27 @@
+         private readonly Dictionary<EntityHandle, BackupEntry> backup;
+         private readonly Dictionary<EntityHandle, int> pendingIndex;
+         private readonly List<PendingMaintenance> pending;
++        // Local prototype. Only allowed after all keys, positions, and write counts have been admitted.
++        private bool purePosition;
++        internal void BeginPure()
++        {
++            BeginSnapshotTransaction();
++            purePosition = true;
++        }
++        internal void PublishPure(EntityHandle[] order, int count)
++        {
++            if (!purePosition || snapshotPhase != SnapshotPhase.Preparing || pending.Count != 0 || backup.Count != 0)
++                throw new InvalidOperationException();
++            // No callbacks or external readers during this final handoff.
++            for (int i = 0; i < count; i++)
++            {
++                EntityHandle handle = order[i];
++                publishedStates[handle] = stagedStates[handle];
++            }
++            snapshotPhase = SnapshotPhase.None;
++            purePosition = false;
++        }
++
+         private bool transactionMode;
+         private SnapshotPhase snapshotPhase;
+         private bool mayHaveAdditions;
+@@ -520,7 +541,10 @@
+                 {
+                     return WriteStatus.InvalidInput;
+                 }
+-                Touch(handle, in previous);
++                if (purePosition)
++                    EnsureSnapshotWritable();
++                else
++                    Touch(handle, in previous);
+                 state = previous with
+                 {
+                     Position = position,

@@ -1,0 +1,22 @@
+from bench import *
+from datetime import datetime,timezone
+d=Path.cwd();old=d.parent/'r8abc'
+m=read(old/'machine.json')
+args=read(next((old/'raw/0').glob('*dense*/C/args.json')))
+assert machine()==m
+for j,v in enumerate('UDDU'):
+ x=d/(v+str(j));x.mkdir()
+ cmd(x,'processes','ps','-eo','pid,comm,pcpu,etime','--sort=-pcpu')
+ def snap():
+  return dict(time=datetime.now(timezone.utc).isoformat(),load=Path('/proc/loadavg').read_text(),cpu=Path('/sys/fs/cgroup/cpu.stat').read_text(),stat=Path('/proc/stat').read_text().splitlines()[0])
+ write(x/'before.json',snap())
+ a=args.copy();a[-1]=str(x/'out')
+ if v=='D':a[1]=str(d/'diag/BenchmarkRunner.dll')
+ write(x/'args.json',a)
+ with open(x/'stdout','w') as out,open(x/'stderr','w') as err:
+  p=sp.Popen(a,cwd=x,stdout=out,stderr=err)
+  print(x.name,p.pid,datetime.now(timezone.utc).isoformat(),flush=True)
+  rc=p.wait()
+ write(x/'exit.json',dict(pid=p.pid,rc=rc,after=snap()))
+ assert rc==0 and machine()==m and len(list(x.glob('out/*/trace.jsonl')))==8
+ if v=='D':assert len(list(x.glob('out/*/cpu.csv')))==8

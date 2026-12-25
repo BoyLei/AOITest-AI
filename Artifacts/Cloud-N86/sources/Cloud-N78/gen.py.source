@@ -1,0 +1,37 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+for i,d in [('03','MovementInput'),('06','Membership/Delta'),('07','Membership/LayerRouter'),('08','DynamicBackend/FatRegion'),('24','Integration/PublicFacade')]:
+ fs=list((w/d).glob('*.cs'))+[w/d/('obj/Release/net10.0/WorldSpatial.A'+i+'.AssemblyInfo.cs')] if i in ['03','07'] else [P(x) for x in P('../n77/'+i+'.rsp' if i!='06' else '../n67/06.rsp').read_text().splitlines() if x and x!='Meter.cs']
+ out=[]
+ for p in fs:
+  if p.name=='Facade.cs':p=w/d/'PublicFacadeBatch.cs'
+  if p.name=='FatRegionBackend.cs' or p.name=='CellMembershipIndex.cs':p=w/d/p.name
+  s=q=p.read_text()
+  for j,k in enumerate('publishedStates stagedStates pendingIndex regions routes layerStates memberships buckets scratchTarget regionBefore liveEntities pendingMotionRevisions'.split()):
+   typ='CellKey' if k in ['buckets','scratchTarget'] else 'EntityHandle'
+   a='new()' if j>2 else 'new Dictionary<EntityHandle, '+('int' if j==2 else 'EntitySnapshot')+'>()'
+   s=s.replace(k+' = '+a+';',k+' = '+a[:-1]+'new Key78<'+typ+'>('+str(j)+'));')
+  if p.name=='FatRegionBackend.cs':
+   for k in ['cells','targetCells']:s=s.replace('new HashSet<CellKey>('+k+')','new HashSet<CellKey>('+k+',new Key78<CellKey>(12))')
+  if p.name=='PublicFacadeBatch.cs':
+   a=s.splitlines();a.insert(304,'M78.End(nowTick);');a.insert(300,'M78.Start();');s='\n'.join(a)
+  if p.name=='DeadlineAoiHost.cs':
+   s=s.replace('before.SequenceEqual(backend.ReadRegisteredCells(entity))','Check78(before,backend.ReadRegisteredCells(entity))')
+   s=s[:s.rfind('}')]+'''private static bool Check78(ReadOnlySpan<CellKey> x,ReadOnlySpan<CellKey> y){
+   if(M78.on){M78.a[52]++;M78.a[53]+=x.Length;if(x==y)M78.a[54]++;}
+   return x.SequenceEqual(y);
+   }
+}'''
+  if p.name=='FatCoverageRules.cs':
+   s=s.replace('if (!covered.Contains(new CellKey','if(M78.on)M78.a[55]++;\n                if (!covered.Contains(new CellKey')
+  if s!=q:
+   p=P(p.name);p.write_text(s)
+  out.append(str(p))
+ if i=='03':out+=['Meter.cs','Clock.cs']
+ P(i+'.rsp').write_text('\n'.join(out))
+base=w/'Deadline/EntityDue'
+s=(base/'EntityDueBook.cs').read_text()
+for j,t in enumerate(['long','SlotAppointment','EntityDue'],14):
+ s=s.replace('new Dictionary<int, '+t+'>(capacity);','new Dictionary<int, '+t+'>(capacity,new Key78<int>('+str(j)+'));')
+P('EntityDueBook.cs').write_text(s)
+P('12.rsp').write_text('\n'.join(['EntityDueBook.cs' if p.name=='EntityDueBook.cs' else str(p) for p in base.glob('*.cs')]+[str(base/'obj/Release/net10.0/WorldSpatial.A12.AssemblyInfo.cs')]))

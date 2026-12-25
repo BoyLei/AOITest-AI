@@ -1,0 +1,32 @@
+from pathlib import Path
+import re,json,subprocess,collections,hashlib
+ref='c111477a7307b44b6342885e80854f95958e3f03'
+base=['git','--git-dir=../../source.git']
+manifest={line.split('\t')[1]:line.split()[2] for line in subprocess.check_output(base+['ls-tree','-r',ref],text=True).splitlines()}
+changes=json.load(open('changed.json'))
+assert changes['ahead_by']==17 and changes['behind_by']==0 and not changes.get('too_large')
+for delta in changes['files']:
+ assert delta['status'] in {'added','modified'}
+manifest.update(json.load(open('blobs.json')))
+src=Path('../n40/src')
+matches=open('settings.tsv','w')
+hits=collections.Counter();types=collections.Counter()
+pat=re.compile(r'\b(?:PredictionLimitTicks|VisibleTicks|PreloadTicks|ExternalTicks|TicksPerSecond|DeadlineHostOptions)\b',re.I)
+for p,h in sorted(manifest.items()):
+ ext=Path(p).suffix
+ if ext not in ['.cs','.json','.asset','.config','.yaml','.yml','.xml','.unity','.prefab','.toml']:continue
+ types[ext]+=1
+ local=src/p
+ if p in json.load(open('blobs.json')) and local.exists():
+  data=local.read_bytes()
+  if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()!=h:
+   print('mismatch',p);continue
+ else:
+  data=subprocess.check_output(base+['cat-file','blob',h])
+ found=False
+ for i,l in enumerate(data.decode('utf8','replace').splitlines(),1):
+  if pat.search(l):
+   print(p,i,l.strip()[:400],sep='\t',file=matches)
+   found=True
+ if found:hits[ext]+=1
+print(types,hits)

@@ -1,0 +1,7 @@
+source config
+python3 gen.py
+for a in U D;do cp "$base"/*.{json,dll} "$a/";done
+csc D 24 -target:library -out:D/WorldSpatial.A24.dll @24.rsp Clock.cs
+csc U none -out:U/Run.dll Run.cs Clock.cs
+cp U/Run.dll D/
+for k in U1 D1 D2 U2;do a=${k:0:1};DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/Run.dll >raw/$k.csv 2>logs/$k;echo $k;done

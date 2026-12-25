@@ -1,0 +1,50 @@
+using System.Reflection;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Benchmarks.Cloud;
+var spec=BenchmarkFixtureCatalog.Get("p01-move100-obs3-dense-dispersed");
+var f=BenchmarkFixture.Build(spec);
+using var w=new PublicAoiWorld(new WorldSession(817,1),DeadlineProviderKind.FishMMO,BenchmarkHostProfile.CreateOptions(spec));
+var h=new EntityHandle[f.TotalLogicalEntities];
+var obs=new ObserverHandle[f.InitialViews.Length];
+int calls=0,changes=0;
+w.Changed+=(ObserverHandle observer,long version,ReadOnlySpan<ZoneChange> c)=>{calls++;changes+=c.Length;};
+string ListInfo(string name){
+ var o=typeof(PublicAoiWorld).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(w);
+ return $"{o.GetType().GetProperty("Count").GetValue(o)},{o.GetType().GetProperty("Capacity").GetValue(o)}";
+}
+void Stage(int i){
+ foreach(var op in f.Frames[i].Operations){
+  var j=op.Index;
+  switch(op.Kind){
+   case ScriptOpKind.RegisterObserver: obs[j]=w.RegisterObserver(f.InitialViews[j]);if(obs[j]==default)throw new Exception();break;
+   case ScriptOpKind.CreateEntity:h[j]=w.Create(op.EntityId,op.Position,op.Shape);if(h[j]==default)throw new Exception();break;
+   case ScriptOpKind.SetPosition:if(w.SetPosition(h[j],op.Position)!=WriteStatus.Queued)throw new Exception();break;
+   case ScriptOpKind.SetMotion:if(w.SetMotion(h[j],op.Plan)!=WriteStatus.Queued)throw new Exception();break;
+   case ScriptOpKind.RemoveEntity:if(w.Remove(h[j])!=WriteStatus.Queued)throw new Exception();break;
+   case ScriptOpKind.UpdateObserver:if(w.UpdateObserver(obs[j],f.UpdatedViews[j])!=WriteStatus.Queued)throw new Exception();break;
+   default:throw new Exception();
+  }
+ }
+ if(w.PendingStagedCount!=f.Frames[i].Operations.Length)throw new Exception("pending");
+}
+void Show(string phase,long bytes=0,double ms=0)=>Console.WriteLine($"{phase},{bytes},{ms},{ListInfo("pending")},{ListInfo("positionOperations")},{ListInfo("motionOperations")},{calls},{changes},{w.PublishedVersion}");
+Console.WriteLine("phase,threadBytes,admitMs,pendingN,pendingCap,posN,posCap,motionN,motionCap,calls,changes,version");
+for(int i=0;i<5;i++){Stage(i);Show("frame"+i);w.Tick(f.Frames[i].Tick);if(w.PendingStagedCount!=0)throw new Exception();}
+calls=changes=0;
+long version=w.PublishedVersion;
+if(!w.TryGetPublishedEntity(h[0],out var before))throw new Exception();
+for(int r=0;r<6;r++){
+ long t=Stopwatch.GetTimestamp(),b=GC.GetAllocatedBytesForCurrentThread();Stage(5);
+ long bytes=GC.GetAllocatedBytesForCurrentThread()-b,end=Stopwatch.GetTimestamp();
+ Show("enqueue"+r,bytes,1000.0*(end-t)/Stopwatch.Frequency);
+ if(r<5){
+  w.AbortPending();
+  if(calls!=0||changes!=0||w.PendingStagedCount!=0||version!=w.PublishedVersion||!w.TryGetPublishedEntity(h[0],out var snap)||!before.GetType().GetProperties().All(p=>System.Collections.StructuralComparisons.StructuralEqualityComparer.Equals(p.GetValue(before),p.GetValue(snap))))throw new Exception("abort");
+  Show("abort"+r);
+ }
+}
+if(w.Tick(f.Frames[5].Tick)!=TickStatus.Published || w.PendingStagedCount!=0 || calls!=3 || changes!=9704 || w.PublishedVersion<=version)throw new Exception("commit");
+Show("commit");

@@ -1,0 +1,16 @@
+import csv,statistics as st,math
+from pathlib import Path
+out=csv.writer(open('sort/stats.csv','w'));out.writerow('version mode part n mean_ms median_ms p95_ms max_ms mean_B min_B max_B'.split())
+for v in 'AB':
+ for mode in 'UD':
+  rows=[]
+  for j in '12':
+   a=list(csv.DictReader(open('sort/'+v+mode+j+'.csv')))
+   assert a[-1]['phase']=='commit' and a[-1]['changes']=='9704'
+   rows.extend(x for x in a if x['phase'].startswith('enqueue') and int(x['phase'][7:])>=2)
+  assert len(rows)==14
+  parts=['total']+(['position','view','motion'] if mode=='D' else [])
+  for part in parts:
+   t=sorted(float(r['admitMs' if part=='total' else part+'_ms']) for r in rows)
+   b=[int(r['threadBytes' if part=='total' else part+'_B']) for r in rows]
+   out.writerow([v,mode,part,len(t),st.mean(t),st.median(t),t[math.ceil(.95*len(t))-1],max(t),st.mean(b),min(b),max(b)])

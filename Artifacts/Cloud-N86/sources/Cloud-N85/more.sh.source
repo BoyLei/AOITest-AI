@@ -1,0 +1,9 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+csc U none -out:U/Edge.dll Edge.cs
+cp U/Edge.dll B/
+for a in U B;do
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/Edge.dll >raw/${a}Edge 2>logs/${a}Edge
+done
+cmp raw/UEdge raw/BEdge
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet D/BenchmarkRunner.dll --session --scenario p01-move100-obs3-dense-dispersed --arms F1 --seed 20261224 --rounds 3 --warmup 2 --source-root "$(realpath $w)" --out "$PWD/raw/D3" >logs/D3.out 2>logs/D3

@@ -1,0 +1,51 @@
+exec(open('analysis.py').read().split("for s in '03':")[0])
+from collections import defaultdict
+import sys
+groups=defaultdict(list)
+def validate(k):
+ d=load(k);q=load(k[0]+'Independent24')
+ assert all(q[n]==v for n,v in d.items() if n.startswith('WorldSpatial') and n in q)
+ assert d['WorldSpatial.A24']==q['WorldSpatial.A24']
+ e=next(r for r in csv.reader(open('logs/'+k)) if r and r[0]=='end')
+ print(k,'pid/gc/pause',e[1:6])
+ return d
+def add(name,k,row,t,al,c=-1,j=-1,g=-1):
+ groups[name].append((k,row,t,al,c,j,g))
+for s in sys.argv[1:]:
+ for o in 'ab':
+  l,r=['%s%s%s'%(a,s,o) for a in 'UB']
+  x,y=validate(l),validate(r)
+  assert x.keys()==y.keys() and {n for n in x if x[n]!=y[n]}=={'WorldSpatial.A24'}
+  if s in '03':
+   compare(l,r,['WorldSpatial.A24'])
+   for k in [l,r]:
+    _,d=trace(k);assert len(d)==55
+    for (run,t),(meta,ms,b) in d.items():
+     if not run.startswith('round'):continue
+     f=meta[2];seg=f['segment']
+     if seg=='Normal':seg='safe' if f['poseOnlyDelta']==17625 else 'recheck'
+     add(s+seg,k,run+'-'+str(t),ms,b)
+   continue
+  def payload(z):return {key:v for key,v in z.items() if key not in 'input tick total cpu alloc pause100ns g0 g1 g2 jit j g tin ttick tall ta ia cinput ctick ainput pause ji jt'.split()}
+  aa,bb=rows(l),rows(r)
+  assert len(aa)==len(bb)==(80 if s=='S' else 6) and list(map(payload,aa))==list(map(payload,bb))
+  for k,v in [(l,aa),(r,bb)]:
+   for i,z in enumerate(v):
+    if s=='S':
+     cpu=int(z['cinput'])+int(z['ctick']);jit=int(z['ji'])+int(z['jt']);gc=int(z['pause']);hz=1e9
+    else:
+     cpu=int(z['cpu']);hz=int(z['hz'])
+     if s=='W':
+      assert int(z['changes'])==266 and int(z['batches'])==3
+      jit=int(z['jit']);gc=int(z['pause100ns'])
+     else:
+      assert int(z['actual'])==17625
+      jit=int(z['j']);gc=int(z['g'])
+    for name in [s+'-all',s+('-initial' if i<(20 if s=='S' else 3) else '-steady')]:
+     add(name,k,i,int(z['total'])*1000/hz,int(z['alloc']),cpu/1e6,jit/1e4,gc/1e4)
+for name,v in sorted(groups.items()):
+ for order in ['ab','a','b']:
+  vals=[[r for r in v if r[0][0]==a and r[0][-1] in order] for a in 'UB']
+  x,y=[stats([r[2] for r in a]) for a in vals]
+  peaks=[max(a,key=lambda r:r[2]) for a in vals]
+  print(name,order,x,y,'delta%',[round((q/p-1)*100,2) for p,q in zip(x,y)],'allocMean/max',[(round(st.mean(z[3] for z in a)),max(z[3] for z in a)) for a in vals],'peakAt',peaks)

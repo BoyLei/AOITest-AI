@@ -1,0 +1,11 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+sed '199c\            bool ok=stagedStates.TryGetValue(handle,out state); if(ok) Cap.R(handle,state,stagedStates,publishedStates); return ok;
+403i\                Cap.W(handle,state,acceptedWriteCount,clearMotion,recordPending,transactionMode);
+' $w/MovementInput/MovementInputStore.cs >MovementInputStore.cs
+sed '301i\            Cap.Open(nowTick);
+305i\            Cap.End();
+' $w/Integration/PublicFacade/PublicFacadeBatch.cs >Facade.cs
+csc D 03 -nullable:enable -target:library -out:D/WorldSpatial.A03.dll @03.rsp
+csc D 24 -nullable:enable -target:library -out:D/WorldSpatial.A24.dll @24.rsp
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet D/BenchmarkRunner.dll --session --scenario p01-move100-obs0-dense-simultaneous --arms F1 --seed 20261224 --rounds 3 --warmup 2 --source-root "$(realpath "$w")" --out "$PWD/raw/D0" >logs/D0.out 2>logs/D0

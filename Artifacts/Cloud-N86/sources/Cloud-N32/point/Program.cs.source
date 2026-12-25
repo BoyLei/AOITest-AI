@@ -1,0 +1,60 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Reflection;
+public static class Slice {public static IEnumerable<string> Run(int rounds){
+static void Must(bool ok,string msg){if(!ok)throw new Exception(msg);}
+const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+var world=new WorldSession(47,1);var m=new CellMembershipIndex(world);
+var b=new FatRegionBackend(world,m,new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+var plan=new MotionPlan(new Position(.1,0,0),500,1,MotionTrust.GuaranteedLinear);
+void Tx(string x)=>b.GetType().GetMethod(x+"SpatialTransaction",f).Invoke(b,null);
+object Field(object x,string n)=>x.GetType().GetField(n,f)?.GetValue(x);
+var journal=(System.Collections.IDictionary)Field(b,"regionBefore");
+var regions=(System.Collections.IDictionary)Field(b,"regions");
+EntityHandle H(int slot,int gen=1)=>new EntityHandle(world,slot,gen);
+void Add(EntityHandle h,double x)=>Must(b.Register(h,new RealPose(h,new Position(x,0,4),Rotation.Identity,1,1),shape,plan,0).Outcome==FatRegionOutcome.Registered,"add");
+void Drop(EntityHandle h)=>Must(b.Remove(h).Outcome==FatRegionOutcome.Removed,"drop");
+EntityHandle one=H(0),two=H(1640531535,2);
+var three=one with{Generation=4294967297};
+Tx("Begin");Add(one,4);Add(two,12);Drop(one);Add(three,20);
+Must(journal.Count==3&&journal.Contains(one)&&journal.Contains(two)&&journal.Contains(three),"colliding handles");
+Tx("Rollback");Must(regions.Count==0&&journal.Count==0,"rollback collision");
+Console.Error.WriteLine("collision pass");
+const int n=17625;
+var keys=Enumerable.Range(0,n).Select(i=>H(i)).ToArray();
+for(int i=0;i<n;i++)Add(keys[i],4+i*8);
+var order=(EntityHandle[])keys.Clone();
+var arm=Path.GetFileName(Path.GetDirectoryName(typeof(Slice).Assembly.Location));
+Clock.Init();
+foreach(var mode in new[]{"dense","shuffle","sparse"}){
+ if(mode=="shuffle")new Random(20261224).Shuffle(order);
+ int count=mode=="sparse"?1763:n;
+ for(int j=0;j<rounds/3;j++){
+ Tx("Begin");
+ for(int i=0;i<count;i++)Must(b.InvalidateMotion(order[i],100).Outcome==FatRegionOutcome.MotionInvalidated,"invalidate");
+ Clock.snapshot(out Obs x);
+ long bytes=GC.GetAllocatedBytesForCurrentThread(),cpu=Clock.cpu(),s=Stopwatch.GetTimestamp();
+ int hits=0;
+ for(int i=0;i<count;i++){
+ var id=order[i];var pose=new RealPose(id,new Position(4.125+8*id.Slot,0,4),Rotation.Identity,2,1);
+ var r=b.ApplyActual(id,pose,shape,100);
+ if(r.Outcome==FatRegionOutcome.Rechecked && r.FatBounds.MinX==pose.Position.X-0.75 && r.FatBounds.MaxX==pose.Position.X+0.75 && r.Reservation.DueTick==100 && r.FatBoundsChanged)hits++;
+ }
+ long e=Stopwatch.GetTimestamp();cpu=Clock.cpu()-cpu;bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+ Clock.snapshot(out Obs y);
+ Must(hits==count&&journal.Count==count&&x.tid==y.tid,"rechecks "+hits);
+ Tx("Rollback");
+ Must(journal.Count==0&&b.InvalidationCount==0&&b.TryGetSnapshot(order[0],out var restored)&&restored.Plan==plan,"restore");
+ yield return $"{mode},{j},{hits},{(e-s)/1e6},{cpu/1e6},{bytes},{x.Delta(y)}";
+ }
+}
+Console.Error.WriteLine("pass "+arm);
+}}

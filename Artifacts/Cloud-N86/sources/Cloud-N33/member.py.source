@@ -1,0 +1,18 @@
+p='member/Program.cs'
+s=open(p).read().replace('const int n=17625;', '''string mode=Environment.GetEnvironmentVariable("LOAD");
+var layer=mode=="fine"?IndexLayer.Fine:IndexLayer.Coarse;
+const int n=17625;''').replace('IndexLayer.Coarse,i','layer,i')
+s=s.replace('verify();','''verify();
+check(m.SetMembership(handles[0],new[]{new CellKey((IndexLayer)255,1,0)}).Status==MembershipChangeStatus.InvalidInput);
+check(m.SetMembership(handles[0],new[]{dst[0][0],dst[0][0]}).Status==MembershipChangeStatus.InvalidInput);
+check(m.SetMembership(new EntityHandle(world,0,2),src[0]).Status==MembershipChangeStatus.Conflict);
+begin();
+check(m.SetMembership(handles[0],new[]{src[0][0],dst[0][0]}).Status==MembershipChangeStatus.Applied);
+check(m.SetMembership(handles[0],dst[0]).Status==MembershipChangeStatus.Applied);
+check(m.SetMembership(handles[0],src[0]).Status==MembershipChangeStatus.Applied);
+rollback();
+check(m.Version==n && m.ReadCell(src[0][0],buffer).Written==1 && buffer[0]==handles[0]);
+Clock.Init();''')
+s=s.replace('start=Stopwatch','cpu=Clock.cpu(),start=Stopwatch').replace(' bytes=GC.GetAllocated',' cpu=Clock.cpu()-cpu;bytes=GC.GetAllocated')
+s=s.replace(' var cells=j%2==0?dst:src;', ' bool same=mode=="same";var cells=!same&&j%2==0?dst:src;int delta=same?0:705;').replace('cells[i]).Status==MembershipChangeStatus.Applied','cells[i]).Status==(same?MembershipChangeStatus.Unchanged:MembershipChangeStatus.Applied)').replace('(j+1)*705','(j+1)*delta').replace('m.Version},0,0,0','m.Version},0,0,0,{cpu}')
+open(p,'w').write(s)

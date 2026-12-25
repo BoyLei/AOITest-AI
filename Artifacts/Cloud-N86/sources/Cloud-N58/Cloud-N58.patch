@@ -1,0 +1,28 @@
+--- a/Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/DynamicLayerRouter.cs
++++ b/Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/DynamicLayerRouter.cs
+@@ -226,6 +226,25 @@
+             return CommitCoverage(entity, single, 1, 1);
+         }
+ 
++        // 两个不同细格且策略允许走细层时，粗格数只取决于两对整除坐标是否相等。
++        if (coverage.Length == 2 && policy.FineCellLimit >= 2)
++        {
++            BakedCell a = coverage[0], b = coverage[1];
++            if (a == b)
++            {
++                return FailureDecision(LayerRouteStatus.InvalidInput, entity);
++            }
++            int ratio = policy.CoarseRatio;
++            bool same = FloorDiv(a.X, ratio) == FloorDiv(b.X, ratio)
++                && FloorDiv(a.Z, ratio) == FloorDiv(b.Z, ratio);
++            scratchKeys.Clear();
++            scratchKeys.Add(new CellKey(IndexLayer.Fine, a.X, a.Z));
++            scratchKeys.Add(new CellKey(IndexLayer.Fine, b.X, b.Z));
++            RouteEntry pair = new RouteEntry(DynamicRoute.Fine, Math.Min(a.X, b.X), Math.Max(a.X, b.X),
++                Math.Min(a.Z, b.Z), Math.Max(a.Z, b.Z));
++            return CommitCoverage(entity, pair, 2, same ? 1 : 2);
++        }
++
+         scratchFine.Clear();
+         int minX = int.MaxValue;
+         int maxX = int.MinValue;

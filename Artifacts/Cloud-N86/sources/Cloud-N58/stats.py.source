@@ -1,0 +1,17 @@
+from verify import *
+def summ(x,t,c,b):
+ def v(l):return [round(a,4) for a in (st.mean(l),sorted(l)[math.ceil(len(l)*.95)-1],max(l))]
+ print(x,'wall',v(t),'cpu',v(c),'bytes',st.mean(b))
+pair('Uself','Bself')
+assert P('raw/Uself.csv').read_text()==P('raw/Bself.csv').read_text()
+def get(x):
+ r=rows(x)
+ assert len(r)==23
+ assert [[f[k] for k in 'frame coarse digest version buckets'.split()] for f in r]==[[f[k] for k in 'frame coarse digest version buckets'.split()] for f in rows('U1')]
+ return r[5:]
+def point(x,r):
+ summ(x,[float(f['ms']) for f in r],[float(f['cpu']) for f in r],[int(f['bytes']) for f in r])
+for j in '12':
+ pair('U'+j,'B'+j)
+ for a in 'UB':point(a+j,get(a+j))
+for a in 'UB':point(a,get(a+'1')+get(a+'2'))

@@ -1,0 +1,10 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+mkdir clean
+for mode in cross mix same same mix cross;do
+ f=clean/$mode-1
+ if [ -f $f.csv ];then f=clean/$mode-2;fi
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll U 32 >$f.csv 2>$f.err &
+ pid=$!;echo "$f $pid";wait $pid;echo "$pid exit 0"
+done

@@ -1,0 +1,21 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Prediction.Safety;
+using System.Reflection;
+var ws=new WorldSession(1,1);var h=new EntityHandle(ws,8,2);var b=new FatRegionBackend(ws,new CellMembershipIndex(ws),new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+var p=new RealPose(h,new(4,0,4),Rotation.Identity,1,1);var s=new ShapeConfig(ShapeKind.Box,default,new(1,1,1),0,0);
+void OK(bool x){if(!x)throw new Exception();}
+OK(b.Register(h,p,s,null,0).Outcome==FatRegionOutcome.Registered);
+var type=b.GetType();var flags=BindingFlags.NonPublic;var dict=(System.Collections.IDictionary)type.GetField("regions",flags|BindingFlags.Instance).GetValue(b);
+var guard=type.GetMethod("SameActual",flags|BindingFlags.Static);
+bool Can(RealPose v,ShapeConfig q)=>v.PoseVersion==p.PoseVersion&&(bool)guard.Invoke(null,new object[]{v,q,dict[h]});
+OK(Can(p,s));OK(!Can(p with{Position=new(4,-0.0,4)},s));OK(!Can(p with{Position=new(Math.BitIncrement(4),0,4)},s));OK(!Can(p with{Orientation=new(-0.0,0,0,1)},s));OK(!Can(p with{ShapeVersion=2},s));OK(!Can(p with{PoseVersion=2},s));OK(!Can(p with{Owner=h with{Generation=3}},s));OK(!Can(p,s with{LocalCenter=new(-0.0,0,0)}));OK(!Can(p,s with{Size=new(Math.BitIncrement(1),1,1)}));
+OK(b.ApplyActual(h,p with{Position=new(double.NaN,0,4)},s,0).Outcome==FatRegionOutcome.InvalidInput);OK(b.ApplyActual(h,p,s,-1).Outcome==FatRegionOutcome.InvalidInput);OK(b.RecheckCount==0);
+Console.WriteLine("strict PASS");

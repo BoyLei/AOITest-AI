@@ -1,0 +1,17 @@
+import csv,statistics as st
+from pathlib import Path
+by={}
+for v in ['A1','A2','B1','B2','C1','C2']:
+ rows=list(csv.DictReader(open('mem/'+v+'.csv')))
+ assert len(rows)==6
+ for x in rows:
+  k=x.pop('stage')
+  by.setdefault(k,{})[v]={j:int(y) for j,y in x.items()}
+with open('resident.csv','w') as fp:
+ w=csv.writer(fp);w.writerow('stage worlds heap_A_MiB heap_B_MiB heap_C_MiB rss_A_MiB rss_B_MiB rss_C_MiB pendingCapA pendingCapB pendingCapC pendingWidthA pendingWidthB pendingWidthC posCapA posCapB posCapC posWidthA posWidthB posWidthC retainedA retainedB retainedC'.split())
+ for k,d in by.items():
+  def avg(field,v):return st.mean(d[v+n][field] for n in '12')
+  def same(field,v):
+   assert d[v+'1'][field]==d[v+'2'][field]
+   return d[v+'1'][field]
+  w.writerow([k,d['A1']['worlds'],*[avg(f,v)/1048576 for f in ('heap_B','rss_B') for v in 'ABC'],*[same(f,v) for f in ('pendingCap','pendingWidth','positionCap','positionWidth','positionCount') for v in 'ABC']])

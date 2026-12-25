@@ -1,0 +1,40 @@
+--- 
++++ 
+@@ -347,27 +347,27 @@
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+             DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, firstDrainEmpty, ref processedDue))
++D16.Start(nowTick,dueItems.Count,firstDrainEmpty);
+            if (!ProcessDueItems(dueItems, nowTick, firstDrainEmpty, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
++D16.Mark(30);
+            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+             bool versionChanged = false;
+             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
++D16.Mark(31);
+            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+             if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+-            InstallHostIdentity();
++D16.Mark(32);
+            InstallHostIdentity();
+             committed = true;
+             CompleteHostCommitScope();
+-            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
++D16.End();
+            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+         }
+         finally
+         {

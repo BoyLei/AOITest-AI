@@ -1,0 +1,10 @@
+set -eu
+source /workspace/aoi-perf/bin/env
+arm=$1
+src=..
+if [[ $arm = Fix ]]; then src=../../n40; fi
+sha256sum $src/$arm/frames/WorldSpatial*.dll > $arm.sha
+dotnet build -t:Rebuild -c Release -p:Src=$src -p:Arm=$arm -o bin/$arm > $arm.build || { head $arm.build; exit 1; }
+for dll in $src/$arm/frames/WorldSpatial*.dll; do cmp "$dll" bin/$arm/"$(basename "$dll")"; done
+dotnet bin/$arm/Ind.dll > $arm.log || { cat $arm.log; exit 1; }
+cat $arm.log

@@ -1,0 +1,64 @@
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Prediction.Safety;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+var owner=new WorldSession(50,6);
+var fish=DeadlineProviderKind.FishMMO;
+ShapeConfig box=new(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position pos=new(4,0,4);
+MotionPlan plan(long t,long rev=1)=>new(new Position(1,0,0),t+1000,rev,MotionTrust.GuaranteedLinear);
+int count=0;
+void check(bool ok,string msg){count++; if(!ok)throw new Exception(msg);}
+void test(string name,Action body){try{body();Console.WriteLine($"PASS {name}");}catch(Exception e){Console.WriteLine($"FAIL {name} {e}");Environment.ExitCode=1;}}
+test("loaded images",()=>{
+foreach(var img in new[]{typeof(SafetyWindowBook).Assembly, typeof(PublicAoiWorld).Assembly,typeof(EntityDueBook).Assembly}){
+string path=img.Location;
+string origin=Path.GetFullPath($"../{args[1]}/frames/{Path.GetFileName(path)}");
+string hash(string p)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)));
+var ctx=AssemblyLoadContext.GetLoadContext(img);
+Console.WriteLine($"pid={Environment.ProcessId} ctx={ctx.Name} path={path} source={origin} SHA256={hash(path)}");
+check(ctx==AssemblyLoadContext.Default&&hash(path)==hash(origin)&&path==Path.GetFullPath($"bin/{args[1]}/{Path.GetFileName(path)}")&&AppDomain.CurrentDomain.GetAssemblies().Count(x=>x.GetName().Name==img.GetName().Name)==1,"load identity");
+}});
+test("latest position at due and callback",()=>{
+using var w=new PublicAoiWorld(owner,fish);
+var e=w.Create(1,pos,box);
+var trigger=w.Create(2,pos,box);
+var o=w.RegisterObserver(new ViewSpec(new ViewRect(0,0,7,7),new ViewRect(0,80,7,87)));
+check(w.SetMotion(e,plan(0))==WriteStatus.Queued,"motion");w.Tick(0);
+check(w.TryGetAppointment(e,out var a)&&a.DueTick==200,"initial");
+var latest=new Position(4.125,0,4);
+check(w.SetPosition(e,latest)==WriteStatus.Queued,"position");w.Tick(125);
+check(w.TryGetPublishedEntity(e,out var s)&&s.X==latest.X&&w.TryGetAppointment(e,out var keep)&&keep==a,"existing ticket");
+long pre=w.PublishedVersion;
+int calls=0;
+w.Changed+=(who,v,list)=>{
+calls++;
+if(calls==2){check(v==pre+2&&list.Length==1&&list[0].Entity==e,"second net");return;}
+check(who==o&&v==pre+1&&list.Length==1&&list[0].Entity==trigger,"one net event");
+check(w.TryGetCertificate(e,out var c)&&c.StartPosition==latest&&c.IssuedTick==200&&c.PoseVersion==s.PoseVersion,"callback latest");
+check(w.SetPosition(e,new Position(19,0,4))==WriteStatus.Queued,"callback write");
+check(w.Tick(201)==TickStatus.Reentrant,"reentry");
+check(w.TryGetPublishedEntity(e,out var old)&&old.X==latest.X,"published stable");
+};
+w.SetPosition(trigger,new Position(18,0,4));w.Tick(200);
+foreach(var err in w.CallbackFailures)Console.WriteLine(err);
+check(calls==1&&w.CallbackFailures.Count==0&&w.ProcessedDueCount==1,"callback");
+check(w.TryGetCertificate(e,out var cert)&&cert.StartPosition==latest&&cert.PoseVersion==s.PoseVersion&&cert.ExpiresTick==400,"fresh proof");
+check(w.TryGetAppointment(e,out var b)&&b.DueTick==400&&b.AppointmentRevision>a.AppointmentRevision,"extended");
+Console.WriteLine($"x={cert.StartPosition.X} pose={cert.PoseVersion} at={cert.IssuedTick} due={b.DueTick}");
+w.Tick(201);
+check(w.TryGetPublishedEntity(e,out var after)&&after.X==19&&w.ProcessedDueCount==1&&calls==2&&w.CallbackFailures.Count==0,"next frame");
+});
+Console.WriteLine($"N51 {count} exit={Environment.ExitCode}");

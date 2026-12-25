@@ -1,0 +1,65 @@
+using System;
+using System.IO;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Deadline;
+static void Check(bool ok){if(!ok)throw new Exception("mismatch");}
+foreach(var file in Directory.GetFiles("U","WorldSpatial*.dll")){
+ var a=AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(file));
+ string f=a.GetName().Name+".dll";
+ string expected=Path.GetFullPath("U/"+f);
+ Check(a.Location==expected&&AssemblyLoadContext.GetLoadContext(a)==AssemblyLoadContext.Default);
+ string h=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(expected)));
+ Check(h==Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("../n75/U/"+f))));
+ Console.WriteLine($"Default {a.Location} {a.ManifestModule.ModuleVersionId} {h}");
+}
+ViewSpec View(double x,double r=8)=>new(new(x-1,3,x+1,5),new(x-r,0,x+r,7));
+ShapeConfig shape=new(ShapeKind.Box,default,new(1,1,1),0,0);
+foreach(var mode in new[]{"empty","zero90","zero120","register","camera","teleport","cross","reverse","rebirth","preload","long","edge","replace"}){
+ long cap=mode=="long"?500:mode=="zero90"?90:mode=="zero120"?120:200;
+ using var w=new PublicAoiWorld(new WorldSession(600,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=cap==500?500:200,VisibleTicks=cap==90?150:cap,PreloadTicks=cap==500?500:cap==90?90:300,ExternalTicks=cap==90?300:500});
+ var o=mode is "register" or "empty" or "zero90" or "zero120" or "long"?default:w.RegisterObserver(mode=="preload"?View(20,24):mode=="cross"?View(12,2):View(84));
+ var e=w.Create(1,new(4,0,4),shape);
+ Check(w.SetMotion(e,new(new(mode=="edge"?100:1,0,0),1000,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ Check(w.Tick(0)==TickStatus.Published);
+ Check(w.TryGetPublishedEntity(e,out var st));
+ int z=o==default?0:(int)w.GetState(o,e);
+ bool ticket=w.TryGetAppointment(e,out var a);
+ long wake=Wake80.Next(0,e,st,a,z,false);
+ Console.WriteLine($"start {mode} z={z} ticket={ticket} due={a.DueTick} reservation={st.ReservationDueTick} next={wake}");
+ if(mode=="edge"){Check(wake==35&&w.Tick(34)==TickStatus.Unchanged&&w.ProcessedDueCount==0);w.Tick(35);Check(w.ProcessedDueCount==1);continue;}
+ Check(ticket&&wake==cap);
+ if(mode=="preload")Check(z==2);
+ var notes=new List<ZoneChange>();
+ w.Changed+=(ObserverHandle oh,long version,ReadOnlySpan<ZoneChange> changes)=>{Check(version==w.PublishedVersion);foreach(var v in changes)notes.Add(v);};
+ if(mode is "empty" or "zero90" or "zero120" or "long" or "preload"){
+ Check(w.Tick(wake-1)==TickStatus.Unchanged&&w.ProcessedDueCount==0);
+ var status=w.Tick(wake);Check(w.ProcessedDueCount==1);Console.WriteLine($"at {wake} {status} processed={w.ProcessedDueCount}");continue;
+ }
+ long t=mode=="replace"?wake:10;
+ var next=Wake80.Next(t,e,st,a,z,true);Check(next==t);
+ if(mode=="register")o=w.RegisterObserver(View(4));
+ if(mode=="camera")Check(w.UpdateObserver(o,View(4))==WriteStatus.Queued);
+ if(mode=="teleport"||mode=="cross")Check(w.SetPosition(e,new(mode=="cross"?12:84,0,4))==WriteStatus.Queued);
+ if(mode=="reverse"||mode=="replace")Check(w.SetMotion(e,new(new(-1,0,0),1000,2,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ if(mode=="rebirth")Check(w.Remove(e)==WriteStatus.Queued);
+ var result=w.Tick(t);var after=w.GetState(o,e);
+ Console.WriteLine($"wake {mode} t={t} result={result} zone={after} notes={string.Join('|',notes)} processed={w.ProcessedDueCount}");
+ Check(result==TickStatus.Published);
+ if(mode is "camera" or "register" or "teleport" or "cross"){
+ Check(after==Zone.Visible&&(mode=="register"?notes.Count==0:notes.Count==1&&notes.Exists(x=>x.Entity==e&&x.Old==Zone.Hidden&&x.New==Zone.Visible)));Check(Wake80.Next(t,e,st,a,3,false)==t);
+ }
+ if(mode is "reverse" or "replace")Check(w.TryGetAppointment(e,out var b)&&b.MotionRevision==2&&b.DueTick>t&&w.ProcessedDueCount==0);
+ if(mode=="rebirth"){
+ var h=w.Create(2,new(84,0,4),shape);Check(w.Tick(t+1)==TickStatus.Published);
+ Console.WriteLine($"reborn slot {e.Slot}/{h.Slot} gen {e.Generation}/{h.Generation}");
+ Check(h!=e&&h.Slot==e.Slot&&w.GetState(o,h)==Zone.Visible&&Wake80.Next(t+1,h,st,a,z,false)==t+1&&w.SetPosition(e,new(1,1,1))==WriteStatus.InvalidHandle);
+ }
+}
+Console.WriteLine("PASS");

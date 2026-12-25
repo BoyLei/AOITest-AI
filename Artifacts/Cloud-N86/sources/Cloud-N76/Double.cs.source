@@ -1,0 +1,36 @@
+using System;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+class Callback {
+ static ViewRect Rect(int x,int z)=>new ViewRect(x*8,z*8,x*8+7.999,z*8+7.999);
+ static ViewSpec View(int x)=>new ViewSpec(Rect(x,0),Rect(x,50));
+ static void Test(bool b){if(!b)throw new Exception("unexpected callback outcome");}
+ static void Main(){
+ using var w=new PublicAoiWorld(new WorldSession(7064,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=128,CellWidth=8,PredictionEnabled=true});
+ var l=w.RegisterObserver(View(0));var r=w.RegisterObserver(View(2));
+ var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var h=w.Create(101,new Position(8,0,4),box);
+ Test(w.Tick(0)==TickStatus.Published);
+ int failures=0,readers=0;bool throwNow=true;
+ w.Changed+=(o,v,c)=>{if(throwNow){failures++;throw new InvalidOperationException("expected callback failure");}};
+ w.Changed+=(o,v,c)=>{
+ Test(v==w.PublishedVersion&&c.Length==1&&c[0].Entity==h&&w.GetState(o,h)==c[0].New);
+ var dst=new EntityHandle[1];int expected=throwNow?1:0;
+ for(int i=0;i<4;i++){
+ var hit=w.ReadPublishedCell(new CellKey(IndexLayer.Coarse,i,0),dst);
+ Test(hit.Status==ReadStatus.Complete && hit.Written==(i/2==expected?1:0) && (i/2!=expected||dst[0]==h));
+ }
+ readers++;};
+ for(int j=1;j<=2;j++){
+ throwNow=j==1;
+ Test(w.SetPosition(h,new Position(throwNow?24:8,0,4))==WriteStatus.Queued);
+ Test(w.Tick(j)==TickStatus.Published&&readers==2*j&&failures==2);
+ Console.WriteLine($"{j},{readers},{failures},{w.CallbackFailures.Count},{w.PublishedVersion}");
+ Test(w.GetState(throwNow?r:l,h)==Zone.Visible&&w.GetState(throwNow?l:r,h)==Zone.Hidden);
+ }
+ Test(w.Tick(3)==TickStatus.Unchanged&&readers==4);
+ }
+}

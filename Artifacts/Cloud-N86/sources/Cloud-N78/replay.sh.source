@@ -1,0 +1,10 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+cp "$w"/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/*.{dll,json} F/
+csc F 24 -target:library -out:F/WorldSpatial.A24.dll @F.rsp replay.cs Clock.cs
+for k in F0;do
+a=${k:0:1};sc=p01-move100-obs0-dense-simultaneous
+[[ $k == *0 ]] || sc=p01-move100-obs3-dense-dispersed
+echo $k
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet $a/BenchmarkRunner.dll --session --scenario $sc --arms F1 --seed 20261224 --rounds 3 --warmup 2 --source-root "$(realpath $w)" --out "$PWD/raw/$k" >logs/$k.out 2>logs/$k
+done

@@ -1,0 +1,47 @@
+set -eu
+ulimit -c 0
+w=b06/Experiments/AOI/WorldSpatialV1
+m=$w/Membership/Delta
+build(){ dotnet build "$@" -c Release -p:Optimize=true --configfile "$w/Benchmarks/Cloud/NuGet.Config" -m:2; }
+cp -r U C;cp -r MU MC
+build "$m" >logs/base06
+cp "$m/bin/Release/net10.0/WorldSpatial.A06.dll" C/
+(cd C;sha256sum *.dll)>logs/C.sha
+for test in "$m/SelfTest" "$w/tests/Independent/A06" T04P01;do
+ name=${test##*/}
+ if [ "$name" != T04P01 ];then
+ build "$test" >logs/build06.$name
+ cp -r "$test/bin/Release/net10.0" "m$name"
+ else cp -r T04P01 mT04P01;fi
+ exe=$(basename "$(find m$name -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if [ "$name" = T04P01 ];then args=all;fi
+ for v in U C;do
+ cp "$v"/WorldSpatial*.dll "m$name/"
+ dotnet "m$name/$exe.dll" $args >logs/m$name.$v 2>&1
+ done
+ cmp logs/m$name.U logs/m$name.C
+done
+build "$m" -p:DefineConstants=C2_ATOMIC_TEST >logs/macro06
+cp "$m/bin/Release/net10.0/WorldSpatial.A06.dll" MC/
+dotnet MC/WorldSpatial.T04.FinalDensePose.dll >logs/WorldSpatial.T04.FinalDensePose.C
+cmp logs/WorldSpatial.T04.FinalDensePose.U logs/WorldSpatial.T04.FinalDensePose.C
+build member -p:Dir="$PWD/U" >logs/buildmember
+mkdir small
+for v in U C MU MC;do cp -r $v small/;cp member/bin/Release/net10.0/Pair.dll small/$v/;done
+cd small
+for v in U C;do cp -r M$v Z$v;done
+mkdir macro
+cp -r ZU macro/U;cp -r ZC macro/C
+(cd macro;dotnet ../../driver/bin/Release/net10.0/Driver.dll UC 2 >../../logs/mcheck 2>../../logs/mcheck.err)
+for v in UC CU;do
+ dotnet ../driver/bin/Release/net10.0/Driver.dll "$v" 96 >local-$v.csv 2>local-$v.err &
+ pid=$!;echo "$v $pid";wait $pid
+done
+cd ..
+sed "s/\['same','cross','mix'\]/['local']/" stat.py >small.py
+python3 small.py small 16
+sed 's/for x in mix same cross/for x in cross same/;s/if \[ "$x" = mix/if [ "$x" = cross/' trials.sh >tc.sh
+bash tc.sh ac C
+sed "s/\['same','cross','mix'\]/['same','cross']/" stat.py >ac.py
+python3 ac.py ac 8

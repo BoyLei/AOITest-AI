@@ -1,0 +1,8 @@
+source config
+python3 diag.py
+build D
+build U
+csc -r:U/WorldSpatial.A06.dll -out:Meter.dll Meter.cs
+for a in D U;do cp Meter.dll "$a/";done
+run Ddiag Meter 7
+run Udiag Meter 7

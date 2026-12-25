@@ -1,0 +1,10 @@
+source ./env
+ulimit -c 0
+python3 probe.py
+p=src/$w/Integration/PublicFacade
+build $p diag
+cp -rT U D
+cp $p/bin/Release/net10.0/WorldSpatial.A{06,24}.dll D/
+build cross pair
+for v in D U;do cp cross/bin/Release/net10.0/Pair.dll $v/;done
+LOAD=cross dotnet driver/bin/Release/net10.0/Driver.dll UD 24 >logs/cross.csv 2>logs/cross.err

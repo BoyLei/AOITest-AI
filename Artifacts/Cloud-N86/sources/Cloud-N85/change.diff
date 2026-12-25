@@ -1,0 +1,37 @@
+--- Base.cs	2026-12-25 15:28:16.829764317 +0000
++++ Candidate.cs	2026-12-25 15:29:18.996916465 +0000
+@@ -461,7 +461,10 @@
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+-        WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
++        // Only the actual tight box can be reused. Never reuse the sweep, chosen extent or ticket.
++        WorldBounds tightBounds = pose.PoseVersion == region.LastPose.PoseVersion &&
++            SameActual(in pose, in shape, region) ? region.TightBounds :
++            ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+         bool geometryChanged = pose.Orientation != region.LastPose.Orientation
+             || pose.ShapeVersion != region.LastPose.ShapeVersion
+             || shape != region.Shape;
+@@ -841,6 +844,22 @@
+     }
+ 
+     /// <summary>单格内沿用已覆盖外盒的包含证明；其余紧盒逐格核实，未覆盖时交给重建路径。</summary>
++    private static bool SameActual(in RealPose pose, in ShapeConfig shape, EntityRegion region)
++    {
++        static bool Bits(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
++        static bool Point(Position a, Position b) => Bits(a.X,b.X) && Bits(a.Y,b.Y) && Bits(a.Z,b.Z);
++        RealPose old = region.LastPose;
++        ShapeConfig s = region.Shape;
++        Rotation p = pose.Orientation, q = old.Orientation;
++        WorldBounds b = region.TightBounds;
++        // A prior turn accepts numeric shape equality. Recompute zero faces to preserve signed zeros.
++        return b.IsValid && b.MinX != 0 && b.MaxX != 0 && b.MinY != 0 && b.MaxY != 0 && b.MinZ != 0 && b.MaxZ != 0
++            && pose.Owner == old.Owner && pose.ShapeVersion == old.ShapeVersion && Point(pose.Position,old.Position)
++            && Bits(p.X,q.X) && Bits(p.Y,q.Y) && Bits(p.Z,q.Z) && Bits(p.W,q.W)
++            && s.Kind == shape.Kind && Point(s.Size,shape.Size) && Point(s.LocalCenter,shape.LocalCenter)
++            && Bits(s.Radius,shape.Radius) && Bits(s.Height,shape.Height);
++    }
++
+     private bool TrySelectFatBoundsWithinCoverage(EntityRegion region, RealPose pose, WorldBounds tightBounds,
+         out WorldBounds selected)
+     {

@@ -1,0 +1,19 @@
+set -eu
+for x in check probe runner; do
+ for v in A B;do (cd $x/$v;sha256sum -c ../$v.sha --quiet);done
+ test "$(grep -c '^>' "$x/diff")" = 1
+ grep -q '^> .* WorldSpatial.A12.dll$' "$x/diff"
+done
+for v in A B;do
+ d=A;test "$v" = A || d=repo
+ a=$d/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/SelfTest/bin/Release/net10.0
+ cmp "$a/WorldSpatial.A12.dll" "runner/$v/WorldSpatial.A12.dll"
+ dotnet "$a/SelfTest.dll" >"$v.repeat"
+ dotnet check/$v/Check.dll >check/$v.repeat
+ cmp "$d.self" "$v.repeat";cmp check/$v.log check/$v.repeat
+ grep 'PASS checks=1591' "$v.repeat";grep 'PASS checks=58' check/$v.repeat
+ (cd "$d";dotnet ../../tail8/vu1/Tools/CSharpStyleGate/bin/Debug/net10.0/CSharpStyleGate.dll .) >$v.gate 2>&1 || echo $? >$v.gate.exit
+done
+cmp A.gate B.gate
+git -C repo diff --cached --check
+cmp A.repeat B.repeat;cmp check/A.repeat check/B.repeat

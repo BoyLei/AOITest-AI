@@ -1,0 +1,34 @@
+from pathlib import Path as P
+p=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs')
+s=p.read_text();P('U.cs').write_text(s)
+s=s.replace('private readonly Dictionary<EntityHandle, HashSet<CellKey>> memberships','''// 单世界索引在正向访问前已校验所属会话与世代水位。
+    // 有成员的槽拒绝升代，只有先清空旧代才能复用；反向桶仍保留完整柄。
+    private readonly Dictionary<int, HashSet<CellKey>> memberships''')
+for k in ['TryGetValue','Remove']:s=s.replace(f'memberships.{k}(entity',f'memberships.{k}(entity.Slot')
+s=s.replace('memberships[entity]', 'memberships[entity.Slot]').replace('memberships.Remove(entry.Entity)','memberships.Remove(entry.Entity.Slot)').replace('memberships.Add(entry.Entity,','memberships.Add(entry.Entity.Slot,').replace('memberships.ContainsKey(new EntityHandle(owner, entity.Slot, watermark))','memberships.ContainsKey(entity.Slot)')
+P('B.cs').write_text(s)
+p=P('Template.cs').read_text()
+p=p[:p.index('  var set=new HashSet')] + '''  var swap=new CellKey[N][];
+  for(int i=0;i<N;i++){Check(from[i].Length==1 && to[i].Length==2);swap[i]=new[]{to[i][0]==from[i][0]?to[i][1]:to[i][0]};}
+  long mem=GC.GetTotalMemory(true);
+  for(int i=0;i<N;i++)layer.SetMembership(handles[i],from[i]);
+  long retained=GC.GetTotalMemory(true)-mem;
+  Console.Error.WriteLine($"mem,{retained}");
+  for(int k=-6;k<20;k++) for(int jj=0;jj<4;jj++){
+   int caseId=(k+8)%2==0?jj:3-jj;
+   var initial=caseId==1?to:from;
+   var final=caseId==0?to:caseId==2?swap:from;
+   for(int i=0;i<N;i++)layer.SetMembership(handles[i],initial[i]);
+   int g0=GC.CollectionCount(0);
+   long a=GC.GetAllocatedBytesForCurrentThread(),c=Cpu(),q=Stopwatch.GetTimestamp();
+   for(int i=0;i<N;i++)decisions[i]=layer.SetMembership(handles[i],final[i]);
+   long y=Stopwatch.GetTimestamp()-q,cp=Cpu()-c,al2=GC.GetAllocatedBytesForCurrentThread()-a;
+   ulong h=1;
+   for(int i=0;i<N;i++){var z=decisions[i];Check(z.AddedCount==(caseId==0||caseId==2?1:0) && z.RemovedCount==(caseId==1||caseId==2?1:0) && z.Status==(caseId==3?MembershipChangeStatus.Unchanged:MembershipChangeStatus.Applied));h=unchecked(h*31+(ulong)z.Version);}
+   Console.WriteLine($"{k},{caseId},{y*1000.0/Stopwatch.Frequency:R},{cp/1e6:R},{al2},{GC.CollectionCount(0)-g0},{h},{layer.Version},{layer.BucketCount}");
+  }
+ }
+ static void Main(){Console.WriteLine("frame,case,ms,cpu,bytes,gc,digest,version,buckets");Run(0,2,17625);}
+}
+'''
+P('Local.cs').write_text(p)

@@ -1,0 +1,8 @@
+from pathlib import Path as P
+import csv
+for s in '03SL':
+ for a in 'UB':
+  t=[l.split() for l in open('logs/process') if 'sec' in l and l.startswith(a+s)]
+  assert len(t)==2 and all(l[1]=='0' for l in t)
+  e=[next(r for r in csv.reader(open('logs/'+l[0])) if r[0]=='end') for l in t]
+  print(a+s,'sum wall, CPU s',*[round(sum(float(l[i]) for l in t),3) for i in (4,5)],'gc012 pause ms',*[round(sum(float(l[i]) for l in e),3) for i in range(2,6)])

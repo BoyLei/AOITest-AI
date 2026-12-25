@@ -1,0 +1,8 @@
+source config
+for k in Uobs Bobs Brev Urev; do
+ a=${k:0:1}
+ code=0
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet "$a/BenchmarkRunner.dll" --session --scenario p01-move100-obs3-dense-dispersed --arms F1 --seed 20261224 --rounds 1 --warmup 1 --source-root "$PWD/$w" --out "$PWD/raw/$k" >raw/$k.txt 2>logs/$k || code=$?
+ echo "$code" >logs/$k.exit
+ test "$code" = 0
+done

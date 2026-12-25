@@ -1,0 +1,154 @@
+--- 
++++ 
+@@ -347,27 +347,27 @@
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+             DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, firstDrainEmpty, ref processedDue))
++D16.Start(nowTick,dueItems.Count,firstDrainEmpty);
+            if (!ProcessDueItems(dueItems, nowTick, firstDrainEmpty, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
++D16.Mark(30);
+            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+             bool versionChanged = false;
+-            if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
++if(stateChanged) D16.Hit(36);
+            if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+-            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
++
+D16.Mark(31);
+            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
++if(versionChanged) D16.Hit(37);
+            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+-            InstallHostIdentity();
++D16.Mark(32);
+            InstallHostIdentity();
+             committed = true;
+             CompleteHostCommitScope();
+-            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
++D16.End();
+            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+         }
+         finally
+         {
+@@ -914,16 +914,16 @@
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.658", 1);
+ #endif
+-            EntityDue due = dueItems[i];
++D16.Mark(1);
+            EntityDue due = dueItems[i];
+             if (!dueBook.TryConsumePendingDue(due))
+             {
+                 continue;
+             }
+-            if (!movement.Handles.TryResolveWritable(due.Entity, out _))
++D16.Mark(2);
+            if (!movement.Handles.TryResolveWritable(due.Entity, out _))
+             {
+                 continue;
+             }
+-            if (!movement.TryGetLatest(due.Entity, out EntitySnapshot state))
++D16.Mark(3);
+            if (!movement.TryGetLatest(due.Entity, out EntitySnapshot state))
+             {
+                 return false;
+             }
+@@ -931,10 +931,10 @@
+             {
+                 continue;
+             }
+-            if (seen == null || seen.Add(due.Entity))
++if(seen!=null) D16.Hit(34);
+D16.Mark(4);
+            if (seen == null || seen.Add(due.Entity))
+             {
+                 // 保存首触时的数组版本。显式覆盖与 A08 登记格均整组替换，不随后续重核改变。
+-                ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
++D16.Mark(5);
+                ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
+                     ? coverage.ObserverCells
+                     : backend.BorrowRegisteredCells(due.Entity);
+                 if (touched.Count == 0)
+@@ -944,39 +944,39 @@
+                 }
+                 touched.Add((due.Entity, before));
+             }
+-            RealPose actual = ToRealPose(due.Entity, state);
+-            FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
++D16.Mark(6);
+            RealPose actual = ToRealPose(due.Entity, state);
++D16.Mark(7);
+            FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
+             if (!IsActualAccepted(rechecked.Outcome))
+             {
+                 return false;
+             }
+-            InvalidateExplicitCoverage(due.Entity);
+-            SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
+-            if (!FinishDueAppointment(due.Entity, issued))
+-            {
+-                return false;
+-            }
+-            processedDue++;
++D16.Mark(15);
+            InvalidateExplicitCoverage(due.Entity);
++D16.Mark(16);
+            SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
++D16.Mark(23);
+            if (!FinishDueAppointment(due.Entity, issued))
++            {
++                return false;
++            }
++D16.Mark(24);
+            processedDue++;
+             processedDueCount++;
+         }
+-        List<CellDelta> batchChanges = new List<CellDelta>();
++D16.Mark(25);
+        List<CellDelta> batchChanges = new List<CellDelta>();
+         for (int i = 0; i < touched.Count; i++)
+         {
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.698", 1);
+ #endif
+-            (EntityHandle entity, ReadOnlyMemory<CellKey> before) = touched[i];
++D16.Hit(35);
+            (EntityHandle entity, ReadOnlyMemory<CellKey> before) = touched[i];
+             ReadOnlySpan<CellKey> original = before.Span;
+-            ReadOnlySpan<CellKey> after = ReadObserverCells(entity);
++D16.Mark(25);
+            ReadOnlySpan<CellKey> after = ReadObserverCells(entity);
+             // 只有起点和长度都相同才可省略归并，其他情况仍比较实际格差。
+             if (original != after)
+             {
+-                AppendCellChanges(entity, original, after, batchChanges);
+-            }
+-        }
+-        if (batchChanges.Count > 0)
+-        {
+-            return PublishMembershipChanges(batchChanges);
++D16.Mark(26);
+                AppendCellChanges(entity, original, after, batchChanges);
++            }
++        }
++D16.Mark(27);
+        if (batchChanges.Count > 0)
++        {
++D16.Mark(28);
+            return PublishMembershipChanges(batchChanges);
+         }
+         return true;
+     }

@@ -1,0 +1,40 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using AOITest.Research.Deadlines;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Diagnostics;
+var wheel=new FishMMO.Core.TimerWheel(256,8,0);
+wheel.Schedule(0,1);wheel.Schedule(1,1);wheel.Schedule(2,2);
+var hits=new List<int>{7};wheel.Advance(1,hits);wheel.Advance(2,hits);
+Console.Error.WriteLine(string.Join(",",hits));
+using(var sch=new FishMMODeadlineScheduler(8)){
+sch.TrySchedule(new DeadlineOwner(0,1),1,out _);sch.TrySchedule(new DeadlineOwner(1,1),1,out _);
+sch.AdvanceTo(1);try{sch.AdvanceTo(2);throw new Exception();}catch(InvalidOperationException e){Console.Error.WriteLine(e.Message);}
+var dst=new DeadlineDue[2];if(sch.DrainDue(dst,0,2,out var more)!=2)throw new Exception();
+Console.Error.WriteLine($"{dst[0].Owner.Slot},{dst[1].Owner.Slot}");sch.AdvanceTo(2);}
+const int n=17625;var owner=new WorldSession(23,1);var flags=BindingFlags.NonPublic|BindingFlags.Instance;
+Console.WriteLine("case,rep,first,second,first_ns,advance_ns,second_ns");
+foreach(int count in new[]{0,2204,17625,-1}){
+using var w=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=18000,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=2000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var host=typeof(PublicAoiWorld).GetField("host",flags).GetValue(w);
+var book=(EntityDueBook)host.GetType().GetField("dueBook",flags).GetValue(host);
+var drain=host.GetType().GetMethod("DrainDueInto",flags).CreateDelegate<Action<List<EntityDue>>>(host);
+var consume=book.GetType().GetMethod("TryConsumePendingDue",flags).CreateDelegate<Func<EntityDue,bool>>(book);
+var list=new List<EntityDue>(n);
+for(int r=0;r<36;r++){
+list.Clear();
+for(int i=0;i<(r==0?n:Math.Abs(count));i++)book.Arm(new EntityHandle(owner,i,1),r+1,i>=Math.Abs(count)?9999:r+(count<0?0:1));
+var a=Stopwatch.GetTimestamp();drain(list);var b=Stopwatch.GetTimestamp();var first=list.Count;
+book.AdvanceTo(r+1);var c=Stopwatch.GetTimestamp();drain(list);var d=Stopwatch.GetTimestamp();
+if(list.Count!=Math.Abs(count)||first!=(count<0?1:0)||list.Any(x=>!consume(x)))throw new Exception();
+Console.WriteLine($"{count},{r-12},{first},{list.Count-first},{b-a},{c-b},{d-c}");
+}}
+Console.Error.WriteLine(Stopwatch.Frequency);

@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Ports;
+
+/// <summary>隔离格排序和订阅差，提供无实体的真实订阅读取边界。</summary>
+internal sealed class Check : ICellMemberSource
+{
+    public void ReadCell(CellKey cell, List<EntityHandle> destination)
+    {
+        destination.Clear();
+    }
+
+    /// <summary>用生成次序作为独立的有符号层、X、Z 字典序预期。</summary>
+    private static void Main()
+    {
+        if (Enum.GetUnderlyingType(typeof(IndexLayer)) != typeof(int))
+        {
+            throw new InvalidOperationException("layer width");
+        }
+        int[] layers = { int.MinValue, -1, 0, 1, 2, 3, 4, int.MaxValue };
+        int[] axes = { int.MinValue, -1, 0, 1, int.MaxValue };
+        CellKey[] cells = (from layer in layers from x in axes from z in axes
+                           select new CellKey((IndexLayer)layer, x, z)).ToArray();
+        Comparison<CellKey> compare = typeof(SubscriptionCellSet)
+            .GetMethod("CompareCells", BindingFlags.NonPublic | BindingFlags.Static)
+            .CreateDelegate<Comparison<CellKey>>();
+        for (int i = 0; i < cells.Length; i++)
+        {
+            for (int j = 0; j < cells.Length; j++)
+            {
+                if (Math.Sign(compare(cells[i], cells[j])) != Math.Sign(i - j))
+                {
+                    throw new InvalidOperationException($"order {i} {j}");
+                }
+            }
+        }
+        CellKey[] visible = cells.Where((_, i) => i % 2 == 0).ToArray();
+        CellKey[] preload = cells.Where((_, i) => i % 2 != 0).ToArray();
+        CellKey[] duplicated = visible.Concat(visible).Reverse().ToArray();
+        CellKey[] all = cells.Concat(cells).Reverse().ToArray();
+        SubscriptionCellSet set = SubscriptionCellResolver.ResolveKnownSets(duplicated, all);
+        if (!set.VisibleCells.SequenceEqual(visible) || !set.PreloadOnlyCells.SequenceEqual(preload))
+        {
+            throw new InvalidOperationException("visible/preload order or precedence");
+        }
+        var registry = new ObserverSubscriptionRegistry(new WorldSession(42, 1), 8, new Check(), _ => false);
+        ObserverHandle observer = registry.RegisterObserver(Array.Empty<CellKey>(), Array.Empty<CellKey>());
+        Verify(registry.UpdateObserver(observer, duplicated, all), cells,
+            SubscriptionCellChange.EnterVisible, SubscriptionCellChange.EnterPreload);
+        Verify(registry.UpdateObserver(observer, visible, preload), Array.Empty<CellKey>(), default, default);
+        Verify(registry.UpdateObserver(observer, preload, all), cells,
+            SubscriptionCellChange.VisibleToPreload, SubscriptionCellChange.PreloadToVisible);
+        Verify(registry.UpdateObserver(observer, Array.Empty<CellKey>(), Array.Empty<CellKey>()), cells,
+            SubscriptionCellChange.LeavePreload, SubscriptionCellChange.LeaveVisible);
+        Console.WriteLine($"PASS keys={cells.Length} pairs={cells.Length * cells.Length} V={set.VisibleCount} U={set.PreloadOnlyCount} updates=4 deltas={3 * cells.Length}");
+    }
+
+    private static void Verify(SubscriptionUpdateResult result, CellKey[] expected,
+        SubscriptionCellChange even, SubscriptionCellChange odd)
+    {
+        if (!result.Succeeded || result.Diff.Count != expected.Length)
+        {
+            throw new InvalidOperationException($"update {result.Status} count={result.Diff.Count}");
+        }
+        for (int i = 0; i < expected.Length; i++)
+        {
+            SubscriptionCellDelta delta = result.Diff.Changes[i];
+            if (delta.Cell != expected[i] || delta.Change != (i % 2 == 0 ? even : odd))
+            {
+                throw new InvalidOperationException($"diff {i}");
+            }
+            Console.WriteLine($"{(int)delta.Cell.Layer},{delta.Cell.X},{delta.Cell.Z},{delta.Change}");
+        }
+    }
+}

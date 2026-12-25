@@ -1,0 +1,4 @@
+set -eu
+dotnet exec --runtimeconfig Thin/frames/Frames.runtimeconfig.json Thin/frames/Pair.dll >paired.csv 2>logs/paired
+python3 pairstats.py >paired.report
+cat paired.report

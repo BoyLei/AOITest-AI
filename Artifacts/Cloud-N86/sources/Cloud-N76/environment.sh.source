@@ -1,0 +1,7 @@
+source ../../bin/env
+git -C src rev-parse HEAD HEAD^{tree};git -C src diff --stat
+git -C src -c core.whitespace=cr-at-eol diff --check
+hostname;uname -sm;lscpu|grep 'Model name'
+dotnet --version;dotnet --list-runtimes
+cat /sys/fs/cgroup/{cpu.max,memory.max}
+sha256sum original.patch {U,B,D}/WorldSpatial.A24.dll

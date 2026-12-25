@@ -1,0 +1,18 @@
+set -eu
+refs=()
+for f in list/WorldSpatial*.dll;do cmp "$f" "../n44/Thin/frames/$(basename "$f")";done
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll list/WorldSpatial*.dll;do refs+=("-r:$r");done
+for n in IListArm Fresh Reuse Drain;do
+ kind=library; if [ "$n" = Drain ];then kind=exe;fi
+ dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -target:$kind -out:list/$n.dll "${refs[@]}" $n.cs
+ if [ "$n" != Drain ];then refs+=("-r:list/$n.dll");fi
+done
+sha256sum list/*.dll >logs/list.sha
+for order in AB BA;do
+ modes=sync,spread,alternating
+ if [ $order = BA ];then modes=alternating,spread,sync;fi
+ cat /sys/fs/cgroup/cpu.stat
+ dotnet exec --runtimeconfig ../n44/Thin/frames/Frames.runtimeconfig.json list/Drain.dll "$order" "$modes" >raw/L$order.csv 2>logs/L$order.log
+ echo "L$order exit=0"
+done
+cat /sys/fs/cgroup/cpu.stat

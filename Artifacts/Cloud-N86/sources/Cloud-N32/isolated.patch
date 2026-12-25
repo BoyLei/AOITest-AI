@@ -1,0 +1,21 @@
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -831,6 +831,18 @@
+         }
+ 
+         WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin).Bounds;
++        // 已逐格证明紧盒所在格。仅正规二幂格宽且全部 int 格界可精确表示时，
++        // 用半开格直接证明闭外盒仍在同格。碰上界、跨格或其他格宽仍按原规则。
++        double width = settings.CellWidth;
++        if (minX == maxX && minZ == maxZ && double.IsNormal(width)
++            && (BitConverter.DoubleToInt64Bits(width) & 0x000fffffffffffffL) == 0
++            && double.IsFinite(width * 2147483648.0)
++            && candidate.MinX >= minX * width && candidate.MaxX < (minX + 1.0) * width
++            && candidate.MinZ >= minZ * width && candidate.MaxZ < (minZ + 1.0) * width)
++        {
++            selected = candidate;
++            return true;
++        }
+         FatCoverageRules.GetCellRange(candidate, settings.Layer, settings.CellWidth,
+             out int fatMinX, out int fatMaxX, out int fatMinZ, out int fatMaxZ);
+         bool sameRange = minX == fatMinX && maxX == fatMaxX && minZ == fatMinZ && maxZ == fatMaxZ;

@@ -1,0 +1,19 @@
+--- Tools/WinInt59/Cross/Cross.cs	2026-12-25 10:41:20.000000000 +0000
++++ inspect/turn.cs	2026-12-25 10:49:32.057687870 +0000
+@@ -63,6 +63,16 @@
+    digest=unchecked(digest*31+(ulong)BitConverter.DoubleToInt64Bits(st.X)+(ulong)st.RegisteredCells.Length);
+   }
+   long mid=w.ProcessedDueCount-before-early;
++  {
++   const System.Reflection.BindingFlags bf=System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
++   object h=w.GetType().GetField("host",bf).GetValue(w);
++   object pub=h.GetType().GetField("publication",bf).GetValue(h);
++   var net=(WorldSpatial.V1.Ports.CellDelta[])pub.GetType().GetProperty("LastPublishedChanges").GetValue(pub);
++   int adds=0;
++   var uniq=new System.Collections.Generic.HashSet<WorldSpatial.V1.Ports.CellKey>();
++   foreach(var item in net){ if(item.Added)adds++;uniq.Add(item.Cell); }
++   Console.Error.WriteLine($"NET,160,{net.Length},{adds},{uniq.Count},{System.Runtime.CompilerServices.Unsafe.SizeOf<WorldSpatial.V1.Ports.CellDelta>()}");
++  }
+   long pre=w.ProcessedDueCount;w.Tick(200);long due=w.ProcessedDueCount-pre;
+   long post=w.ProcessedDueCount;w.Tick(201);Check(w.ProcessedDueCount==post);
+   Console.WriteLine($"{round},{mode},{count},{t1-t},{end-t1},{end-t},{alloc},{cert},{reuse},{outside},{actual},{cell},{multi},{d200},{early},{mid},{due},{digest},{w.PublishedVersion},{pose},{j},{g},{tin},{ttick},{tall},{ta},{System.Runtime.CompilerServices.Unsafe.SizeOf<WorldSpatial.V1.MovementInput.EntitySnapshot>()},{Stopwatch.Frequency},{ia}");

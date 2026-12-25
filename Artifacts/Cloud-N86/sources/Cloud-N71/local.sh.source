@@ -1,0 +1,4 @@
+source config
+cmp raw/USelf raw/BSelf
+cmp raw/UIndependent raw/BIndependent
+for k in U1 B1 B2 U2;do a=${k:0:1};DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/Local.dll >raw/$k.csv 2>logs/$k || { head -5 logs/$k; exit 1; };echo "$k OK";done

@@ -1,0 +1,11 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade')
+def ins(name,out,marks):
+ lines=(w/name).read_text().splitlines()
+ P(out).write_text('\n'.join(marks.get(i,'')+'\n'+v for i,v in enumerate(lines,1)))
+ins('PublicFacadeBatch.cs','Facade.cs',{279:'Stamp.Mark(2);',285:'Stamp.Mark(3);',297:'Stamp.Mark(4);',301:'Stamp.Mark(5);',305:'Stamp.Mark(6);',314:'Stamp.Mark(7);',319:'Stamp.Mark(8);',326:'Stamp.Mark(9);',332:'Stamp.Mark(10);',335:'Stamp.Mark(11);',338:'Stamp.Mark(12);',379:'Stamp.Mark(20);'})
+ins('PublicAoiWorld.cs','World.cs',{661:'Stamp.Begin(nowTick);',667:'Stamp.Mark(1);',682:'Stamp.Mark(13);',699:'Stamp.Mark(14);',704:'Stamp.Mark(15);',720:'Stamp.Mark(16);',721:'Stamp.Mark(17);'})
+P('24.rsp').write_text(P('../n71/24.rsp').read_text().replace(str(w/'PublicAoiWorld.cs'),'World.cs'))
+s=P('../n56/4c443b67/Tools/WinInt59/Steady/Steady.cs').read_text().replace('Run(1,1,17625);','')
+s=s.replace('long al=', 'long gc=GC.GetTotalPauseDuration().Ticks;int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2);long c0=Clock.Now();long al=').replace('long t1=','long c1=Clock.Now(),ai=GC.GetAllocatedBytesForCurrentThread()-al;long t1=').replace('Check(err==0','long c2=Clock.Now(),pause=GC.GetTotalPauseDuration().Ticks-gc;g0=GC.CollectionCount(0)-g0;g1=GC.CollectionCount(1)-g1;g2=GC.CollectionCount(2)-g2;Check(err==0').replace('version");','version,cinput,ctick,ainput,pause,g0,g1,g2");').replace('{w.PublishedVersion}");','{w.PublishedVersion},{c1-c0},{c2-c1},{ai},{pause},{g0},{g1},{g2}");')
+P('Run.cs').write_text(s)

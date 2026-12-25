@@ -1,0 +1,9 @@
+set -eu
+source /workspace/aoi-perf/bin/env
+for arm in Base Thin; do
+sha256sum ../../n39/$arm/frames/WorldSpatial*.dll > $arm.sha
+dotnet build -t:Rebuild -c Release -p:Arm=$arm -o bin/$arm > $arm.build || { head -20 $arm.build; exit 1; }
+for dll in ../../n39/$arm/frames/WorldSpatial*.dll; do cmp "$dll" bin/$arm/"$(basename "$dll")"; done
+timeout 40 dotnet bin/$arm/Ind.dll "$arm" >$arm.log || echo "$arm failed"
+cat $arm.log
+done

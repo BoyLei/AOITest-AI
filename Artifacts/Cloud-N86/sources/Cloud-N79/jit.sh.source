@@ -1,0 +1,8 @@
+set -eu
+source ../../bin/env
+exec 9>../../a22.lock; flock -n 9
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+cp "$w"/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/*.{dll,json} U/
+export DOTNET_JitDisasm='WorldSpatial.V1.Geometry.*:* *:ApplyActual *:TrySelect* *:GetCellRange *:IsOnPath *:IsApproximationCovered *:ApplyOrdinarySampleCore *:ApplyEntityOperations *:PublicCanPlace *:CanProveSimplePlacement *:TryPredict *:Predict'
+export DOTNET_JitStdOutFile=$PWD/logs/jit
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet U/BenchmarkRunner.dll --session --scenario p01-move100-obs0-dense-simultaneous --arms F1 --seed 20261224 --rounds 3 --warmup 2 --source-root "$(realpath "$w")" --out "$PWD/raw/U0" >logs/U0.out 2>logs/U0

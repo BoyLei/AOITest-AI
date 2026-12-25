@@ -1,0 +1,98 @@
+--- U.cs	2026-12-25 12:08:23.936819927 +0000
++++ B.cs	2026-12-25 12:09:03.340711926 +0000
+@@ -240,22 +240,33 @@
+             WriteWatermark(entity, previous);
+             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
+         }
++        // 只在本次更新内转移一个已脱离原键的小桶，不在索引上留存。
++        HashSet<EntityHandle>? spare = null;
++        IndexLayer spareLayer = default;
+         for (int i = 0; i < scratchRemoved.Count; i++)
+         {
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.194", 1);
+ #endif
+-            if (!TryRemoveBucketMember(entity, scratchRemoved[i]))
++            if (!TryRemoveBucketMember(entity, scratchRemoved[i], out var detached))
+             {
+                 return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
+             }
++#if NET9_0_OR_GREATER && !UNITY_5_3_OR_NEWER && !C2_ATOMIC_TEST
++            if (addedCount != 0 && spare == null && detached != null &&
++                !membershipTransactionActive && detached.Capacity == 3)
++            {
++                spare = detached;
++                spareLayer = scratchRemoved[i].Layer;
++            }
++#endif
+         }
+         for (int i = 0; i < scratchAdded.Count; i++)
+         {
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.CellMembershipIndex.201", 1);
+ #endif
+-            if (!TryAddBucketMember(entity, scratchAdded[i]))
++            if (!TryAddBucketMember(entity, scratchAdded[i], spareLayer, ref spare))
+             {
+                 return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
+             }
+@@ -320,7 +331,7 @@
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.CellMembershipIndex.261", 1);
+ #endif
+-            if (!TryRemoveBucketMember(entity, cell))
++            if (!TryRemoveBucketMember(entity, cell, out _))
+             {
+                 return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
+             }
+@@ -383,8 +394,9 @@
+     }
+ 
+     /// <summary>从真实反向桶移除一个成员并记录实际写入逆操作；测试钩子可在写入前请求拒绝。</summary>
+-    private bool TryRemoveBucketMember(EntityHandle entity, CellKey cell)
++    private bool TryRemoveBucketMember(EntityHandle entity, CellKey cell, out HashSet<EntityHandle>? detached)
+     {
++        detached = null;
+ #if C2_ATOMIC_TEST
+         if (BeforeBucketWrite is not null && BeforeBucketWrite(cell, entity))
+         {
+@@ -413,7 +425,10 @@
+ #endif
+         if (bucket.Count == 0)
+         {
+-            buckets.Remove(cell);
++            if (buckets.Remove(cell))
++            {
++                detached = bucket;
++            }
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06Structure", 1);
+ #endif
+@@ -422,7 +437,7 @@
+     }
+ 
+     /// <summary>向真实反向桶加入一个成员并记录实际写入逆操作；测试钩子可在写入前请求拒绝。</summary>
+-    private bool TryAddBucketMember(EntityHandle entity, CellKey cell)
++    private bool TryAddBucketMember(EntityHandle entity, CellKey cell, IndexLayer spareLayer, ref HashSet<EntityHandle>? spare)
+     {
+ #if C2_ATOMIC_TEST
+         if (BeforeBucketWrite is not null && BeforeBucketWrite(cell, entity))
+@@ -435,7 +450,17 @@
+ #endif
+         if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? bucket))
+         {
+-            bucket = new HashSet<EntityHandle>();
++            if (spare != null && spareLayer == cell.Layer)
++            {
++                bucket = spare;
++                spare = null;
++                // 清掉旧槽自由链，使后续枚举顺序与新桶一致。
++                bucket.Clear();
++            }
++            else
++            {
++                bucket = new HashSet<EntityHandle>();
++            }
+             buckets.Add(cell, bucket);
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Bucket.Write.A06Structure", 1);

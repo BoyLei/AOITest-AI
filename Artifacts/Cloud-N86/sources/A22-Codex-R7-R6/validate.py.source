@@ -1,0 +1,12 @@
+import csv,math,statistics as st
+for side in ('before','after'):
+ rows=list(csv.DictReader(open(side+'/independent/paired_frame_diffs.csv')))
+ for m in csv.DictReader(open('metrics.csv')):
+  if (side=='before')!=(m['version']=='round6'):continue
+  f=[x for x in rows if (m['movement']=='all' or m['movement']==x['movementPercent']) and (m['segment']=='All' or m['segment']==x['group'] or m['segment']=='NonFirst' and x['group']!='First')]
+  vals=sorted(float(x[m['arm']+'_ms']) for x in f)
+  assert len(vals)==int(m['n']) and all(math.isclose(a,float(m[k]),rel_tol=1e-10) for k,a in [('mean_ms',st.fmean(vals)),('p95_ms',vals[math.ceil(len(vals)*.95)-1]),('max_ms',max(vals)),('mean_bytes',st.fmean(float(x[m['arm']+'_thread_alloc_B']) for x in f))])
+  if m['movement']=='100' and m['segment'] in ['Normal','Peak','Command','Due']:
+   a=m['arm']; top=max(f,key=lambda x:float(x[a+'_ms']))
+   print(side,a,m['segment'],len(vals),sum(x<5 for x in vals),'under5ms',vals[0],vals[-1],top['scenario'],top['round'],top['frameIndex'],m['mean_bytes'])
+ print(side,'ALL metric groups crosschecked')

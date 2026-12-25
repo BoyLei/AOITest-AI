@@ -1,0 +1,10 @@
+source ./env
+test -f U/Cost.dll
+python3 meter.py
+build app metered
+cp -r app/bin/Release/net10.0 D
+cat /sys/fs/cgroup/cpu.stat >logs/before
+for run in U1 D1 D2 U2;do
+ dotnet ${run:0:1}/Cost.dll >$run.csv 2>logs/$run
+done
+cat /sys/fs/cgroup/cpu.stat >logs/after

@@ -1,0 +1,67 @@
+from pathlib import Path as P
+s=P('U.cs').read_text()
+s=s.replace('        HashSet<EntityHandle> bucket = buckets[cell];','''        var stamp=Bucket63.Enter();
+        HashSet<EntityHandle> bucket = buckets[cell];
+        long lookup=Bucket63.Now();''').replace('        if (bucket.Count == 0)\n        {\n            buckets.Remove(cell);','''        long mutated=Bucket63.Now();
+        if (bucket.Count == 0)
+        {
+            buckets.Remove(cell);''')
+i=s.index('        return true;',s.index('long mutated='))
+s=s[:i]+'''        Bucket63.Note(cell,stamp,lookup,mutated,false,bucket.Count==0,false,false,false);
+'''+s[i:]
+j=s.index('    private bool TryAddBucketMember')
+part=s[j:].replace('        if (!buckets.TryGetValue(cell, out HashSet<EntityHandle>? bucket))','''        var stamp=Bucket63.Enter();
+        bool created=!buckets.TryGetValue(cell, out HashSet<EntityHandle>? bucket);
+        long lookup=Bucket63.Now();
+        int before=created?0:bucket!.EnsureCapacity(0);
+        int dict=created?buckets.EnsureCapacity(0):0;
+        if (created)''').replace('        if (!bucket.Add(entity))','''        long prepared=Bucket63.Now();
+        if (!bucket!.Add(entity))''')
+i=part.index('        return true;')
+part=part[:i]+'''        Bucket63.Note(cell,stamp,lookup,prepared,true,created,!created && bucket.EnsureCapacity(0)>before,created && buckets.EnsureCapacity(0)>dict,bucket.Count==2);
+'''+part[i:]
+s=s[:j]+part+'''
+public static class Bucket63{
+ static long[] data=new long[128*12];
+ static bool active;
+ public static void Start(){Array.Clear(data);active=true;}
+ public static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ public static (long time,long bytes) Enter()=> (Now(),GC.GetAllocatedBytesForCurrentThread());
+ public static void Note(CellKey c,(long time,long bytes) stamp,long lookup,long mid,bool add,bool special,bool growth,bool table,bool two){
+ if(!active)return;
+ long end=Now(), bytes=GC.GetAllocatedBytesForCurrentThread()-stamp.bytes;
+ int j=((int)c.Layer*6+(add?(special?0:growth?1:2):special?3:4))*12;
+ data[j]++;data[j+1]+=lookup-stamp.time;data[j+2]+=mid-lookup;data[j+3]+=end-mid;data[j+4]+=bytes;
+ if(table)data[j+5]++;if(two)data[j+6]++;
+ }
+ public static void Dump(int r,int phase){
+ active=false;
+ for(int i=0;i<data.Length;i+=12)if(data[i]>0)Console.Error.WriteLine($"bucket,{r},{phase},{(IndexLayer)(i/72)},{i/12%6},{data[i]},{data[i+1]},{data[i+2]},{data[i+3]},{data[i+4]},{data[i+5]},{data[i+6]}");
+ }
+}
+'''
+P('D.cs').write_text(s)
+p=P('Original.cs').read_text()
+i=p.index('  Console.WriteLine($"{round}')
+p=p[:i]+'''  if(extra)foreach(int phase in new[]{240,280}){
+   double dx=phase==240?2:10;
+   START
+   var qgc=GC.GetTotalPauseDuration().Ticks;
+   long aq=GC.GetAllocatedBytesForCurrentThread(),cq=Cpu(),q=Stopwatch.GetTimestamp();
+   for(int i=0;i<count;i++)Check(w.SetPosition(handles[i],Pos(i,dx))==WriteStatus.Queued);
+   var state=w.Tick(phase);
+   long y=Stopwatch.GetTimestamp()-q,cy=Cpu()-cq,ay=GC.GetAllocatedBytesForCurrentThread()-aq;
+   long pause=GC.GetTotalPauseDuration().Ticks-qgc;
+   END
+   Check(state==TickStatus.Published);
+   int single=0;ulong res=0;
+   for(int i=0;i<count;i++){Check(w.TryGetPublishedEntity(handles[i],out var sample)&&sample.X==Pos(i,dx).X);
+    if(sample.RegisteredCells.Length==1)single++;
+    foreach(var key in sample.RegisteredCells)res=unchecked(res*31+(ulong)key.X*17+(ulong)key.Z);}
+   Console.Error.WriteLine($"extra,{round},{phase},{y},{cy},{ay},{pause},{single},{res},{w.PublishedVersion}");
+  }
+'''+p[i:]
+p=p.replace(' static void Main(string[] args){',' static bool extra; static void Main(string[] args){extra=args.Length>1;')
+p=p.replace('  long cpu0=Cpu();','  START\n  long cpu0=Cpu();').replace('  pose=w.PoseOnlySampleCount-pose;', '  END160\n  pose=w.PoseOnlySampleCount-pose;')
+for a in 'DU':
+ P(a+'Run.cs').write_text('using WorldSpatial.V1.Membership.Delta;\n'+p.replace('  START','  Bucket63.Start();' if a=='D' else '').replace('  END160','  Bucket63.Dump(round,160);' if a=='D' else '').replace('  END','  Bucket63.Dump(round,phase);' if a=='D' else ''))

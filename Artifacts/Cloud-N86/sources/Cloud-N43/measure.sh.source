@@ -1,0 +1,7 @@
+set -eu
+ulimit -c 0
+for first in A B;do
+ name=$1$2$first
+ dotnet exec --runtimeconfig A/frames/Frames.runtimeconfig.json Run.dll "$1" "$2" "$3" 5 "$first" >raw/$name.csv 2>logs/$name
+ tail -3 logs/$name
+done

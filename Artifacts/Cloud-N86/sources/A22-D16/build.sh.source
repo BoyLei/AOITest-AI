@@ -1,0 +1,9 @@
+set -eu
+dir=../r8abc/C/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud
+(cd "$dir/BenchmarkRunner/bin/Release/net10.0";sha256sum -c /workspace/aoi-perf/runs/r8abc/C/dll.sha256 --quiet)
+python3 prep.py
+for x in T24 D08 D10 D24; do
+ dotnet build "$x" -c Release -p:Optimize=true -p:GenerateDependencyFile=false -p:UseSharedCompilation=false -m:1 --disable-build-servers --configfile "$dir/NuGet.Config" >$x.log || { head -12 $x.log;exit 1; }
+ cp "$x/bin/Release/net10.0/WorldSpatial.A${x:1}.dll" "${x:0:1}/"
+done
+for x in T D;do (cd "$x";sha256sum *.dll)>$x.sha; diff ../r8abc/C/dll.sha256 $x.sha >$x.diff || test $? = 1;done

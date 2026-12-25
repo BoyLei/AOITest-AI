@@ -1,0 +1,4 @@
+set -eu
+d=src/Experiments/AOI/WorldSpatialV1/tests/Independent/T04P01/bin/Release/net10.0
+for v in U "$1";do cp "$v/WorldSpatial.A08.dll" "$d/";dotnet "$d/WorldSpatial.T04.P01.Independent.dll" all >logs/$1.T04P01.$v;done
+cmp logs/$1.T04P01.U logs/$1.T04P01.$1

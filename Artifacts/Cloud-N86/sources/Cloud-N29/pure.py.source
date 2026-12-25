@@ -1,0 +1,38 @@
+from pathlib import Path as P
+p=P('pure/WorldSpatial.A03.csproj')
+p.write_text(p.read_text().replace('Include="../','Include="../src/Experiments/AOI/WorldSpatialV1/'))
+p=P('pure/MovementInputStore.cs')
+s=p.read_text().replace('        private bool transactionMode;', '''        // Local prototype. Only allowed after all keys, positions, and write counts have been admitted.
+        private bool purePosition;
+        internal void BeginPure()
+        {
+            BeginSnapshotTransaction();
+            purePosition = true;
+        }
+        internal void PublishPure(EntityHandle[] order, int count)
+        {
+            if (!purePosition || snapshotPhase != SnapshotPhase.Preparing || pending.Count != 0 || backup.Count != 0)
+                throw new InvalidOperationException();
+            // No callbacks or external readers during this final handoff.
+            for (int i = 0; i < count; i++)
+            {
+                EntityHandle handle = order[i];
+                publishedStates[handle] = stagedStates[handle];
+            }
+            snapshotPhase = SnapshotPhase.None;
+            purePosition = false;
+        }
+
+        private bool transactionMode;''')
+s=s.replace('                Touch(handle, in previous);\n                state = previous with','''                if (purePosition)
+                    EnsureSnapshotWritable();
+                else
+                    Touch(handle, in previous);
+                state = previous with''')
+assert s.count('if (purePosition)')==1
+p.write_text(s)
+p=P('point/Program.cs')
+s=p.read_text().replace('var install=','''var publish=type.GetMethod("PublishPure",f)?.CreateDelegate<Action<EntityHandle[],int>>(store);
+ if(publish!=null)begin=Method<Action>("BeginPure");
+ var install=''').replace('journal.Count==count','journal.Count==(publish==null?count:0)').replace(' install();',' if(publish==null)install();else publish(seq,count);').replace(' Must(store.TryGetPublished(seq[0],out var hidden)&&hidden==old);',' if(publish==null)Must(store.TryGetPublished(seq[0],out var hidden)&&hidden==old);').replace(' done();',' if(publish==null)done();').replace(' long c2=', ' Must(store.TryGetPublished(seq[0],out var pre)&&pre==old);\n long c2=')
+p.write_text(s)

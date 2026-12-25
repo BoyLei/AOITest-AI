@@ -1,0 +1,10 @@
+source config
+python3 patch.py
+diff -u U.cs B.cs >change.diff || test $? = 1
+csc -target:library -out:Trace.dll Trace.cs
+for a in U B;do build "$a";done
+csc -nullable:enable -r:U/WorldSpatial.A06.dll -out:Self.dll $f/SelfTest/Program.cs
+for name in Check Local;do csc -r:U/WorldSpatial.A06.dll -out:$name.dll $name.cs;done
+for a in U B;do cp Self.dll Local.dll Check.dll "$a/";run ${a}self Self;run ${a}check Check;done
+for t in self check;do cmp raw/U$t.csv raw/B$t.csv;done
+python3 -B -c "from verify import pair;pair('Ucheck','Bcheck');pair('Uself','Bself')"

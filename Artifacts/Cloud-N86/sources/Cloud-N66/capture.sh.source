@@ -1,0 +1,11 @@
+source config
+mkdir -p H
+cp ../n65/H/*.{dll,json} H/
+sed -e '/public static void Mid/i\ public static void Visits(string where){for(int i=0;i<2;i++){var m=(CellMembershipIndex)idx[i];Console.Error.WriteLine($"visits,{where},{i},{m.BucketVisits},{m.BucketAdds},{m.BucketRemoves},{m.BucketCount}");}}' -e 's/public static void Mid(){Snapshot/public static void Mid(){Visits("before");Snapshot/' -e 's/Snapshot(1);writer.Dispose();/Visits("verified");Snapshot(1);foreach(var x in idx)x.GetType().GetProperty("BeforeBucketWrite",flags).SetValue(x,null);writer.Dispose();/' ../n65/Capture.cs > Capture.cs
+sed -e '/long end = Stopwatch.GetTimestamp();/a\        Capture.Visits("after");' ../n65/Mixed.cs > Mixed.cs
+sed -e '/status=w.Tick(160)/a\  Capture.Visits("after");' -e '/w.Tick(201)/a\  Capture.Visits("end");' ../n65/Legacy.cs > Legacy.cs
+for name in Turn Cross71; do
+ csc -r:H/WorldSpatial.A06.dll -main:$name -out:H/$name.dll Capture.cs Legacy.cs Mixed.cs
+ run H$name $name 1
+done
+for scene in Cross X71; do cmp raw/$scene.events ../n65/raw/$scene.events;done

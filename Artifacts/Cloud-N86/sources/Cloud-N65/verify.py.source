@@ -1,0 +1,30 @@
+from pathlib import Path as P
+s=P('Replay.cs').read_text()
+i=s.index(' for(int r=-4;')
+j=s.index(' static void Main',i)
+k=s.index(' Memory(scene,initial,updates);',i)
+s=s[:i]+''' Memory(scene,initial,updates);
+ var m=new[]{new Map(),new Map()};
+ var reference=new[]{new Dictionary<K,HashSet<H>>(),new Dictionary<K,HashSet<H>>()};
+ H[] shortDst=new H[1];
+ void Step(Event ev){
+  var d=reference[ev.layer];var cand=m[ev.layer];
+  if(ev.add){if(!d.TryGetValue(ev.key,out var b))d.Add(ev.key,b=new());Need(b.Add(ev.h));}
+  else{var b=d[ev.key];Need(b.Remove(ev.h));if(b.Count==0)d.Remove(ev.key);}
+  cand.Apply(ev.key,ev.h,ev.add);
+  int n=cand.Copy(ev.key,buf);
+  Need(cand.Count==d.Count);
+  if(!d.TryGetValue(ev.key,out var set)){Need(n==0);return;}
+  Need(n==set.Count);int pos=0;
+  foreach(var h in set) Need(h==buf[pos++]);
+  if(n>1){shortDst[0]=default;Need(cand.Copy(ev.key,shortDst)==-n && shortDst[0]==default);}
+ }
+ foreach(var e in initial)Step(e);Verify(m,before,buf);
+ foreach(var e in updates)Step(e);Verify(m,after,buf);
+ var key=new K(IndexLayer.Fine,-999,12345);
+ var owner=new WorldSession(90,1);
+ foreach(var v in new[]{1,2,-1,3,-2,4,5,-4,6,-3,-5,-6,7,-7})Step(new Event(1,key,new H(owner,Math.Abs(v),1),v>0));
+ Console.WriteLine($"passed,{scene},{initial.Length},{updates.Length}");
+''' +s[k+len(' Memory(scene,initial,updates);'):]
+s=s.replace('GC.KeepAlive(m);','GC.KeepAlive(m);GC.KeepAlive(initial);GC.KeepAlive(updates);')
+P('Verify.cs').write_text(s)

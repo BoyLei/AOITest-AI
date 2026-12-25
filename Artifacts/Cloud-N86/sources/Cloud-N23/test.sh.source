@@ -1,0 +1,12 @@
+set -eu
+ulimit -c 0
+bash -x candidate.sh >logs/candidate 2>&1
+for v in U B;do
+ (cd $v;sha256sum *.dll)>logs/$v.sha
+ cp ../n22/MU/Edge.* M$v/
+ dotnet M$v/Edge.dll >logs/edge.$v
+done
+cmp logs/edge.U logs/edge.B
+echo 0 >logs/functional.exit
+bash trials.sh ab B
+python3 stat.py ab 8

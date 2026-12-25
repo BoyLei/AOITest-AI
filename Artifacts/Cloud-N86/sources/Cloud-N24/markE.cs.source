@@ -1,0 +1,29 @@
+using System;
+using System.Runtime.InteropServices;
+public static class Rank{
+ [DllImport("probe")]static extern long cpu();
+ public static bool from08; static Rank(){for(int i=0;i<33;i++)seq[i]=(i*37)%251;}
+ static long[] calls=new long[33],seq=new long[33],start=new long[33];
+ static int[] hits=new int[33];
+ static long[,] elapsed=new long[33,1024],blank=new long[33,1024];
+ public static void Begin(int i){
+  calls[i]++;
+  if(++seq[i]%251!=0)return;
+  cpu(); long a=cpu(),b=cpu();
+  blank[i,hits[i]]=b-a;
+  start[i]=cpu();
+ }
+ public static void End(int i){
+  if(start[i]==0)return;
+  long t=cpu();elapsed[i,hits[i]++]=t-start[i];start[i]=0;
+ }
+ public static void Dump(int j){
+  if(j>=0)for(int i=0;i<33;i++){
+   if(start[i]!=0)throw new Exception("probe open "+i);
+   if(calls[i]==0)continue;
+   Console.Error.WriteLine($"R,{j},{i},{calls[i]},{hits[i]}");
+   for(int k=0;k<hits[i];k++)Console.Error.WriteLine($"T,{j},{i},{elapsed[i,k]},{blank[i,k]}");
+  }
+  Array.Clear(calls);Array.Clear(hits);Array.Clear(start);
+ }
+}

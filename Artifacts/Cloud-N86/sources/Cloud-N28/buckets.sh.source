@@ -1,0 +1,5 @@
+set -eu
+ulimit -c 0
+dotnet build buckets -c Release -p:Dir="$PWD/MU" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/buckets.build
+cp buckets/bin/Release/net10.0/Buckets* MU/
+dotnet MU/Buckets.dll >logs/keys.U

@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+run(){ dotnet exec --runtimeconfig ../n44/Thin/frames/Frames.runtimeconfig.json binding/Replay.dll "$@" >raw/$1.csv 2>logs/$1.log;tail -1 logs/$1.log; }
+DOTNET_TieredCompilation=0 run plain Scalar,Block 32
+DOTNET_TieredCompilation=0 run reverse Block,Scalar 32
+DOTNET_TieredCompilation=0 run phases PB,PA 24
+export DOTNET_JitDisasm='Scalar:Run Block:Run Calc:Finish *ShapeGeometry:ComputeBounds *BoundaryPredictor:Predict'
+DOTNET_TieredCompilation=0 DOTNET_JitStdOutFile="$PWD/logs/opt" run inspect Scalar,Block 2
+DOTNET_JitStdOutFile="$PWD/logs/tier" run tier Scalar,Block 42

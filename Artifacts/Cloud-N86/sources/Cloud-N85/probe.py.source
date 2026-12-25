@@ -1,0 +1,7 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+f=w/'DynamicBackend/FatRegion/FatRegionBackend.cs';src=f.read_text().splitlines()
+P('Base.cs').write_text(f.read_text())
+def patch(f,pre,post):return '\n'.join(pre.get(i,'')+l+post.get(i,'') for i,l in enumerate(f,1))+'\n'
+P('Facade.cs').write_text(patch((w/'Integration/PublicFacade/PublicFacadeBatch.cs').read_text().splitlines(),{301:'        N85.Open(nowTick);\n',305:'        N85.End();\n',588:'                    N85.Set(1);\n',598:'                    N85.Set(2);\n'},{}))
+P('FatRegionBackend.cs').write_text(patch(src,{464:'        long stamp=N85.Begin();\n',485:'        stamp=N85.Begin();\n'}, {464:'\n        N85.Bounds(stamp,entity,in pose,in shape,in tightBounds,region.LastPose,region.Shape,region.TightBounds,region.ReservationRevision,region.OrderedCells);',486:'\n            N85.Selected(stamp,entity,selected);'}))

@@ -1,0 +1,14 @@
+pre={};post={}
+for i,l,r in [(0,454,466),(1,467,467),(2,468,471),(3,807,814),(4,815,816),(5,833,833),(6,834,836),(7,495,498),(8,505,505),(9,516,518),(10,519,519)]:
+ pre[l]=f"Cost.A({i});";post[r]=f"Cost.Z({i});"
+for n,l in enumerate(open('original'),1):
+ if n in pre:print(pre[n])
+ if n==815:l=l.replace('if (','bool single = ')
+ if n==816:l=l.rstrip()[:-1]+';\n'
+ print(l,end='')
+ if n in post:print(post[n])
+ if n==816:print('if(single)')
+ if n==821:print('Cost.c[11]++;')
+ if n==836:print('if(sameRange)Cost.c[12]++;if(single && sameRange)Cost.c[13]++;')
+ if n==843:print('Cost.c[14]++;')
+print(open('meter.cs').read())

@@ -1,0 +1,37 @@
+from pathlib import Path
+import json,hashlib
+for fn,v in json.load(open('source.json'))['files'].items():
+ b=Path('src',fn).read_bytes()
+ assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==v['sha']
+p=next(Path('src').rglob('SafetyWindowBook.cs'));s=p.read_text()
+s=s.replace('private readonly Dictionary<int, CertificateEntry> certificates = new();','''private CertificateEntry[] certificates = Array.Empty<CertificateEntry>();
+    private int occupied;
+
+    private bool LookupSlot(int slot, out CertificateEntry value)
+    {
+        if ((uint)slot < (uint)certificates.Length && certificates[slot].Certificate.Entity.Generation > 0)
+        {
+            value = certificates[slot];
+            return true;
+        }
+        value = default;
+        return false;
+    }
+
+    private void PutSlot(int slot, in CertificateEntry value)
+    {
+        if (slot >= certificates.Length)
+            Array.Resize(ref certificates, Math.Max(checked(slot + 1), Math.Max(4, checked(certificates.Length * 2))));
+        if (certificates[slot].Certificate.Entity.Generation == 0) occupied++;
+        certificates[slot] = value;
+    }
+
+    private bool ClearSlot(int slot)
+    {
+        if ((uint)slot >= (uint)certificates.Length || certificates[slot].Certificate.Entity.Generation == 0)
+            return false;
+        certificates[slot] = default;
+        occupied--;
+        return true;
+    }''').replace('certificates.Count','occupied').replace('certificates.Remove(','ClearSlot(').replace('certificates.TryGetValue(','LookupSlot(').replace('certificates[item.Key] = item.Value.Value;', 'PutSlot(item.Key, item.Value.Value);').replace('certificates[entity.Slot] = new CertificateEntry(certificate, region.FatBounds);','PutSlot(entity.Slot, new CertificateEntry(certificate, region.FatBounds));')
+p.write_bytes(s.replace('\n','\r\n').encode())

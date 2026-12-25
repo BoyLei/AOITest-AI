@@ -1,0 +1,27 @@
+import csv,statistics as s,math
+names='作废定位 作废首记 作废写入 实际输入验证 再定位与首触 实际盒 几何到期 选择覆盖 回写区域 预约修订 多格四至 多格逐格核实 新外盒 候选四至 回退包含 证书至偏轨 借旧格 待维护与快照 撤证再核柄 撤证首记 删除证书 作废运动 实际重核 姿态写入 工作实体读取 安全采样 空槽判断 查票与核票 取消预约 取消后核实 登记格与路由核对 取消整段'.split()
+ph='预检 准备与推进 实体执行 静态与到期 发布 观察者同步 安装 完成'.split()
+o=csv.writer(open('rank.csv','w'));o.writerow('mode id stage calls samples median_ns p95_ns max_ns'.split())
+def st(v):return [round(x,5) for x in (s.mean(v),s.median(v),sorted(v)[math.ceil(.95*len(v))-1],max(v))]
+for m in ['center','edge','multi']:
+ r=list(csv.DictReader(open('logs/'+m+'.csv'))); assert len(r)==80
+ for a,b in zip(r[::2],r[1::2]):assert all(a[k]==b[k] for k in 'round recheck registration version rebuild prediction due hash changed'.split())
+ c=[];t=[[] for i in names];p={}
+ for l in open('logs/'+m+'.err'):
+  if l.startswith(('C,','P,','T,')):
+   j,*d=map(int,l.strip().split(',')[1:])
+   if j<12:continue
+   if l[0]=='C':c.append(d)
+   if l[0]=='T':t[d[0]].append(d[1]-d[2])
+   if l[0]=='P':p[j,d[0]]=d[1:]
+ assert len(c)==28
+ print(m,'counts',*[sum(x[i] for x in c) for i in range(40,58)])
+ for i,v in enumerate(t):
+  if v:o.writerow([m,i,names[i],sum(x[i] for x in c),len(v),*st(v)[1:]])
+ for arm in 'UD':
+  rows=sorted([x for x in r if x['arm']==arm and int(x['round'])>=12],key=lambda x:float(x['tick']))
+  print(arm,st([float(x['tick']) for x in rows]),'cpu',st([float(x['cpu_ns'])/1e6 for x in rows]))
+  for x in rows[-2:]:
+   j=int(x['round']);print('tail',j,*[x[k] for k in 'tick cpu_ns wait_ns throttled_us pause minflt majflt'.split()])
+   if arm=='D':print('phases',[(ph[i],*[round(z/1e6,3) for z in p[j,i]]) for i in (2,6,7)],'largest',max(range(8),key=lambda i:p[j,i][0]))
+ print('phase medians',[round(s.median(p[j,i][0]/1e6 for j in range(12,40)),4) for i in range(8)])

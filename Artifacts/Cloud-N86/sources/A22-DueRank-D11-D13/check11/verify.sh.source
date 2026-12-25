@@ -1,0 +1,21 @@
+set -eu
+test "$(cat logs/build.exit)" = 0
+source ../../bin/env
+exec 9<>../../a22.lock
+flock -x 9
+root=$PWD
+base="$root/../r8abc/C/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0"
+world="$root/d11/Experiments/AOI/WorldSpatialV1"
+candidate="$world/Deadline/Providers/bin/Release/net10.0"
+cd check11
+dotnet build Check.csproj -c Release -p:Optimize=true -p:Original="$base" -p:UseSharedCompilation=false -m:1 --disable-build-servers --configfile "$world/Benchmarks/Cloud/NuGet.Config" >build.log 2>&1
+for name in base candidate;do
+    mkdir -p "$name"
+    cp bin/Release/net10.0/Check.* "$name/"
+    cp "${!name}/WorldSpatial.A11.dll" "$name/"
+    sha256sum "$name"/*.dll
+    dotnet "$name/Check.dll" >"$name.log" 2>"$name.err"
+    grep PASS "$name.log"
+done
+cmp base.log candidate.log
+sha256sum base.log candidate.log

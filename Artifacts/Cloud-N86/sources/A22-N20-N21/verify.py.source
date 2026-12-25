@@ -1,0 +1,14 @@
+import csv,sys,statistics as st
+from pathlib import Path
+for name in sys.argv[1:]:
+ for p in sorted(Path(name).glob('?.csv')):
+  r=list(csv.DictReader(p.open())); assert len(r)==128
+  delta=[]
+  for i in range(0,len(r),2):
+   a,b=sorted(r[i:i+2],key=lambda x:x['arm']!='U')
+   assert a['arm']=='U' and b['arm']!='U'
+   assert all(a[k]==b[k] for k in ['round','recheck','registration','version'])
+   if i>=32:delta.append(float(b['tick'])-float(a['tick']))
+  v=[x for x in p.with_suffix('.err').read_text().splitlines() if x.startswith('ver=')]
+  assert len(v)==2 and v[0]==v[1]
+  print(name,p.name,'64/64 same',v[0],round(st.median(delta),4),sum(x<0 for x in delta))

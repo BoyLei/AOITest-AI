@@ -1,0 +1,25 @@
+import csv,statistics as s,math,sys
+from pathlib import Path as P
+def rows(f):return list(csv.DictReader(open(f)))
+o=csv.writer(open('frame.csv','w'));o.writerow('mode process arm n wallMean wallMedian wallP95 wallMax cpuMean cpuMedian cpuP95 cpuMax totalMean totalP95 totalMax bytes entryBytes GCpauseRows throttleRows schedWaitMean wallWins cpuWins'.split())
+def metrics(x):return [s.mean(x),s.median(x),sorted(x)[math.ceil(.95*len(x))-1],max(x)]
+for mode in sys.argv[1:] or ['']:
+ allpairs=[]
+ for f in sorted(P('frames').glob(mode+'*.csv'))+[None]:
+  if f:
+   r=rows(f);log=f.with_suffix('.err').read_text().splitlines()
+   assert len(r)==72 and len([x for x in log if x.startswith('pass ')])==2
+   for prefix in ('pass ','ver='):
+    x=[l for l in log if l.startswith(prefix)];assert len(x)==2 and x[0]==x[1]
+   pairs=[]
+   for i in range(0,len(r),2):
+    u,b=sorted(r[i:i+2],key=lambda q:q['arm']!='R')
+    assert u['arm']=='R' and b['arm']=='S' and all(u[k]==b[k] for k in 'round recheck registration version rebuild prediction due tid'.split())
+    if i>=24:pairs.append((u,b))
+   allpairs+=pairs
+  else:pairs=allpairs;assert len(pairs)==48
+  for j in range(3):
+   def val(k,d=1):return [(float(p[j][k]) if j<2 else float(p[1][k])-float(p[0][k]))/d for p in pairs]
+   def wins(k):return sum(float(b[k])<float(u[k]) for u,b in pairs)
+   a=metrics(val('total'))
+   o.writerow([mode,f.stem if f else 'all',['R','S','delta'][j],len(pairs),*[round(x,6) for x in [*metrics(val('tick')),*metrics(val('cpu_ns',1e6)),a[0],a[2],a[3],s.mean(val('bytes')),s.mean(val('entryBytes')),sum(x>0 for x in val('pause')),sum(x>0 for x in val('throttles')),s.mean(val('wait_ns',1e6)),wins('tick'),wins('cpu_ns')]]])

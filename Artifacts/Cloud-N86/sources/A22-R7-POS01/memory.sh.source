@@ -1,0 +1,16 @@
+set -eu
+for v in A B;do
+ w=$PWD/B
+ if [ "$v" = A ];then w=$PWD/../round7/after;fi
+ c=$w/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud
+ dir=$c/BenchmarkRunner/bin/Release/net10.0
+ dotnet build mem/Probe.csproj -c Release -p:Optimize=true -p:RunnerDir="$dir" -p:BaseIntermediateOutputPath="$PWD/mobj$v/" -o "$PWD/mbin$v" -p:UseSharedCompilation=false --disable-build-servers --configfile "$c/NuGet.Config" >mem/build$v.log
+ for f in mbin$v/WorldSpatial*.dll;do cmp "$f" "$dir/$(basename "$f")";done
+done
+for v in A1 B1 B2 A2;do
+ dotnet "mbin${v:0:1}/Probe.dll" >mem/$v.csv 2>mem/$v.err &
+ pid=$!
+ echo "$v $pid"
+ wait $pid
+ echo "$v exit 0"
+done

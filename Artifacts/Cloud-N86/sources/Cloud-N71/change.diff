@@ -1,0 +1,19 @@
+--- Base.cs	2026-12-25 13:51:51.357771267 +0000
++++ Candidate.cs	2026-12-25 13:51:51.358408097 +0000
+@@ -232,8 +232,16 @@
+             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+         }
+ 
++#if C2_ATOMIC_TEST
+         RemoveCertificate(entity);
+         RemoveCertificatesForSlot(entity.Slot, entity);
++#else
++        // 已核完整柄并取得当前状态。原来连续清同代和异代，每槽至多一份证书。
++        if (certificates.Remove(entity.Slot))
++        {
++            RevokedCertificateCount++;
++        }
++#endif
+         if (movement.TryGetPending(entity, out _))
+         {
+             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);

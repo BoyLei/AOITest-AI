@@ -1,0 +1,86 @@
+from pathlib import Path
+import json, hashlib, statistics as st, math, csv, sys
+from collections import defaultdict,Counter
+from datetime import datetime
+root=Path(__file__).resolve().parent
+def get(p):return json.loads(p.read_bytes())
+def h(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def check(x,why):
+    if not x:raise ValueError(str(why))
+def stats(x):
+    x=sorted(x)
+    return [len(x),x[0],x[math.ceil(.5*len(x))-1],st.fmean(x),x[math.ceil(.95*len(x))-1],x[math.ceil(.99*len(x))-1],x[-1]]
+def export(name,data):
+    with (root/name).open('x',newline='') as f:
+        writer=csv.writer(f)
+        writer.writerows(data)
+assert datetime.fromisoformat(get(root/'after/end.json')['end'])<datetime.fromisoformat(get(root/'before/pid.json')['start'])
+Z=['operationRejectCount','publishFailuresDelta','observerSyncFailuresDelta','expectedPositionMismatches','expectedExistenceMismatches','expectedShapeMismatches']
+S=['tick','segment','operationStatusDigest','entityDigest','observerDigest','callbackChanges','callbackChecksum']
+A=['frameIndex','tick','segment','inputOperations','inputCreate','inputSetMotion','inputSetPosition','inputRemove','inputObserverRegister','inputObserverUpdate']
+all_data={}
+machine=None
+for label in ['before','after']:
+    p=root/label
+    b=get(p/'binding.json')
+    raw=p/'raw'
+    plan=get(raw/'plan-manifest.json')
+    prog=get(raw/'progress.json')
+    check((p/'formal.exit').read_text().strip()=='0' and prog['status']=='Completed' and prog['totalRunCount']==384 and prog['completedScenarioCount']==48,label)
+    check(plan['manifestHash']==b['plan']==prog['planManifestHash'] and h(raw/'plan-manifest.json')==prog['planManifestFileSha256'] and h(p/'source.sha256')==prog['sourceTreeSha256']==b['source'],label)
+    check(len(plan['scenarios'])==48 and len(list(raw.rglob('receipt.json')))==384,label)
+    rows={};sem=cover=warm=0
+    for spec in plan['scenarios']:
+        sid=spec['scenarioId'];folder=raw/sid
+        check(spec['entityCount']==17689 and spec['seed']==20261224 and spec['deathBirth']==64,sid)
+        for r in [-1,0,1,2]:
+            for arm in ['F0','F1']:
+                path=folder/(('warmup-0' if r==-1 else 'round-'+str(r))+'-'+arm)
+                rec=get(path/'receipt.json');trace=path/'trace.jsonl'
+                machine=machine or rec['machine']
+                check(rec['machine']==machine and rec['stopwatchFrequency']==1000000000 and rec['scenarioId']==sid and rec['fixtureHash']==spec['fixtureHash'] and rec['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9' and rec['providerSwitched']==False and rec['appliedPredictionEnabled']==(arm=='F1') and rec['exitCode']==0 and rec['traceSha256']==h(trace) and rec['sourceTreeSha256']==b['source'] and rec['warmup']==(r==-1) and rec['arm']==arm,path)
+                frames=[json.loads(l) for l in trace.read_text().splitlines()]
+                check(len(frames)==11 and all(f['frameIndex']==i and f['tick']==20*i and not f['firstDifference'] and all(f[k]==0 for k in Z) for i,f in enumerate(frames)),path)
+                if r==-1:
+                    warm+=1
+                    continue
+                for i,f in enumerate(frames):
+                    key=(sid,r,i,arm)
+                    f['ms']=f['durationTicks']/1000000
+                    f['script']=rec['scriptSha256']
+                    rows[key]=f
+                    if arm=='F1':
+                        a=rows[sid,r,i,'F0']
+                        check(all(a[k]==f[k] for k in A),key)
+                        sem+=any(a[k]!=f[k] for k in S)
+                        cover+=a['coverageDigest']!=f['coverageDigest']
+    check(len(rows)==3168 and warm==96,label)
+    print(label,b['commit'],'warmups',warm,'formal',len(rows),'strict semantic differences',sem,'coverage',cover,'raw files',sum(x.is_file() for x in raw.rglob('*')))
+    all_data[label]=rows
+before,after=all_data.values()
+check(before.keys()==after.keys(),'different pair set')
+groups=defaultdict(list);different=Counter()
+for key,a in before.items():
+    b=after[key];sid,r,i,arm=key
+    check(all(a[k]==b[k] for k in A+['script']),key)
+    for field in S+['coverageDigest','frameDigest','expectedDue','processedDueDelta','publishedVersionAfter']:
+        different[(arm,field)]+=a[field]!=b[field]
+    for movement in ['all',sid.split('-')[1][4:]]:
+        for seg in [a['segment'],'All']+(['NonFirst'] if i else []):
+            groups[movement,arm,seg].append((a,b))
+print('Same arm differences',dict(different))
+print('Receipt machine',machine)
+header=['movement','arm','segment','version','n','min_ms','p50_ms','mean_ms','p95_ms','p99_ms','max_ms','mean_bytes','max_bytes','mean_due','mean_poseOnly','mean_recheck','mean_predictions']
+summary=[header]; comp=[['movement','arm','segment','n','old_mean_ms','new_mean_ms','delta_mean_pct','old_p95_ms','new_p95_ms','old_max_ms','new_max_ms','old_bytes','new_bytes','mean_delta_ms','faster_pairs']]
+for k,group in sorted(groups.items()):
+    result=[]
+    for j in [0,1]:
+        frames=[z[j] for z in group]
+        row=stats([f['ms'] for f in frames])+[st.fmean(f['allocatedBytes'] for f in frames),max(f['allocatedBytes'] for f in frames)]+[st.fmean(f[key] for f in frames) for key in ['processedDueDelta','poseOnlyDelta','recheckCountDelta','boundaryPredictionsDelta']]
+        summary.append([*k,['P3','round3'][j],*row])
+        result.append(row)
+    x,y=result
+    comp.append([*k,x[0],x[3],y[3],100*(y[3]/x[3]-1),x[4],y[4],x[6],y[6],x[7],y[7],st.fmean(b['ms']-a['ms'] for a,b in group),sum(b['ms']<a['ms'] for a,b in group)])
+export('metrics.csv',summary);export('delta.csv',comp)
+print('OK. No direct GC observations.')
+

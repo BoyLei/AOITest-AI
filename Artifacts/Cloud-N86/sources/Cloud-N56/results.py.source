@@ -1,0 +1,55 @@
+from launch import *
+import csv,math,statistics as st
+from collections import defaultdict
+def src(a):
+ w=P(a)/W
+ files=sorted(p for p in w.rglob('*') if p.is_file() and (p.suffix in ['.cs','.csproj'] or p.name=='NuGet.Config') and not set(p.relative_to(w).parts).intersection(['tests','evidence','obj','bin']))
+ return len(files),hashlib.sha256(''.join(sha(p)+'  '+str(p.relative_to(w))+'\n' for p in sorted(files,key=str)).encode()).hexdigest()
+def read(a):
+ srcinfo=src(a);print(a,srcinfo)
+ data={}
+ for s in S:
+  mod=verify(a,s)
+  for p in sorted((P('raw')/a/s).glob('*/receipt.json')):
+   r=json.loads(p.read_text())
+   assert (r['sourceFileCount'],r['sourceTreeSha256'])==srcinfo
+   assert r['status']=='Completed' and r['exitCode']==0 and r['seed']==20261224 and r['entityCount']==17689 and not r['localSmoke'] and r['scenarioId']==s
+   assert r['arm']=='F1' and r['predictionEnabled'] and not r['providerSwitched'] and r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9'
+   tr=p.parent/'trace.jsonl'
+   assert sha(tr)==r['traceSha256']
+   frames=tr.read_text().splitlines();assert len(frames)==11
+   for i,line in enumerate(frames):
+    f=json.loads(line);assert f['frameIndex']==i and f['tick']==20*i and not f['firstDifference']
+    k=(s,r['runId'],i)
+    assert k not in data
+    ms=f.pop('durationTicks')*1000/r['stopwatchFrequency'];alloc=f.pop('allocatedBytes')
+    data[k]=([r['fixtureHash'],r['scriptSha256'],r['machine'],r['stopwatchFrequency'],r['warmup'],f],ms,alloc)
+ assert len(data)==110
+ return data
+prep()
+x,y=map(read,[A,B]);assert x.keys()==y.keys()
+groups=defaultdict(list)
+with open('frames.csv','w') as of:
+ writer=csv.writer(of);writer.writerow(['scenario','run','frame','segment','pose','recheck','U_ms','B_ms','U_bytes','B_bytes'])
+ for k in sorted(x):
+  u,v=x[k],y[k]
+  assert u[0]==v[0],(k,[key for key in u[0][-1] if u[0][-1][key]!=v[0][-1][key]])
+  if u[0][-2]:continue
+  f=u[0][-1];seg=f['segment'];pose=f['poseOnlyDelta'];re=f['recheckSamplesDelta']
+  writer.writerow([*k,seg,pose,re,u[1],v[1],u[2],v[2]])
+  labels=[seg]
+  if seg=='Normal':
+   assert pose==17625 or re>0
+   labels.append('Safety' if pose==17625 else 'Recheck')
+  for label in labels:
+   for sc in ['All','Sync' if k[0]==S[0] else 'Spread']:
+    groups[sc,label].append((u,v))
+assert len(groups['All','Normal'])>0
+print('PASS all matched')
+with open('stats.csv','w') as of:
+ writer=csv.writer(of);writer.writerow(['scenario','stage','n','arm','avg','p95','max','gt5','avgB','maxB'])
+ for k,rows in sorted(groups.items()):
+  for i,a in enumerate([A,B]):
+   times=sorted(row[i][1] for row in rows);alloc=[row[i][2] for row in rows]
+   fields=[*k,len(rows),a,round(st.mean(times),4),round(times[math.ceil(.95*len(times))-1],4),round(max(times),4),sum(t>5 for t in times),round(st.mean(alloc),1),max(alloc)]
+   writer.writerow(fields);print(*fields)

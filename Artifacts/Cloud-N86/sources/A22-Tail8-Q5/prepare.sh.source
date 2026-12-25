@@ -1,0 +1,22 @@
+set -eu
+c=$PWD/../r8abc/C/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud
+dir=$c/BenchmarkRunner/bin/Release/net10.0
+(cd "$dir"; sha256sum -c /workspace/aoi-perf/runs/r8abc/C/dll.sha256 --quiet)
+cp "$dir"/*.dll "$dir"/BenchmarkRunner.*json diag/
+cp "$c"/*.cs probe/
+sed -i '/FrameSample\[\] samples =/a\        var telemetry=new FrameProbe.Stamp[samples.Length*2];' probe/BenchmarkWorldRunner.cs
+sed -i '/long start = Stopwatch.GetTimestamp();/i\                    telemetry[2*f]=FrameProbe.Take(true);' probe/BenchmarkWorldRunner.cs
+sed -i '/long end = Stopwatch.GetTimestamp();/a\                    telemetry[2*f+1]=FrameProbe.Take(false);' probe/BenchmarkWorldRunner.cs
+sed -i '/WriteTrace(tracePath, samples);/a\        FrameProbe.Save(runDirectory,telemetry);' probe/BenchmarkWorldRunner.cs
+diff -u "$c/BenchmarkWorldRunner.cs" probe/BenchmarkWorldRunner.cs >probe.patch || test $? = 1
+cat >probe/WorldSpatial.A22.csproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
+<ItemGroup><Reference Include="$(Dir)/*.dll" Exclude="$(Dir)/WorldSpatial.A22.dll;$(Dir)/BenchmarkRunner.dll"/></ItemGroup>
+</Project>
+XML
+dotnet build probe/WorldSpatial.A22.csproj -c Release -p:Optimize=true -p:Dir="$dir" -p:UseSharedCompilation=false -m:1 --disable-build-servers --configfile "$c/NuGet.Config" >build.log
+cp probe/bin/Release/net10.0/WorldSpatial.A22.dll diag/
+(cd diag; sha256sum *.dll) >probe.sha256
+diff ../r8abc/C/dll.sha256 probe.sha256 >dll.diff || test $? = 1
+cat dll.diff

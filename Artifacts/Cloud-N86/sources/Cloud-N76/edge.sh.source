@@ -1,0 +1,11 @@
+source config
+csc U none -out:U/Local.dll Local.cs Clock.cs
+csc U none -out:U/Standalone.dll Standalone.cs
+csc U none -out:U/Callback.dll Callback.cs
+for t in Local Standalone Callback;do cp U/$t.dll B/;done
+for a in U B;do
+ run ${a}edge Local
+ run ${a}cb Callback
+ code=0;DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/Standalone.dll rollback >raw/${a}rb 2>logs/${a}rb || code=$?
+ echo $code >logs/${a}rb.exit
+done

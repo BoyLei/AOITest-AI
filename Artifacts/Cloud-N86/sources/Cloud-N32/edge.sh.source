@@ -1,0 +1,9 @@
+source ./env
+ulimit -c 0
+build edge edge
+for v in U B;do
+ cp edge/bin/Release/net10.0/Bound.* $v/
+ dotnet $v/Bound.dll >logs/$v.bounds 2>logs/$v.edge
+done
+cmp logs/U.bounds logs/B.bounds
+sha256sum logs/*.bounds

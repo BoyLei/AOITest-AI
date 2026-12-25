@@ -1,0 +1,16 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+test "$(cat logs/full.exit)" = 0
+python3 make.py
+bash pb.sh
+for a in U B;do cp pair/bin/Release/net10.0/Pair.dll $a/;done
+mkdir -p raw
+for mode in idle sparse full;do
+ for arm in UB BU;do
+ f=raw/$mode-$arm
+ if grep -q "^$mode $arm exit 0" logs/status 2>/dev/null;then continue;fi
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll $arm 36 >$f.csv 2>$f.err &
+ pid=$!;echo "$mode $arm $pid" >>logs/status;wait $pid;echo "$mode $arm exit 0" >>logs/status
+ done
+done

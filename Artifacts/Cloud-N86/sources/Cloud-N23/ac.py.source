@@ -1,0 +1,31 @@
+import sys,csv,statistics as s,math
+from pathlib import Path
+d=Path(sys.argv[1]);skip=int(sys.argv[2])
+o=csv.writer(open(str(d)+'.csv','w'));o.writerow('case process arm n meanTick medianTick p95Tick maxTick meanTotal p95Total maxTotal avgBytes pauseRows wins'.split())
+rank=csv.writer(open(str(d)+'-rank.csv','w'));rank.writerow('load stage callsPerFrame sampled nsMedian nsMean'.split())
+names='apply bounds_geometry singleHit rangePath rangeTight hashFail hashSuccess ready extent rangeFat selected fallback rebuildExtent CellsForBox watermark_finish store HashSet membership_validate TryCollectSet Compute bucketsAndUndo forwardAndUndo targetCount added removed hashProbes'.split()
+for mode in ['same','cross']:
+ tot=[];probes=[]
+ for f in sorted(d.glob(mode+'*.csv'))+[None]:
+  if f:
+   raw=list(csv.DictReader(f.open()));log=f.with_suffix('.err').read_text().splitlines()
+   h=[x for x in log if x.startswith('pass ')]
+   assert len(h)==2 and h[0]==h[1],(f,h)
+   probes += [list(map(int,x.split(',')[2:])) for x in log if x.startswith('P,') and int(x.split(',')[1])>=skip]
+   pairs=[]
+   for i in range(0,len(raw),2):
+    a,b=sorted(raw[i:i+2],key=lambda x:x['arm']!='U')
+    assert a['arm']=='U' and b['arm']!='U' and all(a[k]==b[k] for k in 'round recheck registration version rebuild prediction due'.split()),(f,a,b)
+    if int(a['round'])>=skip:pairs.append((a,b))
+   tot+=pairs
+  else:pairs=tot
+  for j in range(3):
+   def vals(k):
+    return [float(p[j][k]) if j<2 else float(p[1][k])-float(p[0][k]) for p in pairs]
+   def high(x):return sorted(x)[math.ceil(.95*len(x))-1]
+   x=vals('tick');y=vals('total')
+   o.writerow([mode,f.stem if f else 'all',pairs[0][j]['arm'] if j<2 else 'delta',len(x),*[round(z,4) for z in [s.mean(x),s.median(x),high(x),max(x),s.mean(y),high(y),max(y),s.mean(vals('bytes')),sum(t>0 for t in vals('pause')),sum(float(p[0]['tick'])>float(p[1]['tick']) for p in pairs)]]])
+ if probes:
+  for i,name in enumerate(names):
+   r=[p[64+i]/p[32+i] for p in probes if p[32+i]]
+   rank.writerow([mode,name,s.mean(p[i] for p in probes),sum(p[32+i] for p in probes),round(s.median(r),2) if r else '',round(s.mean(r),2) if r else ''])

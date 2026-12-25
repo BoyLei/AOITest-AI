@@ -1,0 +1,23 @@
+set -eu
+source ../../bin/env
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+f=$w/Integration/PublicFacade
+d=$w/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0
+mkdir -p logs raw
+cp ../n56/Trace.dll .
+cp "$f/PublicFacadeBatch.cs" U.cs
+cp ../n56/Tools/WinInt59/Cross/Cross.cs Original.cs
+python3 patch.py
+diff -u U.cs B.cs >change.diff || test $? = 1
+refs=()
+for p in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll "$d"/WorldSpatial*.dll;do [[ $p == */WorldSpatial.A24.dll ]] || refs+=("-r:$p");done
+csc(){ dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -define:NET7_0_OR_GREATER,NET8_0_OR_GREATER,NET9_0_OR_GREATER,NET10_0_OR_GREATER,NET,NETCOREAPP "${refs[@]}" "$@"; }
+mapfile -t files < <(sed -n 's/.*<Compile Include="\([^"]*\)".*/\1/p' "$f"/WorldSpatial.A24.csproj|grep -v PublicFacadeBatch)
+for a in U B;do
+ mkdir -p "$a"
+ cp "$d"/*.{dll,json} "$a/"
+ cp ../n56/4c443b67/Tools/WinInt59/Cross/bin/Release/net10.0/Cross.{dll,runtimeconfig.json,deps.json} "$a/"
+ csc -target:library -out:"$a/WorldSpatial.A24.dll" "${files[@]/#/$f/}" "$a.cs" "$f"/obj/Release/net10.0/WorldSpatial.A24.AssemblyInfo.cs >logs/$a.build
+done
+csc -out:Probe.dll -r:U/WorldSpatial.A24.dll Probe.cs
+for a in U B;do cp Probe.dll $a/;done

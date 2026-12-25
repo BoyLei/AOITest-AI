@@ -1,0 +1,11 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+python3 mk.py
+dotnet build D06 -c Release -p:Optimize=true -p:GenerateDependencyFile=false --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/mix.build
+cp D06/bin/Release/net10.0/WorldSpatial.A06.dll D/
+for arm in UD DU;do
+ LOAD=mix dotnet driver/bin/Release/net10.0/Driver.dll $arm 28 >raw/mix-$arm.csv 2>raw/mix-$arm.err &
+ pid=$!;echo "mix $arm $pid";wait $pid;echo "$pid exit 0"
+done
+python3 summary.py

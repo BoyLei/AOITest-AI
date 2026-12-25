@@ -1,0 +1,12 @@
+source ./env
+p=src/$w/Integration/PublicFacade
+for arm in T D;do
+ python3 prepare.py $arm
+ build "$p" "$arm"
+ cp -rT U "$arm"
+ cp "$p/bin/Release/net10.0/WorldSpatial.A24.dll" "$arm/"
+done
+python3 prepare.py U
+for arm in U T D;do
+ (cd "$arm";sha256sum *.dll)>logs/$arm.sha
+done

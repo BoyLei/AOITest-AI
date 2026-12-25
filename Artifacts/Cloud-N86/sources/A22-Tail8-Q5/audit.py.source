@@ -1,0 +1,45 @@
+from pathlib import Path as P
+import json,csv,math,hashlib,statistics as st
+from collections import defaultdict,Counter
+get=lambda f:json.loads(f.read_bytes())
+db=defaultdict(list);ref={};strict=Counter();dif=Counter();seen=None
+head='session run arm frame stage ms B thread_ms process_ms pause_ms g0 g1 g2 wait_ms throttle_ms cgroup_ms gap_ms outside_us'.split()
+rows=[]
+for sess in ['old0','old1','old2','U0','D1','D2','U3']:
+ x=next(P('../r8abc/raw/'+sess[-1]).glob('*dense*/C')) if sess.startswith('old') else P(sess)
+ if not sess.startswith('old'):
+  before=get(x/'before.json');end=get(x/'exit.json');after=end['after'];assert end['rc']==0
+  t=[int(b)-int(a) for a,b in zip(before['stat'].split()[1:],after['stat'].split()[1:])]
+  print(sess,end['pid'],before['load'].split()[0],after['load'].split()[0],'VM steal %',round(t[7]*100/sum(t[:8]),2),'throttle_us',int(after['cpu'].split()[11])-int(before['cpu'].split()[11]))
+ for run in ['warmup-0','round-0','round-1','round-2']:
+  for arm in ['F0','F1']:
+   y=x/'out'/(run+'-'+arm);r=get(y/'receipt.json');f=y/'trace.jsonl'
+   assert r['exitCode']==0 and r['traceSha256']==hashlib.sha256(f.read_bytes()).hexdigest()
+   assert r['arm']==arm and r['appliedPredictionEnabled']==(arm=='F1') and r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9' and not r['providerSwitched']
+   sig=[r[k] for k in ['machine','sourceTreeSha256','seed','scriptSha256','fixtureHash','stopwatchFrequency','entityCount']]
+   seen=seen or sig;assert seen==sig and sig[1]==get(P('binding.json'))['source'] and sig[-2:]==[1000000000,17689]
+   frames=list(map(json.loads,f.read_text().splitlines()));assert len(frames)==11
+   if arm=='F0':zero=frames
+   elif run.startswith('round'):strict[sess]+=sum(any(a[k]!=b[k] for k in ['tick','segment','operationStatusDigest','entityDigest','observerDigest','callbackChanges','callbackChecksum']) for a,b in zip(zero,frames))
+   if sess.startswith('D'):cpu=list(csv.DictReader(open(y/'cpu.csv')));assert len(cpu)==22
+   for i,a in enumerate(frames):
+    assert i==a['frameIndex'] and not a['firstDifference']
+    b={k:v for k,v in a.items() if k not in ('durationTicks','allocatedBytes')}
+    assert len(b)==60
+    for k,v in ref.setdefault((run,arm,i),b).items():
+     if v!=b[k]:dif[k]+=1
+    ms=a['durationTicks']/1e6;row=[sess,run,arm,i,a['segment'],ms,a['allocatedBytes']]
+    if sess.startswith('D'):
+     u,w=cpu[2*i:2*i+2];assert int(u['frame'])==int(w['frame'])==i and u['threadID']==w['threadID']
+     def delta(k):return int(w[k])-int(u[k])
+     thread=delta('thread_ns')/1e6
+     row.extend([thread,delta('process_ns')/1e6,delta('pause100ns')/1e4,delta('g0'),delta('g1'),delta('g2'),delta('wait_ns')/1e6,delta('throttled_us')/1e3,delta('group_us')/1e3,ms-thread,(delta('wall')-a['durationTicks'])/1000])
+    rows.append(row)
+    if run.startswith('round') and (i==5 or (arm=='F1' and i==2)):db[sess[0],arm,i].append(row)
+print('checked',len(rows),'diff',dif,'strict',strict)
+with open('frames.csv','w') as f:
+ w=csv.writer(f);w.writerow(head);w.writerows(rows)
+with open('summary.csv','w') as f:
+ w=csv.writer(f);w.writerow('mode arm frame n mean median max minB maxB'.split())
+ for k,v in sorted(db.items()):
+  t=[r[5] for r in v];alloc=[r[6] for r in v];w.writerow([*k,len(t),st.mean(t),st.median(t),max(t),min(alloc),max(alloc)])

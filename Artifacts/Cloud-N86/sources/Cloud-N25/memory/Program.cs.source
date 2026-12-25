@@ -1,0 +1,67 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Collections;
+const int n=17625,all=17689;
+const BindingFlags F=BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Public;
+static object Field(object o,string key)=>o.GetType().GetField(key,F)?.GetValue(o);
+static object Backend(PublicAoiWorld w)=>Field(Field(w,"host"),"backend");
+static void Must(bool x){if(!x)throw new Exception("invariant");}
+static long Alloc()=>GC.GetAllocatedBytesForCurrentThread();
+[MethodImpl(MethodImplOptions.NoInlining)]
+static (int,int,int) Caps(PublicAoiWorld w){
+ var b=Backend(w);var d=(IDictionary)Field(b,"regionBefore");Must(d.Count==0);
+ return (((Array)Field(d,"_entries")).Length,((Array)Field(d,"_buckets")).Length,((Array)Field(b,"beforeValues"))?.Length??0);
+}
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void Release(PublicAoiWorld w){
+ var b=Backend(w);var d=(IDictionary)Field(b,"regionBefore");Must(d.Count==0);
+ d.GetType().GetMethod("TrimExcess",Type.EmptyTypes).Invoke(d,null);
+ if(Field(b,"beforeValues") is Array v)b.GetType().GetField("beforeValues",F).SetValue(b,Array.CreateInstance(v.GetType().GetElementType(),0));
+}
+static long Live(){
+ GC.Collect(2,GCCollectionMode.Forced,true,true);GC.WaitForPendingFinalizers();GC.Collect(2,GCCollectionMode.Forced,true,true);
+ return GC.GetTotalMemory(false);
+}
+static long Rss()=>long.Parse(File.ReadLines("/proc/self/status").First(l=>l.StartsWith("VmRSS:")).Split((char[])null,StringSplitOptions.RemoveEmptyEntries)[1])*1024;
+var worlds=new List<PublicAoiWorld>();var handles=new List<EntityHandle[]>();
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position P(int i,int step)=>new Position(4.5+8*(i%133)+.001*step,0,4.5+8*(i/133));
+Console.WriteLine("phase,worlds,entries,buckets,values,managedLive,rss,allocTotal,allocTick,version,rechecks");
+void Record(string phase,int count,long alloc,long allocTick){
+ var w=worlds[0];var c=Caps(w);Must(worlds.All(v=>Caps(v)==c));
+ long live=Live(),rss=Rss();
+ Console.WriteLine($"{phase},{count},{c.Item1},{c.Item2},{c.Item3},{live},{rss},{alloc},{allocTick},{w.PublishedVersion},{w.RecheckCount}");
+}
+int chunk=int.Parse(args[0]);int num=int.Parse(args[1]);
+for(int id=0;id<num;id++){
+ var w=new PublicAoiWorld(new WorldSession(70+id,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=17769,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var h=new EntityHandle[all];long a=Alloc(),t=0;
+ for(int start=0;start<all;start+=chunk){
+  for(int i=start;i<Math.Min(start+chunk,all);i++){h[i]=w.Create(i+1,P(i,0),shape);Must(h[i]!=default);}
+  long b=Alloc();Must(w.Tick(start/chunk)==TickStatus.Published);t+=Alloc()-b;
+ }
+ long alloc=Alloc()-a;worlds.Add(w);handles.Add(h);
+ if(id==0||id==num-1)Record("created",id+1,alloc,t);
+}
+int tick=100;
+foreach(var step in new[]{("idle",0),("sparse",1763),("sparseRepeat",1763),("full",n),("fullRepeat",n),("sparseAfter",1763),("idleAfter",0)}){
+ long t=0,a=Alloc();tick+=20;
+ for(int k=0;k<num;k++){
+ var w=worlds[k];long old=w.RecheckCount;int stride=step.Item2==1763?10:1;
+ for(int i=0;i<step.Item2;i++)Must(w.SetPosition(handles[k][i*stride],P(i*stride,tick/20))==WriteStatus.Queued);
+ long b=Alloc();Must(w.Tick(tick)==(step.Item2==0?TickStatus.Unchanged:TickStatus.Published));t+=Alloc()-b;
+ Must(w.RecheckCount==old+step.Item2);
+ }
+ Record(step.Item1,num,Alloc()-a,t);
+}
+Record("beforeRelease",num,0,0);
+foreach(var w in worlds)Release(w);
+Record("afterRelease",num,0,0);
+GC.KeepAlive(handles);GC.KeepAlive(worlds);
+foreach(var w in worlds)w.Dispose();

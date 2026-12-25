@@ -1,0 +1,34 @@
+from pathlib import Path
+import hashlib,csv,shutil
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+for n in (42,43):
+ d=Path('../n'+str(n)).resolve()
+ for f in ['Run.cs','measure.sh','Run.dll']:
+  p=d/f;print(p,sha(p))
+  if f!='Run.dll':shutil.copy(p,'audit/'+str(n)+f)
+ target='WorldSpatial.A'+('24' if n==42 else '09')
+ for kind in (['Lsync','sync','spread'] if n==42 else ['Tpredict','renew','expire']):
+  prefix=kind[0] if kind[0].isupper() else ''
+  for first in 'AB':
+   name=str(n)+kind+first
+   log=Path('audit/'+name+'.log')
+   rows=[s.split(',') for s in log.read_text().splitlines() if s.startswith('load,')]
+   assert any(name+' exit=0' in x for x in Path('audit/runs').read_text().splitlines())
+   seen=[]
+   for _,ctx,module,mvid,h,file in rows:
+    assert ctx in [prefix+'A',prefix+'B']
+    p=d/ctx/'frames'/(module+'.dll')
+    assert Path(file)==p and sha(p)==h.lower()
+    if module!=target:continue
+    orig=d/'logs'/((ctx if n==42 else ctx[-1])+'.sha')
+    shutil.copy(orig,'audit/'+str(n)+orig.name)
+    assert any(l.split()[0]==h.lower() and l.endswith(module+'.dll') for l in orig.read_text().splitlines())
+    seen.append((ctx,mvid,h))
+    print(name,ctx,mvid,h[:12])
+   assert len(seen)==2 and all(a!=b for a,b in zip(*seen))
+   if prefix=='L':
+    for x in 'AB':
+     for file in [d/'raw'/(kind+first+'.'+x+'.csv'),Path('audit/'+name+'.'+x+'.csv')]:
+      data=list(csv.DictReader(open(file)))
+      assert data and all(int(r['tracked'])==(17625 if x=='A' else 0) for r in data)
+print('PASS')

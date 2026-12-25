@@ -1,0 +1,11 @@
+set -eu
+w=d13/Experiments/AOI/WorldSpatialV1
+m=$w/Deadline/EntityDue
+git -C d13 diff --check
+git -C d13 diff >fresh/change.patch
+dotnet build "$m/SelfTest/SelfTest.csproj" -c Release -p:Optimize=true -p:UseSharedCompilation=false --disable-build-servers -m:1 --configfile "$w/Benchmarks/Cloud/NuGet.Config" >fresh/build.log
+dotnet "$m/SelfTest/bin/Release/net10.0/SelfTest.dll" >fresh/self.log 2>&1
+cd fresh
+mkdir logs
+bash ab.sh >logs/ab.log 2>logs/ab.err
+python3 stats.py

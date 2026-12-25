@@ -1,0 +1,60 @@
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+from collections import Counter
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==(P('../n75' if x[0]=='U' else '.') / ('.' if k=='Trace' else x[0]) / (k+'.dll')).resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def check(k):
+ d=load(k)
+ assert 'WorldSpatial.A10' in d
+ return d
+def trace(k):
+ d=check(k)
+ out={}
+ for p in sorted(P('raw/'+k).glob('*/receipt.json')):
+  r=json.loads(p.read_text())
+  assert r['status']=='Completed' and r['exitCode']==0 and r['seed']==20261224 and r['entityCount']==17689 and not r['localSmoke']
+  assert r['arm']=='F1' and r['predictionEnabled'] and not r['providerSwitched'] and r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9'
+  t=p.parent/'trace.jsonl';assert sha(t)==r['traceSha256']
+  for l in t.read_text().splitlines():
+   f=json.loads(l);assert not f['firstDifference']
+   ms=f.pop('durationTicks')*1000/r['stopwatchFrequency'];al=f.pop('allocatedBytes')
+   out[p.parent.name,f['tick']]=((r['fixtureHash'],r['scriptSha256'],f),ms,al)
+ return d,out
+def compare(a,b,diff):
+ da,x=trace(a);db,y=trace(b)
+ assert set(da)==set(db) and {i for i in da if da[i]!=db[i]}==set(diff)
+ assert x.keys()==y.keys() and all(x[k][0]==y[k][0] for k in x)
+ print(a,b,'equal',len(x))
+ for d in [x,y]:
+  for seg in ('Peak','Due','Normal'):
+   v=[q for k,q in d.items() if k[0].startswith('round') and q[0][2]['segment']==seg]
+   if v:print(seg,stats([q[1] for q in v]),max(q[2] for q in v))
+for s in '03':
+ a='E'+s
+ compare('U'+s,a,['WorldSpatial.A'+i for i in ['03','06','07','08','12','24']])
+ m=[list(map(int,r[1:])) for r in csv.reader(open('logs/'+a)) if r[0]=='key']
+ assert len(m)==55
+ for t in [40,120,200]:
+  rows=[r for r in m if r[0]==t];n=rows[-1][6:]
+  print(a,t,'wall cpu JIT GC alloc', [r[1:6] for r in rows[2:]])
+  assert all(r[6:]==n for r in rows)
+  for i,k in enumerate('publish staged pending regions routes layerStates members buckets scratch before live revisions cells span watermark appointments pendingDue'.split()):
+   q=n[i*4:i*4+4]
+   if any(q):print(k,*q)
+compare('U0','F0',['WorldSpatial.A24'])
+m=[list(map(int,r[1:])) for r in csv.reader(open('logs/F0')) if r[0]=='replay']
+assert len(m)==100
+for k,name in enumerate('loop idle readCells route latest'.split()):
+ v=[q for q in m[40:] if q[1]==k]
+ print(name,'mean/p95/max wall cpu',stats([q[2]/1e6 for q in v]),stats([q[3]/1e6 for q in v]),'alloc jit GC check',set(tuple(q[4:]) for q in v))

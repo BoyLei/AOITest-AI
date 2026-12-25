@@ -1,0 +1,14 @@
+using System;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+long h=long.MaxValue,t=h-90;
+using var w=new PublicAoiWorld(new WorldSession(99,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{StartTick=t,Capacity=2,PredictionLimitTicks=h,VisibleTicks=h,PreloadTicks=h,ExternalTicks=h,TicksPerSecond=1000});
+var entity=w.Create(1,new Position(4,0,4),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+Console.WriteLine(w.SetMotion(entity,new MotionPlan(new Position(.01,0,0),h,1,MotionTrust.GuaranteedLinear)));
+Console.WriteLine(w.Tick(t));
+Console.WriteLine(w.TryGetAppointment(entity,out var a)+" "+a.DueTick);
+if(a.DueTick!=h)throw new Exception("wrong ticket");
+w.Tick(h-1); if(w.ProcessedDueCount!=0)throw new Exception("early");
+w.Tick(h); if(w.ProcessedDueCount!=1)throw new Exception("missed");Console.WriteLine("PASS");

@@ -1,0 +1,15 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+python3 make.py
+diff -u Base.cs Candidate.cs >change.diff || test $? = 1
+mkdir -p B;cp U/*.{json,dll} B/
+csc B 10 -target:library -nullable:enable -out:B/WorldSpatial.A10.dll @B.rsp
+for a in U B;do
+ csc "$a" none -nullable:enable -out:$a/Self.dll $w/Prediction/Safety/SelfTest/Program.cs
+ csc "$a" none -nullable:enable -out:$a/Independent.dll $w/tests/Independent/A10/*.cs
+ csc "$a" none -nullable:enable -out:$a/Local.dll Local.cs
+ for t in Self Independent;do
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/$t.dll >raw/$a$t 2>logs/$a$t || { tail -4 raw/$a$t;exit 1; }
+ tail -1 raw/$a$t|cut -c1-90
+ done
+done

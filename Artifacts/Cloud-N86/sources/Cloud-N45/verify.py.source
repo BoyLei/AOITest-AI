@@ -1,0 +1,13 @@
+from pathlib import Path
+import hashlib
+for t in ['UAB','DBA','DAB','UBA']:
+ lines=[x.split(',') for x in Path('raw/'+t+'.log').read_text().splitlines() if x.startswith('DLL,')]
+ assert len(lines)==12
+ for _,arm,mode,file,sha in lines:
+  p=Path(file)
+  assert p.parent==Path(t[0],arm,'frames').resolve()
+  assert hashlib.sha256(p.read_bytes()).hexdigest()==sha.lower()
+  base=Path('../n44')/arm/'frames'/p.name
+  if t[0]=='U' or 'A10' in p.name:assert base.read_bytes()==p.read_bytes()
+  else:assert base.read_bytes()!=p.read_bytes()
+ print(t,'12 modules verified')

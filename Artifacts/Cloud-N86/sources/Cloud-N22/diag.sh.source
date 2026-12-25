@@ -1,0 +1,6 @@
+set -eu
+python3 mk.py
+for x in D06 D08;do
+ dotnet build "$x" -c Release -p:Optimize=true -p:GenerateDependencyFile=false --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/$x
+ cp "$x/bin/Release/net10.0/WorldSpatial.A${x:1}.dll" D/
+done

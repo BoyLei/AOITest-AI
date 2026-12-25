@@ -1,0 +1,17 @@
+from bind import *
+pair('cb')
+assert P('raw/Ucb.csv').read_bytes()==P('raw/Bcb.csv').read_bytes()
+for k in ['ReuseCheck','Fault']:
+ mods={}
+ for a in 'UB':
+  mods[a]={}
+  for row in csv.reader(open('logs/'+a+k)):
+   if row[0]!='load':continue
+   _,ctx,n,mid,digest,p=row
+   wanted=P('Trace.dll') if n=='Trace' else P(a,'atomic',n+'.dll')
+   assert ctx=='Default' and uuid.UUID(mid).int and wanted.resolve()==P(p) and sha(p).upper()==digest
+   mods[a][n]=mid,digest
+ assert mods['U'].keys()==mods['B'].keys() and [n for n in mods['U'] if mods['U'][n]!=mods['B'][n]]==['WorldSpatial.A06']
+ assert P('raw/U'+k+'.csv').read_bytes()==P('raw/B'+k+'.csv').read_bytes()
+ print(k,P('raw/U'+k+'.csv').read_text())
+print('callback counts, failures, recorded failures, version',P('raw/Ucb.csv').read_text())

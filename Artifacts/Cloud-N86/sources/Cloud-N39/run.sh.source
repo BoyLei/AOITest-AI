@@ -1,0 +1,8 @@
+set -eu
+for i in Base1 Thin1 Thin2 Base2;do
+ dir=${i%?}
+ unset THIN
+ if [ "$dir" = Thin ];then export THIN=1;fi
+ dotnet $dir/app/Cost.dll >$i.local.csv 2>logs/$i.local
+ dotnet $dir/frames/Frames.dll both 10 3 $i >$i.csv 2>logs/$i
+done

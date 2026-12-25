@@ -1,0 +1,30 @@
+import csv,statistics as s,math,sys
+from pathlib import Path
+labels="完整普通样本 当前证书 几何与计划 预约修订 轨迹判定 近似覆盖整段 实际盒计算 有效且包含 仅姿态待维护 仅姿态写入 重核旧格 重核待维护 撤证 作废运动 实际重核 重核写入 首查到轨迹 重核发布".split()
+out=csv.writer(open('stages.csv','w'));out.writerow('mode name callsPerFrame samples rawMedNs emptyMedNs adjustedMedNs adjustedP95Ns adjustedMaxNs pctCore projectedBatchMs'.split())
+for m in sys.argv[1:] or ['exact','near','inside','outside']:
+ rows=list(csv.DictReader(open('logs/'+m+'.csv')));assert len(rows)==48
+ for a,b in zip(rows[::2],rows[1::2]):
+  assert all(a[k]==b[k] for k in 'round recheck registration version rebuild prediction due g0'.split())
+ for arm in 'UD':
+  r=[a for a in rows if a['arm']==arm and int(a['round'])>=8]
+  t=[float(a['tick']) for a in r]
+  print(m,arm,'wall mean med p95 max / cpuMed',*[round(x,4) for x in (s.mean(t),s.median(t),sorted(t)[-1],max(t),s.median(float(a['cpu_ns'])/1e6 for a in r))])
+ tc=[[] for i in labels];counts=[]
+ for l in open('logs/'+m+'.err'):
+  if l.startswith(('C,','T,')):
+   j,*r=map(int,l.strip().split(',')[1:])
+   if j<8:continue
+   if l[0]=='C':counts.append(r)
+   else:tc[r[0]].append(r[1:])
+ assert len(counts)==16 and all(c==counts[0] for c in counts)
+ c=counts[0];print('counts',c[19:31])
+ assert c[19:22]==[4096]*3 and c[22:25]=={'exact':[4096,0,0],'near':[0,4096,0],'inside':[0,0,4096],'outside':[0,0,4096]}[m]
+ for i,v in enumerate(tc):
+  if not v:assert c[i]==0;continue
+  assert c[i]==4096
+  net=[x-y for x,y in v]
+  md=s.median(net)
+  if i==0:whole=md
+  out.writerow([m,labels[i],c[i],len(v),s.median(x for x,y in v),s.median(y for x,y in v),md,sorted(net)[math.ceil(.95*len(net))-1],max(net),round(100*md/whole,2),round(c[i]*md/1e6,5)])
+  print(labels[i],md,round(100*md/whole,1))

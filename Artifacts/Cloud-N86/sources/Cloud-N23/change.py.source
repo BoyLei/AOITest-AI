@@ -1,0 +1,36 @@
+from pathlib import Path
+p=Path('src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs')
+s=p.read_text()
+s=s.replace('if (!FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ))','''bool covered = region.Cells.Count > 1 && region.FatBounds.Contains(tightBounds)
+                ? CoversContainedRange(region, minX, maxX, minZ, maxZ)
+                : FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ);
+            if (!covered)''')
+i=s.index('    private WorldBounds TruncateToCovered')
+s=s[:i]+'''    /// <summary>紧盒仍在原外盒内时，等长多格直接核对有序登记；子范围保留集合查询。</summary>
+    private bool CoversContainedRange(EntityRegion region, int minX, int maxX, int minZ, int maxZ)
+    {
+        CellKey[] cells = region.OrderedCells;
+        long width = (long)maxX - minX + 1;
+        long depth = (long)maxZ - minZ + 1;
+        if (width > cells.Length || depth > cells.Length || width * depth != cells.Length)
+        {
+            return FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, minX, maxX, minZ, maxZ);
+        }
+        // 登记与重建均由 CellsForBox 按 X、Z 升序生成，回滚恢复同一组数组与集合。
+        int index = 0;
+        for (long x = minX; x <= maxX; x++)
+        {
+            for (long z = minZ; z <= maxZ; z++)
+            {
+                CellKey cell = cells[index++];
+                if (cell.Layer != settings.Layer || cell.X != x || cell.Z != z)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+'''+s[i:]
+p.write_text(s)

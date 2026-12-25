@@ -1,0 +1,7 @@
+set -eu
+ulimit -c 0
+for a in U B;do cp Pair.dll $a/frames/;done
+python3 preload.py B
+export DOTNET_JitDisasm='*SafetyWindowBook:TryGetCurrentEntry *SafetyWindowBook:LookupSlot *SafetyWindowBook:ApplyOrdinarySampleCore'
+export DOTNET_JitStdOutFile="$PWD/logs/world.asm"
+dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json Pair.dll AB B 3 normal >raw/world.csv 2>logs/world

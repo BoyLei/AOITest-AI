@@ -1,0 +1,14 @@
+set -eu
+ulimit -c 0
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+compile(){ dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:$1.dll "${refs[@]}" "${@:2}";for a in U B;do cp $1.dll "$a/frames/";done; }
+echo 'global using System;global using System.Linq;global using System.Collections.Generic;' >Global.cs
+compile Multi Multi.cs
+compile Ind Global.cs Ind.cs
+compile Self src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/SelfTest/*.cs
+launch(){ DOTNET_STARTUP_HOOKS="$PWD/Hook.dll" dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json "$1/frames/$2.dll" "${@:4}" >logs/$1.$3 2>logs/$1.$3.paths || { tail logs/$1.$3;tail -5 logs/$1.$3.paths;return 1; };grep 'WorldSpatial.A24,' logs/$1.$3.paths;tail -1 logs/$1.$3; }
+for a in U B;do launch $a Multi fault $a fault;launch $a Ind ind Thin;launch $a Self self;done
+cmp logs/{U,B}.ind
+cmp logs/{U,B}.self
+for item in U1 B1 B2 U2;do a=${item:0:1};launch $a Multi multi${item:1} $a world;done

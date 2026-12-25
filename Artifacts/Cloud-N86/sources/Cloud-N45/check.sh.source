@@ -1,0 +1,9 @@
+set -eu
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -target:library -out:Hook.dll "${refs[@]}" Hook.cs
+export DOTNET_STARTUP_HOOKS="$PWD/Hook.dll"
+for n in 44 39;do
+ (cd ../n$n; if [ "$n" = 44 ];then dotnet exec --runtimeconfig Thin/frames/Frames.runtimeconfig.json Thin/frames/Pair.dll;else dotnet pair/bin/Release/net10.0/Pair.dll;fi)>invalid/repro$n.csv 2>invalid/repro$n.log
+ echo "N$n exit=0"
+done

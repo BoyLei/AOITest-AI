@@ -1,0 +1,62 @@
+from pathlib import Path as P
+import json,csv,statistics as s,hashlib,math,uuid
+sha=lambda p:hashlib.sha256(P(p).read_bytes()).hexdigest()
+assert P('exitcode').read_text().strip()=='0'
+orig={P(f).stem:h for h,f in map(str.split,open('original.sha'))}
+mods={};times={}
+for r in csv.reader(open('log')):
+ if r[0]=='load':
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and uuid.UUID(mid).int and k not in mods and sha(p)==h.lower() and P(p)==(P('.' if k=='Trace' else 'D')/(k+'.dll')).resolve()
+  mods[k]=h.lower()
+ if r[0]=='end':print(r)
+ if r[0]=='split':times[r[1],int(r[2])]=list(map(int,r[3:]))
+assert {'WorldSpatial.A03','WorldSpatial.A24','BenchmarkRunner','WorldSpatial.A22'}<=set(mods) and [k for k in mods if k!='Trace' and mods[k]!=orig[k]]==['WorldSpatial.A22']
+print(len(mods),'only A22 changed')
+sess=json.load(open('raw/session.json'))
+assert sess['status']=='CompletedLocal' and sess['seed']==20261224 and sess['sourceTreeSha256']=='e41ddc8825e62dbd8a84a9a4330547232ab4903a472cb459445b8f32d2988149'
+base={};rows=[]
+for x in sess['runs']:
+ a=x['arm'];run=x['runId'];d=P('raw')/run;r=json.load(open(d/'receipt.json'));tr=d/'trace.jsonl'
+ assert r['status']=='Completed' and r['exitCode']==0 and r['traceSha256']==sha(tr) and r['predictionEnabled']==r['appliedPredictionEnabled']==(a=='F1') and not r['providerSwitched'] and r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9'
+ assert all(r[k]==sess[k] for k in ['fixtureHash','scriptSha256','sourceTreeSha256','seed','entityCount'])
+ for l in open(tr):
+  f=json.loads(l);t=f['tick'];q=times[run,t];assert sum(q)==f['durationTicks'] and f['queryCellCalls']==8
+  assert not f['firstDifference'] and not any(f[k] for k in 'operationRejectCount expectedPositionMismatches expectedExistenceMismatches expectedShapeMismatches publishFailuresDelta observerSyncFailuresDelta rejectedDueDelta'.split())
+  assert f['publishedVersionAfter']==f['publishedVersionBefore']+(f['tickStatus']=='Published')
+  if a=='F0':assert all(f[k]==0 for k in 'processedDueDelta poseOnlyDelta certificatePresentCount appointmentPresentCount issuedCertificatesDelta boundaryPredictionsDelta'.split())
+  z={k:v for k,v in f.items() if k not in ['durationTicks','allocatedBytes']}
+  assert base.setdefault((a,t),z)==z
+  if not r['warmup']:rows.append([run,t,f['segment'],*[v*1000/r['stopwatchFrequency'] for v in q+[sum(q)]],f['allocatedBytes']])
+for t in range(0,201,20):
+ a,b=base['F0',t],base['F1',t]
+ assert all(a[k]==b[k] for k in a if k.startswith(('input','query')) or k in ('coverageDigest','actualWrites','segment'))
+ print(t,'version',a['publishedVersionAfter'],b['publishedVersionAfter'],'same entity',a['entityDigest']==b['entityDigest'],'recheck',a['recheckCountDelta'],b['recheckCountDelta'],'due',b['processedDueDelta'])
+with open('frames.csv','w') as g:
+ w=csv.writer(g);w.writerow('run tick segment input tickMS query total alloc'.split());w.writerows(rows)
+for label,ts in [('normal',[40,120,140,160,200]),('safe',[40,120,140,160]),('recheck',[200]),('due',[80,180]),('mixed',[60,100]),('allmoves',[40,60,100,120,140,160,200]),('cycle',range(20,201,20)),('start',[0])]:
+ for a in ['F0','F1']:
+  g=[v for v in rows if v[0].endswith(a) and v[1] in ts]
+  def stat(i):
+   y=sorted(v[i] for v in g);return tuple(round(z,4) for z in [s.mean(y),y[math.ceil(len(y)*.95)-1],max(y)])
+  print(label,a,*(stat(i) for i in range(3,8)),'peak',max(g,key=lambda v:v[6])[:2],'gt3',sum(v[6]>3 for v in g))
+expected=open('expected').read().splitlines()
+assert expected[0]==sess['scriptSha256']
+assert len(expected)==23 and len(base)==22
+for row in expected[1:]:
+ arm,t,h,plans=row.split(',');assert base[arm,int(t)]['entityDigest']==h
+print('all reconstructed entity digests PASS')
+for a in ['F0','F1']:
+ g=[v for v in rows if v[0].endswith(a) and v[1]==100];print(a,'100',stat(6),stat(4))
+ n=[v for v in rows if v[0].endswith(a) and v[2]=='Normal']
+ print(a,'normal minima',*[min(v[i] for v in n) for i in (3,4,6)],'tick fraction',sum(v[4] for v in n)/sum(v[6] for v in n),'input >3',sum(v[3]>3 for v in n))
+print(sess.keys())
+assert sess['f0f1Comparable'] and all(i['comparable'] for i in sess['pairs'])
+for a in ('F0','F1'):
+ for t in (40,80,100,120,180,200):
+  e=base[a,t]
+  print(a,t,*[e[k] for k in 'inputSetPosition inputSetMotion recheckCountDelta poseOnlyDelta processedDueDelta issuedCertificatesDelta boundaryPredictionsDelta registrationScalarDelta rebuildCountDelta'.split()])
+old=[list(map(int,r[1:])) for r in csv.reader(open('prior71.csv')) if r[0]=='meter'][4:]
+for t in (80,180):
+ q=[r for r in old if r[0]==t];assert len(q)==3 and all(r[1:3]==[17625,17625] for r in q)
+ print('N71 advance,drain,processing,publication (avg,max)',t,*[(round(s.mean(r[i] for r in q)/1e6,4),round(max(r[i] for r in q)/1e6,4)) for i in (3,5,6,7)])

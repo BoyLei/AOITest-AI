@@ -1,0 +1,22 @@
+import subprocess as sp,json,time,os
+from pathlib import Path as P
+assert P('verify.exit').read_text().strip()=='0'
+d=P.cwd();W='Experiments/AOI/WorldSpatialV1'
+def run(x,a):
+ x.mkdir(parents=True);(x/'args.json').write_text(json.dumps(a))
+ with open(x/'stdout','w') as o,open(x/'stderr','w') as e:
+  p=sp.Popen(a,cwd=x,stdout=o,stderr=e)
+  print(x,p.pid,time.time(),flush=True)
+  rc=p.wait()
+  (x/'exit').write_text(str(rc))
+  print(x,'exit',rc,time.time(),flush=True)
+  assert rc==0
+for i,v in enumerate('ABBA'):
+ for name in (['sparse-sim','dense-disp'] if i%2==0 else ['dense-disp','sparse-sim']):
+  x=d/'raw'/(v+str(i)+name)
+  a=json.load(open(next(P('../r8abc/raw/0').glob('*'+name+'*/C/args.json'))))
+  a[1]=str(d/'runner'/v/'BenchmarkRunner.dll');a[6]='F1';a[8]='5';a[-3]=str(d/('A' if v=='A' else 'repo')/W);a[-1]=str(x/'out')
+  run(x,a)
+  assert len(list(x.glob('out/*/receipt.json')))==6
+for i,v in enumerate('ABBABAAB'):
+ run(d/'local'/(v+str(i)),['dotnet',str(d/'probe'/v/'Due.dll'),'12'])

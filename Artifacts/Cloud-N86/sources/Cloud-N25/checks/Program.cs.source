@@ -1,0 +1,63 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Reflection;
+static void Must(bool ok,string msg){if(!ok)throw new Exception(msg);}
+const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+var world=new WorldSession(47,1);var m=new CellMembershipIndex(world);
+var b=new FatRegionBackend(world,m,new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+var plan=new MotionPlan(new Position(.1,0,0),500,1,MotionTrust.GuaranteedLinear);
+void Tx(string x)=>b.GetType().GetMethod(x+"SpatialTransaction",f).Invoke(b,null);
+object Field(object x,string n)=>x.GetType().GetField(n,f)?.GetValue(x);
+var journal=(System.Collections.IDictionary)Field(b,"regionBefore");
+var regions=(System.Collections.IDictionary)Field(b,"regions");
+void Empty(){
+ Must(journal.Count==0,"index clear");
+ if(Field(b,"beforeValues") is Array vals){
+ var zero=Activator.CreateInstance(vals.GetType().GetElementType());
+ foreach(object item in vals)Must(item.Equals(zero),"uncleared value");
+ }
+}
+EntityHandle H(int slot,int gen=1)=>new EntityHandle(world,slot,gen);
+void Add(EntityHandle h,double x)=>Must(b.Register(h,new RealPose(h,new Position(x,0,4),Rotation.Identity,1,1),shape,plan,0).Outcome==FatRegionOutcome.Registered,"add");
+void Drop(EntityHandle h)=>Must(b.Remove(h).Outcome==FatRegionOutcome.Removed,"drop");
+string Counters()=>$"{b.RegistrationCount},{b.RecheckCount},{b.RebuildCount},{b.ExpansionCount},{b.TruncationCount},{b.InvalidationCount},{b.RemovedCount},{m.Version},{m.BucketAdds},{m.BucketRemoves},{m.BucketVisits}";
+var old=H(4);Add(old,4);
+Must(b.TryGetSnapshot(old,out var before),"before");
+object orig=regions[old],cells=orig.GetType().GetProperty("Cells").GetValue(orig),order=orig.GetType().GetProperty("OrderedCells").GetValue(orig);var counts=Counters();
+void Verify(){
+ Empty();Must(regions.Count==1&&ReferenceEquals(orig,regions[old])&&ReferenceEquals(cells,orig.GetType().GetProperty("Cells").GetValue(orig))&&ReferenceEquals(order,orig.GetType().GetProperty("OrderedCells").GetValue(orig)),"identity");
+ Must(b.TryGetSnapshot(old,out var x)&&x.Pose==before.Pose&&x.Shape==before.Shape&&x.Reservation==before.Reservation&&x.Plan==before.Plan&&x.FatBounds==before.FatBounds&&x.TightBounds==before.TightBounds&&x.RegisteredCells.SequenceEqual(before.RegisteredCells)&&counts==Counters(),"snapshot counters");
+}
+void Replace(){
+ for(int k=0;k<5;k++){
+ Must(b.InvalidateMotion(old,k+1).Outcome==FatRegionOutcome.MotionInvalidated,"invalidate");
+ Must(b.ApplyActual(old,new RealPose(old,new Position(12+8*k,0,4),Rotation.Identity,2+k,1),shape,k+1).Outcome==FatRegionOutcome.Rebuilt,"move");
+ }
+ Must(journal.Count==1&&journal.Contains(old),"first");
+ Drop(old);Add(H(4,2),20);Drop(H(4,2));Add(H(4,3),28);
+ Add(H(8),44);Drop(H(8));Add(H(8,2),52);
+ Must(journal.Count==5&&journal.Contains(old)&&journal.Contains(H(4,2))&&journal.Contains(H(4,3))&&journal.Contains(H(8))&&journal.Contains(H(8,2)),"full handles");
+ for(int i=100;i<300;i++)Add(H(i),i*8+4);
+ Must(journal.Count==205,"growth");
+}
+for(int k=0;k<3;k++){Tx("Begin");Replace();Tx("Rollback");Verify();}
+var hook=b.GetType().GetProperty("AfterRegionWrite",f);
+if(hook!=null){
+ var fault=new Exception("injected");int hit=0;bool caught=false;
+ Tx("Begin");hook.SetValue(b,(Action<string>)(s=>{if(s=="register"&&++hit==190)throw fault;}));
+ try{Replace();}catch(Exception ex)when(ReferenceEquals(ex,fault)){caught=true;}finally{hook.SetValue(b,null);Tx("Rollback");}
+ Must(caught&&hit==190,"late hook");Verify();Console.WriteLine("PASS late register fault");
+}
+Tx("Begin");Replace();Tx("Complete");Empty();
+Must(!regions.Contains(old)&&!regions.Contains(H(4,2))&&regions.Contains(H(4,3))&&regions.Contains(H(8,2))&&regions.Count==202,"commit");
+var generation=H(4,3);Tx("Begin");Drop(generation);Add(H(4,4),60);Tx("Rollback");Empty();
+Must(regions.Contains(generation)&&!regions.Contains(H(4,4)),"retry");
+Console.WriteLine("PASS repeat 5, distinct 205, two generations, absent rebirth, expansion rollback, commit retry "+Counters());

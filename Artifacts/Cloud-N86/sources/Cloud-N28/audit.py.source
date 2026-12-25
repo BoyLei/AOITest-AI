@@ -1,0 +1,19 @@
+from pathlib import Path as P
+import csv,statistics as s
+def hashes(f):return {l.split()[1]:l.split()[0] for l in P(f).read_text().splitlines() if 'WorldSpatial.' in l}
+a,b=map(hashes,['logs/U.sha','logs/B.sha'])
+assert a==hashes('reference/U.sha') and a.keys()==b.keys()
+assert {k for k in a if a[k]!=b[k]}=={'WorldSpatial.A08.dll'}
+assert P('logs/Checks.U').read_bytes()==P('logs/Checks.B').read_bytes()
+for n in ['FatRegion-SelfTest','Independent-A08','Independent-T04P01','WorldSpatial.T04.FinalDensePose','Edge','Fault','Checks']:
+ pre='logs/'+n+('.M' if n in ['WorldSpatial.T04.FinalDensePose','Edge','Fault','Checks'] else '.')
+ assert P(pre+'U').read_bytes()==P(pre+'B').read_bytes()
+for f in sorted(P('raw').glob('*.csv')):
+ r=list(csv.DictReader(open(f)))[24:]
+ assert len(r)==48
+ print(f.name)
+ for arm in 'UB':
+  q=[t for t in r if t['arm']==arm]
+  t=max(q,key=lambda t:float(t['tick']))
+  print(arm,round(s.mean(float(t['tick']) for t in q),3),'max',t['round'],t['tick'],t['cpu_ns'],t['wait_ns'],t['pause'],t['throttles'])
+print('pass')

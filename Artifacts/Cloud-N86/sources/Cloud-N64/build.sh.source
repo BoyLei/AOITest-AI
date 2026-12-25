@@ -1,0 +1,17 @@
+source config
+python3 patch.py
+diff -u U.cs B.cs >change.diff || test $? = 1
+for a in U B;do
+ build "$a"
+ cp ../n63/U/Cross71.{dll,runtimeconfig.json,deps.json} ../n56/4c443b67/Tools/WinInt59/Steady/bin/Release/net10.0/Steady.{dll,runtimeconfig.json,deps.json} "$a/"
+ cp ../n62/{Self,Check,Standalone}.dll "$a/"
+done
+for a in U B;do
+ run ${a}self Self
+ run ${a}check Check
+ run ${a}edge Standalone
+ code=0
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet exec --runtimeconfig "$a/Cross.runtimeconfig.json" "$a/Standalone.dll" rollback >raw/${a}rb.csv 2>logs/${a}rb || code=$?
+ echo $code >logs/${a}rb.exit
+done
+for k in self check edge rb;do cmp raw/U$k.csv raw/B$k.csv;done

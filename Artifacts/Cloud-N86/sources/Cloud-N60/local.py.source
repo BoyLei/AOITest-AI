@@ -1,0 +1,35 @@
+from pathlib import Path
+p=Path('../n58/Local.cs').read_text().replace('using WorldSpatial.V1.Membership.LayerRouter;', 'using WorldSpatial.V1.Membership.Delta;\nusing WorldSpatial.V1.Ports;\nusing System.Collections.Generic;')
+p=p.replace('BakedCell','CellKey').replace('new DynamicLayerRouter(w.Owner,new LayerPolicy(64,16,2))','new CellMembershipIndex(w.Owner)').replace('Array.ConvertAll(st.RegisteredCells,k=>new CellKey(k.X,k.Z))','st.RegisteredCells').replace('typeof(WorldSpatial.V1.Membership.LayerRouter.DynamicLayerRouter)','typeof(CellMembershipIndex)')
+p=p[:p.index('  var decisions=')]+"""
+  var decisions=new MembershipUpdate[N];
+  var set=new HashSet<CellKey>();
+  var add=new List<CellKey>();var rem=new List<CellKey>();
+  var prior=new HashSet<CellKey>[N];for(int i=0;i<N;i++){Check(from[i].Length==1 && to[i].Length==2);prior[i]=new HashSet<CellKey>(from[i]);}
+  const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
+  var collect=typeof(CellDeltaRules).GetMethod("TryCollectSet",flags).CreateDelegate<Collect>();
+  var diff=typeof(CellDeltaRules).GetMethod("Compute",flags).CreateDelegate<Diff>();
+  for(int k=-6;k<18;k++){
+   for(int i=0;i<N;i++)layer.SetMembership(handles[i],from[i]);
+   int g0=GC.CollectionCount(0);
+   long a=GC.GetAllocatedBytesForCurrentThread(),c=Cpu(),q=Stopwatch.GetTimestamp();
+   if(replay){
+    for(int i=0;i<N;i++){
+     bool ok=collect(to[i],set);
+     int shared=diff(prior[i],set,add,rem);
+     Check(ok && shared==1 && add.Count==1 && rem.Count==0);
+    }
+   }else for(int i=0;i<N;i++)decisions[i]=layer.SetMembership(handles[i],to[i]);
+   long y=Stopwatch.GetTimestamp()-q,cp=Cpu()-c,al2=GC.GetAllocatedBytesForCurrentThread()-a;
+   ulong h=1;
+   if(!replay)for(int i=0;i<N;i++){var z=decisions[i];Check(z.AddedCount==1 && z.RemovedCount==0 && z.Status==MembershipChangeStatus.Applied);h=unchecked(h*31+(ulong)z.Version);}
+   Console.WriteLine($"{k},{y*1000.0/Stopwatch.Frequency:R},{cp/1e6:R},{al2},{GC.CollectionCount(0)-g0},{h},{layer.Version},{layer.BucketCount}");
+  }
+ }
+ delegate bool Collect(ReadOnlySpan<CellKey> t,HashSet<CellKey> dst);
+ delegate int Diff(HashSet<CellKey> old,HashSet<CellKey> target,List<CellKey> add,List<CellKey> rem);
+ static bool replay;
+ static void Main(string[] args){replay=args.Length>0;Console.WriteLine("frame,ms,cpu,bytes,gc,digest,version,buckets");Run(0,2,17625);}
+}
+"""
+Path('Local.cs').write_text(p)

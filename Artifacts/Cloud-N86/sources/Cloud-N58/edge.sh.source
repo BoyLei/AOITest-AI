@@ -1,0 +1,5 @@
+source config
+csc -r:U/WorldSpatial.A07.dll -out:Edge.dll Edge.cs
+for a in U B;do cp Edge.dll "$a/";run ${a}edge Edge;done
+cmp raw/Uedge.csv raw/Bedge.csv
+python3 -B -c "from verify import pair; pair('Uedge','Bedge')"

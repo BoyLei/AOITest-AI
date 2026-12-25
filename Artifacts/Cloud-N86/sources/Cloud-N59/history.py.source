@@ -1,0 +1,11 @@
+import csv,statistics as s,math
+from pathlib import Path
+for k in ['local','cross']:
+ def load(p):
+  with open(str(p)+'.csv') as fd:r=list(csv.DictReader(fd))
+  return [float(f['ms']) for f in r[5:]] if k=='local' else [1000*int(f['total'])/int(f['hz']) for f in r[3:]]
+ for j in ['1','2','3']:
+  x,y=[load(Path('raw')/(a+k.title()) if j=='3' else Path('../n58/raw')/(a+('x' if k=='cross' else '')+j)) for a in 'UB']
+  def ts(t):
+   return [round(z,4) for z in [s.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)]]
+  print(k,j,ts(x),ts(y),'paired median B-U',round(s.median(b-u for u,b in zip(x,y)),4))

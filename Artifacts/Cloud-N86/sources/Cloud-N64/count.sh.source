@@ -1,0 +1,6 @@
+source config
+python3 count.py
+build D
+csc -r:D/WorldSpatial.A06.dll -out:D/Count.dll Count.cs
+run Dcount Count 1
+grep '^count,' logs/Dcount

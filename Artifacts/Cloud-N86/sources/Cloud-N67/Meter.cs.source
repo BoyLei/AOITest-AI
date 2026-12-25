@@ -1,0 +1,46 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
+using H=WorldSpatial.V1.Contracts.EntityHandle;
+using K=WorldSpatial.V1.Ports.CellKey;
+public class Meter<T>:IEqualityComparer<T> where T:struct,IEquatable<T>{
+ public string name;public Meter(string s){name=s;}
+ List<T> hash=new();List<(T,T)> eq=new();
+ public int GetHashCode(T key){if(Meter.on)hash.Add(key);return key.GetHashCode();}
+ public bool Equals(T x,T y){if(Meter.on)eq.Add((x,y));return x.Equals(y);}
+ public int Batch()=>Calc(ha,ea);
+ T[] ha=Array.Empty<T>();(T,T)[] ea=Array.Empty<(T,T)>();
+ public void Log(){
+ var h=ha=hash.ToArray();var e=ea=eq.ToArray();
+ var distinct=new HashSet<T>(h);var hc=new HashSet<int>();foreach(var k in distinct)hc.Add(k.GetHashCode());
+ long bad=0;foreach(var p in e)if(!p.Item1.Equals(p.Item2))bad++;
+ Console.WriteLine($"count,{name},{h.Length},{e.Length},{bad},{distinct.Count},{hc.Count}");
+ if(h.Length==0)return;
+ for(int i=-3;i<9;i++){
+ long a=GC.GetAllocatedBytesForCurrentThread(),c=Meter.Cpu(),t=Stopwatch.GetTimestamp();
+ int v=Calc(h,e);
+ long wall=Stopwatch.GetTimestamp()-t,cost=Meter.Cpu()-c,b=GC.GetAllocatedBytesForCurrentThread()-a;
+ Console.WriteLine($"cpu,{name},{i},{wall},{cost},{b},{v}");}
+ }
+ [MethodImpl(MethodImplOptions.NoInlining)] static int Calc(T[] h,(T,T)[] e){
+ int v=0;for(int r=0;r<16;r++){foreach(ref readonly T x in h.AsSpan())v+=x.GetHashCode();foreach(ref readonly var p in e.AsSpan())if(p.Item1.Equals(p.Item2))v++;}return v;
+ }
+}
+public static class Meter{
+ public static Meter<K> rev=new("reverse"),fw=new("forward"),tmp=new("scratch"),grid=new("A08grid");
+ public static Meter<H> mb=new("memberships"),bucket=new("bucket"),regions=new("regions"),undo=new("undo");
+ public static bool on;
+ [DllImport("libc")] static extern int clock_gettime(int id,out TS t);
+ struct TS {public long sec,nano;}
+ public static long Cpu(){if(clock_gettime(3,out var t)!=0)throw new Exception();return t.sec*1000000000+t.nano;}
+ public static void Log(){rev.Log();fw.Log();tmp.Log();grid.Log();mb.Log();bucket.Log();regions.Log();undo.Log();
+ for(int i=-3;i<9;i++){
+ long b=GC.GetAllocatedBytesForCurrentThread(),c=Cpu(),w=Stopwatch.GetTimestamp();
+ int sum=rev.Batch()+fw.Batch()+tmp.Batch()+grid.Batch()+mb.Batch()+bucket.Batch()+regions.Batch()+undo.Batch();
+ long wall=Stopwatch.GetTimestamp()-w,cost=Cpu()-c,bytes=GC.GetAllocatedBytesForCurrentThread()-b;
+ Console.WriteLine($"cpu,all,{i},{wall},{cost},{bytes},{sum}");
+ }
+ }
+}

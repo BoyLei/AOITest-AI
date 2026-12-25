@@ -1,0 +1,6 @@
+set -eu
+bash diag.sh
+for x in mix cross same;do
+ LOAD=$x dotnet driver/bin/Release/net10.0/Driver.dll D 8 >logs/$x.csv 2>logs/$x.err &
+ pid=$!;echo "$x $pid";wait $pid
+done

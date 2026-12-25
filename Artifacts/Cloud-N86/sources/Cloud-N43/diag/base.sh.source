@@ -1,0 +1,7 @@
+source ./env
+python3 driver.py
+build frames fresh
+cp -rT ../../n40/Fix/frames U
+cp frames/bin/Release/net10.0/Frames.{dll,pdb} U/
+(cd U;sha256sum *.dll)>logs/U.sha
+(cd ../../n40/Fix/frames;sha256sum *.dll)>logs/Fix.sha

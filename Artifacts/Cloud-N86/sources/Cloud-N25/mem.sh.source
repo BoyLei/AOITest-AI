@@ -1,0 +1,10 @@
+set -eu
+ulimit -c 0
+dotnet build memory -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/mem.build
+for v in U B;do cp memory/bin/Release/net10.0/Mem.* "$v/";done
+mkdir -p mem
+for config in U-1024 B-1024 B-17689 U-17689;do
+ arm=${config%-*};chunk=${config#*-}
+ dotnet "$arm/Mem.dll" $chunk 3 >mem/$config.csv 2>mem/$config.err &
+ pid=$!;echo "$config $pid";wait $pid;echo "$config exit 0"
+done

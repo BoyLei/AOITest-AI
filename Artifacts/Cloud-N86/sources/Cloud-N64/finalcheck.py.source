@@ -1,0 +1,14 @@
+from bind import *
+d=load('Dcount')
+assert {k:v for k,v in d.items() if k not in ('Count','WorldSpatial.A06')}=={k:v for k,v in load('Bw1').items() if k not in ('Cross71','WorldSpatial.A06')}
+assert [r['changes'] for r in rows('Dcount')]==['266'] and [r['batches'] for r in rows('Dcount')]==['3']
+print([r for r in csv.reader(open('logs/Dcount')) if r[0]=='count'])
+assert set(tuple(r[1:]) for r in csv.reader(open('logs/Dcount')) if r[0]=='count')=={('Coarse','11750','5875'),('Fine','11750','5875')}
+prev=''
+for k in 'Uw1 Bw1 Bw2 Uw2 Ux1 Bx1 Bx2 Ux2 Us1 Bs1 Bs2 Us2 Uobs Bobs Brev Urev'.split():
+ r=list(csv.reader(open('logs/'+k)))
+ beg=next(i for i in r if i[0]=='start')
+ end=next(i for i in r if i[0]=='end')
+ assert prev<=beg[-1]<end[-1] and beg[1]==end[1] and int(P('logs/'+k+'.exit').read_text())==0
+ print(k,beg[1],beg[-1],end[-1])
+ prev=end[-1]

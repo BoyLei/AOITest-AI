@@ -1,0 +1,79 @@
+--- ../n28/src/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs	2026-12-25 04:59:58.000000000 +0000
++++ bridge/MovementInputStore.cs	2026-12-25 07:25:20.660446255 +0000
+@@ -40,6 +40,29 @@
+         private readonly Dictionary<EntityHandle, BackupEntry> backup;
+         private readonly Dictionary<EntityHandle, int> pendingIndex;
+         private readonly List<PendingMaintenance> pending;
++        // Local prototype. Only allowed after all keys, positions, and write counts have been admitted.
++        private bool purePosition;
++        private EntityHandle[]? testOrder;
++        internal void ArmFixture(EntityHandle[] knownPositions) => testOrder = knownPositions;
++        internal void BeginPure()
++        {
++            BeginSnapshotTransaction();
++            purePosition = true;
++        }
++        internal void PublishPure(EntityHandle[] order, int count)
++        {
++            if (!purePosition || snapshotPhase != SnapshotPhase.Preparing || pending.Count != 0 || backup.Count != 0)
++                throw new InvalidOperationException();
++            // No callbacks or external readers during this final handoff.
++            for (int i = 0; i < count; i++)
++            {
++                EntityHandle handle = order[i];
++                publishedStates[handle] = stagedStates[handle];
++            }
++            snapshotPhase = SnapshotPhase.None;
++            purePosition = false;
++        }
++
+         private bool transactionMode;
+         private SnapshotPhase snapshotPhase;
+         private bool mayHaveAdditions;
+@@ -91,6 +114,7 @@
+             }
+ 
+             snapshotPhase = SnapshotPhase.Preparing;
++            purePosition = testOrder != null;
+         }
+ 
+         /// <summary>仅安装已经局部提交的写集。直到 Complete，原公开快照仍由首写日志提供。</summary>
+@@ -101,6 +125,12 @@
+                 throw new InvalidOperationException("Snapshot transaction is not ready to install.");
+             }
+ 
++            if (purePosition)
++            {
++                if (backup.Count != 0 || mayHaveAdditions) throw new InvalidOperationException();
++                snapshotPhase = SnapshotPhase.Installed;
++                return;
++            }
+             if (mayHaveAdditions)
+             {
+                 int additions = 0;
+@@ -156,6 +186,13 @@
+                 throw new InvalidOperationException("Snapshot transaction was not installed.");
+             }
+ 
++            if(purePosition)
++            {
++                snapshotPhase = SnapshotPhase.Preparing;
++                PublishPure(testOrder!, testOrder!.Length);
++                testOrder = null;
++                return;
++            }
+             ClearBatch();
+             snapshotPhase = SnapshotPhase.None;
+         }
+@@ -520,7 +557,10 @@
+                 {
+                     return WriteStatus.InvalidInput;
+                 }
+-                Touch(handle, in previous);
++                if (purePosition)
++                    EnsureSnapshotWritable();
++                else
++                    Touch(handle, in previous);
+                 state = previous with
+                 {
+                     Position = position,

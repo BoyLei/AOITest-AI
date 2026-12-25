@@ -1,0 +1,7 @@
+set -eu
+ulimit -c 0
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Cap.dll "${refs[@]}" Cap.cs
+mkdir -p Ret;cp ../n49/B/frames/WorldSpatial*.dll Cap.dll Ret/
+for r in 1 2;do DOTNET_STARTUP_HOOKS="$PWD/Hook.dll" dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json Ret/Cap.dll >logs/cap$r 2>logs/cap$r.paths;done

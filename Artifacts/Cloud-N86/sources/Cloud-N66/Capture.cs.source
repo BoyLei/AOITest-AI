@@ -1,0 +1,80 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Benchmarks.Cloud;
+class Capture {
+ const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ static object Get(object x,string f)=>x.GetType().GetField(f,flags).GetValue(x);
+ static StreamWriter writer;
+ static int phase;
+ static object[] idx;
+ static Dictionary<CellKey,HashSet<EntityHandle>> Table(int i)=>(Dictionary<CellKey,HashSet<EntityHandle>>)Get(idx[i],"buckets");
+ public static void Start(PublicAoiWorld w,string scene){
+ var host=Get(w,"host");
+ idx=new[]{Get(host,"membership"),Get(Get(host,"layerRouter"),"membership")};
+ if(idx[0]==idx[1])throw new Exception();
+ writer=new StreamWriter("raw/"+scene+".events");
+ phase=0;
+ for(int i=0;i<2;i++){
+ int j=i;var map=Table(j);
+ Func<CellKey,EntityHandle,bool> hook=(k,h)=>{
+ bool remove=map.TryGetValue(k,out var set)&&set.Contains(h);
+ writer.WriteLine($"{phase},{j},{(remove?-1:1)},{(int)k.Layer},{k.X},{k.Z},{h.Owner.WorldId},{h.Owner.SessionId},{h.Slot},{h.Generation}");
+ return false;};
+ idx[i].GetType().GetProperty("BeforeBucketWrite",flags).SetValue(idx[i],hook);
+ }
+ }
+ public static void Visits(string where){for(int i=0;i<2;i++){var m=(CellMembershipIndex)idx[i];Console.Error.WriteLine($"visits,{where},{i},{m.BucketVisits},{m.BucketAdds},{m.BucketRemoves},{m.BucketCount}");}}
+ public static void Mid(){Visits("before");Snapshot(0);phase=1;}
+ public static void Finish(){Visits("verified");Snapshot(1);foreach(var x in idx)x.GetType().GetProperty("BeforeBucketWrite",flags).SetValue(x,null);writer.Dispose();}
+ static void Snapshot(int step){
+ for(int i=0;i<2;i++){
+ var map=Table(i);
+ if(map.Count==0)throw new Exception("empty map");
+ var hist=new SortedDictionary<int,int>();
+ foreach(var kv in map){
+ int n=kv.Value.Count;hist[n]=hist.GetValueOrDefault(n)+1;
+ foreach(var h in kv.Value){var k=kv.Key;writer.WriteLine($"{step+2},{i},0,{(int)k.Layer},{k.X},{k.Z},{h.Owner.WorldId},{h.Owner.SessionId},{h.Slot},{h.Generation}");}
+ }
+ Console.Error.WriteLine($"hist,{step},{i},"+string.Join(";",hist));
+ }}
+ static void Main(){
+ var spec=BenchmarkFixtureCatalog.Get("p01-move100-obs3-dense-dispersed");
+ var fixture=BenchmarkFixture.Build(spec);
+ using(var w=new PublicAoiWorld(new WorldSession(6501,1),DeadlineProviderKind.FishMMO,BenchmarkHostProfile.CreateOptions(spec))){
+ var h=new EntityHandle[fixture.TotalLogicalEntities];var o=new ObserverHandle[fixture.InitialViews.Length];
+ Start(w,"A22");
+ foreach(var p in fixture.Frames){
+ foreach(var op in p.Operations){
+ int i=op.Index;
+ switch(op.Kind){
+ case ScriptOpKind.CreateEntity:if((h[i]=w.Create(op.EntityId,op.Position,op.Shape))==default)throw new Exception();break;
+ case ScriptOpKind.RegisterObserver:if((o[i]=w.RegisterObserver(fixture.InitialViews[i]))==default)throw new Exception();break;
+ case ScriptOpKind.UpdateObserver:Need(w.UpdateObserver(o[i],fixture.UpdatedViews[i]));break;
+ case ScriptOpKind.SetPosition:Need(w.SetPosition(h[i],op.Position));break;
+ case ScriptOpKind.SetMotion:Need(w.SetMotion(h[i],op.Plan));break;
+ case ScriptOpKind.RemoveEntity:Need(w.Remove(h[i]));break;
+ default:throw new Exception();}}
+ var status=w.Tick(p.Tick);if(status!=TickStatus.Published&&status!=TickStatus.Unchanged)throw new Exception(status.ToString());
+ if(p.FrameIndex==0)Mid();
+ }
+ Finish();}
+ foreach(int group in new[]{2,64}){
+ using var w=new PublicAoiWorld(new WorldSession(6502+group,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=18000,CellWidth=8,PredictionEnabled=true});
+ Start(w,"Control"+group);
+ var h=new EntityHandle[17625];var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ Position Pos(int i,bool end)=>new Position(i/group%125*32+4+(end?8:0),0,i/group/125*32+4);
+ for(int i=0;i<h.Length;i++)if((h[i]=w.Create(i+1,Pos(i,false),box))==default)throw new Exception();
+ if(w.Tick(0)!=TickStatus.Published)throw new Exception();Mid();
+ for(int i=0;i<h.Length;i++)Need(w.SetPosition(h[i],Pos(i,true)));
+ if(w.Tick(160)!=TickStatus.Published)throw new Exception();Finish();}
+ }
+ static void Need(WriteStatus s){if(s!=WriteStatus.Queued)throw new Exception(s.ToString());}
+}

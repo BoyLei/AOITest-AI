@@ -1,0 +1,56 @@
+import csv,statistics as st,hashlib
+from pathlib import Path
+D={}
+def digest(file):return hashlib.sha256(Path(file).read_bytes()).hexdigest().upper()
+for order in ['AB','BA']:
+ base='count/' if order=='count/' else ''
+ pre=base+'raw/B'+('AB' if base else order)
+ log=Path(pre+'.log').read_text().splitlines()
+ print(log[0],log[-1])
+ assert sum(x.startswith('pass arm=') for x in log)==6
+ for mode in ['normal','off','renew']:
+  ids={}
+  for a in 'UB':
+   dll=[x.split(',') for x in log if x.startswith(f'DLL,{a},{mode},')]
+   assert len(dll)==21
+   for _,_,_,mid,sha,file in dll:
+    p=Path(file);assert p.parent==Path(base+a+'/frames').resolve() and digest(p)==sha
+    if p.stem in ('WorldSpatial.A10','WorldSpatial.A24') or base and p.stem=='WorldSpatial.A03':
+     assert f'TYPE,{a},{mode},{file},{sha}' in log
+     ids.setdefault(p.stem,set()).add((mid,sha))
+     if mode=='normal':print(a,mid,sha)
+    if not base or p.stem!='WorldSpatial.A03': assert digest(Path(a+'/frames')/p.name)==sha
+  for n in ['WorldSpatial.A10']:
+   assert len(set(x[0] for x in ids[n]))==len(set(x[1] for x in ids[n]))==2
+ if base:
+  counts=[x.split(',') for x in log if x.startswith('READ,')];assert len(counts)==12
+  for _,a,m,t,n,r,p in counts:assert int(r)==int(n)*(1+(a=='U')+(m=='renew')) and int(p)==int(n)
+ for row in list(csv.reader(open(pre+'.csv')))[1:]:
+  a,m,r,k=row[:4];D.setdefault((order,'expire' if m=='normal' and k=='0' else m,int(r),k),{})[a]=row
+for d in D.values():assert d['U'][1:6]+d['U'][13:]==d['B'][1:6]+d['B'][13:]
+print('pairs',len(D))
+def stat(x):return [round(v,4) for v in (st.mean(x),sorted(x)[(95*len(x)-1)//100],max(x))]
+for m in ['expire','normal','off','renew']:
+ keys=[k for k in D if k[1]==m and k[2]>=0 and k[0]!='count/']
+ delta={k:float(D[k]['B'][6])-float(D[k]['U'][6]) for k in keys}
+ print(m,len(keys),'wins',sum(v<0 for v in delta.values()),'mean diff AB BA',*[st.mean(v for k,v in delta.items() if k[0]==o) for o in ['AB','BA']])
+ for a in 'UB':
+  def get(i):return [float(D[k][a][i]) for k in keys]
+  peak=keys[get(6).index(max(get(6)))]
+  print(a,stat(get(6)),stat(get(7)),st.mean(get(8)),sum(get(9)),peak,D[peak][a][9])
+for a in 'UB':
+ t=[]
+ for file in Path('logs').glob(a+'*.paths'):
+  found=0
+  for l in file.read_text().splitlines():
+   if l.startswith('load,Default,WorldSpatial.'):
+    _,_,name,mid,h,p=l.split(',')
+    assert Path(p).parent==Path(a+'/frames').resolve() and digest(p)==h
+    found+=name=='WorldSpatial.A10'
+  assert found==1
+ for i in [1,2]:
+  data=list(csv.reader(open(f'logs/{a}{i}.point')))
+  assert len(data)==36 and all(int(x[1])==17625 for x in data)
+  v=[float(x[2]) for x in data if int(x[0])>=0]
+  print(a,i,stat(v));t+=v
+ print('point',a,len(t),stat(t))

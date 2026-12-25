@@ -1,0 +1,4 @@
+set -eu
+c=src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud
+dotnet build harness -c Release -p:Optimize=true -p:Dir=$PWD/U --configfile $c/NuGet.Config -o $PWD/test >logs/harness
+cp test/Hot.* U/

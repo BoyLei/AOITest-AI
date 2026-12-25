@@ -1,0 +1,15 @@
+from localstats import *
+for a in 'UB':
+ r=[f for j in '12' for f in rows(a+j)[6:]]
+ print(a,'local total',metric([float(f['ms']) for f in r]),metric([float(f['cpu']) for f in r]))
+for s in ['1','2','x1','x2']:
+ r=rows('U'+s);t=rows('B'+s)
+ v=[float(b['ms'])-float(u['ms']) if 'ms' in b else (int(b['total'])-int(u['total']))/1e6 for u,b in list(zip(r,t))[3 if 'x' in s else 6:]]
+ print(s,'delta',metric(v),'wins',sum(d<0 for d in v),len(v))
+import json
+for a in 'UB':
+ r=[json.loads(l) for l in open('raw/'+a+'obs/round-0-F1/trace.jsonl')]
+ for name in ['Normal','Due']:
+  t=[f for f in r if f['segment']==name]
+  print(a,name,metric([f['durationTicks']/1e6 for f in t]),st.mean(f['allocatedBytes'] for f in t))
+ print(a,'notify',sum(f['callbackChanges'] for f in r))

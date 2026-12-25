@@ -1,0 +1,7 @@
+set -eu
+d=src/Experiments/AOI/WorldSpatialV1
+for name in DynamicBackend/FatRegion Prediction/Safety Integration/PublicFacade;do
+ p=$d/$name
+ dotnet build "$p" -m:1 -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >>logs/$1.build || { tail -8 logs/$1.build;exit 1; }
+ for n in 08 10 24;do if [ -e "$p/WorldSpatial.A$n.csproj" ];then cp "$p/bin/Release/net10.0/WorldSpatial.A$n.dll" $1/frames/;fi;done
+done

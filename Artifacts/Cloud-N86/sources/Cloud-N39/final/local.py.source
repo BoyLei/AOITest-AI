@@ -1,0 +1,19 @@
+import csv,statistics as s,math
+def read(q):
+ return list(csv.DictReader(open(q+'.csv')))
+def fmt(xs):
+ return '/'.join('%.4f'%x for x in (s.mean(xs),s.median(xs),sorted(xs)[math.ceil(.95*len(xs))-1],max(xs)))
+for mode in ['2204','17625']:
+ metrics=[]
+ loc=mode.isdecimal()
+ for arm in ['Base','Thin']:
+  a=[r for j in ['1','2'] for r in read(arm+j+('.local' if loc else '')) if r['case' if loc else 'mode']==mode and int(r['rep' if loc else 'round'])>=0]
+  if loc:
+   wall=[sum(int(r[k]) for k in ('first_ns','advance_ns','second_ns'))/1e6 for r in a]
+   print(mode,arm,len(a),fmt(wall),'collect',fmt([int(r['second_ns'])/1e6 for r in a]))
+  else:
+   wall=[float(r['ms']) for r in a]
+   print(mode,arm,len(a),fmt(wall),'cpu',fmt([float(r['cpu_ms']) for r in a]),'bytes',round(s.mean(int(r['bytes']) for r in a)),'gc',sum(int(r['g0']) for r in a),'max',max(a,key=lambda r:float(r['ms']))['arm'])
+  metrics.append(wall)
+ x,y=metrics
+ print('wins',sum(b<a for a,b in zip(x,y)),'per order mean delta',[round(s.mean(b-a for a,b in list(zip(x,y))[i:i+len(x)//2]),4) for i in (0,len(x)//2)])

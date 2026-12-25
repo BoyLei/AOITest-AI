@@ -1,0 +1,35 @@
+from pathlib import Path as P
+p=P('src/F');p.mkdir(exist_ok=True)
+for n in ['06','07','08']:
+ r=P('src/D/'+n+'.rsp').read_text()
+ for f in r.splitlines():
+  if f.startswith('src/D/'):
+   s=P(f).read_text()
+   if 'CellMembershipIndex.cs' in f:
+    for i in range(57,63):s=s.replace(f'Clock61.At({i});',f'Clock61.At({i}+Clock61.shift);')
+    s=s.replace('Clock61.At(60+Clock61.shift);','Clock61.At(75);Clock61.Check(entity,targetCells,scratchAdded,scratchRemoved);Clock61.At(60+Clock61.shift);')
+   else:
+    for i,d in [(47,0),(55,12)]:s=s.replace(f'Clock61.At({i});',f'Clock61.At({i});Clock61.shift={d};')
+   (p/P(f).name).write_text(s)
+ (p/(n+'.rsp')).write_text(r.replace('src/D/','src/F/').replace('MeterLib.cs','MeterSplit.cs'))
+s=P('MeterLib.cs').read_text().replace('using System;', '''using System;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using System.Collections.Generic;''')
+s=s.replace(' static int cur;', ''' static int cur;
+ public static int shift;
+ static int seen,paired,mismatch,diffLayer,two,plus;
+ static EntityHandle h;
+ static CellKey[] oldT=new CellKey[256],oldA=new CellKey[256],oldR=new CellKey[256];
+ static int nt,na,nr;
+ static bool Eq(ReadOnlySpan<CellKey> a,CellKey[] b,int n){
+ if(a.Length!=n)return false;
+ for(int i=0;i<n;i++){if(a[i].X!=b[i].X||a[i].Z!=b[i].Z)return false;if(a[i].Layer!=b[i].Layer)diffLayer++;}
+ return true;}
+ public static void Check(EntityHandle e,ReadOnlySpan<CellKey> t,List<CellKey> a,List<CellKey> r){
+ if(!active)return;
+ if(shift==0){seen++;h=e;nt=t.Length;na=a.Count;nr=r.Count;t.CopyTo(oldT);a.CopyTo(oldA);r.CopyTo(oldR);}
+ else{paired++;if(t.Length==2)two++;if(a.Count==1&&r.Count==0)plus++;
+ if(seen!=paired||h!=e||!Eq(t,oldT,nt)||!Eq(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(a),oldA,na)||!Eq(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(r),oldR,nr))mismatch++;}}
+''').replace('Array.Clear(time);','seen=paired=mismatch=diffLayer=two=plus=0;Array.Clear(time);').replace('Dump(int round){','Dump(int round){Console.Error.WriteLine($"EQ,{round},{seen},{paired},{mismatch},{diffLayer},{two},{plus}");')
+P('MeterSplit.cs').write_text(s)

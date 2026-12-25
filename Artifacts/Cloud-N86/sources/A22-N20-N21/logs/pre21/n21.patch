@@ -1,0 +1,95 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index 601c9d7..1bd5ccd 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -464,6 +464,36 @@ public sealed class FatRegionBackend
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+         RememberRegion(entity, region);
++        return ApplyRememberedActual(entity, pose, shape, nowTick, region);
++    }
++
++    /// <summary>作废后立即按实值复查。无中间回调时沿用同一条登记与首次写入前的撤销记录。</summary>
++    internal FatRegionResult InvalidateAndApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)
++    {
++#if C2_ATOMIC_TEST
++        bool hasCallback = regionTransactionActive && AfterRegionWrite != null;
++#endif
++        FatRegionResult invalidated = InvalidateMotionCore(entity, nowTick, out EntityRegion? region);
++        if (invalidated.Outcome != FatRegionOutcome.MotionInvalidated || region is null)
++        {
++            return invalidated;
++        }
++#if C2_ATOMIC_TEST
++        if (hasCallback)
++        {
++            return ApplyActual(entity, pose, shape, nowTick);
++        }
++#endif
++        if (!IsValidActualInput(entity, pose, shape))
++        {
++            return Failure(entity, FatRegionOutcome.InvalidInput);
++        }
++        return ApplyRememberedActual(entity, pose, shape, nowTick, region);
++    }
++
++    /// <summary>输入已验证且已记入撤销记录，按实际姿态更新登记。</summary>
++    private FatRegionResult ApplyRememberedActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick, EntityRegion region)
++    {
+         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+         bool geometryChanged = pose.Orientation != region.LastPose.Orientation
+             || pose.ShapeVersion != region.LastPose.ShapeVersion
+@@ -554,6 +584,13 @@ public sealed class FatRegionBackend
+     /// <summary>主动作废当前运动证据与预约修订；A/G 不变，旧票据立即失效且要求立即以实际值复查。</summary>
+     public FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick)
+     {
++        return InvalidateMotionCore(entity, nowTick, out _);
++    }
++
++    /// <summary>保留作废时的登记供紧邻的实值复查使用。</summary>
++    private FatRegionResult InvalidateMotionCore(EntityHandle entity, long nowTick, out EntityRegion? region)
++    {
++        region = null;
+         if (!IsOwned(entity))
+         {
+             return Failure(entity, FatRegionOutcome.InvalidHandle);
+@@ -562,7 +599,7 @@ public sealed class FatRegionBackend
+         {
+             return Failure(entity, FatRegionOutcome.InvalidInput);
+         }
+-        if (!regions.TryGetValue(entity, out EntityRegion? region))
++        if (!regions.TryGetValue(entity, out region))
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+diff --git a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+index e7119c4..04287e9 100644
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -914,23 +914,15 @@ public sealed class SafetyWindowBook
+         {
+             RemoveCertificate(entity);
+         }
+-        if (!keepMotion)
+-        {
+-            FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+-            if (IsBackendFailure(invalidated.Outcome))
+-            {
+-                RejectedSampleCount++;
+-                return SampleResult(SafetySampleStatus.RecheckRejected);
+-            }
+-        }
+-
+         RealPose proposed = new RealPose(
+             entity,
+             position,
+             snapshot.Orientation,
+             snapshot.PoseVersion + acceptedWriteCount,
+             snapshot.ShapeVersion);
+-        FatRegionResult checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
++        FatRegionResult checkedActual = keepMotion
++            ? backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick)
++            : backend.InvalidateAndApplyActual(entity, proposed, snapshot.Shape, nowTick);
+         if (IsBackendFailure(checkedActual.Outcome))
+         {
+             RejectedSampleCount++;

@@ -1,0 +1,7 @@
+source ./env
+ulimit -c 0
+build edge edge
+mkdir -p boundary
+for v in U D;do cp -rT $v boundary/$v;cp edge/bin/Release/net10.0/Pair.dll boundary/$v/;done
+cd boundary
+LOAD=near dotnet ../driver/bin/Release/net10.0/Driver.dll UD 1 >../logs/edge.out 2>../logs/edge.err

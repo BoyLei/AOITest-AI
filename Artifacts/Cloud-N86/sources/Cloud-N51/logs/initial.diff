@@ -1,0 +1,38 @@
+--- ../n44/src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 09:02:16.094065530 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 09:47:03.853091449 +0000
+@@ -231,6 +231,19 @@
+             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+         }
+ 
++        return IssueFromActual(entity, nowTick, in snapshot);
++    }
++
++    // Only for the direct host's single due item, before any external callback.
++    internal SafetyIssueResult IssueRecheckedDue(EntityHandle entity, long nowTick, in EntitySnapshot snapshot)
++    {
++        if (!DirectHost || !IsOwned(entity) || nowTick < 0)
++            return IssueCertificate(entity, nowTick);
++        return IssueFromActual(entity, nowTick, in snapshot);
++    }
++
++    private SafetyIssueResult IssueFromActual(EntityHandle entity, long nowTick, in EntitySnapshot snapshot)
++    {
+         RemoveCertificate(entity);
+         RemoveCertificatesForSlot(entity.Slot, entity);
+         if (movement.TryGetPending(entity, out _))
+--- ../n44/src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs	2026-12-25 08:58:31.411238840 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs	2026-12-25 09:47:03.868721742 +0000
+@@ -925,7 +925,13 @@
+                 return false;
+             }
+             InvalidateExplicitCoverage(due.Entity);
++#if C2_ATOMIC_TEST
+             SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
++#else
++            SafetyIssueResult issued = rechecked.Outcome == FatRegionOutcome.Rechecked
++                ? safety.IssueRecheckedDue(due.Entity, tick, in state)
++                : safety.IssueCertificate(due.Entity, tick);
++#endif
+             if (!FinishDueAppointment(due.Entity, issued))
+             {
+                 return false;

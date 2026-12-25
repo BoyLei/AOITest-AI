@@ -1,0 +1,14 @@
+import csv,statistics as s
+data=list(csv.DictReader(open('stages.csv')))
+for mode in ('sync','spread'):
+ for kind in ('U','D'):
+  for arm in ('Base','Thin'):
+   rows=[r for r in data if r['run'][0]==kind and r['mode']==mode and r['arm']==arm]
+   print(mode,kind,arm,'including warm max',max(float(r['ms']) for r in rows))
+   steady=[r for r in rows if int(r['round'])>=0]
+   if kind=='D':
+    print('samples',sum(int(r['nSamples']) for r in steady),'sort',sum(int(r['sortCount']) for r in rows))
+for mode in ('sync','spread'):
+ a=[r for r in data if r['mode']==mode and r['arm']=='Base' and r['run'][0]=='U' and int(r['round'])>=0]
+ b=[r for r in data if r['mode']==mode and r['arm']=='Thin' and r['run'][0]=='U' and int(r['round'])>=0]
+ print(mode,'paired delta median',s.median(float(x['ms'])-float(y['ms']) for x,y in zip(b,a)))

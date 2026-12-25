@@ -1,0 +1,5 @@
+set -eu
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:binding/Layout.dll "${refs[@]}" Layout.cs
+dotnet exec --runtimeconfig ../n44/Thin/frames/Frames.runtimeconfig.json binding/Layout.dll >layout.log

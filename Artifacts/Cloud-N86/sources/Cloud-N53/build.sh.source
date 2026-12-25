@@ -1,0 +1,8 @@
+set -eu
+python3 patch.py
+p=Experiments/AOI/WorldSpatialV1/Prediction/Safety
+diff -u ../n44/src/$p/SafetyWindowBook.cs src/$p/SafetyWindowBook.cs >change.diff || test $? = 1
+dotnet build src/$p -m:1 -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >logs/build || { tail logs/build;exit 1; }
+cp src/$p/bin/Release/net10.0/WorldSpatial.A10.dll B/frames/
+python3 preload.py B
+for x in ind review;do (cd $x;bash run.sh >../logs/$x 2>&1);done

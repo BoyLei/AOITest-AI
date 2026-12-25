@@ -1,0 +1,19 @@
+from bench import *
+d=Path.cwd()
+old=R/'runs/round7/after'
+a=d/'A'
+a.mkdir()
+for f in old.iterdir():
+ if f.is_file() and f.name!='tree.tar' and not f.name.startswith(('formal','independent','raw','end','pid')): shutil.copy2(f,a)
+w=old/'src'/W
+b=w/C/'BenchmarkRunner/bin/Release/net10.0'
+assert source(a,w)==read(a/'binding.json')['source'] and hashes(b,b.glob('*.dll'))==(a/'dll.sha256').read_text()
+assert cmd(d,'sdk','dotnet','--info')==(old.parent/'sdk.log').read_text()
+write(d/'machine.json',machine())
+from concurrent.futures import ThreadPoolExecutor
+def make(item):
+ v,rev=item
+ prepare(d/v,rev)
+ for n in ('arms','fixtures','plan'):assert (a/(n+'.log')).read_bytes()==(d/v/(n+'.log')).read_bytes()
+with ThreadPoolExecutor(2) as pool:
+ list(pool.map(make,[('B','a3f5e545a37a9748fb70866005b1a8825a41a266'),('C','cdeecaf387831211eb7f43bfdf975bc613bbbe9c')]))

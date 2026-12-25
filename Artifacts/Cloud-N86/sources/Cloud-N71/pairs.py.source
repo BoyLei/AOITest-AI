@@ -1,0 +1,12 @@
+exec(open('analysis.py').read().split("for s in '03':")[0])
+for a in 'UB':
+ t=[int(r[1])/1e6 for k in '12' for r in csv.reader(open('raw/'+a+k+'.csv')) if int(r[0])>=0]
+ print(a,stats(t))
+for s in '03':
+ m=[list(map(int,r[1:])) for r in csv.reader(open('logs/D'+s)) if r[0]=='meter']
+ v=m[len(m)*2//5:]
+ e=[list(map(int,r[1:])) for r in csv.reader(open('logs/E'+s)) if r[0]=='issue'][len(m)*2//5:]
+ assert all(x[1]==x[2]==x[20]==x[21]==x[22]==x[25] and x[23]==x[24]==x[26]==x[27]==0 for x in v)
+ print(s,'mean', [round(st.mean(y)/1e6,3) for y in list(zip(*v))[3:19]])
+ print('peak D',[round(y/1e6,3) for y in max(v,key=lambda x:sum(x[3:10]))[3:19]])
+ print('mean pair/blank', [round(st.mean(y)/1e6,3) for y in list(zip(*e))[3:]])

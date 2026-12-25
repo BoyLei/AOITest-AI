@@ -1,0 +1,17 @@
+s=open('../n34/safe/Program.cs').read()
+s=s.replace('typeof(SafetyWindowBook).Assembly.GetType("WorldSpatial.V1.Prediction.Safety.Cost")','typeof(WorldSpatial.V1.DynamicBackend.FatRegion.FatRegionBackend).Assembly.GetType("WorldSpatial.V1.DynamicBackend.FatRegion.Split")')
+s=s[:s.index('double shift=')]+'''const int n=1152;
+double shift=.125;bool pose=false;
+var revisions=new long[n];var oldCells=new WorldSpatial.V1.Ports.CellKey[n][];
+var oldA=new WorldBounds[n];var tight=new WorldBounds[n];
+'''+s[s.index('using var w='):]
+s=s.replace('var shape=new ShapeConfig','var shape=mode=="multi"?new ShapeConfig(ShapeKind.Sphere,default,default,4.6,0):new ShapeConfig').replace('3.5+8*','(mode=="edge"?7.125:4)+8*').replace('new Position(.125,0,0)','new Position(0,0,.0625)')
+s=s.replace('x.Y,x.Z);','x.Y,cert.StartPosition.Z+cert.VelocityPerSecond.Z*.005);')
+s=s.replace(' targets[i]=p;', ''' targets[i]=p;oldCells[i]=x.RegisteredCells;oldA[i]=x.FatBounds;revisions[i]=x.ReservationRevision;
+ tight[i]=ShapeGeometry.ComputeBounds(shape,p,x.Orientation);
+ Must(Math.Abs(p.X-cert.StartPosition.X)==shift && x.RegisteredCells.Length==(mode=="multi"?9:1),"true error");''')
+s=s.replace('if(i==0&&j==0)','if(i==0&&j<2)').replace('{p.X-.5} {p.X+.5}','{tight[i].MinX} {tight[i].MaxX} {tight[i].MaxX+.25}')
+s=s.replace(' long b=GC',' Clock.snapshot(out Obs before);long b=GC').replace(' probe?.Invoke(null,new object[]{j});',' Clock.snapshot(out Obs after);Must(before.tid==after.tid,"thread");probe?.Invoke(null,new object[]{j});')
+s=s.replace('long hash=0;','long hash=0;int changed=0;').replace('x.RegisteredCells.Length==1&&','x.RegisteredCells.SequenceEqual(oldCells[i])&&x.TightBounds==tight[i]&&x.FatBounds.Contains(tight[i])&&x.ReservationRevision==revisions[i]+2&&x.ReservationDueTick==t&&').replace(' hash=unchecked',' if(oldA[i]!=x.FatBounds)changed++;\n hash=unchecked')
+s=s.replace('{ns},{hash}"','{ns},{hash},{changed},{before.Delta(after)}"')
+open('safe/Program.cs','w').write(s)

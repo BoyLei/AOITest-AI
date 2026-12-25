@@ -1,0 +1,18 @@
+from pathlib import Path as P
+import shutil
+# derive diagnostic-only files from previously instrumented baseline
+for x in ['06','08']:
+ shutil.copytree('D'+x,'E'+x,ignore=shutil.ignore_patterns('bin','obj'))
+ shutil.copytree('D'+x,'F'+x,ignore=shutil.ignore_patterns('bin','obj'))
+for k in 'EF':
+ shutil.copytree('D',k)
+ for x in ['06','08']:
+  p=P(k+x+'/WorldSpatial.A'+x+'.csproj')
+  p.write_text(p.read_text().replace('/n23/D/','/n23/'+k+'/'))
+def emit(src,out,marks):
+ a=P(src).read_text().splitlines(True)
+ for i,q in marks.items():a[i-1]=q+'\n'+a[i-1]
+ P(out).write_text(''.join(a))
+w='Experiments/AOI/WorldSpatialV1/'
+emit('src/'+w+'DynamicBackend/FatRegion/FatRegionBackend.cs','E08/FatRegionBackend.cs',{488:'N22.Start((int)shape.Kind,region.Cells.Count,geometryChanged,region.FatBounds.Contains(tightBounds));',827:'N22.width=maxX-minX+1;N22.depth=maxZ-minZ+1;',840:'N22.matched=sameRange?1:0;',490:'N22.Stop();',516:'N22.Stop();',520:'N22.inside=false;',519:'N22.inside=true;',862:'N22.m[8]++;',867:'N22.m[9]++;'})
+emit('b06/'+w+'Membership/Delta/CellMembershipIndex.cs','F06/CellMembershipIndex.cs',{201:'if(N22.inside)N22.m[0]++;',271:'if(N22.inside && hadMembership && ReferenceEquals(current,oldCells))N22.m[1]++;',380:'if(N22.inside)N22.m[2]++;',403:'if(N22.inside)N22.m[3]++;',424:'if(N22.inside)N22.m[4]++;',427:'if(N22.inside)N22.m[5]++;',461:'if(N22.inside)N22.m[6]++;',481:'if(N22.inside)N22.m[7]++;'})

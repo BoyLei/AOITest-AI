@@ -1,0 +1,11 @@
+using System;
+using System.Diagnostics;
+internal static class Meter{
+ public static long[] a=new long[27];
+ static long t,u;static int last;
+ static long Now()=>Stopwatch.GetTimestamp();
+ public static void Start(){Array.Clear(a);last=16;t=u=Now();}
+ public static void End(int n){long y=Now();a[n]=y-t;t=y;if(n==2)u=y;}
+ public static void Next(int n){long y=Now();a[last]+=y-u;u=y;last=n;if(n==7)a[17]++;if(n==8)a[18]++;if(n==9)a[19]++;}
+ public static void Log(long tick,int count,int done){if(count>0){a[15]=a[3];for(int i=7;i<=14;i++)a[15]-=a[i];Console.Error.WriteLine($"meter,{tick},{count},{done},"+string.Join(",",a));}}
+}

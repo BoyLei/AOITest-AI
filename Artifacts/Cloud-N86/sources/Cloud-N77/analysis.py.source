@@ -1,0 +1,64 @@
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+from collections import Counter
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==(P('../n75' if x[0]=='U' else '.') / ('.' if k=='Trace' else x[0]) / (k+'.dll')).resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def check(k):
+ d=load(k)
+ assert 'WorldSpatial.A10' in d
+ return d
+def trace(k):
+ d=check(k)
+ out={}
+ for p in sorted(P('raw/'+k).glob('*/receipt.json')):
+  r=json.loads(p.read_text())
+  assert r['status']=='Completed' and r['exitCode']==0 and r['seed']==20261224 and r['entityCount']==17689 and not r['localSmoke']
+  assert r['arm']=='F1' and r['predictionEnabled'] and not r['providerSwitched'] and r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9'
+  t=p.parent/'trace.jsonl';assert sha(t)==r['traceSha256']
+  for l in t.read_text().splitlines():
+   f=json.loads(l);assert not f['firstDifference']
+   ms=f.pop('durationTicks')*1000/r['stopwatchFrequency'];al=f.pop('allocatedBytes')
+   out[p.parent.name,f['tick']]=((r['fixtureHash'],r['scriptSha256'],f),ms,al)
+ return d,out
+def compare(a,b,diff):
+ da,x=trace(a);db,y=trace(b)
+ assert set(da)==set(db) and {i for i in da if da[i]!=db[i]}==set(diff)
+ assert x.keys()==y.keys() and all(x[k][0]==y[k][0] for k in x)
+ print(a,b,'equal',len(x))
+ for d in [x,y]:
+  for seg in ('Peak','Due','Normal'):
+   v=[q for k,q in d.items() if k[0].startswith('round') and q[0][2]['segment']==seg]
+   if v:print(seg,stats([q[1] for q in v]),max(q[2] for q in v))
+for s in '03':
+ compare('U'+s,'D'+s,['WorldSpatial.A05','WorldSpatial.A08','WorldSpatial.A10','WorldSpatial.A24'])
+ m=[list(map(int,r[1:])) for r in csv.reader(open('logs/D'+s)) if r[0]=='count']
+ assert len(m)==55
+ for a in 'UD':
+  d,x=trace(a+s)
+  print(a,s,'normal recheck',[(k,round(v[1],4),v[2]) for k,v in x.items() if k[1]==200 and k[0].startswith('round')])
+ for t in [140,160,180,200]:
+  r=[q for q in m if q[0]==t]
+  assert all(q[6:]==r[0][6:] for q in r)
+  print(t,'wall,cpu,jit,gc,B', [q[1:6] for q in r[2:]],'n',r[0][6:30])
+ for j,k in enumerate(['warmup-0','warmup-1','round-0','round-1','round-2']):
+  prior=None
+  for r in m[j*11:(j+1)*11]:
+   t=r[0];n=r[6:];f=x[k+'-F1',t][0][2]
+   if f['segment']=='Normal':
+    assert n[2]==n[10]+n[11] and n[10]==f['recheckSamplesDelta'] and n[10]*n[11]==0 and n[5]==0
+   if t==200:
+    assert n[2]==n[6]==n[8]==n[9]==n[10]==n[12]==17625 and n[7]==n[11]==n[13]==n[16]==n[22]==0
+    assert n[3]==prior['processedDueDelta'] and n[14]==n[19]==n[20]==n[3]+n[2]
+   prior=f
+ print('all Normal and t200 checks PASS',s)

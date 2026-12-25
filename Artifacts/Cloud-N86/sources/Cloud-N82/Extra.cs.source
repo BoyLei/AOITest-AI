@@ -1,0 +1,11 @@
+using System;
+using WorldSpatial.V1.Contracts;
+using System.IO;
+using System.Runtime.InteropServices;
+public static class Extra{
+ static EntityHandle[] pre=new EntityHandle[200000],adm=new EntityHandle[200000]; static int x,y;
+ public static void A(EntityHandle h){adm[x++]=h;}
+ public static void P(EntityHandle h){pre[y++]=h;}
+ public static void Open(long t){if(t is 40 or 120 or 200 && !File.Exists($"raw/{t}.adm")){using var f=File.Create($"raw/{t}.adm"); f.Write(MemoryMarshal.AsBytes(adm.AsSpan(0,x)));using var g=File.Create($"raw/{t}.pre");g.Write(MemoryMarshal.AsBytes(pre.AsSpan(0,y)));}x=y=0;}
+ public static void End(){x=y=0;}
+}

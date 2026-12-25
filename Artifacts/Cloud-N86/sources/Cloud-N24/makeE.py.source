@@ -1,0 +1,13 @@
+from pathlib import Path as P
+s=P('mk.py').read_text()
+s=s.replace("s=P('../n20/mk.py').read_text()",'''s=P('../n20/mk.py').read_text().replace("P('D')","P('E')").replace("P('D'+m)","P('E'+m)").replace("../mark.cs","../markE.cs")''')
+s=s.replace('s=s[:s.index', '''marks['FatRegionBackend.cs'][519]+='Rank.from08=true;'
+marks['FatRegionBackend.cs'][520]='Rank.from08=false;'+marks['FatRegionBackend.cs'][520]
+for k,q in marks['CellMembershipIndex.cs'].items():
+ for i in [7,8,9,10,19]:
+  q=q.replace('('+str(i)+');','(Rank.from08?'+str(i)+':'+str(i+13)+');')
+ marks['CellMembershipIndex.cs'][k]=q
+s=s[:s.index''')
+m=P('mark.cs').read_text().replace('[20','[33').replace('i<20','i<33').replace('static long[] calls','public static bool from08; static Rank(){for(int i=0;i<33;i++)seq[i]=(i*37)%251;}\n static long[] calls').replace('++seq[i]%127','++seq[i]%251').replace('long a=cpu(),b=cpu();','cpu(); long a=cpu(),b=cpu();')
+P('markE.cs').write_text(m)
+exec(s)

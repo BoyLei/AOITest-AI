@@ -1,0 +1,51 @@
+--- Frozen.cs	2026-12-25 15:05:38.595724242 +0000
++++ Trial.cs	2026-12-25 15:05:38.677506723 +0000
+@@ -634,7 +634,8 @@
+                     {
+                         SubscriptionCellSet cells = update.Cells!;
+                         Dictionary<CellKey, HashSet<EntityHandle>>? map = snapshots.TryGetValue(handle, out Dictionary<CellKey, HashSet<EntityHandle>>? foundMap) ? foundMap : null;
+-                        next = BuildMergedState(old, cells, map, net, version);
++                        next = BuildMergedState(old, cells, map, net, version,
++                            frozenSubscriptions && deferNotices && !scopeActive && net.Count == 0);
+                     }
+                     else
+                     {
+@@ -1020,7 +1021,7 @@
+     }
+ 
+     private static ObserverState BuildMergedState(ObserverState old, SubscriptionCellSet nextCells,
+-        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net, long version)
++        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net, long version, bool transfer)
+     {
+         ObserverState state = new ObserverState { Version = version };
+         foreach (CellKey cell in nextCells.VisibleCells)
+@@ -1029,7 +1030,7 @@
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.826", 1);
+ #endif
+             state.VisibleCells.Add(cell);
+-            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net));
++            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net, transfer));
+         }
+         foreach (CellKey cell in nextCells.PreloadOnlyCells)
+         {
+@@ -1037,16 +1038,18 @@
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.831", 1);
+ #endif
+             state.PreloadOnlyCells.Add(cell);
+-            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net));
++            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net, transfer));
+         }
+         return state;
+     }
+ 
+     private static HashSet<EntityHandle> TakeMergedCellMembers(ObserverState old, CellKey cell,
+-        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net)
++        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net, bool transfer)
+     {
+         if (old.CellMembers.TryGetValue(cell, out HashSet<EntityHandle>? existing))
+         {
++            // 封闭移镜且无成员变化时，旧态只读比较后退出，不向回滚快照或其他观察者共享桶。
++            if (transfer) return existing;
+             HashSet<EntityHandle> copy = new(existing);
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", copy.Count);

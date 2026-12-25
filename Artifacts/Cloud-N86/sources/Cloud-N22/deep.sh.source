@@ -1,0 +1,10 @@
+set -eu
+mkdir -p deep
+cp -r B E
+sed "s/258:21/258:21,200:26,375:27,396:28,419:29,421:'if(N22.inside)N22.count[31]++;',445:30/;s/534:'N22.T(16);N22.inside=false;'/534:'N22.T(16);N22.inside=false;',858:'N22.count[22]++;',863:'N22.count[23]++;',872:'N22.count[24]++;'/;s/exec(s)/exec(s.replace(\"P('D')\",\"P('E')\").replace(\"P('D'+m)\",\"P('E'+m)\"))/" mk.py >deep.py
+sed -e 's/mk.py/deep.py/' -e 's/D06 D08/E06 E08/' -e 's# D/# E/#' diag.sh >ed.sh
+bash ed.sh
+for x in cross mix;do
+ LOAD=$x dotnet driver/bin/Release/net10.0/Driver.dll E 28 >deep/$x.csv 2>deep/$x.err &
+ pid=$!;echo $pid;wait $pid
+done

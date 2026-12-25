@@ -1,0 +1,19 @@
+source ./env
+ulimit -c 0
+mkdir -p stable/logs frame/logs
+for arm in U B;do
+ cp -rT $arm stable/$arm
+ cp -rT $arm frame/$arm
+ cp cross/bin/Release/net10.0/Pair.dll frame/$arm/
+done
+for mode in coarse fine same;do
+ for order in UB BU;do
+ (cd stable; DOTNET_TieredCompilation=0 LOAD="$mode" dotnet ../driver/bin/Release/net10.0/Driver.dll "$order" 96 >logs/$mode$order.csv 2>logs/$mode$order.err)
+ echo "stable $mode $order ok"
+ done
+done
+(cd stable;python3 ../stats.py >summary.txt)
+for order in UB BU;do
+ (cd frame;LOAD=cross dotnet ../driver/bin/Release/net10.0/Driver.dll "$order" 32 >logs/cross$order.csv 2>logs/cross$order.err)
+ echo "frame $order ok"
+done

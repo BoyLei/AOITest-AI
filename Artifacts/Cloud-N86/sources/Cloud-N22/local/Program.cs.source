@@ -1,0 +1,32 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+public static class Slice {public static IEnumerable<string> Run(int rounds){
+var world=new WorldSession(23,1);
+var m=new CellMembershipIndex(world);
+var b=new FatRegionBackend(world,m,new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+var shape=new ShapeConfig(ShapeKind.Sphere,default,default,4.6,0);
+const int n=5875;
+var h=new EntityHandle[n];
+RealPose Pose(int i,int j)=>new RealPose(h[i],new Position(4.5+8*(i%133)+.001*(j%40),0,4.5+8*(i/133)),Rotation.Identity,j+1,1);
+for(int i=0;i<n;i++){
+ h[i]=new EntityHandle(world,i,1);
+ if(b.Register(h[i],Pose(i,0),shape,null,0).Outcome!=FatRegionOutcome.Registered)throw new Exception("reg");
+}
+for(int j=0;j<rounds;j++){
+long p=GC.GetTotalPauseDuration().Ticks,a=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+for(int i=0;i<n;i++){
+ if(b.InvalidateMotion(h[i],20*j+20).Outcome!=FatRegionOutcome.MotionInvalidated)throw new Exception("invalid");
+ var r=b.ApplyActual(h[i],Pose(i,j+1),shape,20*j+20);
+ if(r.Outcome!=FatRegionOutcome.Rechecked||r.AddedCells!=0||r.RemovedCells!=0)throw new Exception("recheck");
+}
+double elapsed=(Stopwatch.GetTimestamp()-t)/1e6;
+a=GC.GetAllocatedBytesForCurrentThread()-a;p=GC.GetTotalPauseDuration().Ticks-p;
+yield return $"{j},0,{elapsed},{elapsed},{a},{p},{b.RecheckCount},{m.Version},{j+1},{b.RebuildCount},0,0";
+}
+for(int i=0;i<n;i++)if(!b.TryGetSnapshot(h[i],out var snap)||snap.Pose!=Pose(i,rounds)||snap.RegisteredCells.Count!=9)throw new Exception("final");
+Console.Error.WriteLine("pass local");
+}}

@@ -1,0 +1,17 @@
+import statistics as s,csv
+for count in [2204,17625]:
+ for arm in 'UD':
+  rows=[{k:int(v) for k,v in r.items()} for n in '12' for r in csv.DictReader(open(arm+n+'.csv')) if int(r['case'])==count and int(r['rep'])>=0]
+  print(count,arm,len(rows),'gc',sum(r['gc'] for r in rows))
+  assert len(rows)==48 and all(r['first']==0 and r['second']==count for r in rows)
+  for k in list(rows[0])[5:]:
+   if k in ('gc','samples','sampled'):continue
+   sample=k in ('pop','deliver','free','empty','validate','book')
+   a=[r[k]/((r['sampled'] if k in ('validate','book') else r['samples']) if sample else 1e6) for r in rows]
+   print(k,'ns' if sample else 'ms',*[round(x,5) for x in [s.mean(a),s.median(a),sorted(a)[45],max(a)]])
+  if arm=='D':
+   assert all(abs(r['samples']-r['sampled'])<=1 for r in rows)
+   print('samples',sum(r['samples'] for r in rows),sum(r['sampled'] for r in rows))
+   for k in ('provider','accept','compact','toScratch','capacity','toList'):print(k,round(s.median(r[k]/r['second_ns']*100 for r in rows),2))
+   peak=max(rows,key=lambda r:r['second_ns'])
+   print(peak)

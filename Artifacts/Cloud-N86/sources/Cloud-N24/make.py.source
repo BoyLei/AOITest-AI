@@ -1,0 +1,12 @@
+from pathlib import Path as P
+s=P('../n23/pair/Program.cs').read_text().replace('N22','Rank').replace('probe?.Invoke(null,new object[]{-1});','Clock.Init();probe?.Invoke(null,new object[]{-1});')
+s=s.replace(' long a=Stopwatch.GetTimestamp();',''' long z=Stopwatch.GetTimestamp(),entryBytes=GC.GetAllocatedBytesForCurrentThread()-b;
+ Clock.snapshot(out Obs before);
+ int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2);
+ p=GC.GetTotalPauseDuration().Ticks;b=GC.GetAllocatedBytesForCurrentThread();
+ long c=Clock.cpu();
+ long a=Stopwatch.GetTimestamp();''').replace('long e=Stopwatch.GetTimestamp();','long e=Stopwatch.GetTimestamp();long ns=Clock.cpu()-c;').replace(' Console.Error.WriteLine($"path',''' g0=GC.CollectionCount(0)-g0;g1=GC.CollectionCount(1)-g1;g2=GC.CollectionCount(2)-g2;
+ Clock.snapshot(out Obs after);Must(before.tid==after.tid&&ns>0,"tid");
+ Console.Error.WriteLine($"path''').replace('(a-s)/1e6','(z-s)/1e6').replace('(e-s)/1e6','(z-s+e-a)/1e6').replace('w.ProcessedDueCount}";','w.ProcessedDueCount},{ns},{g0},{g1},{g2},{entryBytes},{before.Delta(after)}";')
+P('pair/Program.cs').write_text(s)
+p=P('driver/Program.cs');p.write_text(P('../n23/driver/Program.cs').read_text().replace('prediction,due"','prediction,due,cpu_ns,g0,g1,g2,entryBytes,tid,core0,core1,runtime_ns,wait_ns,slices,voluntary,involuntary,periods,throttles,throttled_us,group_us,steal_ticks,minflt,majflt"'))

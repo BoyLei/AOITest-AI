@@ -1,0 +1,31 @@
+from pathlib import Path as P
+import shutil
+w=P('src/Experiments/AOI/WorldSpatialV1/MovementInput')
+shutil.copytree(w,'diag',dirs_exist_ok=True)
+p=P('diag/MovementInputStore.cs')
+a=p.read_text().splitlines(True)
+for i,x in {131:'Rank.Begin(4);',133:'Rank.End(4);Rank.Begin(5);',134:'Rank.End(5);',511:'Rank.Begin(1);',519:'Rank.End(1);',523:'Rank.Begin(2);',524:'Rank.End(2);Rank.Begin(3);',535:'',536:'Rank.End(3);',664:'Rank.c[8]++;'}.items():a[i-1]=x+'\n'+a[i-1]
+s=''.join(a).replace('return stagedStates.TryGetValue(handle, out state);','Rank.Begin(0);bool hit=stagedStates.TryGetValue(handle,out state);Rank.End(0);return hit;')
+p.write_text(s)
+p=P('diag/WorldSpatial.A03.csproj')
+p.write_text(p.read_text().replace('Include="../','Include="../src/Experiments/AOI/WorldSpatialV1/').replace('<ItemGroup>','<ItemGroup><Compile Include="../mark.cs"/>'))
+p=w/'MovementInputStore.cs';s=p.read_text()
+old='''            if (!backup.TryAdd(handle, new BackupEntry(true, previous)))
+            {
+                return;
+            }'''
+assert s.count(old)==1
+s=s.replace(old,'''#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            // 只向独立前像表借槽。已存在时保留最早前像，包括同批创建的缺失标记。
+            {
+                ref BackupEntry entry = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(backup, handle, out bool exists);
+                if (exists)
+                {
+                    return;
+                }
+                entry = new BackupEntry(true, previous);
+            }
+#else
+'''+old+'''
+#endif''')
+p.write_text(s)

@@ -1,0 +1,11 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+for a in A B;do cp "$w"/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0/*.{dll,json} "$a"/;cp ../n63/U/Cross71.* "$a"/;done
+sed 's@^ObserverChangeDispatcher.cs@Trial.cs@' 14.rsp >B.rsp
+csc B 14 -nullable:enable -target:library -out:B/WorldSpatial.A14.dll @B.rsp
+csc A xx -nullable:enable -out:A/Independent.dll "$w"/tests/Independent/A14/*.cs
+cp A/Independent.dll B/
+for a in A B;do
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig "$a/BenchmarkRunner.runtimeconfig.json" "$a/Independent.dll" >raw/${a}ind 2>logs/${a}ind
+ tail -1 raw/${a}ind
+done

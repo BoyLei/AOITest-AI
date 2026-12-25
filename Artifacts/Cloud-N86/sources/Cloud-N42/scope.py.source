@@ -1,0 +1,24 @@
+from pathlib import Path
+for arm in ['A','B']:
+ s=Path('orig' if arm=='A' else 'B.cs').read_text()
+ a=s.index('        List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched')
+ b=s.index('        List<CellDelta> batchChanges',a)
+ c=s.index('        if (batchChanges.Count > 0)',b)
+ s=s[:a]+'        long t0=Scope42.T();\n'+s[a:b]+'        long t1=Scope42.T();\n'+s[b:c]+'        Scope42.Record(t0,t1,Scope42.T(),touched.Count,processedDue);\n'+s[c:]
+ s+="""
+internal static class Scope42 {
+ static readonly long[,] entries=new long[256,4];
+ static int n;
+ static Scope42(){AppDomain.CurrentDomain.ProcessExit+=(_,__)=>Dump();}
+ public static long T()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ public static void Record(long a,long b,long c,int tracked,int due){
+  entries[n,0]=b-a;entries[n,1]=c-b;entries[n,2]=tracked;entries[n,3]=due;n++;
+ }
+ static void Dump(){
+  using var w=new System.IO.StreamWriter(Environment.GetEnvironmentVariable("N42_RUN")+"ARM.csv");
+  w.WriteLine("loop_ns,last_ns,tracked,due");
+  for(int i=0;i<n;i++)w.WriteLine($"{entries[i,0]},{entries[i,1]},{entries[i,2]},{entries[i,3]}");
+ }
+}
+""".replace('ARM',arm)
+ Path('L'+arm+'.cs').write_text(s)

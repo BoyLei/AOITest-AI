@@ -1,0 +1,9 @@
+import csv,math,statistics as s,sys
+o=csv.writer(open('rank.csv','w'));o.writerow('mode name calls n rawMedian blankMedian netMedian netP95 netMax'.split())
+for mode in sys.argv[1:] or ['same','cross','mix']:
+ r=[l.strip().split(',') for l in open('logs/'+mode+'.err') if l.startswith(('T,','C,')) and int(l.split(',')[1])>=8]
+ c=[list(map(int,l[2:])) for l in r if l[0]=='C'];assert len(c)==8
+ for i,name in enumerate('workingSnapshot explicitLookup sampleInclusive readBefore invalidateLookup firstJournal invalidateWrites actualLookup repeatJournal geometry selectCoverage readPost'.split()):
+  a,b=zip(*[(int(l[3]),int(l[4])) for l in r if l[0]=='T' and int(l[2])==i])
+  v=sorted(x-y for x,y in zip(a,b))
+  o.writerow([mode,name,s.mean(t[i] for t in c),len(v),s.median(a),s.median(b),s.median(v),v[math.ceil(.95*len(v))-1],v[-1]])

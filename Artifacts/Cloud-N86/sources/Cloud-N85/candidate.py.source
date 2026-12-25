@@ -1,0 +1,24 @@
+from pathlib import Path as P
+src=P('Base.cs').read_text().splitlines();assert 'ShapeGeometry.ComputeBounds' in src[463]
+src[463]='''        // Only the actual tight box can be reused. Never reuse the sweep, chosen extent or ticket.
+        WorldBounds tightBounds = pose.PoseVersion == region.LastPose.PoseVersion &&
+            SameActual(in pose, in shape, region) ? region.TightBounds :
+            ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);'''
+src[843]='''    private static bool SameActual(in RealPose pose, in ShapeConfig shape, EntityRegion region)
+    {
+        static bool Bits(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
+        static bool Point(Position a, Position b) => Bits(a.X,b.X) && Bits(a.Y,b.Y) && Bits(a.Z,b.Z);
+        RealPose old = region.LastPose;
+        ShapeConfig s = region.Shape;
+        Rotation p = pose.Orientation, q = old.Orientation;
+        WorldBounds b = region.TightBounds;
+        // A prior turn accepts numeric shape equality. Recompute zero faces to preserve signed zeros.
+        return b.IsValid && b.MinX != 0 && b.MaxX != 0 && b.MinY != 0 && b.MaxY != 0 && b.MinZ != 0 && b.MaxZ != 0
+            && pose.Owner == old.Owner && pose.ShapeVersion == old.ShapeVersion && Point(pose.Position,old.Position)
+            && Bits(p.X,q.X) && Bits(p.Y,q.Y) && Bits(p.Z,q.Z) && Bits(p.W,q.W)
+            && s.Kind == shape.Kind && Point(s.Size,shape.Size) && Point(s.LocalCenter,shape.LocalCenter)
+            && Bits(s.Radius,shape.Radius) && Bits(s.Height,shape.Height);
+    }
+
+'''+src[843]
+P('Candidate.cs').write_text('\n'.join(src)+'\n')

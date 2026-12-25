@@ -1,0 +1,18 @@
+set -eu
+test "$(cat sort/run.exit)" = 0
+source ../../bin/env
+exec 9<>../../a22.lock
+flock -x 9
+root=$PWD
+cd sort/check
+dotnet build Check.csproj -c Release -p:Optimize=true -p:RunnerDir="$root/qsbinC" -p:UseSharedCompilation=false -m:1 --disable-build-servers --configfile "$root/vu2/Experiments/AOI/WorldSpatialV1/Observers/Subscriptions/SelfTest/NuGet.Config" >build.log 2>&1
+for version in qsbinC sortbin; do
+    mkdir -p "$version"
+    cp bin/Release/net10.0/Check.* "$version/"
+    cp "$root/$version"/WorldSpatial.{A13,Contracts}.dll "$version/"
+    sha256sum "$version"/*.dll >"$version.sha256"
+    dotnet "$version/Check.dll" >"$version.log" 2>"$version.err"
+    tail -1 "$version.log"
+done
+cmp qsbinC.log sortbin.log
+sha256sum qsbinC.log sortbin.log

@@ -1,0 +1,8 @@
+source config
+csc A xx -out:A/Focus.dll Focus.cs Clock.cs
+cp A/Focus.dll B/
+for k in At Bt A1 B1 B2 A2;do
+ a=${k:0:1};arg="";if [[ $k == *t ]];then arg=$a;fi
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig "$a/BenchmarkRunner.runtimeconfig.json" "$a/Focus.dll" $arg >raw/$k 2>logs/$k
+ echo $k;tail -1 raw/$k
+done

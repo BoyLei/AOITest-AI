@@ -1,0 +1,34 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Reflection;
+var w=new WorldSession(51,1);
+var h=new EntityHandle(w,7,1);
+int count=0;
+foreach(var width in new[]{8.0,0.5,3.1,1024.0})
+foreach(var i in new[]{-2147483647,-20,-1,0,1,20,2147483646})
+foreach(var axis in new[]{0,1})
+foreach(var rel in new[]{0.0,.0625,.09375,.375,.875,.90625,.9375,1,1.5})
+foreach(var ulp in new[]{-1,0,1}){
+ var m=new CellMembershipIndex(w);
+ var b=new FatRegionBackend(w,m,new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,width,width/32,1000,200));
+ var s=new ShapeConfig(ShapeKind.Box,default,new Position(width/8,1,width/8),0,0);
+ double center=(i+.5)*width,v=(i+rel)*width;
+ if(ulp!=0)v=ulp<0?Math.BitDecrement(v):Math.BitIncrement(v);
+ var p=new RealPose(h,new Position(center,0,center),Rotation.Identity,1,1);
+ if(b.Register(h,p,s,null,0).Outcome!=FatRegionOutcome.Registered)throw new Exception();
+ b.InvalidateMotion(h,10);
+ try{
+ var r=b.ApplyActual(h,new RealPose(h,axis==0?new Position(v,0,center):new Position(center,0,v),Rotation.Identity,2,1),s,10);
+ if(!b.TryGetSnapshot(h,out var z))throw new Exception();
+ Console.WriteLine($"{width} {i} {axis} {rel} {ulp} {r} {z.TightBounds} {string.Join(",",z.RegisteredCells)}");
+ }catch(ArgumentOutOfRangeException ex){Console.WriteLine($"overflow {width} {i} {axis} {rel} {ulp} {ex.ParamName}");}
+ count++;
+}
+Console.Error.WriteLine("pass "+count);

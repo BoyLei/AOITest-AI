@@ -1,0 +1,11 @@
+using System;
+using System.Collections.Generic;
+public static class N22{
+ public static bool inside;
+ public static int kind,count,width,depth,hash,changed,contained,matched;
+ static Dictionary<(int,int,int,int,int,int,int,int),int> g=new();
+ public static int[] m=new int[10];
+ public static void Start(int k,int n,bool delta,bool prev){inside=true;kind=k;count=n;changed=delta?1:0;contained=prev?1:0;hash=width=depth=matched=0;}
+ public static void Stop(){inside=false;var key=(kind,count,width,depth,changed,contained,hash,matched);g[key]=g.GetValueOrDefault(key)+1;}
+ public static void Dump(int j){if(j>=0){foreach(var t in g)Console.Error.WriteLine($"G,{j},{t.Key},{t.Value}");Console.Error.WriteLine($"M,{j},"+string.Join(",",m));}g.Clear();Array.Clear(m);}
+}

@@ -1,0 +1,1 @@
+flock -o ../../n21.lock bash checks.sh >logs/checks 2>&1;echo $? >logs/checks.exit

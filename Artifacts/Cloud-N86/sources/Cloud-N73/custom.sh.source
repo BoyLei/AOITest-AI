@@ -1,0 +1,30 @@
+source config
+sed '/using var b=New()/,$d' Edge.cs >Custom.cs
+cat >>Custom.cs <<'CS'
+ using var book=New(false);
+ var field=typeof(EntityDueBook).GetField("scheduler",BindingFlags.NonPublic|BindingFlags.Instance);
+ var orig=field.GetValue(book);
+ var spy=DispatchProxy.Create(field.FieldType,typeof(Spy));
+ ((Spy)spy).target=orig;
+ book.Arm(H(2),1,4);book.AdvanceTo(4);
+ field.SetValue(book,spy);
+ try{
+ var dst=Buf(3);
+ Ok(Get(book,dst,0,false)&&!(bool)Call(book,"TryCollectPublicBatch",new List<EntityDue>())&&((Spy)spy).calls==0,"custom excluded before reads");
+ Ok(book.DrainDue(dst).Written==1&&dst[0].Entity==H(2)&&((Spy)spy).drains>0,"custom old drain");
+ } finally{field.SetValue(book,orig);}
+ using var b=New();
+ b.Arm(H(3),1,2);b.AdvanceTo(2);
+ var a=Buf(2);Ok(Get(b,a,1),"one valid");
+ b.Arm(H(3,2),2,3);
+ Ok(!Eat(b,a[0]),"pending invalidated by rebirth");
+ b.AdvanceTo(3);a=Buf(1);
+ Ok(Get(b,a,1)&&a[0].Entity==H(3,2)&&Eat(b,a[0]),"new generation only");
+ }}
+public class Spy:DispatchProxy{
+ public object target;public int calls,drains;
+ protected override object Invoke(MethodInfo method,object[] args){calls++;if(method.Name=="DrainDue")drains++;return method.Invoke(target,args);}
+}
+CS
+csc B none -out:B/Custom.dll Custom.cs
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig B/BenchmarkRunner.runtimeconfig.json B/Custom.dll >raw/BCustom 2>logs/BCustom

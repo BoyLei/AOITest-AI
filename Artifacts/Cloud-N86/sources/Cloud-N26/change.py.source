@@ -1,0 +1,62 @@
+from pathlib import Path as P
+w=P('src/Experiments/AOI/WorldSpatialV1')
+p=w/'DynamicBackend/FatRegion/FatRegionBackend.cs'
+s=p.read_text()
+i=s.index('        if (!IsOwned(entity))',s.index('public FatRegionResult InvalidateMotion('))
+s=s[:i]+'''        return InvalidateMotion(entity, nowTick, false, out _);
+    }
+
+    /// <summary>仅在封闭重核请求时，利用本次完整句柄查找借出写前格。任何区域写入及钩子都在借读之后。</summary>
+    internal FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick, bool captureBefore,
+#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+        out ReadOnlySpan<CellKey> registeredBefore)
+#else
+        out ReadOnlyMemory<CellKey> registeredBefore)
+#endif
+    {
+        registeredBefore = default;
+'''+s[i:].replace('        RememberRegion(entity, region);','''        if (captureBefore)
+        {
+            registeredBefore = region.OrderedCells;
+        }
+        RememberRegion(entity, region);''',1)
+p.write_text(s)
+p=w/'Prediction/Safety/SafetyWindowBook.cs'
+s=p.read_text()
+s=s.replace('        // PoseOnly 不消费登记格。','''        // 无证封闭重核从此处到作废前没有写入或回调。冲突分支仍在撤证前单独借读。
+        if (captureRegisteredCells && hasSnapshot && !hasCurrentCertificate)
+        {
+            return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
+                certificateKnownAbsent: true, borrowAtInvalidation: true, out registeredBefore);
+        }
+        // PoseOnly 不消费登记格。''')
+s=s.replace('certificateKnownAbsent: hasSnapshot && !hasCurrentCertificate);','certificateKnownAbsent: hasSnapshot && !hasCurrentCertificate, borrowAtInvalidation: false, out _);').replace('false, default, certificateKnownAbsent: false);','false, default, certificateKnownAbsent: false, borrowAtInvalidation: false, out _);')
+i=s.index('    private SafetySampleResult RecheckAndPublish(')
+s=s[:i]+s[i:].replace('''        in EntitySnapshot workingSnapshot,
+        bool certificateKnownAbsent)
+    {
+        if (movement.TryGetPending(entity, out _))
+        {
+''','''#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+        scoped in EntitySnapshot workingSnapshot,
+        bool certificateKnownAbsent, bool borrowAtInvalidation, out ReadOnlySpan<CellKey> registeredBefore)
+#else
+        in EntitySnapshot workingSnapshot,
+        bool certificateKnownAbsent, bool borrowAtInvalidation, out ReadOnlyMemory<CellKey> registeredBefore)
+#endif
+    {
+        registeredBefore = default;
+        if (movement.TryGetPending(entity, out _))
+        {
+            if (borrowAtInvalidation)
+            {
+#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                registeredBefore = backend.ReadRegisteredCells(entity);
+#else
+                registeredBefore = backend.BorrowRegisteredCells(entity);
+#endif
+            }
+''',1).replace('FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);','''FatRegionResult invalidated = borrowAtInvalidation
+                ? backend.InvalidateMotion(entity, nowTick, true, out registeredBefore)
+                : backend.InvalidateMotion(entity, nowTick);''',1)
+p.write_text(s)

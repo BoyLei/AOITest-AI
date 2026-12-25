@@ -1,0 +1,13 @@
+import statistics as s,math,csv
+o=csv.writer(open('cost.csv','w'))
+o.writerow('load arm calls n medianRaw medianBlank medianNet meanNet p95Net maxNet'.split())
+for m in ['same','cross','mix']:
+ lines=open('logs/'+m+'.err').read().splitlines()
+ for pre in ('ver=','pass '):
+  a=[x for x in lines if x.startswith(pre)];assert len(a)==2 and a[0]==a[1]
+ for v in 'RS':
+  c=[int(x.split(',')[3]) for x in lines if x.startswith('C,'+v+',')]
+  assert c==[16920 if m=='cross' else 17625]*16,c
+  d=[tuple(map(int,x.split(',')[3:])) for x in lines if x.startswith('T,'+v+',') and int(x.split(',')[2])>=8]
+  z=sorted(a-b for a,b in d)
+  o.writerow([m,v,c[-1],len(d),*map(s.median,zip(*d)),s.median(z),round(s.mean(z),2),z[math.ceil(.95*len(z))-1],z[-1]])

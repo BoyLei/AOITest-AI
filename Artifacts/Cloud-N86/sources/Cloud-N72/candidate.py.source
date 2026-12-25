@@ -1,0 +1,19 @@
+from pathlib import Path as P
+s=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs').read_text()
+P('Original.cs').write_text(s)
+start=s.index('                    PublicPositionWrite sample = positions[slot.PositionIndex];',s.index('private bool ApplyEntityOperations'))
+end=s.index('                    stateChanged = true;',start)
+s=s[:start]+'''#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                    ref readonly PublicPositionWrite sample = ref System.Runtime.InteropServices.CollectionsMarshal.AsSpan(positions)[slot.PositionIndex];
+#else
+                    PublicPositionWrite sample = positions[slot.PositionIndex];
+#endif
+                    int writeCount = sample.PositionWriteCount;
+                    if (SetPositionCore(sample.Entity, sample.Position, writeCount) != WriteStatus.Queued)
+                    {
+                        return false;
+                    }
+                    applied += writeCount;
+'''+s[end:]
+P('Candidate.cs').write_text(s)
+P('B.rsp').write_text(P('../n71/24.rsp').read_text().replace('Facade.cs','Candidate.cs').replace('Meter.cs',''))

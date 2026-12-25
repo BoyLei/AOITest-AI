@@ -1,0 +1,6 @@
+set -eu
+w=src/Experiments/AOI/WorldSpatialV1
+c=$w/Benchmarks/Cloud
+dotnet build "$c/BenchmarkRunner" -c Release -p:Optimize=true -m:2 --configfile "$c/NuGet.Config" >logs/build
+cp -r "$c/BenchmarkRunner/bin/Release/net10.0" U
+(cd U;sha256sum *.dll)>logs/U.sha

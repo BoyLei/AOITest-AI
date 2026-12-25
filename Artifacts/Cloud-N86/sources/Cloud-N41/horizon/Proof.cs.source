@@ -1,0 +1,39 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+const long half=2147483648L;
+var raw=new FishMMO.Core.TimerWheel(256,5,0);
+var hits=new List<int>();
+for(int i=0;i<4;i++)raw.Schedule(i,unchecked((uint)new long[]{half-1,half,half+1,2*half+3}[i]));
+foreach(long t in new[]{1L,3L,half-1,half,half+1}){
+ hits.Clear();
+ raw.Advance((uint)t,hits);
+ Console.WriteLine($"native t={t} fired={string.Join('/',hits)} halfPending={raw.IsScheduled(1)}");
+ if(t==1 && !hits.Contains(2))throw new Exception("half+1");
+ if(t==3 && !hits.Contains(3))throw new Exception("alias");
+ if(t==half && !raw.IsScheduled(1))throw new Exception("half missing");
+}
+var owner=new WorldSession(99,1);
+foreach(long h in new[]{half-1,half,half+1,2*half+3})
+foreach(long plan in new[]{1000L,h}){
+ var options=new DeadlineHostOptions{Capacity=2,PredictionLimitTicks=h,VisibleTicks=h,PreloadTicks=h,ExternalTicks=h,TicksPerSecond=1000};
+ PublicAoiWorld w;
+ try{w=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,options);}
+ catch(ArgumentOutOfRangeException e)when(args[0]=="Fix"&&h>=half&&e.ParamName=="options"){Console.WriteLine($"Fix h={h} plan={plan} rejected constructor");continue;}
+ using(w){
+ var entity=w.Create(1,new Position(4,0,4),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ w.SetMotion(entity,new MotionPlan(new Position(1e-8,0,0),plan,1,MotionTrust.GuaranteedLinear));
+ var status=w.Tick(0);
+ bool has=w.TryGetAppointment(entity,out var a);
+ Console.WriteLine($"{args[0]} h={h} plan={plan} status={status} armed={has} due={a.DueTick}");
+ if(!has || a.DueTick!=plan)throw new Exception("due mismatch");
+ w.Tick(1);w.Tick(3);w.Tick(plan-1);
+ if(w.ProcessedDueCount!=0)throw new Exception("premature");
+ w.Tick(plan);
+ if(w.ProcessedDueCount!=1||w.AppointmentFailures!=0)throw new Exception("expected consumption");
+ Console.WriteLine("exactly once at requested tick");
+ }
+}

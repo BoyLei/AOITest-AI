@@ -1,0 +1,12 @@
+from pathlib import Path
+import re
+f=Path("src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs")
+s=(Path('../n44')/f).read_bytes().decode()
+i=s.index('    /// <summary>',s.index('public long BoundaryPredictionCount'))
+j=s.index('    /// <summary>',s.index('    public SafetyIssueResult IssueCertificate(EntityHandle entity, long nowTick)'))
+body,n=re.subn(r'new SafetyIssueResult\((SafetyIssueStatus\.\w+), default\)',r'IssueFailure(\1)',s[i:j]);assert n==8
+f.write_bytes((s[:i]+'''    // Keep large default certificate temporaries off the successful issue path.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static SafetyIssueResult IssueFailure(SafetyIssueStatus status) => new SafetyIssueResult(status, default);
+
+'''.replace('\n','\r\n')+body+s[j:]).encode())

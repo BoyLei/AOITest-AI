@@ -1,0 +1,35 @@
+internal static class Stages {
+ [System.Runtime.InteropServices.DllImport("libc", EntryPoint="clock_gettime")]
+ static extern int Clock(int id, out Ts stamp);
+ [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+ struct Ts {public long Sec,Ns;}
+ static long Cpu(){if(Clock(3,out var x)!=0)throw new InvalidOperationException();return x.Sec*1000000000L+x.Ns;}
+ static long Wall()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ static readonly long[,] wall=new long[32,8],cpu=new long[32,8],counts=new long[32,10];
+ static readonly int[,] n=new int[32,8];
+ static readonly long[,,] raw=new long[32,8,256],blank=new long[32,8,256];
+ static int j=-1;
+ static bool active;
+ static long s;
+ static Stages(){AppDomain.CurrentDomain.ProcessExit+=(_,__)=>Dump();}
+ internal static void Start(long tick,int due){
+  active=due>0;if(!active)return;
+  ++j;counts[j,0]=tick;counts[j,1]=due;Mark(0);
+ }
+ internal static void Mark(int k){if(active){wall[j,k]=Wall();cpu[j,k]=Cpu();}}
+ internal static void Count(int k,int value){if(active)counts[j,k]=value;}
+ internal static void Hit(int k){if(active)counts[j,k]++;}
+ internal static void A(int i,int k){
+  if((i+j*11+k*13)%97!=0)return;
+  long t=Wall();blank[j,k,n[j,k]]=Wall()-t;s=Wall();
+ }
+ internal static void Z(int i,int k){if((i+j*11+k*13)%97==0)raw[j,k,n[j,k]++]=Wall()-s;}
+ static void Dump(){
+  using var output=new System.IO.StreamWriter(Environment.GetEnvironmentVariable("N41_TRACE") ?? "trace.csv");
+  for(int i=0;i<=j;i++){
+   output.Write($"C,{i}");for(int k=0;k<10;k++)output.Write($",{counts[i,k]}");output.WriteLine();
+   for(int k=0;k<7;k++)output.WriteLine($"P,{i},{k},{wall[i,k+1]-wall[i,k]},{cpu[i,k+1]-cpu[i,k]}");
+   for(int k=0;k<8;k++)for(int a=0;a<n[i,k];a++)output.WriteLine($"T,{i},{k},{raw[i,k,a]},{blank[i,k,a]}");
+  }
+ }
+}

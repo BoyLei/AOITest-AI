@@ -1,0 +1,82 @@
+using System;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+class Driver{
+ [DllImport("libc",EntryPoint="clock_gettime")]static extern int Clock(int id,out Timespec t);
+ [StructLayout(LayoutKind.Sequential)]struct Timespec{public long S,N;}
+ static long Cpu(){Check(Clock(3,out var t)==0);return t.S*1000000000+t.N;}
+ static void Check(bool ok,[System.Runtime.CompilerServices.CallerLineNumber]int line=0){if(!ok)throw new Exception($"check failed {line}");}
+ static void Main(string[] args){
+  var seen=new HashSet<Guid>();var hashes=new HashSet<string>();
+  foreach(string file in Directory.GetFiles("list","*.dll")){
+   string path=Path.GetFullPath(file);var asm=AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+   string name=asm.GetName().Name;string sha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+   Check(asm.Location==path&&AssemblyLoadContext.GetLoadContext(asm)==AssemblyLoadContext.Default);
+   if(name.StartsWith("WorldSpatial"))Check(sha==Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("../n44/Thin/frames/"+name+".dll"))));
+   if(name=="Fresh"||name=="Reuse")Check(seen.Add(asm.ManifestModule.ModuleVersionId)&&hashes.Add(sha));
+   Console.Error.WriteLine($"DLL,Default,{path},{asm.ManifestModule.ModuleVersionId},{sha}");
+  }
+  Check(seen.Count==2);
+  Console.Error.WriteLine($"pid={Environment.ProcessId} ticketBytes={System.Runtime.CompilerServices.Unsafe.SizeOf<EntityDue>()} ref={System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<EntityDue>()}");
+  Console.WriteLine("mode,round,arm,count,wall,cpu,bytes,g0,pause,capacity");
+  foreach(IListArm arm in new IListArm[]{new Fresh(),new Reuse()}){
+   var owner=new WorldSession(41,1);using var w=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=4});
+   var (book,drain,consume)=Open(w);
+   EntityHandle H(int slot,long gen=1)=>new(owner,slot,gen);
+   void Arm(EntityHandle h,long r,long t)=>Check(book.Arm(h,r,t).Status==DueUpdateStatus.Scheduled);
+   Arm(H(0),1,12);Arm(H(1),1,11);Arm(H(2),1,12);Arm(H(3),1,12);Arm(H(4),1,12);Arm(H(5),1,11);
+   book.AdvanceTo(12);
+   foreach(int i in new[]{0,2,3})Check(book.Cancel(H(i)).Status==DueUpdateStatus.Canceled);
+   Arm(H(0),2,20);Arm(H(2,2),1,20);
+   Check(book.Cancel(H(2)).Status==DueUpdateStatus.StaleGeneration);
+   void Take(params EntityHandle[] ids){
+    var l=arm.Drain(drain);Check(l.Count==ids.Length);
+    for(int i=0;i<l.Count;i++)Check(l[i].Entity==ids[i]&&consume(l[i])&&!consume(l[i]));
+   }
+   Take(H(1),H(5),H(4));Take();book.AdvanceTo(19);Take();
+   book.AdvanceTo(20);Take(H(0),H(2,2));Take();
+   Arm(H(3),3,20);Take(H(3));Take();
+   Console.WriteLine($"PASS {arm.GetType().Name} cancel rearm generation mixedDue ordered once empty immediate");
+  }
+  foreach(int count in new[]{4407,17625}){
+   var worlds=new PublicAoiWorld[8];var arms=new IListArm[8];
+   Fill(worlds,arms,count);
+   long with=GC.GetTotalMemory(true);
+   Array.Clear(arms);
+   long without=GC.GetTotalMemory(true);
+   Console.WriteLine($"worlds=8 count={count} with={with} without={without} delta={with-without} perWorld={(with-without)/8d}");
+   foreach(var w in worlds)w.Dispose();
+  }
+  Console.WriteLine("PASS");
+ }
+ [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+ static void Fill(PublicAoiWorld[] worlds,IListArm[] arms,int count){
+   for(int i=0;i<8;i++){
+    var owner=new WorldSession(900+i,1);worlds[i]=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=count});
+    arms[i]=new Reuse();Warm(owner,worlds[i],arms[i],count);
+   }
+ }
+ static (EntityDueBook,Action<List<EntityDue>>,Func<EntityDue,bool>) Open(PublicAoiWorld w){
+  var flags=BindingFlags.NonPublic|BindingFlags.Instance;
+  var host=typeof(PublicAoiWorld).GetField("host",flags).GetValue(w);
+  var book=(EntityDueBook)host.GetType().GetField("dueBook",flags).GetValue(host);
+  return (book,host.GetType().GetMethod("DrainDueInto",flags).CreateDelegate<Action<List<EntityDue>>>(host),book.GetType().GetMethod("TryConsumePendingDue",flags).CreateDelegate<Func<EntityDue,bool>>(book));
+ }
+ [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+ static void Warm(WorldSession owner,PublicAoiWorld w,IListArm arm,int count){
+   var (book,drain,consume)=Open(w);
+   for(int i=0;i<count;i++)Check(book.Arm(new EntityHandle(owner,i,1),1,23).Status==DueUpdateStatus.Scheduled);
+   book.AdvanceTo(23);var l=arm.Drain(drain);Check(l.Count==count);foreach(var z in l)Check(consume(z));
+   var empty=arm.Drain(drain);Check(empty.Count==0&&empty.Capacity==count);
+ }
+}

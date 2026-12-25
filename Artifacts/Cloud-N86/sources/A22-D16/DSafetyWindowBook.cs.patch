@@ -1,0 +1,56 @@
+--- 
++++ 
+@@ -230,14 +230,14 @@
+             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+         }
+ 
+-        RemoveCertificate(entity);
++D16.Mark(17);
+        RemoveCertificate(entity);
+         RemoveCertificatesForSlot(entity.Slot, entity);
+-        if (movement.TryGetPending(entity, out _))
++D16.Mark(18);
+        if (movement.TryGetPending(entity, out _))
+         {
+             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
+         }
+ 
+-        if (!backend.TryBorrowForPrediction(entity, out FatRegionBackend.PredictionRegion region))
++D16.Mark(19);
+        if (!backend.TryBorrowForPrediction(entity, out FatRegionBackend.PredictionRegion region))
+         {
+             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
+         }
+@@ -253,7 +253,7 @@
+         }
+ 
+         // 单写者仅在撤证钩子结束后借用格集，A09 同步读取，签证前归还。
+-        HashSet<BakedCell> cells = predictionCells;
++D16.Mark(20);
+        HashSet<BakedCell> cells = predictionCells;
+         cells.Clear();
+         BoundaryResult prediction;
+         try
+@@ -270,7 +270,7 @@
+                 {
+                     hasLayerCell = true;
+                     // 过期计划在 A09 读取格集前即被拒绝。仍核同层非空并交由真实预测器裁决。
+-                    if (planExpired)
++if(planExpired) D16.Hit(38);
+                    if (planExpired)
+                     {
+                         break;
+                     }
+@@ -296,8 +296,8 @@
+                 regions,
+                 region.Reservation.DueTick);
+             BoundaryPredictionCount++;
+-            prediction = BoundaryPredictor.Predict(request);
+-        }
++D16.Mark(21);
+            prediction = BoundaryPredictor.Predict(request);
++D16.Mark(22);
+        }
+         finally
+         {
+             cells.Clear();

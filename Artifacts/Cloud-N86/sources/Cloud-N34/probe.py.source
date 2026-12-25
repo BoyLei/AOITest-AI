@@ -1,0 +1,12 @@
+pre={513:'Cost.Next();',585:'Cost.H(25);',567:'Cost.H(26);',950:'Cost.H(27);',947:'Cost.H(28);'}
+post={538:'if(hasCurrentCertificate)Cost.H(19);',549:'if(geometryMatches)Cost.H(20);',552:'if(reservationMatches)Cost.H(21);',553:'Cost.H(exactPath?22:onPath?23:24);',581:'if(keepMotion)Cost.H(29);',1074:'if(covered)Cost.H(30);return covered;',514:'return output;'}
+for i,l,r in [(0,513,514),(1,538,538),(2,547,549),(3,551,552),(4,553,553),(5,1065,1074),(6,1073,1073),(7,1074,1074),(8,557,561),(9,563,564),(10,588,588),(11,896,900),(12,915,915),(13,919,919),(14,933,933),(15,940,940),(16,538,553),(17,595,596)]:
+ pre[l]=pre.get(l,'')+f'Cost.A({i});'
+ post[r]=f'Cost.Z({i});'+post.get(r,'')
+post[596]+='return checkedSample;'
+for n,l in enumerate(open('orig'),1):
+ if n in pre:print(pre[n])
+ if n in [513,1074,595]:l=l.replace('return ',{513:'var output = ',1074:'bool covered = ',595:'var checkedSample = '}[n])
+ print(l,end='')
+ if n in post:print(post[n])
+print(open('meter.cs').read())

@@ -1,0 +1,42 @@
+using System;
+using System.Reflection;
+using System.Diagnostics;
+using System.Collections.Generic;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Contracts;
+class Multi{
+ const BindingFlags F=BindingFlags.Instance|BindingFlags.NonPublic;
+ static object Host(PublicAoiWorld w)=>w.GetType().GetField("host",F).GetValue(w);
+ static List<EntityDue> Items(PublicAoiWorld w)=> (List<EntityDue>)Host(w).GetType().GetField("publicDueItems",F)?.GetValue(Host(w));
+ static void Check(bool v){if(!v)throw new Exception("invalid");}
+ static void Main(string[] args){
+ Console.WriteLine($"pid {Environment.ProcessId} EntityDue {System.Runtime.CompilerServices.Unsafe.SizeOf<EntityDue>()} Snapshot {System.Runtime.CompilerServices.Unsafe.SizeOf<WorldSpatial.V1.MovementInput.EntitySnapshot>()} Handle {System.Runtime.CompilerServices.Unsafe.SizeOf<EntityHandle>()} Shape {System.Runtime.CompilerServices.Unsafe.SizeOf<ShapeConfig>()} Plan {System.Runtime.CompilerServices.Unsafe.SizeOf<MotionPlan>()}");
+ foreach(int[] counts in new int[][]{new[]{0},new[]{4407,0},new[]{17625,4407,0},new[]{4407,4408,8817,17625,0},new[]{17625,4407,0,4407}}){
+ bool drop=counts.Length==4;
+ int n=17625;
+ using var w=new PublicAoiWorld(new WorldSession(50,1),DeadlineProviderKind.FishMMO,new(){Capacity=n+144,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var h=new EntityHandle[n];
+ for(int i=0;i<n;i++)h[i]=w.Create(i+1,new Position(4.5+8*(i%160),0,4.5+8*(i/160)),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ Check(w.Tick(0)==TickStatus.Published);
+ var list=Items(w);
+ for(int r=0;r<counts.Length;r++){
+ int k=counts[r];long start=20+160*r;
+ for(int i=0;i<k;i++)Check(w.SetMotion(h[i],new MotionPlan(new Position(.05,0,.03),start+60,r+1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ w.Tick(start);
+ long old=w.ProcessedDueCount;
+ int cap=list.Capacity;
+ long bytes=GC.GetAllocatedBytesForCurrentThread();
+ w.Tick(start+60);
+ bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+ Check(w.ProcessedDueCount==old+k&&list.Count==0&&list.Capacity>=k);
+ Console.WriteLine($"batch {k} prior {cap} now {list.Capacity} alloc {bytes} release {drop&&r==0}");
+ if(drop&&r==0)list.Capacity=0;
+ }
+ int size=list.Capacity;
+ long before=GC.GetTotalMemory(true); list.Capacity=0; long after=GC.GetTotalMemory(true);
+ Console.WriteLine($"held {size} delta {before-after} peakRSS {Process.GetCurrentProcess().PeakWorkingSet64}");
+ GC.KeepAlive(w);GC.KeepAlive(h);
+ }
+ }}

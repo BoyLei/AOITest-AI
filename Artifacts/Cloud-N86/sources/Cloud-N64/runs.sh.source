@@ -1,0 +1,13 @@
+source config
+for k in Uw1 Bw1 Bw2 Uw2 Ux1 Bx1 Bx2 Ux2 Us1 Bs1 Bs2 Us2;do
+ a=${k:0:1}
+ case ${k:1:1} in
+ w) args=(Cross71 15);;
+ x) args=(Cross 15);;
+ s) args=(Steady);;
+ esac
+ code=0
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet "$a/${args[0]}.dll" "${args[@]:1}" >raw/$k.csv 2>logs/$k || code=$?
+ echo "$code" >logs/$k.exit;test "$code" = 0
+ echo "$k OK"
+done

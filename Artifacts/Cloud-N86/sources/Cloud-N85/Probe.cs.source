@@ -1,0 +1,32 @@
+using System;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using static System.Diagnostics.Stopwatch;
+namespace WorldSpatial.V1.DynamicBackend.FatRegion;
+internal static class N85{
+ static long tick,start,mid;static int op;static long[] n=new long[21];
+ static (RealPose pose,ShapeConfig shape,WorldBounds box,long rev,CellKey[] keys,WorldBounds selected)[] prior=new (RealPose,ShapeConfig,WorldBounds,long,CellKey[],WorldBounds)[20000];
+ internal static void Open(long t){tick=t;op=0;mid=0;Array.Clear(n);Array.Clear(prior);start=GetTimestamp();}
+ internal static void End(){var now=GetTimestamp();Console.Error.WriteLine($"probe,{tick},{now-start},{(mid==0?0:now-mid)},"+string.Join(",",n));op=0;}
+ internal static void Set(int v){if(v==2&&op!=2)mid=GetTimestamp();op=v;}
+ internal static long Begin()=>op==2?GetTimestamp():0;
+ static bool Eq(double a,double b)=>BitConverter.DoubleToInt64Bits(a)==BitConverter.DoubleToInt64Bits(b);
+ static bool Eq(Position a,Position b)=>Eq(a.X,b.X)&&Eq(a.Y,b.Y)&&Eq(a.Z,b.Z);
+ static bool Eq(Rotation a,Rotation b)=>Eq(a.X,b.X)&&Eq(a.Y,b.Y)&&Eq(a.Z,b.Z)&&Eq(a.W,b.W);
+ static bool Eq(ShapeConfig a,ShapeConfig b)=>a.Kind==b.Kind&&Eq(a.Size,b.Size)&&Eq(a.LocalCenter,b.LocalCenter)&&Eq(a.Height,b.Height)&&Eq(a.Radius,b.Radius);
+ static bool Eq(RealPose a,RealPose b)=>a.Owner==b.Owner&&a.PoseVersion==b.PoseVersion&&a.ShapeVersion==b.ShapeVersion&&Eq(a.Position,b.Position)&&Eq(a.Orientation,b.Orientation);
+ static bool Eq(WorldBounds a,WorldBounds b)=>Eq(a.MinX,b.MinX)&&Eq(a.MinY,b.MinY)&&Eq(a.MinZ,b.MinZ)&&Eq(a.MaxX,b.MaxX)&&Eq(a.MaxY,b.MaxY)&&Eq(a.MaxZ,b.MaxZ);
+ internal static void Bounds(long stamp,EntityHandle h,in RealPose pose,in ShapeConfig shape,in WorldBounds box,RealPose last,ShapeConfig stored,WorldBounds prev,long rev,CellKey[] cells){
+ long now=GetTimestamp();ref var a=ref prior[h.Slot];
+ if(op==1){n[0]++;a=(pose,shape,box,rev,cells,default);return;}
+ if(op!=2)return;
+ n[1]++;n[2]+=now-stamp; n[3]=Math.Max(n[3],now-stamp);
+ if(Eq(pose,last)&&Eq(shape,stored))n[4]++;
+ if(Eq(box,prev))n[5]++;
+ if(a.pose.Owner==h){n[6]++; if(Eq(a.pose,pose)&&Eq(a.shape,shape))n[7]++; if(Eq(a.box,box))n[8]++;if(a.rev!=rev)n[9]++;if(a.keys==cells)n[10]++;if(cells.Length==1)n[11]++;if(shape.Kind==ShapeKind.Box)n[12]++;}
+ }
+ internal static void Selected(long stamp,EntityHandle h,WorldBounds result){
+ long now=GetTimestamp();ref var a=ref prior[h.Slot];
+ if(op==1){n[13]++;a.selected=result;}else if(op==2){n[14]++;n[15]+=now-stamp;n[16]=Math.Max(n[16],now-stamp);if(a.pose.Owner==h&&Eq(a.selected,result))n[17]++;}}
+}

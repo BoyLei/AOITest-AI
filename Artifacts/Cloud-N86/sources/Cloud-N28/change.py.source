@@ -1,0 +1,12 @@
+from pathlib import Path
+p=Path("src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs")
+old="private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new();"
+s=p.read_text();assert s.count(old)==1
+p.write_text(s.replace(old,'''private sealed class JournalKeyComparer : IEqualityComparer<EntityHandle>
+    {
+        internal static readonly JournalKeyComparer Instance = new();
+        public bool Equals(EntityHandle x, EntityHandle y) => x.Equals(y);
+        public int GetHashCode(EntityHandle key) => unchecked((int)((uint)key.Slot + (uint)key.Generation * 2654435761u));
+    }
+
+    private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new(JournalKeyComparer.Instance);'''))

@@ -1,0 +1,57 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+internal static class Notice {
+ static void Check(bool c,string label){ if(!c)throw new InvalidOperationException(label); }
+ static ViewRect Cell(int x,int z)=>new ViewRect(x*8,z*8,x*8+7.999,z*8+7.999);
+ static ViewSpec View(int x)=>new ViewSpec(Cell(x,0),Cell(x,50));
+ static void Main(){
+  Edge.Sparse();
+  var owner=new WorldSession(705903,5);
+  var r=new DynamicLayerRouter(owner,new LayerPolicy(3,2,4));
+  var h=new EntityHandle(owner,int.MaxValue-1,9);
+  BakedCell a=new(-1,0),b=new(0,0),c=new(5,0);
+  int i=0;
+  foreach(var p in new[]{new[]{a},new[]{b,a},new[]{b,c,a},new[]{b,c},new[]{c}}){
+   var d=r.ApplyCoverage(h,p);
+   Check(d.Route==DynamicRoute.Fine && d.Status==LayerRouteStatus.Applied && r.BucketCount==p.Length,"sparse fine");
+   foreach(var cell in new[]{a,b,c}){
+    EntityHandle[] dest=new EntityHandle[1];
+    var read=r.ReadCell(new CellKey(IndexLayer.Fine,cell.X,cell.Z),dest);
+    bool live=Array.IndexOf(p,cell)>=0;
+    Check(read.Status==CellReadStatus.Complete && read.Written==(live?1:0) && dest[0]==(live?h:default),"fine bucket");
+   }
+   Console.WriteLine($"fine,{i++},{d.FineCellCount},{d.CoarseCellCount},{d.AddedCells},{d.RemovedCells},{d.Version}");
+  }
+  using var w=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=128,CellWidth=8,PredictionEnabled=true});
+  var west=w.RegisterObserver(View(0));var east=w.RegisterObserver(View(1));
+  var events=new List<(ObserverHandle o,long v,ZoneChange z)>();
+  w.Changed+=(o,v,zs)=>{foreach(var z in zs) events.Add((o,v,z));};
+  var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+  var e=w.Create(1001,new Position(4,0,4),box);
+  Check(w.Tick(0)==TickStatus.Published && w.GetState(west,e)==Zone.Visible && w.GetState(east,e)==Zone.Hidden,"initial");
+  events.Clear();
+  Check(w.SetPosition(e,new Position(8,0,4))==WriteStatus.Queued && w.GetState(east,e)==Zone.Hidden && events.Count==0,"prepublication");
+  Check(w.Tick(1)==TickStatus.Published && w.GetState(east,e)==Zone.Visible && w.GetState(west,e)==Zone.Visible,"two-cell");
+  Check(w.TryGetPublishedEntity(e,out var state) && state.RegisteredCells.Length==2,"two cells");
+  Check(events.Count==1 && events[0].o==east && events[0].z.Entity==e && events[0].z.New==Zone.Visible,"enter once");
+  Check(w.Tick(2)==TickStatus.Unchanged && events.Count==1,"no duplicate");
+  Check(w.Remove(e)==WriteStatus.Queued && w.Tick(3)==TickStatus.Published,"remove");
+  Check(w.GetState(east,e)==Zone.NotFound && w.GetState(west,e)==Zone.NotFound,"gone");
+  int count=events.Count;
+  var gen=w.Create(1001,new Position(8,0,4),box);
+  Check(gen.Slot==e.Slot && gen.Generation>e.Generation && w.Tick(4)==TickStatus.Published,"reborn");
+  Check(w.GetState(east,gen)==Zone.Visible && w.GetState(west,gen)==Zone.Visible,"visibility");
+  Check(w.Remove(e)==WriteStatus.InvalidHandle && w.SetPosition(e,new Position(4,0,4))==WriteStatus.InvalidHandle,"stale");
+  Check(events.Count==count+2 && events[count].z.Entity==gen && events[count+1].z.Entity==gen,"reborn callbacks");
+  foreach(var t in events)Console.WriteLine($"change,{t.o.Slot},{t.v},{t.z.Entity.Slot},{t.z.Entity.Generation},{t.z.Old},{t.z.New}");
+  Console.WriteLine($"PASS events={events.Count}");
+ }
+}

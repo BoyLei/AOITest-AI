@@ -1,0 +1,7 @@
+from pathlib import Path as P
+s=P('harness/Program.cs').read_text()
+s=s.replace('static void Must','public static class Slice {public static IEnumerable<string> Run(int rounds){\nstatic void Must').replace('using var w=', 'using var w=')
+s=s.replace('int rounds=int.Parse(args[0]);','').replace('Console.WriteLine("round,entry,tick,total,bytes,pause,recheck,registration,version");','')
+s=s.replace('Console.WriteLine($"','yield return $"').replace('{w.PublishedVersion}");','{w.PublishedVersion}";')
+P('pair/Program.cs').write_text(s+'}}\n')
+P('pair/Pair.csproj').write_text(P('harness/Hot.csproj').read_text().replace('<OutputType>Exe</OutputType>',''))

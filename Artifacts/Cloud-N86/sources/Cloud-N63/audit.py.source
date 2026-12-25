@@ -1,0 +1,86 @@
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==P('.' if k=='Trace' else x[0],k+'.dll').resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+import sys
+def bind(x):
+ d=load(x)
+ assert 'WorldSpatial.A06' in d and 'Trace' in d and sum(r.startswith('end,') for r in open('logs/'+x))==1
+ if x[0]!='D':
+  assert d['WorldSpatial.A06'][1]==sha('../n62/'+x[0]+'/WorldSpatial.A06.dll').upper()
+ return d
+for k in ['edge','rb','risk','rev']:
+ a=bind('U'+k);b=bind('B'+k);assert a.keys()==b.keys() and [k for k in a if a[k]!=b[k]]==['WorldSpatial.A06']
+for a in 'UB':
+ assert int(P('logs/'+a+'rb.exit').read_text())==1
+ for t in ['risk','rev']:
+  print(a,t,[(r['high'],r['live'],r['cap'],r['cleared'],r['afterWatermarkCap']) for r in rows(a+t) if r['count']=='17625'])
+def errors(x):return [r for r in open('logs/'+x) if not r.startswith(('load,','start,','end,'))]
+assert errors('Urb')==errors('Brb') and len(errors('Urb'))==11
+def trace(x,k):return [r for r in csv.reader(open('logs/'+x)) if r[0]==k]
+def detail(keys,phase):
+ samples=[]
+ for x in keys:
+  w='w' in x
+  bs=trace(x,'bucket')
+  for i,r in enumerate(rows(x)):
+   if i<3:continue
+   wall=int(r['total']) if phase==160 else int(next(q[3] for q in trace(x,'extra') if int(q[1])==i and int(q[2])==phase))
+   alloc=int(r['alloc']) if phase==160 else int(next(q[5] for q in trace(x,'extra') if int(q[1])==i and int(q[2])==phase))
+   rec=[(q[3],int(q[4]),list(map(int,q[5:]))) for q in bs if int(q[1])==i and int(q[2])==phase]
+   assert int(r['hz'])==1000000000
+   samples.append((wall,alloc,rec))
+ def avg(f):return round(st.mean(sum(f(l,c,z) for l,c,z in rec) for t,b,rec in samples),4)
+ total=avg(lambda l,c,z:sum(z[1:4])/1e6)
+ print(keys,phase,'wall mean p95 max',stats([t/1e6 for t,b,r in samples]),'alloc',st.mean(b for t,b,r in samples),'bucket ms',total,'pct',round(total*1e8/st.mean(t for t,b,r in samples),2),'B',avg(lambda l,c,z:z[4]))
+ for c1 in range(5):
+  if not avg(lambda l,c,z:z[0] if c==c1 else 0):continue
+  vals=[avg(lambda l,c,z:z[j]/(1e6 if j in [1,2,3] else 1) if c==c1 else 0) for j in range(7)]
+  print(' class',c1,vals)
+  for layer in ['Fine','Coarse']:
+   counts={sum(z[0] for l,c,z in rec if c==c1 and l==layer) for t,b,rec in samples}
+   print(layer,counts)
+for n in '1234':
+ u,d='U'+n,'D'+n
+ m=bind(u);o=bind(d)
+ assert m.keys()==o.keys() and sorted([k for k in m if m[k]!=o[k]])==['Probe','WorldSpatial.A06']
+ assert len(rows(u))==6 and list(map(biz,rows(u)))==list(map(biz,rows(d)))
+ if n in '12':
+  assert list(map(biz,rows(u)))==list(map(biz,rows('../reference')[:6]))
+ else:
+  def chk(a):return [r[1:3]+r[7:] for r in trace(a,'extra')]
+  assert len(chk(u))==12 and chk(u)==chk(d)
+for ks,phase in [(['U1','U2'],160),(['D1','D2'],160),(['D3','D4'],240),(['D3','D4'],280)]:detail(ks,phase)
+if len(sys.argv)>1:
+ for key in ['Uw1','Uw2','Bw1','Bw2','Dw1']:
+  assert int(P('logs/'+key+'.exit').read_text())==0 and len(rows(key))==15 and all(r['changes']=='266' and r['batches']=='3' for r in rows(key))
+  m=bind(key)
+  if key=='Dw1':assert m['WorldSpatial.A06']==load('D1')['WorldSpatial.A06']
+ for a in 'UB':
+  out=[r for n in '12' for r in rows(a+'w'+n)[3:]]
+  print(a,'combined',stats([int(r['total'])/1e6 for r in out]),'input',stats([int(r['input'])/1e6 for r in out]),'alloc',st.mean(int(r['alloc']) for r in out))
+ detail(['Dw1'],160)
+if len(sys.argv)>1:
+ d=bind('Dw1'); u=bind('Uw1')
+ assert {k:v for k,v in d.items() if k not in ['Measured','WorldSpatial.A06']}=={k:v for k,v in u.items() if k not in ['Cross71','WorldSpatial.A06']}
+ assert len(trace('Dw1','bucket'))==60
+ buf=[]
+ for i,r in enumerate(rows('Dw1')):
+  bs=[q for q in trace('Dw1','bucket') if int(q[1])==i]
+  assert {(q[3],q[4],q[5],q[9],q[10]) for q in bs}=={(k,str(j),'17625','4371000' if j==0 else '0','0') for k in ('Fine','Coarse') for j in [0,3]}
+  if i<3:continue
+  b=sum(sum(map(int,q[6:9])) for q in bs)/1e6
+  buf.append((b,int(r['pause100ns'])/1e4,int(r['total'])/1e6))
+ print('instrumented bucket, pause, wall',buf)
+ print('median bucket ms',st.median(b[0] for b in buf))

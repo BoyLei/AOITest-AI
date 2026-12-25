@@ -1,0 +1,17 @@
+import pathlib,hashlib,csv
+P=pathlib.Path
+t=P('logs/world').read_text().splitlines()
+rows=list(csv.reader(open('raw/world.csv')))[1:]
+def arm(a):
+ d={}
+ for s in t:
+  if s.startswith('DLL,'+a+','):
+   _,_,_,mid,h,f=s.split(',');p=P(f)
+   assert p.parent.resolve()==P(a+'/frames').resolve() and hashlib.sha256(p.read_bytes()).hexdigest().upper()==h
+   d[p.name]=h
+ assert len(d)==21 and any(s.startswith('pass arm='+a) for s in t)
+ print(a,d['WorldSpatial.A10.dll'])
+ return d,[r[1:6]+r[13:] for r in rows if r[0]==a]
+u,x=arm('U');b,y=arm('B')
+assert u.keys()==b.keys() and u['WorldSpatial.A10.dll']!=b['WorldSpatial.A10.dll'] and x==y and x
+print('binding and business fields PASS')

@@ -1,0 +1,37 @@
+from pathlib import Path
+import hashlib,csv,statistics as s,math
+def fmt(x):return '/'.join(f'{v:.4f}' for v in (s.mean(x),s.median(x),sorted(x)[math.ceil(len(x)*.95)-1],max(x)))
+pairs={}
+for tag in ['DAB','BAB','BBA']:
+ file=Path('raw/'+tag+'.log')
+ if not file.exists():continue
+ rows=list(csv.DictReader(open('raw/'+tag+'.csv')))
+ ids={};types=0
+ for line in file.read_text().splitlines():
+  if line.startswith('DLL,'):
+   _,a,m,mid,h,p=line.split(',')
+   path=Path(p)
+   assert path.parent==Path(a+'/frames').resolve() and hashlib.sha256(path.read_bytes()).hexdigest()==h.lower()
+   ids[a,m,path.name]=mid,h
+  if line.startswith('TYPE,'):types+=1
+ modes=sorted({r['mode'] for r in rows})
+ assert len(ids)==len(modes)*42 and types==len(modes)*8
+ for mode in modes:
+  delta=[name for a,m,name in ids if a=='U' and m==mode and ids[a,m,name]!=ids[tag[0],m,name]]
+  assert sorted(delta)==['WorldSpatial.A'+x+'.dll' for x in (['08','10','24'] if tag[0]=='D' else ['10'])]
+  for name in delta:
+   assert all(u!=v for u,v in zip(ids['U',mode,name],ids[tag[0],mode,name]))
+  q,w=[sorted([r for r in rows if r['arm']==arm and r['mode']==mode],key=lambda r:(int(r['round']),int(r['bucket']))) for arm in ['U',tag[0]]]
+  assert len(q)==len(w)
+  for x,y in zip(q,w):
+   for k in list(x)[1:6]+list(x)[13:]:assert x[k]==y[k]
+   if tag[0]=='B' and int(x['round'])>=0:pairs.setdefault(mode,[]).append((x,y,tag))
+ print(tag,len(ids),'hashes',types,'type locations',len(rows),'rows PASS')
+for mode,z in pairs.items():
+ print(mode,len(z))
+ for k in ('ms','cpu_ms','bytes'):
+  a,b=[[float(p[i][k]) for p in z] for i in (0,1)]
+  print(k,fmt(a),fmt(b),'wins',sum(x>y for x,y in zip(a,b)), 'deltas',*[round(s.mean(float(y[k])-float(x[k]) for x,y,t in z if t==tag),4) for tag in ['BAB','BBA']])
+ for i in (0,1):
+  p=max(z,key=lambda p:float(p[i]['ms']))
+  print('max',p[2],*[p[i][k] for k in ('arm','round','bucket','ms','cpu_ms','g0','pause_ms')])

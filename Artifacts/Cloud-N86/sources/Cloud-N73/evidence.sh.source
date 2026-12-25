@@ -1,0 +1,8 @@
+git -C src rev-parse HEAD HEAD^{tree}
+git -C src -c core.whitespace=cr-at-eol diff --check
+git -C src diff --stat
+hostname
+lscpu | grep -E 'Model name|Architecture'
+cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max
+dotnet --version;dotnet --list-runtimes
+sha256sum original.patch {U,B}/WorldSpatial.A{12,24}.dll

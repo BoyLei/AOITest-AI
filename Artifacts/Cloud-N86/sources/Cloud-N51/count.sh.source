@@ -1,0 +1,18 @@
+set -eu
+cd count
+p=src/Experiments/AOI/WorldSpatialV1/MovementInput
+cp -r ../src .
+sed -i '/public bool TryGetLatest(EntityHandle/i\        public static int Reads51, Pending51; public static bool Trace51;' $p/MovementInputStore.cs
+sed -i '/return stagedStates.TryGetValue(handle, out state);/i\            if(Trace51 \&\& ++Reads51<=3)Console.Error.WriteLine(Environment.StackTrace);' $p/MovementInputStore.cs
+sed -i '/public bool TryGetPending(EntityHandle/{n;a\            if(Trace51)Pending51++;
+}' $p/MovementInputStore.cs
+dotnet build "$p" -m:1 -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >build
+for a in U B;do cp "$p/bin/Release/net10.0/WorldSpatial.A03.dll" "$a/frames/";done
+sed -i "s|assert sha(p)==sha(Path('../n44/Thin/frames')/p.name)|assert p.stem=='WorldSpatial.A03' or sha(p)==sha(Path('../U/frames')/p.name)|" preload.py
+sed -i '1iusing M=WorldSpatial.V1.MovementInput.MovementInputStore;' Runner.cs
+sed -i 's/int.Parse(args\[2\]),4,dir/int.Parse(args[2]),0,dir/;s/int i=-4/int i=0/;s/new\[\]{typeof(WorldSpatial/new[]{typeof(M).Assembly,typeof(WorldSpatial/; /var status=w.Tick(tick);/i\                M.Reads51=M.Pending51=0; M.Trace51=true;
+ /var status=w.Tick(tick);/a\                M.Trace51=false;Console.Error.WriteLine($"READ,{arm},{mode},{tick},{expected},{M.Reads51},{M.Pending51}");
+' Runner.cs
+mkdir raw
+bash run.sh B 1 sync,spread,renew AB
+grep ^READ raw/BAB.log

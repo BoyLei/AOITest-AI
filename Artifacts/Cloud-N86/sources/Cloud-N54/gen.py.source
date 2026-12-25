@@ -1,0 +1,9 @@
+from pathlib import Path
+for k in (16,32,128,17625):
+ Path('Block%d.cs'%k).write_text(Path('Block.cs').read_text().replace('class Block:',f'class Block{k}:').replace('Count=64',f'Count={k}'))
+s=Path('Original.cs').read_text()
+s=s.replace('if(name=="Scalar"||name=="Block")','if(name=="Scalar"||name.StartsWith("Block"))').replace('if(name=="Scalar")A=instance;else B=instance;', '''kernels.Add(name,instance);if(name=="Scalar")A=instance;else if(name=="Block")B=instance;''')
+s=s.replace('Check(seen.Count==2','Check(seen.Count==6').replace('static void Main(string[] args){',Path('Add.txt').read_text()+'\n static void Main(string[] args){')
+s=s.replace('Result[] x=new Result[129],y=new Result[129];A.Run(cases,x);B.Run(cases,y);Verify(x,y);','Result[] x=new Result[129],y=new Result[129];A.Run(cases,x);foreach(var k in kernels.Values){k.Run(cases,y);Verify(x,y);}')
+s=s[:s.index('  Edge();')]+Path('End.txt').read_text()
+Path('Replay.cs').write_text(s)

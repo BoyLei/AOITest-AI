@@ -1,0 +1,17 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.IO;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+public static class Cap {
+ static Event[] a=new Event[100000];static int n;static string path="";
+ public static void Open(long t){n=0;path=t is 40 or 120 or 200 && !File.Exists($"raw/{t}.events")?$"raw/{t}":"";}
+ public static void R(EntityHandle h, EntitySnapshot s,Dictionary<EntityHandle,EntitySnapshot> st,Dictionary<EntityHandle,EntitySnapshot> pub){
+ if(path=="")return;
+ if(n==0){foreach(var pair in new[]{(st,".st"),(pub,".pub")}){int i=0;foreach(var x in pair.Item1)a[i++]=new Event{H=x.Key,S=x.Value,N=pair.Item1.EnsureCapacity(0)}; Save(pair.Item2,i);}}
+ a[n++]=new Event{H=h,S=s};}
+ public static void W(EntityHandle h, EntitySnapshot s,int k,bool c,bool p,bool t){if(path!="")a[n++]=new Event{H=h,S=s,N=k,C=(c?1:0)+(p?2:0)+(t?0:4)};}
+ static void Save(string suffix,int cnt){using var f=File.Create(path+suffix);f.Write(MemoryMarshal.AsBytes(a.AsSpan(0,cnt)));}
+ public static void End(){if(path!=""&&n>0)Save(".events",n);path="";}
+}

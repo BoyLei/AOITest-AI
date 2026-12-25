@@ -1,0 +1,7 @@
+from pathlib import Path as P
+s=P('../n20/mk.py').read_text()
+marks={'FatRegionBackend.cs':{488:'N22.Start((int)shape.Kind,region.Cells.Count,geometryChanged,region.FatBounds.Contains(tightBounds));',827:'N22.width=maxX-minX+1;N22.depth=maxZ-minZ+1;',837:'N22.matched=sameRange?1:0;',490:'N22.Stop();',516:'N22.Stop();',520:'N22.inside=false;',519:'N22.inside=true;'},'FatCoverageRules.cs':{99:'if(N22.inside)N22.hash++;'},'CellMembershipIndex.cs':{201:'if(N22.inside)N22.m[0]++;',266:'if(N22.inside && hadMembership && ReferenceEquals(current,oldCells))N22.m[1]++;',375:'if(N22.inside)N22.m[2]++;',398:'if(N22.inside)N22.m[3]++;',419:'if(N22.inside)N22.m[4]++;',422:'if(N22.inside)N22.m[5]++;',456:'if(N22.inside)N22.m[6]++;',476:'if(N22.inside)N22.m[7]++;'}}
+s=s[:s.index('marks=')]+'marks='+repr(marks)+"""
+for m,sub in [('06','Membership/Delta'),('08','DynamicBackend/FatRegion')]:
+"""+s[s.index(' proj='):]
+exec(s.replace("if m=='08':","if m=='06':").replace("if dep.stem not in","if (m!='06' or dep.stem=='WorldSpatial.Contracts') and dep.stem not in"))

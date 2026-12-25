@@ -1,0 +1,12 @@
+import csv
+data=list(csv.DictReader(open('pairs.csv')))
+w=csv.writer(open('tails.csv','w'))
+w.writerow(['move','arm','group','maxVersion',*data[0]])
+for m in ['100','10','0']:
+ for a in ['F0','F1']:
+  for s in ['Normal','Command','First','Due','Peak','PoseOnly','Recheck']:
+   d=[r for r in data if r['scenario'].startswith('p01-move'+m+'-') and r['arm']==a and (r['segment']==s or r['segment']=='Normal' and r['path']==s)]
+   if d:
+    for v in 'ABC':
+     r=max(d,key=lambda x:float(x[v+'_ms']))
+     w.writerow([m,a,s,v,*r.values()])

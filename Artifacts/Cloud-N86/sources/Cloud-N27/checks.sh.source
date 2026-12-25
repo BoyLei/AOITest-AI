@@ -1,0 +1,19 @@
+set -eu
+ulimit -c 0
+dotnet build neg -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/neg.build
+cp -rT neg/bin/Release/net10.0 Neg
+cp -rT ../n26/Independent-T04P01 T04
+for name in Neg A07 SelfTest T04;do
+ exe=$(basename "$(find "$name" -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if test "$name" = T04;then args=all;fi
+ for v in U B;do
+ cp $v/WorldSpatial*.dll "$name/"
+ dotnet "$name/$exe.dll" $args >logs/$name.$v 2>&1
+ done
+ cmp logs/$name.U logs/$name.B
+done
+for exe in WorldSpatial.T04.FinalDensePose Fault;do
+ for v in MU MB;do dotnet $v/$exe.dll >logs/$exe.$v 2>&1;done
+ cmp logs/$exe.MU logs/$exe.MB
+done

@@ -1,0 +1,17 @@
+from pathlib import Path
+import sys
+def inject(file,keys,code={},tail=''):
+ p=Path('src/Experiments/AOI/WorldSpatialV1')/file
+ b=(Path('../../n40')/p).read_bytes()
+ if len(sys.argv)>1:p.write_bytes(b);return
+ lines=b.decode().splitlines()
+ for line,k in keys.items():lines[line-1]=f'Meter43.Mark({k}); '+lines[line-1]
+ for line,text in code.items():lines[line-1]=text+' '+lines[line-1]
+ p.write_text('\n'.join(lines)+'\n'+tail)
+inject('Integration/PublicFacade/PublicFacadeBatch.cs',
+ {897:11,901:12,909:13,914:14,921:15,927:16,928:17,929:18},
+ {318:'Meter43.Start(nowTick);',322:'Meter43.Phase(1);',326:'Meter43.Phase(2);',335:'Meter43.Phase(3);',336:'Meter43.Phase(4,dueItems.Count);',340:'Meter43.Phase(5);',617:'Meter43.Begin(8);',621:'Meter43.End(43);',892:'Meter43.Begin(9);',933:'Meter43.End(19);'})
+inject('Integration/Deadline/DeadlineAoiHost.cs',
+ {1036:30,1042:31,1049:32,1063:33,1069:34,1070:35})
+inject('Prediction/Safety/SafetyWindowBook.cs',
+ {228:20,234:21,241:22,246:23,256:24,300:25,306:26,413:27,434:28,685:36,693:37,705:38,711:39,718:40,719:41}, {},Path('Meter.cs').read_text())

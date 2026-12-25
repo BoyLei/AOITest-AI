@@ -1,0 +1,71 @@
+using AOITest.Research.Deadlines;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using System.Reflection;
+using System.Diagnostics;
+
+static T Bind<T>(object obj,string name) where T:Delegate =>
+ obj.GetType().GetMethod(name, BindingFlags.Instance|BindingFlags.NonPublic).CreateDelegate<T>(obj);
+static void Check(bool b){if(!b)throw new Exception("due mismatch");}
+Console.WriteLine("target,n,round,ms,bytes,pause_ms,firstSlot,lastSlot,cpu_ms,nvcsw,nivcsw,minflt,majflt,cpu0,cpu1");
+foreach(int count in new[]{17625}){
+ const int cap=17769;
+ using var scheduler=new FishMMODeadlineScheduler(cap,0,256);
+ using var book=new EntityDueBook(new WorldSession(9,7),DeadlineProviderKind.FishMMO,cap,0,256);
+ var begin=Bind<Action>(scheduler,"BeginTransaction");
+ var done=Bind<Action>(scheduler,"CompleteTransaction");
+ var beginBook=Bind<Action>(book,"BeginTransaction");
+ var doneBook=Bind<Action>(book,"CompleteTransaction");
+ var drain=Bind<Collect>(book,"DrainDueForDecision");
+ var consume=Bind<Func<EntityDue,bool>>(book,"TryConsumePendingDue");
+ var receipts=new DeadlineTicket[count];var logical=new EntityDue[count];
+ var all=new DeadlineDue[Math.Max(32,count+31)];
+ var handles=Enumerable.Range(0,count).Select(i=>new EntityHandle(book.Owner,i,1)).ToArray();
+ var owners=Enumerable.Range(0,count).Select(i=>new DeadlineOwner(i,1)).ToArray();
+ for(int k=0;k<48;k++){
+  long due=(k+1)*20L;
+  bool direct=args[0]=="11";
+  if(direct){
+   for(int i=0;i<count;i++)Check(scheduler.TrySchedule(owners[i],due,out receipts[i]));
+   begin();scheduler.AdvanceTo(due);
+  }else{
+   for(int i=0;i<count;i++)Check(book.Arm(handles[i],k+1,due).Status==DueUpdateStatus.Scheduled);
+   beginBook();book.AdvanceTo(due);
+   var res=drain(logical);
+   Check(res.Written==count&&res.Remaining==0&&book.RejectedDue==0);
+   for(int i=0;i<count;i++)Check(logical[i].Entity==handles[i]&&logical[i].DueTick==due&&logical[i].MotionRevision==k+1);
+  }
+  bool diag=args[1]=="diag";
+  Usage u=default,v=default; Stamp x=default,y=default;int c0=-1,c1=-1;
+  if(diag){c0=Core();Check(Read(-1,out u)==0);Check(Clock(3,out x)==0);}
+  long gc=GC.GetTotalPauseDuration().Ticks,b=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+  int n=0;
+  if(direct){
+   bool more;
+   do{n+=scheduler.DrainDue(all,n,32,out more);}while(more);
+  }else{
+   for(int i=0;i<count;i++)if(consume(logical[i]))n++;
+  }
+  long end=Stopwatch.GetTimestamp(),bytes=GC.GetAllocatedBytesForCurrentThread()-b;
+  double pause=(GC.GetTotalPauseDuration().Ticks-gc)/10000.0;
+  if(diag){Check(Clock(3,out y)==0);Check(Read(-1,out v)==0);c1=Core();}
+  Check(n==count);
+  if(direct){
+   for(int i=0;i<n;i++)Check(all[i].Owner==owners[i]&&all[i].Ticket==receipts[i]&&all[i].DueTick==due);
+   done();
+  }else{
+   for(int i=0;i<n;i++)Check(!consume(logical[i]));
+   doneBook();
+  }
+  Console.WriteLine($"{args[0]},{n},{k},{1000.0*(end-t)/Stopwatch.Frequency},{bytes},{pause},{(n==0?-1:0)},{n-1},{(y.sec-x.sec)*1000+(y.ns-x.ns)/1e6},{v.vol-u.vol},{v.inv-u.inv},{v.min-u.min},{v.maj-u.maj},{c0},{c1}");
+ }
+}
+[System.Runtime.InteropServices.DllImport("libc",EntryPoint="getrusage")]static extern int Read(int who,out Usage u);
+[System.Runtime.InteropServices.DllImport("libc",EntryPoint="clock_gettime")]static extern int Clock(int id,out Stamp s);
+[System.Runtime.InteropServices.DllImport("libc",EntryPoint="sched_getcpu")]static extern int Core();
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+struct Stamp {public long sec,ns;}
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+struct Usage {public long a,b,c,d,e,f,g,h,min,maj,i,j,k,l,m,n,vol,inv;}
+delegate DueCollectResult Collect(Span<EntityDue> dest);

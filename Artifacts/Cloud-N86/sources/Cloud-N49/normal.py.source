@@ -1,0 +1,9 @@
+from pathlib import Path
+p=Path('Runner.cs');s=p.read_text().replace('for (int k=0;k<groups;k++)','''for (int k=mode=="normal"?-1:0;k<groups;k++)''').replace('long tick=Due(k);','''bool normal=k==-1;
+                long tick=Due(k);
+                long pose=w.PoseOnlySampleCount;
+                if(normal)for(int i=0;i<N;i++){
+                    double dt=.04*revision;
+                    Check(w.SetPosition(handles[i],new Position(4.5+8*(i%160)+(i%2==0?.05:-.04)*dt,0,4.5+8*(i/160)+(i%3==0?.03:-.02)*dt))==WriteStatus.Queued,"pose");
+                }''').replace('int expected=(N','int expected=normal?0:(N').replace('Check(status==TickStatus.Published','if(normal)Check(w.PoseOnlySampleCount-pose==N,"pose count");\n                Check(status==TickStatus.Published')
+p.write_text(s)

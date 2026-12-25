@@ -1,0 +1,6 @@
+source config
+python3 gen.py
+cp "$base"/*.{dll,json} D/
+for n in 06 08;do csc D "$n" -nullable:enable -target:library -out:D/WorldSpatial.A$n.dll @$n.rsp;done
+for name in Turn Cross71;do csc D none -main:$name -out:D/$name.dll Mixed.cs Legacy.cs
+DOTNET_TieredCompilation=0 DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig D/Cross.runtimeconfig.json D/$name.dll 1 >raw/D$name.csv 2>logs/D$name;done

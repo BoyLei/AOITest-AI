@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+bash ed.sh
+mkdir calibrated
+for mode in mix cross same;do
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll E 32 >calibrated/$mode.csv 2>calibrated/$mode.err &
+ pid=$!;echo "$mode $pid";wait $pid;echo "$pid exit 0"
+done

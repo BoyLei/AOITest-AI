@@ -1,0 +1,3 @@
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+public struct Event {public EntityHandle H;public EntitySnapshot S;public int N,C;}

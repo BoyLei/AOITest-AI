@@ -1,0 +1,31 @@
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==P('.' if k=='Trace' else x[0],k+'.dll').resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+def pair(k):
+ a=load('U'+k);b=load('B'+k)
+ assert a.keys()==b.keys() and [n for n in a if a[n]!=b[n]]==['WorldSpatial.A06']
+ for x in ['U','B']:
+  vals=load(x+k)
+  assert vals['WorldSpatial.A06']==load(x+'check')['WorldSpatial.A06']
+  assert any(l.startswith('end,') for l in open('logs/'+x+k))
+  if P('logs/'+x+k+'.exit').exists():assert int(P('logs/'+x+k+'.exit').read_text())==int(k=='rb')
+if __name__=='__main__':
+ for k in ['self','check','edge','rb']:
+  pair(k)
+  assert P('raw/U'+k+'.csv').read_bytes()==P('raw/B'+k+'.csv').read_bytes()
+ def errors(x):return [r for r in open('logs/'+x+'rb') if not r.startswith(('load,','start,','end,'))]
+ assert errors('U')==errors('B') and len(errors('U'))==11
+ assert P('U.cs').read_text()==P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs').read_text()
+ print('self,check,edge equal; rollback common failures:',len(errors('U')))

@@ -1,0 +1,18 @@
+from pathlib import Path
+import sys,hashlib
+p=Path('src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs')
+raw=(Path('../../n39')/p).read_bytes()
+assert hashlib.sha256(raw).hexdigest()=='3d10d70e5184ba77f763b087b68fce8abe21499735555fbe1a0c59fc500129f6'
+if sys.argv[1]=='U':p.write_bytes(raw);sys.exit()
+b={336:'Stages.Start(nowTick,dueItems.Count);',936:'Stages.Mark(1);Stages.Count(2,touched.Count);',951:'Stages.Mark(2);Stages.Count(3,batchChanges.Count);',340:'Stages.Mark(3);Stages.Count(4,processedDue);',347:'Stages.Mark(4);',348:'Stages.Count(5,netChanges.Length);',353:'Stages.Mark(5);',356:'Stages.Mark(6);',359:'Stages.Mark(7);',1099:'Stages.Count(6,subscriptions.ObserverCount);Stages.Count(7,dispatcher.ObserverCount);',948:'Stages.Hit(8);',1151:'Stages.Count(9,deltas.Length);'}
+e={}
+if sys.argv[1]=='D':
+ for i,(lo,hi) in enumerate([(892,896),(897,900),(901,908),(911,919),(921,927),(928,928),(929,934),(942,949)]):
+  b[lo]=f'Stages.A(i,{i});'
+  e[hi]=f'Stages.Z(i,{i});'
+lines=[]
+for i,line in enumerate(raw.decode().splitlines(),1):
+ if i in b:lines.append(b[i])
+ lines.append(line)
+ if i in e:lines.append(e[i])
+p.write_bytes(('\r\n'.join(lines)+'\r\n'+Path('Stages.cs').read_text()).encode())

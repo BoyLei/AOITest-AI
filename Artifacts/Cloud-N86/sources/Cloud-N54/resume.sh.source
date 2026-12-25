@@ -1,0 +1,7 @@
+set -eu
+ulimit -c 0
+source <(head -3 extra.sh)
+DOTNET_TieredCompilation=0 dotnet exec --runtimeconfig ../n44/Thin/frames/Frames.runtimeconfig.json binding/Replay.dll probe PB,PA 24 >raw/phases.csv 2>logs/phases.log
+export DOTNET_JitDisasm='Scalar:Run Block:Run Calc:Finish *ShapeGeometry:ComputeBounds *BoundaryPredictor:Predict'
+DOTNET_TieredCompilation=0 DOTNET_JitStdOutFile="$PWD/logs/opt" run inspect Scalar,Block 2
+DOTNET_JitStdOutFile="$PWD/logs/tier" run tier Scalar,Block 42

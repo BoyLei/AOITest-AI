@@ -1,0 +1,4 @@
+source config
+sed '/using var b=New()/,/ready retained/d;s/Get(k,Buf(2),0,false)\&\&//;s/Ok(k.DrainDue(tmp).Written==1\&\&tmp\[0\]==first,"rollback retry same ticket");/Console.WriteLine($"clock={k.NowTick} active={k.AppointmentCount} retry={k.DrainDue(tmp).Written} equal={tmp[0]==first}");/;s/using var k=New(false)/var tmp=Buf(8);using var k=New(false)/' Edge.cs >Legacy.cs
+csc U none -out:U/Legacy.dll Legacy.cs;cp U/Legacy.dll B/
+for a in U B;do DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/Legacy.dll >raw/${a}Legacy 2>logs/${a}Legacy;cat raw/${a}Legacy;done

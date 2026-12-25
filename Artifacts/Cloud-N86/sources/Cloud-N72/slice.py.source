@@ -1,0 +1,11 @@
+from stats import *
+for k in ['L1','L2']:
+ load(k)
+ r=[i for i in csv.reader(open('logs/'+k)) if i[0]=='slice' and int(i[2])>=0]
+ for t in '12':
+  q=[i for i in r if i[1]==t]
+  assert len(q)==40 and len(set(i[7] for i in q))==1
+  print(k,t,'wins',sum(int(a[4])>int(b[4]) for a,b in zip([i for i in q if i[3]=='A'],[i for i in q if i[3]=='B'])))
+  for arm in 'AB':
+   v=[i for i in q if i[3]==arm]
+   print(arm,'wall',stats([int(i[4])/16e6 for i in v]),'cpu',stats([int(i[5])/16e6 for i in v]),'alloc',max(int(i[6]) for i in v))

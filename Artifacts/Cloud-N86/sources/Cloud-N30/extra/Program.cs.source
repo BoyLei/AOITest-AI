@@ -1,0 +1,114 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using AOITest.Research.Deadlines;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.StaticIndex;
+static class Check { const BindingFlags Instance=BindingFlags.NonPublic|BindingFlags.Instance;
+    private static readonly ShapeConfig Unit = new(ShapeKind.Box, default, new Position(1,1,1), 0, 0);
+    private sealed class Scene : IStaticSceneData
+    {
+        private readonly BakedCell[] cells;
+        private readonly Position position;
+        public Scene(long id, int cell) { SceneId=id; cells=new[]{new BakedCell(cell,0)}; position=new(cell*8+4,0,4); }
+        public long SceneId { get; }
+        public int Count => 1;
+        public StaticEntity At(int index) => new(9,position,Unit);
+        public ReadOnlySpan<BakedCell> OccupiedCells(int index) => cells;
+        public ReadOnlySpan<Position> OriginalVertices(int index) => default;
+        public ReadOnlySpan<int> OriginalTriangles(int index) => default;
+    }
+    private static T Field<T>(object o,string n) => (T)(o.GetType().GetField(n,Instance)?.GetValue(o)
+        ?? throw new MissingFieldException(o.GetType().FullName,n));
+static void Need(bool v,string reason){if(!v)throw new Exception(reason);}
+static void Main(){
+var owner=new WorldSession(251,1);
+using(var book=new EntityDueBook(owner,DeadlineProviderKind.FishMMO,1)){
+ var x=new EntityHandle(owner,0,2); var y=new EntityHandle(owner,1,1);
+ Need(book.Arm(x,2,10).Status==DueUpdateStatus.Scheduled,"ticket");
+ Need(book.Arm(x,1,12).Status==DueUpdateStatus.StaleMotion,"motion");
+ Need(book.Arm(x with{Generation=1},3,5).Status==DueUpdateStatus.StaleGeneration,"generation");
+ Need(book.Arm(x,2,11).Status==DueUpdateStatus.Unchanged,"retain");
+ var arm=book.GetType().GetMethods(Instance).Single(z=>z.Name=="Arm"&&z.GetParameters().Length==4);
+ var input=new object[]{y,1L,20L,null};var res=(DueUpdateResult)arm.Invoke(book,input);
+ Console.WriteLine($"capacity {res.Status} {input[3]} appointments={book.AppointmentCount}");
+ Need(book.TryGetAppointment(x,out var prev)&&prev.DueTick==10,"old");
+ Need(res.Status==DueUpdateStatus.Scheduled,"growth");Need(book.Arm(y,1,0).Status==DueUpdateStatus.Rescheduled,"immediate");
+ Need(book.Cancel(x).Status==DueUpdateStatus.Canceled&&book.Cancel(x).Status==DueUpdateStatus.NotFound,"cancel");
+}
+foreach(bool predict in new[]{false,true}){
+ using var a=new PublicAoiWorld(new WorldSession(310,predict?1:2),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=1,PredictionEnabled=predict,PredictionLimitTicks=200,TicksPerSecond=1000,SafetyMargin=.25,CellWidth=8});
+ var ids=Enumerable.Range(0,21).Select(i=>a.Create(i+1,new Position(4+i*8,0,4),Unit)).ToArray();
+ var velocity=new MotionPlan(new Position(.5,0,0),2000,1,MotionTrust.GuaranteedLinear);
+ foreach(var id in ids)Need(a.SetMotion(id,velocity)==WriteStatus.Queued,"plan");
+ Need(a.Tick(0)==TickStatus.Published,"init");
+ bool has=a.TryGetAppointment(ids[0],out var ticket);
+ Need(has==predict,"ticket");
+ long t=has?ticket.DueTick:200;
+ var host2=Field<DeadlineAoiHost>(a,"host");var b2=Field<FatRegionBackend>(host2,"backend");var mv=Field<MovementInputStore>(host2,"movement");
+ var field=mv.GetType().GetField("positionListOwnsWriteSet",Instance);
+ var hp=b2.GetType().GetProperty("AfterRegionWrite",Instance);
+ int writes=0;
+ if(hp!=null)hp.SetValue(b2,(Action<string>)(s=>{if(s=="invalidate"){writes++;if(field!=null)Need((bool)field.GetValue(mv),"automatic");}}));
+ for(int i=0;i<20;i++){
+  Need(a.SetPosition(ids[i],new Position(4+i*8,0,4))==WriteStatus.Queued,"first");
+  Need(a.SetPosition(ids[i],new Position(-20-i*8,0,-4))==WriteStatus.Queued,"second");
+ }
+ Need(a.Tick(t)==TickStatus.Published,"same due");
+ Need(a.ProcessedDueCount==(predict?1:0),"consume only unmoved due");
+ for(int i=0;i<20;i++)Need(a.TryGetPublishedEntity(ids[i],out var v)&&v.PoseVersion==3&&v.X==-20-i*8&&!a.TryGetAppointment(ids[i],out _),"cancel old");
+ Need(a.AppointmentFailures==0,"appointment");
+ if(hp!=null)Need(writes==20,"invalidate count");
+ Console.WriteLine($"F{(predict?1:0)} now={a.NowTick} oldDue={ticket.DueTick} due={a.ProcessedDueCount} version={a.PublishedVersion} rechecks={a.RecheckCount} rebuilds={a.RebuildCount}");
+}
+using var w=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=8,PredictionLimitTicks=200,TicksPerSecond=1000,CellWidth=8,SafetyMargin=.25});
+var host=Field<DeadlineAoiHost>(w,"host");var b=Field<FatRegionBackend>(host,"backend");
+var store=Field<MovementInputStore>(host,"movement");
+var auto=store.GetType().GetField("positionListOwnsWriteSet",Instance);
+var journal=Field<IDictionary>(store,"backup");
+var hook=b.GetType().GetProperty("AfterRegionWrite",Instance);
+var rect=new ViewRect(0,0,7.999,7.999);var obs=w.RegisterObserver(new ViewSpec(rect,rect));
+var h=w.Create(1,new Position(3,0,4),Unit);var k=w.Create(2,new Position(19,0,4),Unit);
+var plan=new MotionPlan(new Position(.5,0,0),2000,1,MotionTrust.GuaranteedLinear);
+Need(w.SetMotion(h,plan)==WriteStatus.Queued&&w.SetMotion(k,plan)==WriteStatus.Queued&&w.Tick(0)==TickStatus.Published,"seed");
+Need(w.TryGetAppointment(k,out var ap),"appointment");
+int notices=0;w.Changed+=(who,version,changes)=>{Need(who==obs&&w.PublishedVersion==version,"event");notices++;};
+void Pos(EntityHandle e,double x)=>Need(w.SetPosition(e,new Position(x,0,4))==WriteStatus.Queued,"admission");
+void Verify(EntityHandle e,double x){
+ Need(store.TryGetPublished(e,out var v)&&store.TryGetLatest(e,out var t)&&v==t&&v.Position.X==x&&journal.Count==0,"sides");
+ Need(auto==null||!(bool)auto.GetValue(store),"reset");
+ Console.WriteLine($"version {w.PublishedVersion} tick {w.NowTick} x {v.Position.X} pose {v.PoseVersion} plan {v.HasMotionPlan} notices {notices} due {w.ProcessedDueCount} static {w.StaticVersion}");
+}
+Need(w.SetPosition(h with{Generation=42},default)==WriteStatus.InvalidHandle&&w.SetPosition(h,new Position(double.NaN,0,0))==WriteStatus.InvalidInput&&w.SetPosition(h,new Position(double.MaxValue,0,0))==WriteStatus.InvalidInput,"invalid");
+Pos(h,3);Pos(h,3.005);Need(w.Tick(10)==TickStatus.Published&&w.PoseOnlySampleCount==1,"merge");Verify(h,3.005);
+if(hook!=null){
+ var fault=new Exception("injected");int writes=0;bool hit=false;
+ hook.SetValue(b,(Action<string>)(s=>{if(s=="invalidate"&&++writes==2){
+ Need(store.TryGetPublished(h,out var v)&&v.Position.X==3.005&&store.TryGetLatest(h,out var t)&&t.Position.X==20,"old read");
+ Console.Error.WriteLine($"injected active={auto?.GetValue(store)} backups={journal.Count}");
+ throw fault;}}));
+ Pos(h,20);Pos(k,28);
+ try{w.Tick(11);}catch(Exception err)when(ReferenceEquals(err,fault)){hit=true;}finally{hook.SetValue(b,null);}
+ Need(hit&&notices==0&&w.NowTick==10&&w.TryGetAppointment(k,out var restored)&&restored==ap,"restore");
+ Verify(h,3.005);Verify(k,19);
+}
+Pos(h,20);Need(w.Tick(11)==TickStatus.Published&&notices==1,"cross");Verify(h,20);
+Pos(h,21);Need(w.Tick(ap.DueTick)==TickStatus.Published&&w.ProcessedDueCount>0,"unrelated due");Verify(h,21);Verify(k,19);
+if(hook!=null)hook.SetValue(b,(Action<string>)(s=>{if(s=="invalidate")Need(auto==null||!(bool)auto.GetValue(store),"mixed fallback");}));
+Pos(h,22);Need(w.ImportStatic(new Scene(77,10))==WriteStatus.Queued&&w.Tick(ap.DueTick+1)==TickStatus.Published&&w.StaticSceneCount==1,"static");Verify(h,22);
+Pos(h,23);Need(w.SetMotion(h,plan with {Revision=2})==WriteStatus.Queued&&w.Tick(ap.DueTick+2)==TickStatus.Published,"plan mixed");Verify(h,23);
+Pos(h,24);Need(w.Remove(k)==WriteStatus.Queued&&w.Tick(ap.DueTick+3)==TickStatus.Published,"remove");Verify(h,24);
+Need(w.SetPosition(k,default)==WriteStatus.InvalidHandle,"stale");
+Console.WriteLine("PASS");
+}}

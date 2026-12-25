@@ -1,0 +1,6 @@
+using System.Runtime.InteropServices;
+internal static class Clock{
+ [DllImport("libc")] static extern int clock_gettime(int id,out TS t);
+ struct TS{public long sec,nano;}
+ public static long Now(){if(clock_gettime(3,out var t)!=0)throw new System.Exception();return t.sec*1000000000+t.nano;}
+}

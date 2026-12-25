@@ -1,0 +1,16 @@
+exec(open('stats.py').read().split("for j in ['1','2']:")[0])
+data=read('paired')
+assert len(data)==180
+for mode in ('sync','spread'):
+ def subset(arm):return {(int(r['round']),int(r['bucket'])):r for r in data if r['mode']==mode and r['arm']==arm}
+ a,b=subset('Base'),subset('Thin')
+ assert a.keys()==b.keys()
+ for i in a:
+  for k in list(a[i])[1:6]+list(a[i])[13:]: assert a[i][k]==b[i][k]
+ print(mode,len(a),'matched including warm')
+ for rows in [a,b]:
+  rr=[r for i,r in rows.items() if i[0]>=0]
+  print(rr[0]['arm'],len(rr),fmt([float(r['ms']) for r in rr]),'cpu',fmt([float(r['cpu_ms']) for r in rr]),'alloc',s.mean(int(r['bytes']) for r in rr),'gc',sum(int(r['g0']) for r in rr),'max incl warm',max(float(r['ms']) for r in rows.values()))
+ for order in (0,1):
+  ds=[float(b[i]['ms'])-float(a[i]['ms']) for i in a if i[0]>=0 and i[0]%2==order]
+  print(order,sum(v<0 for v in ds),len(ds),s.mean(ds))

@@ -1,0 +1,8 @@
+source ./env
+ulimit -c 0
+build safe pair
+for v in U D;do cp safe/bin/Release/net10.0/Pair.dll $v/;done
+for m in exact near inside outside;do
+ LOAD=$m dotnet driver/bin/Release/net10.0/Driver.dll UD 24 >logs/$m.csv 2>logs/$m.err
+ echo "$m OK"
+done

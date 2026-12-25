@@ -1,0 +1,6 @@
+source config
+for k in Ua Ba Bb Ub;do
+ a=${k:0:1}
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/JRun.dll >raw/$k.csv 2>logs/$k
+ echo "$k exit=$?"
+done

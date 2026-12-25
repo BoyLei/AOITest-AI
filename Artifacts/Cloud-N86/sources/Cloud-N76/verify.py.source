@@ -1,0 +1,21 @@
+exec(open('analysis.py').read().split('def rows')[0])
+def bind(t):
+ ds=[load(a+t) for a in 'UB']
+ assert set(ds[0])==set(ds[1])
+ assert {n for n in ds[0] if ds[0][n]!=ds[1][n]}==({'WorldSpatial.A24'} if t!='rb' else set())
+ for a,d in zip('UB',ds):
+  if t!='rb':assert d['WorldSpatial.A24']==load(a+'Independent24')['WorldSpatial.A24']
+for t in ['Self24','Independent24','edge','cb','rb','71','a','b','double']: bind(t)
+for t in ['Self24','Independent24','cb','rb','double']:assert P('raw/U'+t).read_bytes()==P('raw/B'+t).read_bytes()
+d=load('D71');u=load('U71');assert d.keys()==u.keys() and {n for n in d if d[n]!=u[n]}=={'WorldSpatial.A24'}
+assert len({tuple(P('raw/'+k+'71').read_text().splitlines()[-1].split(',')[-2:]) for k in 'UBD'})==1
+data={k:[list(map(int,x)) for x in csv.reader(open('raw/'+k))] for k in ['Ua','Ba','Bb','Ub']}
+assert all(len(v)==90 and [r[:3]+r[-1:] for r in v]==[r[:3]+r[-1:] for r in data['Ua']] for v in data.values())
+for n in (2,1,4):
+ for reuse in [0,1]:
+  for cut in (0,3):
+   for o in ('a','b','ab'):
+    v=[[r for z in o for r in data[a+z] if r[0]==n and r[1]>cut and r[2]==reuse] for a in 'UB']
+    def stat(z,i):return stats([r[i]/1e6 for r in z])
+    x,y=[stat(z,3) for z in v]
+    print(n,reuse,cut,o,x,y,'%',[round((j/i-1)*100,2) for i,j in zip(x,y)],'cpu',[stat(z,4) for z in v],'alloc',[sorted({r[7] for r in z}) for z in v],'jit/gcMax',[[max(r[i] for r in z)/1e4 for i in [5,6]] for z in v])

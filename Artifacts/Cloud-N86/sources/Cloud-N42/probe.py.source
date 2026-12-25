@@ -1,0 +1,10 @@
+from pathlib import Path
+a=Path('orig').read_text().splitlines()
+before={886:'Meter42.Open(dueItems.Count);long begin42=Meter42.Stamp();',892:'bool samp42=Meter42.Sample(i);long b42=samp42?Meter42.Stamp():0;',909:'bool explicit42;',914:'explicit42=coverage!=null;',936:'long mid42=Meter42.Stamp();',948:'Meter42.Add(4);',951:'long end42=Meter42.Stamp(); Meter42.Set(1,end42-begin42); Meter42.Set(2,mid42-begin42); Meter42.Set(3,end42-mid42); Meter42.Set(9,touched.Count);'}
+for k,line in enumerate([892,897,901,909,914,921,927,928,929,933]):
+ before[line]=before.get(line,'')+f'long t{k}=samp42?Meter42.Stamp():0;'
+before[933]+='if(samp42){Meter42.Add(10);Meter42.Add(11,t0-b42);'+''.join(f'Meter42.Add({12+k},t{k+1}-t{k});' for k in range(9))+'} if(explicit42)Meter42.Add(6);if(rechecked.Outcome==FatRegionOutcome.Rechecked)Meter42.Add(7);if(issued.Status==SafetyIssueStatus.Unproven)Meter42.Add(8);if(!explicit42&&rechecked.Outcome==FatRegionOutcome.Rechecked&&issued.Status==SafetyIssueStatus.Unproven)Meter42.Add(5);'
+before[914]='explicit42=coverage!=null;'
+before[909]='bool explicit42;long t4=0;long t3=samp42?Meter42.Stamp():0;'
+before[914]+='t4=samp42?Meter42.Stamp():0;'
+Path('D.cs').write_text('\n'.join(before.get(n,'')+'\n'+l if n in before else l for n,l in enumerate(a,1))+'\n'+Path('timer.cs').read_text())

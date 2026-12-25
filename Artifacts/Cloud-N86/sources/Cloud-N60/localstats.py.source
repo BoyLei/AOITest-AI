@@ -1,0 +1,15 @@
+from verify import *
+def metric(t):
+ return [round(v,4) for v in [st.mean(t),st.median(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)]]
+def vals(k):
+ check(k)
+ t=rows(k)[6:]
+ assert len(t)==18
+ print(k,metric([float(f['ms']) for f in t]),metric([float(f['cpu']) for f in t]),st.mean(int(f['bytes']) for f in t))
+ return [[f[n] for n in ['frame','digest','version','buckets']] for f in t]
+vals('Urules')
+u=vals('Ucontrol')
+for i in '12':
+ if P('raw/U'+i+'.csv').exists() and P('raw/B'+i+'.csv').exists():
+  pair('U'+i,'B'+i)
+  for a in 'UB':assert vals(a+i)==u

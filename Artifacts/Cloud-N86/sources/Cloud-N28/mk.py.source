@@ -1,0 +1,12 @@
+from pathlib import Path as P
+s=P('../n20/mk.py').read_text()
+marks={'DeadlineAoiHost.cs':{502:'Rank.phase=1;try{Rank.Begin(0);',507:'Rank.End(0);Rank.Begin(1);',512:'Rank.End(1);Rank.Begin(2);',536:'Rank.End(2);Rank.phase=2;',575:'}finally{Rank.phase=0;}'},'FatRegionBackend.cs':{565:'Rank.Begin(4);',569:'Rank.End(4);Rank.Begin(5);',570:'Rank.End(5);Rank.Begin(6);',580:'Rank.End(6);',462:'Rank.Begin(7);',466:'Rank.End(7);Rank.Begin(8);',467:'Rank.End(8);Rank.Begin(9);',488:'Rank.End(9);Rank.Begin(10);',490:'Rank.End(10);',516:'Rank.End(10);',294:'if(Rank.phase!=0)Rank.c[12]++;'}}
+s=s[:s.index('marks=')]+'marks='+repr(marks)+'\n'+s[s.index('for m,sub'):]
+s=s.replace("('10','Prediction/Safety'),","")
+exec(s)
+p=P('D08/FatRegionBackend.cs')
+p.write_text(p.read_text().replace('return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlySpan<CellKey>.Empty;', '''int stage=Rank.phase==1?3:11;
+ Rank.Begin(stage);
+ bool ok=regions.TryGetValue(entity,out EntityRegion? region);
+ Rank.End(stage);
+ return ok?region!.OrderedCells:ReadOnlySpan<CellKey>.Empty;'''))

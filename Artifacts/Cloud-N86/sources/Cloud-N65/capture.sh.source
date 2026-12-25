@@ -1,0 +1,9 @@
+source config
+mkdir -p H
+cp ../n64/U/atomic/*.{dll,json} H/
+sed -e '/var handles=new EntityHandle/i\  Capture.Start(w,"Cross");' -e 's/ t1=Stopwatch.GetTimestamp(); status=w.Tick(160);/ Capture.Mid(); t1=Stopwatch.GetTimestamp(); status=w.Tick(160);/' -e '/long pre=w.ProcessedDueCount/i\  Capture.Finish();' Cross.cs > Legacy.cs
+sed -e '/var obs = new ObserverHandle/i\        Capture.Start(w,"X71");' -e '/long version0 =/i\        Capture.Mid();' -e '/Verify(true);/a\        Capture.Finish();' Cross71.cs > Mixed.cs
+for entry in Capture Turn Cross71;do
+ csc -r:H/WorldSpatial.A06.dll -main:$entry -out:H/$entry.dll Capture.cs Legacy.cs Mixed.cs
+ run H$entry $entry 1
+done

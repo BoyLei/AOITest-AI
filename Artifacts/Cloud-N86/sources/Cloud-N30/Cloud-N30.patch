@@ -1,0 +1,129 @@
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -297,7 +297,7 @@
+         long oldTick = dueBook.NowTick;
+         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
+         if (oldVersion == long.MaxValue || nowTick < oldTick
+-            || !ValidateBatchGeometry(operations, positions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
++            || !ValidateBatchGeometry(operations, positions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations, out bool onlyPositions)
+             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
+         {
+             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+@@ -309,6 +309,7 @@
+         List<EntityDue> dueItems = new List<EntityDue>();
+         bool previousStaging = transactionStaging;
+         bool committed = false;
++        bool positionWriteSet = false;
+         transactionStaging = true;
+         try
+         {
+@@ -319,6 +320,8 @@
+             {
+                 dueBook.AdvanceTo(nowTick);
+             }
++            // Due rechecks only read movement. Keep all spatial, scheduler and publication journals.
++            positionWriteSet = onlyPositions && movement.UsePositionWriteSet();
+             if (!ApplyEntityOperations(operations, positions, hasLayerCoverage, ref applied, out bool entityChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+@@ -351,6 +354,12 @@
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+             InstallHostIdentity();
++            // Identity installation is the last fallible step. Publish the unchanged key set before callbacks.
++            if (positionWriteSet)
++            {
++                for (int i = 0; i < positions.Count; i++)
++                    movement.FinishPosition(positions[i].Entity, true);
++            }
+             committed = true;
+             CompleteHostCommitScope();
+             return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+@@ -361,6 +370,12 @@
+             {
+                 if (!committed)
+                 {
++                    // The old published table is intact even after a partial position batch.
++                    if (positionWriteSet)
++                    {
++                        for (int i = 0; i < positions.Count; i++)
++                            movement.FinishPosition(positions[i].Entity, false);
++                    }
+                     RollbackHostCommitScope();
+                 }
+             }
+@@ -380,11 +395,14 @@
+ 
+     private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+         int transformCapacityHint,
+-        out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
++        out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations, out bool onlyPositions)
+     {
+         acceptedCreateCount = 0;
+         hasLayerCoverage = false;
+         hasObserverOperations = false;
++        onlyPositions = operations.GetType() == typeof(List<PublicBatchSlot>) && positions != null &&
++            positions.GetType() == typeof(List<PublicPositionWrite>) && positions.Count > 0 &&
++            positions.Count == operations.Count && positions.Count == transformCapacityHint;
+         // 这三类命令不改变实体身份、体型或朝向。若含其他操作，整批仍从第一项开始模拟。
+         static bool CanUsePublishedGeometry(PublicBatchKind kind)
+         {
+@@ -414,6 +432,7 @@
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
+ #endif
+             PublicBatchSlot slot = operations[i];
++            onlyPositions = onlyPositions && slot.PositionIndex == i && slot.Command == null;
+             if (slot.Kind == PublicBatchKind.SetPosition)
+             {
+                 PublicPositionWrite sample = positions[slot.PositionIndex];
+--- a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+@@ -41,6 +41,28 @@
+         private readonly Dictionary<EntityHandle, int> pendingIndex;
+         private readonly List<PendingMaintenance> pending;
+         private bool transactionMode;
++        private bool positionListOwnsWriteSet;
++
++        // Only the sealed facade position list can supply every key. No identity changes.
++        internal bool UsePositionWriteSet()
++        {
++            if (!transactionMode || snapshotPhase != SnapshotPhase.Preparing || pending.Count != 0 ||
++                pendingIndex.Count != 0 || backup.Count != 0 || mayHaveAdditions)
++            {
++                return false;
++            }
++            positionListOwnsWriteSet = true;
++            return true;
++        }
++
++        // Both entries already exist. No callback or structural change during this handoff.
++        internal void FinishPosition(EntityHandle handle, bool publish)
++        {
++            if (publish)
++                publishedStates[handle] = stagedStates[handle];
++            else
++                stagedStates[handle] = publishedStates[handle];
++        }
+         private SnapshotPhase snapshotPhase;
+         private bool mayHaveAdditions;
+ 
+@@ -520,7 +542,10 @@
+                 {
+                     return WriteStatus.InvalidInput;
+                 }
+-                Touch(handle, in previous);
++                if (!positionListOwnsWriteSet)
++                    Touch(handle, in previous);
++                else
++                    EnsureSnapshotWritable();
+                 state = previous with
+                 {
+                     Position = position,
+@@ -695,6 +720,7 @@
+ 
+         private void ClearBatch()
+         {
++            positionListOwnsWriteSet = false;
+             backup.Clear();
+             mayHaveAdditions = false;
+             ClearPending();

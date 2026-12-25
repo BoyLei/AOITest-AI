@@ -1,0 +1,11 @@
+using System.Runtime.CompilerServices;
+using System.Reflection;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Contracts;
+var ty=typeof(FatRegionBackend).GetNestedType("RegionBefore",BindingFlags.NonPublic);
+int Bytes(Type t)=>(int)typeof(Unsafe).GetMethod("SizeOf").MakeGenericMethod(t).Invoke(null,null);
+foreach(var t in new[]{ty,typeof(EntityHandle),typeof(int)}){
+ var dic=typeof(Dictionary<,>).MakeGenericType(typeof(EntityHandle),t);
+ var entry=dic.GetField("_entries",BindingFlags.NonPublic|BindingFlags.Instance).FieldType.GetElementType();
+ Console.WriteLine($"{t.Name} value={Bytes(t)} entry={Bytes(entry)} payload17625={Bytes(t)*17625} entries17625={Bytes(entry)*17625}");
+}

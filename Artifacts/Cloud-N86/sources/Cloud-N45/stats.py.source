@@ -1,0 +1,48 @@
+import csv,math,statistics as s
+from pathlib import Path
+def fmt(v):return '/'.join(f'{x:.4f}' for x in (s.mean(v),s.median(v),sorted(v)[math.ceil(.95*len(v))-1],max(v)))
+def key(r):return (r['arm'],r['mode'],int(r['round']),int(r['bucket']),int(r['tick']))
+names='pre advance input drain entity tail publish commit'.split()
+sample='dummy consume identity before apply issue finish'.split()
+allrows={}
+checks={}
+for t in ['UAB','DBA','DAB','UBA']:
+ data=list(csv.DictReader(open('raw/'+t+'.csv')))
+ assert len(data)==100
+ meters={}
+ for l in open('raw/'+t+'.log'):
+  if not l.startswith('M,'):continue
+  _,arm,mode,j,k,tick,*m=l.split(',')
+  meters[arm,mode,int(j),int(k),int(tick)]=list(map(int,m))
+ assert len(meters)==(100 if t[0]=='D' else 0)
+ for r in data:
+  arm,mode,j,k,tick=key(r);m=meters.get(key(r))
+  fields=[r[x] for x in list(r)[1:6]+list(r)[13:]]
+  assert checks.setdefault((mode,j,k),fields)==fields
+  z={x:float(r[x]) for x in ['ms','cpu_ms','bytes','g0','g1','g2','pause_ms']}
+  if m:
+   n=int(r['expected'])
+   assert m[15]==n and (arm=='Base' or m[13]==n)
+   assert checks.setdefault(('order',mode,j,k),m[24])==m[24]
+   for i,x in enumerate(names,1):z[x]=m[i]/1e6
+   z['schedule']=z['advance']+z['drain']+(z['pre'] if arm=='Base' else 0)
+   z['rest']=z['ms']-sum(z[x] for x in names)
+   for i,x in enumerate(['oldDrain','accept','compactOrSort'],10):z[x]=m[i]/1e6
+   z['sortCount']=m[14];z['nSamples']=m[16]
+   for i,x in enumerate(sample,17):z[x]=m[i]/m[16]
+  allrows[t,arm,mode,j,k]=z
+with open('stages.csv','w') as f:
+ w=csv.DictWriter(f,['run','arm','mode','round','bucket']+list(allrows['DAB','Base','sync',0,0]));w.writeheader()
+ for a,z in allrows.items():w.writerow(dict(zip(w.fieldnames,a))|z)
+for mode in ['sync','spread']:
+ for kind in 'UD':
+  keys=sorted((t,j,k) for t,a,m,j,k in allrows if a=='Base' and t.startswith(kind) and m==mode and j>=0)
+  pairs=[[allrows[t,a,mode,j,k] for t,j,k in keys] for a in ['Base','Thin']]
+  print(mode,kind,len(keys),'mean/median/P95/max')
+  for x in pairs[0][0]:
+   a,b=[[r[x] for r in rs] for rs in pairs]
+   if not any(a+b) and x!='sortCount':continue
+   print(x,fmt(a),fmt(b),'wins',sum(y<v for v,y in zip(a,b)),'delta',*[round(s.mean(y-v for v,y,(t,j,k) in zip(a,b,keys) if t.endswith(q)),4) for q in ['AB','BA']])
+  for a,rs in zip(['Base','Thin'],pairs):
+   i=max(range(len(rs)),key=lambda i:rs[i]['ms'])
+   print('max',a,keys[i],*[f'{x}={v:.3f}' for x,v in rs[i].items() if x in ['ms','cpu_ms','schedule','entity','tail','rest','g0','pause_ms']])

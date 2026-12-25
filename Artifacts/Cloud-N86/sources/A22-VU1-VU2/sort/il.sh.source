@@ -1,0 +1,4 @@
+set -e
+dotnet build sort/il/Probe.csproj -c Release -p:Optimize=true -p:RunnerDir="$PWD/qsbinC" -p:UseSharedCompilation=false --disable-build-servers --configfile vu1/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >sort/il-build.log
+dotnet sort/il/bin/Release/net10.0/Probe.dll >sort/old-il.log
+cat sort/old-il.log

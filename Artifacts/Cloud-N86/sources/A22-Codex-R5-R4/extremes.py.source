@@ -1,0 +1,12 @@
+import csv
+with open('extremes.csv','w') as f:
+ out=csv.writer(f);out.writerow(['movement','arm','segment','max_version','scenario','round','frame','before_ms','after_ms','before_bytes','after_bytes'])
+ rows=list(csv.DictReader(open('same-arm.csv')))
+ for movement in ['0','10','100']:
+  for arm in ('F0','F1'):
+   for seg in ['First','Command','Normal','Due','Peak','NonFirst']:
+    group=[r for r in rows if r['scenario'].startswith('p01-move'+movement+'-') and r['arm']==arm and (r['segment']==seg or seg=='NonFirst' and r['segment']!='First')]
+    if not group:continue
+    for version in ['before','after']:
+     top=max(group,key=lambda x:float(x[version+'_ms']))
+     out.writerow([movement,arm,seg,version]+[top[k] for k in ['scenario','round','frame','before_ms','after_ms','before_bytes','after_bytes']])

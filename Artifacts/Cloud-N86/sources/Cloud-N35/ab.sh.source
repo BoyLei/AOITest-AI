@@ -1,0 +1,29 @@
+set -eu
+cd isolated
+source ./env
+ulimit -c 0
+mkdir -p logs
+python3 - <<'PY'
+from pathlib import Path
+s=open('../backend').read()
+s=s.replace('if (region.Cells.Count == 1 && region.OrderedCells[0].Layer == settings.Layer\n            && region.FatBounds.Contains(tightBounds))','bool insideSingle = region.Cells.Count == 1 && region.OrderedCells[0].Layer == settings.Layer\n            && region.FatBounds.Contains(tightBounds);\n        if (insideSingle)').replace('selected = region.FatBounds.Contains(tightBounds) ? region.FatBounds : tightBounds;', 'selected = (insideSingle || region.FatBounds.Contains(tightBounds)) ? region.FatBounds : tightBounds;')
+Path('src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs').write_text(s)
+PY
+diff -u --label a/$w/DynamicBackend/FatRegion/FatRegionBackend.cs --label b/$w/DynamicBackend/FatRegion/FatRegionBackend.cs ../backend $a/FatRegionBackend.cs >isolated.patch || test $? = 1
+build $a B
+cp $a/bin/Release/net10.0/WorldSpatial.A08.dll B/
+for v in U B;do (cd $v;sha256sum WorldSpatial*.dll)>logs/$v.sha;done
+bash edge.sh
+for test in FatRegion-SelfTest Independent-A08 Independent-T04P01;do
+ cp -r ../../n32/$test .
+ exe=$(basename "$(find $test -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if [ "$test" = Independent-T04P01 ];then args=all;fi
+ for v in U B;do
+ cp "$v"/WorldSpatial*.dll "$test/"
+ dotnet "$test/$exe.dll" $args >logs/$test.$v 2>&1
+ done
+ cmp logs/$test.U logs/$test.B
+done
+bash point.sh
+python3 pointstat.py

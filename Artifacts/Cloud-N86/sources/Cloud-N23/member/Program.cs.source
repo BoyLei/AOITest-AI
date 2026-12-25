@@ -1,0 +1,52 @@
+using System.Diagnostics;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+public static class Slice {public static IEnumerable<string> Run(int rounds){
+const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+var world=new WorldSession(11,1);var m=new CellMembershipIndex(world);
+Action bind(string name)=>m.GetType().GetMethod(name,flags).CreateDelegate<Action>(m);
+var begin=bind("BeginMembershipTransaction");var rollback=bind("RollbackMembershipTransaction");var commit=bind("CompleteMembershipTransaction");
+void check(bool x){if(!x)throw new Exception("membership");}
+const int n=17625;var handles=new EntityHandle[n];var src=new CellKey[n][];var dst=new CellKey[n][];
+for(int i=0;i<n;i++){
+ handles[i]=new EntityHandle(world,i,1);
+ src[i]=new[]{new CellKey(IndexLayer.Coarse,i%133,i/133)};
+ dst[i]=new[]{new CellKey(IndexLayer.Coarse,i%133+1,i/133)};
+ check(m.SetMembership(handles[i],src[i]).Status==MembershipChangeStatus.Applied);
+}
+var hook=m.GetType().GetProperty("BeforeBucketWrite",flags);
+var buffer=new EntityHandle[4];
+void verify(){
+ check(m.Version==n&&m.BucketAdds==n&&m.BucketRemoves==0&&m.BucketVisits==0);
+ for(int i=0;i<n;i++){
+ check(m.ReadCell(src[i][0],buffer).Written==1&&buffer[0]==handles[i]);
+ check(m.SetMembership(handles[i],src[i]).Status==MembershipChangeStatus.Unchanged);
+ }
+}
+begin();
+for(int i=0;i<n;i+=25)check(m.SetMembership(handles[i],dst[i]).Status==MembershipChangeStatus.Applied);
+check(m.ClearMembership(handles[0]).Status==MembershipChangeStatus.Applied);
+check(m.SetMembership(new EntityHandle(world,0,2),src[0]).Status==MembershipChangeStatus.Applied);
+rollback();
+if(hook!=null){
+ begin();int k=0;hook.SetValue(m,(Func<CellKey,EntityHandle,bool>)((c,h)=>++k==2));
+ check(m.SetMembership(handles[0],dst[0]).Status==MembershipChangeStatus.Conflict&&k==2);
+ hook.SetValue(m,null);rollback();
+}
+verify();
+for(int j=0;j<rounds;j++){
+ var cells=j%2==0?dst:src;
+ long pause=GC.GetTotalPauseDuration().Ticks,bytes=GC.GetAllocatedBytesForCurrentThread(),start=Stopwatch.GetTimestamp();
+ begin();
+ for(int i=0;i<n;i+=25)check(m.SetMembership(handles[i],cells[i]).Status==MembershipChangeStatus.Applied);
+ commit();
+ double dt=(Stopwatch.GetTimestamp()-start)/1e6;
+ bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;pause=GC.GetTotalPauseDuration().Ticks-pause;
+ check(m.Version==n+(j+1)*705&&m.BucketAdds==m.Version&&m.BucketRemoves==(j+1)*705);
+ yield return $"{j},0,{dt},{dt},{bytes},{pause},{m.BucketAdds},{m.BucketRemoves},{m.Version},0,0,0";
+}
+for(int i=0;i<n;i++)check(m.ReadCell(src[i][0],buffer).Written==1&&buffer[0]==handles[i]);
+Console.Error.WriteLine("pass membership "+m.Version);
+}}

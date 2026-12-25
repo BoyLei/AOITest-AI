@@ -1,0 +1,180 @@
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+
+var owner = new WorldSession(23, 1);
+const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+int checks = 0;
+void Require(bool ok, string message)
+{
+    if (!ok) throw new InvalidOperationException(message);
+    checks++;
+}
+PublicAoiWorld NewWorld(int capacity = 2) => new(owner, DeadlineProviderKind.FishMMO,
+    new DeadlineHostOptions { Capacity = capacity, CellWidth = 8, SafetyMargin = .25,
+        TicksPerSecond = 1000, PredictionLimitTicks = 2000, VisibleTicks = 200,
+        PreloadTicks = 300, ExternalTicks = 500 });
+object Host(PublicAoiWorld w) => typeof(PublicAoiWorld).GetField("host", flags)!.GetValue(w)!;
+EntityDueBook Book(PublicAoiWorld w)
+{
+    var host = Host(w);
+    return (EntityDueBook)host.GetType().GetField("dueBook", flags)!.GetValue(host)!;
+}
+EntityHandle H(int slot, long generation = 1) => new(owner, slot, generation);
+EntityAppointment Arm(EntityDueBook b, EntityHandle e, long motion, long tick,
+    DueUpdateStatus expected = DueUpdateStatus.Scheduled)
+{
+    var r = b.Arm(e, motion, tick);
+    Require(r.Status == expected, $"arm {e.Slot}/{e.Generation} m{motion} at {tick}: {r.Status}, expected {expected}");
+    Require(r.Appointment.Entity == e && r.Appointment.MotionRevision == motion &&
+        r.Appointment.DueTick == tick && r.Appointment.AppointmentRevision > 0, "wrong receipt");
+    return r.Appointment;
+}
+EntityDue Token(EntityAppointment a) => new(a.Entity, a.MotionRevision, a.AppointmentRevision, a.DueTick);
+void Drain(EntityDueBook b, params EntityAppointment[] expected)
+{
+    var output = new EntityDue[expected.Length + 1];
+    var r = b.DrainDue(output);
+    Require(r.Status == DueCollectStatus.Complete && r.Written == expected.Length &&
+        r.Required == expected.Length && r.Remaining == 0 && r.NowTick == b.NowTick, "drain counts");
+    for (int i = 0; i < expected.Length; i++)
+        Require(output[i] == Token(expected[i]), $"delivery {i}: {output[i]} expected {Token(expected[i])}");
+    Require(output[^1] == default, "overflow");
+    if (expected.Length != 0)
+        Console.WriteLine($"due {b.NowTick} " + string.Join(",", output.Take(expected.Length)
+            .Select(x => $"{x.Entity.Slot}/{x.Entity.Generation}/{x.MotionRevision}/{x.AppointmentRevision}/{x.DueTick}")));
+}
+
+using (var w = NewWorld())
+{
+    var b = Book(w);
+    var old = Arm(b, H(0), 2, 10);
+    Require(b.Arm(H(0), 1, 6).Status == DueUpdateStatus.StaleMotion, "older motion accepted");
+    Require(b.Arm(H(0), 2, 12).Status == DueUpdateStatus.Unchanged, "relaxed deadline");
+    var earlier = Arm(b, H(0), 2, 8, DueUpdateStatus.Rescheduled);
+    var newer = Arm(b, H(0), 3, 13, DueUpdateStatus.Rescheduled);
+    Require(old.AppointmentRevision < earlier.AppointmentRevision &&
+        earlier.AppointmentRevision < newer.AppointmentRevision, "revision progression");
+    Arm(b, H(1), 1, 8);
+    Require(b.Cancel(H(1)).Status == DueUpdateStatus.Canceled &&
+        b.Cancel(H(1)).Status == DueUpdateStatus.NotFound, "cancel twice");
+    b.AdvanceTo(8); Drain(b);
+    b.AdvanceTo(10); Drain(b);
+    b.AdvanceTo(13); Drain(b, newer); Drain(b);
+    Arm(b, H(1), 3, 15);
+    b.AdvanceTo(15);
+    Require(b.Cancel(H(1)).Status == DueUpdateStatus.Canceled, "cancel fired");
+    Drain(b);
+    Console.WriteLine("PASS cancellation and reschedule");
+}
+
+using (var w = NewWorld())
+{
+    var b = Book(w);
+    var host = Host(w);
+    var collect = host.GetType().GetMethod("DrainDueInto", flags)!.CreateDelegate<Action<List<EntityDue>>>(host);
+    var consume = b.GetType().GetMethod("TryConsumePendingDue", flags)!.CreateDelegate<Func<EntityDue,bool>>(b);
+    var list = new List<EntityDue>();
+    var a = Arm(b, H(2), 1, 1);
+    b.AdvanceTo(1); collect(list);
+    Require(list.Count == 1 && list[0] == Token(a), "first decision");
+    var replacement = Arm(b, H(2), 2, 1);
+    collect(list);
+    Require(list.Count == 2 && list[1] == Token(replacement), "second decision");
+    Require(!consume(list[0]) && !consume(list[1] with { MotionRevision = 99 }) &&
+        !consume(list[1] with { AppointmentRevision = 0 }) && !consume(list[1] with { DueTick = 0 }) &&
+        !consume(list[1] with { Entity = H(2, 2) }), "stale token");
+    Require(consume(list[1]) && !consume(list[1]), "one-time decision");
+    var first = Arm(b, H(2), 3, 5);
+    var reborn = Arm(b, H(2, 2), 1, 6);
+    Require(b.Cancel(first.Entity).Status == DueUpdateStatus.StaleGeneration &&
+        b.Arm(first.Entity, 8, 8).Status == DueUpdateStatus.StaleGeneration, "generation watermark");
+    b.AdvanceTo(5); Drain(b);
+    b.AdvanceTo(6); Drain(b, reborn);
+    Console.WriteLine("PASS stale decision and generation replacement");
+}
+
+using (var w = NewWorld())
+{
+    var b = Book(w);
+    const int count = 97;
+    var tickets = new List<EntityAppointment>();
+    // Deliberately non-monotone slot IDs; a rearm at equal time must move behind its peers.
+    for (int j = 0; j < count; j++)
+        tickets.Add(Arm(b, H(j * 17 % count), 1, 9 + j % 3));
+    var moved = tickets[0];
+    tickets.RemoveAt(0);
+    tickets.Add(Arm(b, moved.Entity, 2, 9, DueUpdateStatus.Rescheduled));
+    Require(b.AppointmentCount == count && count > b.Capacity, "growth beyond initial capacity");
+    b.AdvanceTo(11);
+    var sentinel = new EntityDue(H(201), 33, 77, 99);
+    foreach (int size in new[] { 0, 1, count - 1 })
+    {
+        var output = Enumerable.Repeat(sentinel, size).ToArray();
+        var r = b.DrainDue(output);
+        Require(r.Status == DueCollectStatus.InsufficientCapacity && r.Required == count &&
+            r.Remaining == count && r.Written == 0 && output.All(d => d == sentinel), "short buffer partial write");
+    }
+    Drain(b, tickets.OrderBy(x => x.DueTick).ToArray());
+    Drain(b);
+    Require(b.AppointmentCount == 0 && b.RejectedDue == 0, "growth delivery loss");
+    Console.WriteLine("PASS growth, stable order and short buffer retries");
+}
+
+using (var w = NewWorld())
+{
+    var b = Book(w);
+    const long wrap = 1L << 32;
+    b.AdvanceTo(wrap - 3); Drain(b);
+    var after = Arm(b, H(1), 1, wrap + 2);
+    var before = Arm(b, H(0), 1, wrap - 1);
+    var nextTurn = Arm(b, H(2), 1, wrap + 258);
+    b.AdvanceTo(wrap - 1); Drain(b, before);
+    b.AdvanceTo(wrap); Drain(b);
+    b.AdvanceTo(wrap + 2); Drain(b, after);
+    b.AdvanceTo(wrap + 257); Drain(b);
+    b.AdvanceTo(wrap + 258); Drain(b, nextTurn);
+    b.AdvanceTo(4 * wrap + 33); Drain(b);
+    var future = Arm(b, H(1), 2, 4 * wrap + 34);
+    b.AdvanceTo(4 * wrap + 34); Drain(b, future);
+    Require(b.NowTick == 4 * wrap + 34 && b.AppointmentCount == 0, "clock wrap");
+    Console.WriteLine("PASS uint wrap, shared spoke and large empty jumps");
+}
+
+using (var w = NewWorld(16))
+{
+    var b = Book(w);
+    var shape = new ShapeConfig(ShapeKind.Box, default, new Position(1,1,1), 0, 0);
+    MotionPlan Plan(long rev) => new(new Position(.125,0,0), 5000, rev, MotionTrust.GuaranteedLinear);
+    var a = w.Create(101, new Position(3,0,3), shape);
+    var other = w.Create(102, new Position(11,0,3), shape);
+    Require(a != default && other != default && w.SetMotion(a, Plan(1)) == WriteStatus.Queued &&
+        w.SetMotion(other, Plan(1)) == WriteStatus.Queued && w.Tick(10) == TickStatus.Published, "public setup");
+    Require(b.TryGetAppointment(a, out var first) && first.DueTick > 10, "public future");
+    Require(b.TryGetAppointment(other, out var peer) && peer.DueTick == first.DueTick, "public peer");
+    long consumed = w.ProcessedDueCount;
+    Require(w.SetMotion(a, Plan(2)) == WriteStatus.Queued && w.Tick(first.DueTick) == TickStatus.Published,
+        "public same tick rearm");
+    Require(w.ProcessedDueCount == consumed + 1, "only untouched peer must be processed");
+    Require(b.TryGetAppointment(a, out var current) && current.MotionRevision == 2 &&
+        current.DueTick > first.DueTick && current.AppointmentRevision > first.AppointmentRevision, "new appointment lost");
+    Require(w.TryGetPublishedEntity(a, out var state) && state.HasPlan && state.Plan.Revision == 2 &&
+        state.HasCertificate, "public new plan");
+    Require(w.Remove(a) == WriteStatus.Queued && w.Tick(first.DueTick + 1) == TickStatus.Published &&
+        !w.TryGetPublishedEntity(a, out _) && !b.TryGetAppointment(a, out _), "retire");
+    var fresh = w.Create(101, new Position(3,0,3), shape);
+    Require(fresh != default && fresh.Slot == a.Slot && fresh.Generation > a.Generation, "slot reuse");
+    Require(w.SetMotion(a, Plan(3)) == WriteStatus.InvalidHandle && w.Remove(a) == WriteStatus.InvalidHandle,
+        "old handle revived");
+    Require(w.SetMotion(fresh, Plan(1)) == WriteStatus.Queued && w.Tick(first.DueTick + 2) == TickStatus.Published,
+        "publish new generation");
+    Require(b.TryGetAppointment(fresh, out var freshTicket) && freshTicket.DueTick > current.DueTick, "reborn future");
+    w.Tick(current.DueTick);
+    Require(!w.TryGetPublishedEntity(a, out _) && w.TryGetPublishedEntity(fresh, out var final) &&
+        final.HasCertificate && b.TryGetAppointment(fresh, out var still) && still == freshTicket, "retired ticket affected new entity");
+    Console.WriteLine($"PASS public same tick and rebirth {first.DueTick}/{current.DueTick}/{freshTicket.DueTick}");
+}
+Console.WriteLine($"PASS checks={checks}");

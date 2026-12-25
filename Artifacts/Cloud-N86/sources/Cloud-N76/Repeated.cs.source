@@ -1,0 +1,41 @@
+using System;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+class Repeated {
+ static void Test(bool b,string key){if(!b)throw new Exception(key);}
+ const int N=17625;
+ static Position Pos(int i,int r)=>new(-64*(i%133)+32*(r%2),0,-64*(i/133)+4);
+ static void Main(){
+ using var w=new PublicAoiWorld(new WorldSession(7676,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=18000,CellWidth=8,PredictionEnabled=true});
+ const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ var host=typeof(PublicAoiWorld).GetField("host",flags).GetValue(w);
+ var router=(DynamicLayerRouter)host.GetType().GetField("layerRouter",flags).GetValue(host);
+ var membership=(CellMembershipIndex)host.GetType().GetField("membership",flags).GetValue(host);
+ var hs=new EntityHandle[N+64];var dst=new EntityHandle[2];
+ var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ for(int i=0;i<hs.Length;i++)hs[i]=w.Create(100000+i,Pos(i,0),box);
+ for(int r=0;r<=4;r++){
+ if(r!=0)for(int i=0;i<N;i++)Test(w.SetPosition(hs[i],Pos(i,r))==WriteStatus.Queued,"set");
+ Test(w.Tick(r)==TickStatus.Published,"tick");
+ for(int i=0;i<hs.Length;i++){
+ var p=Pos(i,i<N?r:0);
+ Test(w.TryGetPublishedEntity(hs[i],out var actual)&&actual.RegisteredCells.Length==2&&actual.X==p.X,"world");
+ foreach(int dx in new[]{-1,0}){
+ int x=(int)p.X/8+dx,z=(int)Math.Floor(p.Z/8);
+ foreach(int old in new[]{0,1}){
+ if(old==1&&(r==0||i>=N))continue;
+ int t=x+(old==0?0:r%2==0?4:-4);
+ var k=new CellKey(IndexLayer.Coarse,t,z);
+ Test(w.ReadPublishedCell(k,dst).Written==1-old&&(old==1||dst[0]==hs[i]),"published");
+ Test(membership.ReadCell(k,dst).Written==1-old&&(old==1||dst[0]==hs[i]),"member");
+ Test(router.ReadCell(new CellKey(IndexLayer.Fine,t,z),dst).Written==1-old&&(old==1||dst[0]==hs[i]),"route");
+ }}}
+ Console.WriteLine($"published={w.PublishedVersion} entities={hs.Length} route={router.Version}");
+ }
+ }}

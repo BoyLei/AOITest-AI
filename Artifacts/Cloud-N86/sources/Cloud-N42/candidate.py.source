@@ -1,0 +1,19 @@
+from pathlib import Path
+s=Path('orig').read_bytes().decode().splitlines(keepends=True)
+def cr(v):return v.replace('\n','\r\n')
+s[908:920]=[cr('''            bool hadExplicit = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage);
+            ReadOnlyMemory<CellKey> before = hadExplicit
+                ? coverage.ObserverCells
+                : backend.BorrowRegisteredCells(due.Entity);
+''')]+['']*11
+s[932]=cr('''            // Rechecked preserves the registered array. Without a certificate the
+            // finish path cannot rearm or rebuild. Explicit coverage still needs a diff.
+            if (hadExplicit || rechecked.Outcome != FatRegionOutcome.Rechecked ||
+                issued.Status != SafetyIssueStatus.Unproven)
+            {
+                if (touched.Count == 0)
+                    touched.EnsureCapacity(dueItems.Count - i);
+                touched.Add((due.Entity, before));
+            }
+''')+s[932]
+Path('B.cs').write_bytes(''.join(s).encode())

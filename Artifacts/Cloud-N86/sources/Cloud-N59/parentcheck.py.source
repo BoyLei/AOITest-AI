@@ -1,0 +1,30 @@
+from pathlib import Path
+import statistics as s,math,csv,json
+def count(k):
+ def fetch(a):
+  if k.startswith('obs'):
+   r=[json.loads(v) for v in (Path('raw')/(a+k)/'round-0-F1/trace.jsonl').read_text().splitlines()]
+   for f in r:
+    if f['segment']=='Normal':f['segment']='Safety' if f['poseOnlyDelta']==17625 else 'Recheck'
+   return r
+  return list(csv.DictReader(open('raw/'+a+k+'.csv')))
+ x,y=fetch('U'),fetch('B')
+ assert len(x)==len(y)
+ def data(z):
+  for f in z:
+   if k.startswith('obs'): yield f['segment'],f['frameIndex'],f['durationTicks']/1e6,f['allocatedBytes']
+   elif k=='Local':
+    if int(f['frame'])>=0: yield k,f['frame'],float(f['ms']),int(f['bytes'])
+   elif k=='Cross':
+    if int(f['round'])>=3:yield k,f['round'],float(f['total'])/1e6,int(f['alloc'])
+   elif int(f['frame'])>20:yield k+f['mode'],f['frame'],float(f['total'])/1e6,int(f['alloc'])
+ d=list(zip(data(x),data(y)))
+ for g in sorted({u[0] for u,b in d}):
+  c=[(u,b) for u,b in d if u[0]==g]
+  assert all(u[:2]==b[:2] for u,b in c)
+  def out(r):
+   t=sorted(x[2] for x in r)
+   return [round(v,4) for v in [s.mean(t),t[math.ceil(.95*len(t))-1],t[-1],s.mean(x[3] for x in r)]]
+  print(k,g,out([u for u,b in c]),out([b for u,b in c]),'wins',sum(b[2]<u[2] for u,b in c),len(c),'max paired delta',round(max(b[2]-u[2] for u,b in c),4),'median diff',round(s.median(b[2]-u[2] for u,b in c),4))
+for k in ['Local','Cross','Steady','obs0','obs3']:
+ if Path('logs/U'+k+'.exit').is_file():count(k)

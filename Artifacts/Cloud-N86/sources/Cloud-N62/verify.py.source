@@ -1,0 +1,17 @@
+import csv,math,statistics as st,hashlib,uuid
+from pathlib import Path as P
+def check(x):
+ a=x[0]
+ mods={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]!='load' or r[2]=='Trace':continue
+  _,ctx,n,mid,h,p=r
+  assert ctx=='Default' and P(p)==P(a,n+'.dll').resolve() and uuid.UUID(mid).int and hashlib.sha256(P(p).read_bytes()).hexdigest().upper()==h and n not in mods
+  mods[n]=h
+ assert 'WorldSpatial.A06' in mods
+ if not x.endswith(('self','edge','rb')): assert 'WorldSpatial.A24' in mods and 'WorldSpatial.Handles' in mods
+ return mods
+def pair(u,b):
+ a,c=check(u),check(b)
+ assert a.keys()==c.keys() and [k for k in a if a[k]!=c[k]]==['WorldSpatial.A06']
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))

@@ -1,0 +1,18 @@
+from pathlib import Path as P
+import csv,statistics as st,math
+a={k:[] for k in 'ABC'}
+for i in range(4):
+ rows=list(csv.DictReader(open(f'{i}.csv')))
+ assert len(rows)==54 and P(f'{i}.err').read_text().endswith('pass\n')
+ for v in a:
+  r=[x for x in rows if int(x['round'])>=0 and x['arm']==v];assert len(r)==12
+  for x in r:
+   assert x['n']==x['pred']==x['rechecks']=='17625' and x['issued']=='0'
+  a[v].extend(r)
+f=csv.writer(open('stats.csv','w'))
+f.writerow('arm n mean median p95 max meanB pausehits faster_than_A paired_median_delta_ms block0 block1 block2 block3'.split())
+A=[float(r['ms']) for r in a['A']]
+for v,rows in a.items():
+ z=[float(r['ms']) for r in rows]
+ d=[b-c for b,c in zip(z,A)]
+ f.writerow([v,len(z),*[round(x,5) for x in [st.mean(z),st.median(z),sorted(z)[math.ceil(len(z)*.95)-1],max(z),st.mean(int(r['bytes']) for r in rows),sum(float(r['pause'])>0 for r in rows),sum(x<0 for x in d),st.median(d),*[st.mean(z[i:i+12]) for i in range(0,48,12)]]]])

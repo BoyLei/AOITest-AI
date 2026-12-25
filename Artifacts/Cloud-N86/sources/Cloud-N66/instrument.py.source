@@ -1,0 +1,13 @@
+s=open('Replay.cs').read().replace('class Replay {','''class Replay {
+ [DllImport("libc")] static extern int clock_gettime(int id,out Stamp s);
+ [DllImport("libc")] static extern int sched_getcpu();
+ struct Stamp{public long sec,ns;}
+ static long Cpu(){Need(clock_gettime(3,out var t)==0);return t.sec*1000000000L+t.ns;}
+''').replace('long gc=','long wc=Cpu();long gc=').replace('long a=GC','''long wd=Cpu()-wc;
+  int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2),core=sched_getcpu();
+  long p=GC.GetTotalPauseDuration().Ticks,j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks,c=Cpu();
+  long a=GC''').replace('Need(total==expected);','''long cpu=Cpu()-c,jit=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j,rp=GC.GetTotalPauseDuration().Ticks-p;
+  int endcore=sched_getcpu();
+  g0=GC.CollectionCount(0)-g0;g1=GC.CollectionCount(1)-g1;g2=GC.CollectionCount(2)-g2;
+  Need(total==expected);''').replace('updates,hz','updates,hz,wcpu,rcpu,rpause,jit,g0,g1,g2,core,endcore').replace('{Stopwatch.Frequency}', '{Stopwatch.Frequency},{wd},{cpu},{rp},{jit},{g0},{g1},{g2},{core},{endcore}')
+open('Repeat.cs','w').write(s)

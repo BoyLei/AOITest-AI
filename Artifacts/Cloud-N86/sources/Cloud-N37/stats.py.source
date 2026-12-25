@@ -1,0 +1,8 @@
+import csv,statistics
+for path in ['raw.csv','reuse/raw.csv']:
+ print(path,'mean/P95/max ns')
+ rows=[list(map(int,x)) for x in list(csv.reader(open(path)))[1:] if int(x[1])>=0]
+ for n in [0,2204,17625,-1]:
+  data=[x for x in rows if x[0]==n]
+  assert len(data)==24
+  print(n,*[(round(statistics.mean(l)),sorted(l)[22],max(l)) for l in list(zip(*data))[4:]])

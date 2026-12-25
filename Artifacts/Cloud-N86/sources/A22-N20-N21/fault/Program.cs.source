@@ -1,0 +1,33 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+static void Must(bool ok,string msg){if(!ok)throw new Exception(msg);}
+const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+static object Field(object obj,string name)=>obj.GetType().GetField(name,f).GetValue(obj);
+foreach(string stage in new[]{"invalidate","actual","late"}){
+ using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=8,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var h=w.Create(1,new Position(4,0,4),shape);
+ Must(w.Tick(0)==TickStatus.Published,"seed");
+ Must(w.TryGetPublishedEntity(h,out var old),"old");
+ var host=Field(w,"host");var backend=Field(host,"backend");
+ var hook=backend.GetType().GetProperty("AfterRegionWrite",f);
+ var error=new Exception("fault");
+ var seq=new List<string>();
+ hook.SetValue(backend,(Action<string>)(point=>{seq.Add(point);if(point.StartsWith(stage))throw error;}));
+ var version=w.PublishedVersion;var re=w.RecheckCount;
+ var target=new Position(4.1,0,4);
+ Must(w.SetPosition(h,target)==WriteStatus.Queued,"set");bool caught=false;
+ try{w.Tick(20);}catch(Exception ex)when(ReferenceEquals(error,ex)){caught=true;}finally{hook.SetValue(backend,null);}
+ Console.WriteLine($"{stage} {caught} {string.Join(',',seq)}");
+ if(stage!="late"){
+ Must(caught&&w.PublishedVersion==version&&w.RecheckCount==re&&w.TryGetPublishedEntity(h,out var now)&&now.X==old.X&&now.PoseVersion==old.PoseVersion&&now.ReservationRevision==old.ReservationRevision&&now.RegisteredCells.SequenceEqual(old.RegisteredCells),"rollback");
+ Must(w.SetPosition(h,target)==WriteStatus.Queued&&w.Tick(20)==TickStatus.Published,"retry");
+ }
+ Must(w.PublishedVersion==version+1&&w.RecheckCount==re+1&&w.TryGetPublishedEntity(h,out var final)&&final.X==target.X&&final.PoseVersion==old.PoseVersion+1,"final");
+ Console.WriteLine("PASS");
+}

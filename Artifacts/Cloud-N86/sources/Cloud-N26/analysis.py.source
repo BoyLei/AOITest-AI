@@ -1,0 +1,14 @@
+import statistics as s, math,csv
+o=csv.writer(open('profile.csv','w'));o.writerow('mode stage calls n rawMedian blankMedian netMedian netMean net95 netMax proxyPercent'.split())
+for mode in ['same','cross','mix']:
+ rows=[x.strip().split(',') for x in open('logs/'+mode+'.err') if x.startswith(('C,','T,')) and int(x.split(',')[1])>=8]
+ c=[list(map(int,x[2:])) for x in rows if x[0]=='C'];assert len(c)==12
+ print(mode,set(map(tuple,c)))
+ counts=[s.mean(q) for q in zip(*c)]
+ data=[]
+ for i,k in enumerate([14,14,4,6,5,15,9,16]):
+  d=[(int(x[3]),int(x[4])) for x in rows if x[0]=='T' and int(x[2])==i]
+  if not d:continue
+  a,b=zip(*d);z=sorted(x-y for x,y in d)
+  data.append([mode,i,counts[k],len(z),s.median(a),s.median(b),s.median(z),round(s.mean(z),2),z[math.ceil(.95*len(z))-1],z[-1]])
+ for r in data:o.writerow(r+[round(100*r[2]*r[6]/sum(y[2]*y[6] for y in data),1)])

@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Ports;
+
+namespace Independent.Check
+{
+    /// <summary>从公开契约独立核对矩形边界、输出次序和外部故障。</summary>
+    internal static class Program
+    {
+        /// <summary>记录各带调用的实际顺序，可按总序号模拟外部失败。</summary>
+        private sealed class Footprint : IViewFootprint
+        {
+            private readonly List<(char, ViewRect)> calls;
+            private readonly char band;
+            private readonly int failAt;
+
+            public Footprint(List<(char, ViewRect)> calls, char band, int failAt)
+            {
+                this.calls = calls;
+                this.band = band;
+                this.failAt = failAt;
+            }
+
+            public long Version => 1;
+
+            public RegionCellRelation ClassifyCell(ViewRect cell)
+            {
+                calls.Add((band, cell));
+                if (calls.Count == failAt)
+                {
+                    throw new InvalidOperationException("external");
+                }
+                if (band == 'V' && cell.MinX < 0)
+                {
+                    return RegionCellRelation.Outside;
+                }
+                return cell.MinX == 0 ? RegionCellRelation.Boundary : RegionCellRelation.Inside;
+            }
+        }
+
+        private static void Require(bool ok, string label)
+        {
+            if (!ok)
+            {
+                throw new InvalidOperationException(label);
+            }
+        }
+
+        private static CellKey Key(int x, int z) => new CellKey(IndexLayer.Coarse, x, z);
+
+        private static SubscriptionCellSet Resolve(ViewSpec view, double width)
+        {
+            if (!SubscriptionCellResolver.TryResolveView(view, width, IndexLayer.Coarse, out SubscriptionCellSet? cells) || cells == null)
+            {
+                throw new InvalidOperationException("resolve");
+            }
+            return cells;
+        }
+
+        private static void Reject(ViewSpec view, double width)
+        {
+            Require(!SubscriptionCellResolver.TryResolveView(view, width, IndexLayer.Coarse, out SubscriptionCellSet? cells) &&
+                cells == null, "expected refusal");
+        }
+
+        /// <summary>以 X 优先展开预期序列，逐格检查负边界、端点及互斥性。</summary>
+        private static void Rectangle(int x, int z, int columns, int rows)
+        {
+            var rect = new ViewRect(x, z, (long)x + columns - 1, (long)z + rows - 1);
+            SubscriptionCellSet cells = Resolve(new ViewSpec(rect, rect), 1);
+            Require(cells.VisibleCount == columns * rows && cells.PreloadOnlyCount == 0, "count");
+            for (int i = 0; i < columns * rows; i++)
+            {
+                CellKey expected = Key(x + i / rows, z + i % rows);
+                Require(cells.VisibleCells[i] == expected && cells.ContainsVisible(expected) &&
+                    !cells.ContainsPreloadOnly(expected), "membership");
+            }
+            Console.WriteLine($"rectangle {x},{z} {columns}x{rows} count={cells.VisibleCount}");
+        }
+
+        /// <summary>外部调用按 Z 行走、X 内移，先可见后预载。失败必须立即终止且无部分输出。</summary>
+        private static void Classify(int failAt)
+        {
+            var calls = new List<(char, ViewRect)>();
+            var region = new ViewRect(-1, -1, 1, 0);
+            var view = new ViewSpec(region, region, new Footprint(calls, 'V', failAt), new Footprint(calls, 'U', failAt));
+            if (failAt > 0)
+            {
+                Reject(view, 1);
+            }
+            else
+            {
+                SubscriptionCellSet cells = Resolve(view, 1);
+                Require(cells.VisibleCells.SequenceEqual(new[] { Key(0, -1), Key(0, 0), Key(1, -1), Key(1, 0) }) &&
+                    cells.PreloadOnlyCells.SequenceEqual(new[] { Key(-1, -1), Key(-1, 0) }), "filtered V/U");
+            }
+            Require(calls.Count == (failAt > 0 ? failAt : 12), "stop");
+            for (int i = 0; i < calls.Count; i++)
+            {
+                int x = i % 3 - 1;
+                int z = i % 6 / 3 - 1;
+                Require(calls[i] == (i < 6 ? 'V' : 'U', new ViewRect(x, z, x + 1, z + 1)), "call order");
+            }
+            Console.WriteLine($"classifier failAt={failAt} calls={calls.Count}");
+        }
+
+        private static void Main()
+        {
+            Rectangle(-8190, -1, 8191, 1);
+            Rectangle(-64, -32, 128, 64);
+            Rectangle(0, 0, 3, 2731);
+            Rectangle(int.MinValue, int.MaxValue - 8191, 1, 8192);
+            Rectangle(int.MaxValue - 8192, int.MinValue, 8193, 1);
+            var inner = new ViewRect(-4, -2, -2, 0);
+            var outer = new ViewRect(-4.5, -2, 0, 0);
+            SubscriptionCellSet cells = Resolve(new ViewSpec(inner, outer), 2);
+            Require(cells.VisibleCells.SequenceEqual(new[] { Key(-2, -1), Key(-2, 0), Key(-1, -1), Key(-1, 0) }) &&
+                cells.PreloadOnlyCells.SequenceEqual(new[] { Key(-3, -1), Key(-3, 0), Key(0, -1), Key(0, 0) }), "closed negative");
+            var tiny = new ViewRect(-double.Epsilon, 0, 0, 0);
+            Require(Resolve(new ViewSpec(tiny, tiny), 2).VisibleCells.SequenceEqual(new[] { Key(-1, 0), Key(0, 0) }), "subnormal");
+            foreach (int failAt in new[] { 0, 1, 6, 7, 12 })
+            {
+                Classify(failAt);
+            }
+            var span = new ViewRect(int.MinValue, int.MinValue, int.MaxValue, int.MaxValue);
+            var calls = new List<(char, ViewRect)>();
+            Reject(new ViewSpec(span, span, new Footprint(calls, 'V', 1)), 1);
+            Require(calls.Count == 1 && calls[0].Item2.MinX == int.MinValue && calls[0].Item2.MinZ == int.MinValue, "full span");
+            Reject(new ViewSpec(new ViewRect((double)int.MinValue - 1, 0, 0, 0), span), 1);
+            Reject(new ViewSpec(default, new ViewRect(0, 0, (double)int.MaxValue + 1, 0)), 1);
+            Reject(new ViewSpec(inner, outer), 0);
+            Reject(new ViewSpec(inner, outer), double.NaN);
+            Reject(new ViewSpec(inner, new ViewRect(0, 0, -1, 0)), 1);
+            Console.WriteLine("PASS closed, V/U, underflow, full-span early reject, out-of-range, width and inverted rect");
+        }
+    }
+}

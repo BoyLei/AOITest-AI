@@ -1,0 +1,35 @@
+set -eu
+source ../../bin/env
+w="$PWD/4c443b67/Experiments/AOI/WorldSpatialV1"
+c=$w/Benchmarks/Cloud
+d=$c/BenchmarkRunner/bin/Release/net10.0
+mkdir inspect
+cp -a "$d" inspect/out
+python3 - "$c" <<'PY'
+import pathlib,sys
+p=pathlib.Path(sys.argv[1])/'BenchmarkWorldRunner.cs'
+a=p.read_text()
+a=a.replace("namespace WorldSpatial.V1.Benchmarks.Cloud;", "[assembly: System.Reflection.AssemblyVersion(\"1.0.0.0\")]\nnamespace WorldSpatial.V1.Benchmarks.Cloud;")
+anchor='long durationTicks = end - start;'
+assert a.count(anchor)==1
+pathlib.Path('inspect/runner.cs').write_text(a.replace(anchor,anchor+"""
+                    {
+                        const System.Reflection.BindingFlags bf=System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                        object h=world.GetType().GetField("host",bf)!.GetValue(world)!;
+                        object pub=h.GetType().GetField("publication",bf)!.GetValue(h)!;
+                        var net=(CellDelta[])pub.GetType().GetProperty("LastPublishedChanges")!.GetValue(pub)!;
+                        int adds=0;
+                        HashSet<CellKey> uniq=new();
+                        foreach(var item in net){ if(item.Added)adds++;uniq.Add(item.Cell); }
+                        Console.Error.WriteLine($"NET,{plan.Tick},{versionBefore},{world.PublishedVersion},{net.Length},{adds},{uniq.Count},{System.Runtime.CompilerServices.Unsafe.SizeOf<CellDelta>()}");
+                    }"""))
+PY
+diff -u "$c/BenchmarkWorldRunner.cs" inspect/runner.cs >inspect/runner.diff || test $? = 1
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll "$d"/WorldSpatial*.dll "$d"/Recompute.dll;do [[ $r == */WorldSpatial.A22.dll ]] || refs+=("-r:$r");done
+files=()
+for f in "$c"/{A22Canon,Benchmark*}.cs;do [[ $f == */BenchmarkWorldRunner.cs ]] || files+=("$f");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -nullable:enable -target:library -out:inspect/out/WorldSpatial.A22.dll "${refs[@]}" "${files[@]}" inspect/runner.cs
+for s in p01-move100-obs0-dense-simultaneous p01-move100-obs3-dense-dispersed;do
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet inspect/out/BenchmarkRunner.dll --session --scenario "$s" --arms F1 --seed 20261224 --rounds 1 --warmup 0 --source-root "$w" --out "$PWD/inspect/$s" >inspect/$s.out 2>inspect/$s.err
+done

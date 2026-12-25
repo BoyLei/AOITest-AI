@@ -1,0 +1,46 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+src=(w/'DynamicBackend/FatRegion/FatRegionBackend.cs').read_text()
+def change(s,name,repl):
+ assert s.count(name)==1
+ return s.replace(name,repl)
+start=src.index('    public FatRegionResult ApplyActual(')
+end=src.index('    public FatRegionResult InvalidateMotion(',start)
+s=src[start:end]
+s=s.replace('    {','''        => ApplyActualCore(entity, pose, shape, nowTick, null);
+
+    private FatRegionResult ApplyActualCore(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick, EntityRegion? region)
+    {''',1)
+s=change(s,'if (!regions.TryGetValue(entity, out EntityRegion? region))','if (region == null && !regions.TryGetValue(entity, out region))')
+z=src[end:];z=z.replace('    {','''        => InvalidateMotionCore(entity, nowTick, out _);
+
+    // Ordinary recheck only. The invalidation and actual update stay adjacent.
+    internal FatRegionResult InvalidateAndApplyActual(EntityHandle entity, RealPose prior, int acceptedWrites,
+        ShapeConfig shape, long nowTick)
+    {
+        FatRegionResult invalidated = InvalidateMotionCore(entity, nowTick, out EntityRegion? region);
+        if (invalidated.Outcome != FatRegionOutcome.MotionInvalidated) return invalidated;
+#if C2_ATOMIC_TEST
+        // The invalidation hook can replace the registration.
+        region = null;
+#endif
+        RealPose proposed = prior with { PoseVersion = prior.PoseVersion + acceptedWrites };
+        return ApplyActualCore(entity, proposed, shape, nowTick, region);
+    }
+
+    private FatRegionResult InvalidateMotionCore(EntityHandle entity, long nowTick, out EntityRegion? region)
+    {
+        region = null;''',1).replace('out EntityRegion? region))','out region))',1)
+P('Base08.cs').write_text(src);P('New08.cs').write_text(src[:start]+s+z)
+s=(w/'Prediction/Safety/SafetyWindowBook.cs').read_text()
+P('Base10.cs').write_text(s)
+i=s.index('        if (!keepMotion)',s.index('    private SafetySampleResult RecheckAndPublish('))
+j=s.index('        if (IsBackendFailure(checkedActual.Outcome))',i)
+s=s[:i]+'''        RealPose prior = new RealPose(entity, position, snapshot.Orientation, snapshot.PoseVersion, snapshot.ShapeVersion);
+        FatRegionResult checkedActual = keepMotion
+            ? backend.ApplyActual(entity, prior with { PoseVersion = prior.PoseVersion + acceptedWriteCount }, snapshot.Shape, nowTick)
+            : backend.InvalidateAndApplyActual(entity, prior, acceptedWriteCount, snapshot.Shape, nowTick);
+'''+s[j:]
+P('New10.cs').write_text(s)
+for n,old in [('08','FatRegionBackend.cs'),('10','Stage.cs')]:
+ P('B'+n+'.rsp').write_text(P(n+'.rsp').read_text().split('Probe.cs')[0].replace('\n'+old,'\nNew'+n+'.cs'))

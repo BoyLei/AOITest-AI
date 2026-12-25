@@ -1,0 +1,5 @@
+source config
+sed '/ public static void Main()/,$d' Layout.cs >Persist.cs
+cat persist.txt >>Persist.cs
+csc U xx -out:U/Persist.dll Persist.cs Clock.cs Events.cs
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig U/BenchmarkRunner.runtimeconfig.json U/Persist.dll >raw/persist.csv 2>logs/persist

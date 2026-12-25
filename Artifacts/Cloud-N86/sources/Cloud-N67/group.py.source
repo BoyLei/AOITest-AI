@@ -1,0 +1,13 @@
+from pathlib import Path as P
+s=P('Meter.cs').read_text().replace(' public void Log(){',''' public int Batch()=>Calc(ha,ea);
+ T[] ha=Array.Empty<T>();(T,T)[] ea=Array.Empty<(T,T)>();
+ public void Log(){''').replace('var h=hash.ToArray();var e=eq.ToArray();','var h=ha=hash.ToArray();var e=ea=eq.ToArray();')
+s=s.replace('undo.Log();}', '''undo.Log();
+ for(int i=-3;i<9;i++){
+ long b=GC.GetAllocatedBytesForCurrentThread(),c=Cpu(),w=Stopwatch.GetTimestamp();
+ int sum=rev.Batch()+fw.Batch()+tmp.Batch()+grid.Batch()+mb.Batch()+bucket.Batch()+regions.Batch()+undo.Batch();
+ long wall=Stopwatch.GetTimestamp()-w,cost=Cpu()-c,bytes=GC.GetAllocatedBytesForCurrentThread()-b;
+ Console.WriteLine($"cpu,all,{i},{wall},{cost},{bytes},{sum}");
+ }
+ }''')
+P('Meter.cs').write_text(s)

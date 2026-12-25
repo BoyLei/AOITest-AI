@@ -1,0 +1,164 @@
+using System;
+using System.IO;
+using System.Diagnostics;
+using System.Linq;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using H=WorldSpatial.V1.Contracts.EntityHandle;
+using K=WorldSpatial.V1.Ports.CellKey;
+record struct Event(int layer,K key,H h,bool add);
+record struct Read(int layer,K key,H[] values);
+class Map {
+#if A
+ Dictionary<K,HashSet<H>> m=new();
+ public void Apply(K k,H e,bool add){
+  if(add){
+   if(!m.TryGetValue(k,out var b)){b=new();m.Add(k,b);}
+   if(!b.Add(e))throw new Exception();
+  }else{
+   var b=m[k]; if(!b.Remove(e))throw new Exception();
+   if(b.Count==0)m.Remove(k);
+  }
+ }
+ public int Copy(K k,H[] target){
+  if(!m.TryGetValue(k,out var b))return 0;
+  if(b.Count>target.Length)return -b.Count;
+  int i=0;foreach(var e in b)target[i++]=e;return i;
+ }
+#else
+ struct Value{
+  public H first;
+#if C
+  public H second;
+#endif
+  public HashSet<H> many;
+ }
+ Dictionary<K,Value> m=new();
+ public void Apply(K k,H e,bool add){
+  if(add){
+   ref Value v=ref CollectionsMarshal.GetValueRefOrAddDefault(m,k,out bool exists);
+   if(!exists){v.first=e;return;}
+   if(v.many!=null){if(!v.many.Add(e))throw new Exception();return;}
+   if(v.first==e)throw new Exception();
+#if C
+   if(v.second==e)throw new Exception();
+   if(v.first==default){v.first=e;return;}
+   if(v.second==default){v.second=e;return;}
+   v.many=new HashSet<H>{v.first,v.second,e};v.second=default;
+#else
+   v.many=new HashSet<H>{v.first,e};
+#endif
+   v.first=default;
+  }else{
+   ref Value v=ref CollectionsMarshal.GetValueRefOrNullRef(m,k);
+   if(Unsafe.IsNullRef(ref v))throw new Exception();
+   if(v.many!=null){
+    if(!v.many.Remove(e))throw new Exception();
+    if(v.many.Count!=0)return;
+   }else{
+#if C
+    if(v.first==e)v.first=default;
+    else if(v.second==e)v.second=default;
+    else throw new Exception();
+    if(v.first!=default||v.second!=default)return;
+#else
+    if(v.first!=e)throw new Exception();
+#endif
+   }
+   if(!m.Remove(k))throw new Exception();
+  }
+ }
+ public int Copy(K k,H[] target){
+  ref Value v=ref CollectionsMarshal.GetValueRefOrNullRef(m,k);
+  if(Unsafe.IsNullRef(ref v))return 0;
+  int i=0;
+  if(v.many!=null){
+   if(v.many.Count>target.Length)return -v.many.Count;
+   foreach(var e in v.many)target[i++]=e;
+  }else{
+#if C
+   int n=(v.first!=default?1:0)+(v.second!=default?1:0);
+   if(n>target.Length)return -n;
+   if(v.first!=default)target[i++]=v.first;
+   if(v.second!=default)target[i++]=v.second;
+#else
+   if(target.Length==0)return -1;target[i++]=v.first;
+#endif
+  }
+  return i;
+ }
+#endif
+ public int Count=>m.Count;
+ public static int Size(){
+#if A
+ return IntPtr.Size;
+#else
+ return Unsafe.SizeOf<Value>();
+#endif
+ }
+}
+class Replay {
+ [DllImport("libc")] static extern int clock_gettime(int id,out Stamp s);
+ [DllImport("libc")] static extern int sched_getcpu();
+ struct Stamp{public long sec,ns;}
+ static long Cpu(){Need(clock_gettime(3,out var t)==0);return t.sec*1000000000L+t.ns;}
+
+ static void Need(bool b){if(!b)throw new Exception("inconsistent snapshot");}
+ static void Apply(Map[] a,Event[] events){foreach(ref readonly var e in events.AsSpan())a[e.layer].Apply(e.key,e.h,e.add);}
+ static int Walk(Map[] a,Read[] reads,H[] buf){
+ int n=0;foreach(ref readonly var r in reads.AsSpan())n+=a[r.layer].Copy(r.key,buf);return n;
+ }
+ static void Verify(Map[] a,Read[] reads,H[] buf){
+ Need(a[0].Count+a[1].Count==reads.Length);
+ foreach(ref readonly var r in reads.AsSpan()){
+ var m=a[r.layer];Need(m.Copy(r.key,buf)==r.values.Length);
+ Need(buf.AsSpan(0,r.values.Length).SequenceEqual(r.values));
+ Need(m.Copy(r.key,Array.Empty<H>())==-r.values.Length);
+ }
+ }
+ static void Go(string scene){
+ var events=new[]{new List<Event>(),new List<Event>()};
+ var snaps=new[]{new Dictionary<(int,K),List<H>>(),new Dictionary<(int,K),List<H>>()};
+ foreach(string line in File.ReadLines("raw/"+scene+".events")){
+ var p=line.Split(',').Select(long.Parse).ToArray();int index=(int)p[1];
+ var k=new K((IndexLayer)p[3],(int)p[4],(int)p[5]);
+ var h=new H(new WorldSession(p[6],p[7]),(int)p[8],p[9]);
+ Need(h.Generation>0&&h.Slot>=0&&h!=default);
+ if(p[0]<2)events[p[0]].Add(new Event(index,k,h,p[2]==1));
+ else{var d=snaps[p[0]-2];if(!d.TryGetValue((index,k),out var l))d.Add((index,k),l=new());l.Add(h);}
+ }
+ var initial=events[0].ToArray();var updates=events[1].ToArray();
+ Read[] get(int i)=>snaps[i].Select(q=>new Read(q.Key.Item1,q.Key.Item2,q.Value.ToArray())).ToArray();
+ var before=get(0);var after=get(1);var buf=new H[256];int expected=after.Sum(x=>x.values.Length);
+ for(int r=-4;r<12;r++){
+  var m=new[]{new Map(),new Map()};Apply(m,initial);
+  long wc=Cpu();long gc=GC.GetTotalPauseDuration().Ticks,b=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+  Apply(m,updates);
+  long dt=Stopwatch.GetTimestamp()-t,bytes=GC.GetAllocatedBytesForCurrentThread()-b;
+  long pause=GC.GetTotalPauseDuration().Ticks-gc;
+  long wd=Cpu()-wc;
+  int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2),core=sched_getcpu();
+  long p=GC.GetTotalPauseDuration().Ticks,j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks,c=Cpu();
+  long a=GC.GetAllocatedBytesForCurrentThread(),y=Stopwatch.GetTimestamp();
+  int total=Walk(m,after,buf);
+  long rd=Stopwatch.GetTimestamp()-y,ab=GC.GetAllocatedBytesForCurrentThread()-a;
+  long cpu=Cpu()-c,jit=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j,rp=GC.GetTotalPauseDuration().Ticks-p;
+  int endcore=sched_getcpu();
+  g0=GC.CollectionCount(0)-g0;g1=GC.CollectionCount(1)-g1;g2=GC.CollectionCount(2)-g2;
+  Need(total==expected); Verify(m,after,buf);
+  Console.WriteLine($"{scene},{r},{dt},{rd},{bytes},{ab},{pause},{total},{updates.Length},{Stopwatch.Frequency},{wd},{cpu},{rp},{jit},{g0},{g1},{g2},{core},{endcore}");
+ }
+ Memory(scene,initial,updates);
+ }
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static void Memory(string scene,Event[] initial,Event[] updates){
+ long b=GC.GetTotalMemory(true);var m=new[]{new Map(),new Map()};Apply(m,initial);
+ long init=GC.GetTotalMemory(true)-b;
+ Apply(m,updates);long end=GC.GetTotalMemory(true)-b;
+ Console.Error.WriteLine($"memory,{scene},{Map.Size()},{init},{end}");GC.KeepAlive(m);
+ }
+ static void Main(string[] args){Console.WriteLine("scene,round,write,read,bytes,rbytes,pause,handles,updates,hz,wcpu,rcpu,rpause,jit,g0,g1,g2,core,endcore");foreach(var s in args)Go(s);}
+}

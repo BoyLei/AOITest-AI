@@ -1,0 +1,8 @@
+using System;
+using System.Diagnostics;
+static class Stamp{
+ static long[] data=new long[4096*5];static int n;static long tick;
+ static Stamp(){AppDomain.CurrentDomain.ProcessExit+=(_,e)=>{for(int i=0;i<n;i+=5)Console.Error.WriteLine($"mark,{data[i]},{data[i+1]},{data[i+2]},{data[i+3]},{data[i+4]}");};}
+ public static void Begin(long f){tick=f;Mark(0);}
+ public static void Mark(int i){data[n++]=tick;data[n++]=i;data[n++]=Stopwatch.GetTimestamp();data[n++]=Clock.Now();data[n++]=GC.GetAllocatedBytesForCurrentThread();}
+}

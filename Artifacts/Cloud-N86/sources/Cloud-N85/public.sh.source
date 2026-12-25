@@ -1,0 +1,7 @@
+source config
+csc U none -out:U/Public85.dll Public.cs Wake.cs
+cp U/Public85.dll B/
+for a in U B;do
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/Public85.dll >raw/${a}Public 2>logs/${a}Public
+done
+cmp raw/UPublic raw/BPublic

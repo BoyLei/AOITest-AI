@@ -1,0 +1,8 @@
+from pathlib import Path
+s=Path('../n51/Runner.cs').read_text()
+s=s.replace('for (int k=mode=="normal"?-1:0;k<groups;k++)','''bool off=mode=="off";
+            for (int k=(mode=="normal"||off)?-1:0;k<(off?0:groups);k++)''').replace('double dt=.04*revision;', '''Check(w.TryGetCertificate(handles[i],out var proof),"current proof");
+                    var p=proof.StartPosition;var v=proof.Plan.VelocityPerSecond;double dt=.04;''').replace('4.5+8*(i%160)+(i%2==0?.05:-.04)*dt,0,4.5+8*(i/160)+(i%3==0?.03:-.02)*dt','p.X+v.X*dt+(off?(revision%2==1?.125:-.125):0),0,p.Z+v.Z*dt').replace('SampleCount-pose==N','SampleCount-pose==(off?0:N)').replace('re==expected','re==(off?N:expected)').replace('==(long)revision*N','==(off?0:(long)revision*N)')
+s=s.replace('yield return round;', '''if(off){w.Tick(Due(0));Check(w.ProcessedDueCount==0&&w.RejectedDue==0,"old ticket");}
+            yield return round;''')
+Path('Runner.cs').write_text(s)

@@ -1,0 +1,47 @@
+from pathlib import Path as P
+import xml.etree.ElementTree as ET,sys
+root=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+projects={'06':'Membership/Delta','07':'Membership/LayerRouter','08':'DynamicBackend/FatRegion','09':'Prediction/Boundaries','10':'Prediction/Safety','24':'Integration/PublicFacade'}
+coarse={'PublicFacadeBatch':{279:3,285:4,301:5,305:6,322:7,326:8,332:9,335:10},'PublicAoiWorld':{682:11,720:12}}
+detail={
+'PublicFacadeBatch':{588:13,593:5},
+'DeadlineAoiHost':{536:14,560:31,571:32,576:33,1057:34,1084:35,1375:40,1123:41},
+'SafetyWindowBook':{539:15,585:16,897:17,914:18,920:19,928:20,935:21,941:22,948:23,951:24,258:25,301:26,305:27,414:28,427:29,952:30},
+'FatRegionBackend':{452:42,464:43,485:44,513:45,515:46,516:47,517:48,530:49,539:50,540:51},
+'BoundaryPredictor':{53:52,65:53,70:54},
+'DeadlineLayerPrecision':{539:36,556:37,564:38,589+2:39},
+'DynamicLayerRouter':{302:55,303:56},
+'CellMembershipIndex':{216:57,231:58,235:59,236:60,263:61,280:62},
+}
+names=['unused','坐标受理','Tick入口','整批预检','注册容量及推进','命令遍历与实体收尾','静态提交及到期','净差发布','观察者同步','身份安装与事务结束','通知冲刷','宿主末态清理','事件派发','身份与工作快照','样本入口','证书轨迹及原预约','借读旧格','待写与快照准备','撤证','失效旧计划','拟定位姿','后台结果校验','写入位置与工作态','重核计数','重签前状态核对','整理预测用格','预测入口与校验','清临时格与验预测','构造证书','存证','返回签发结果','签发结果分类','重约入口与身份','无证撤约','旧票检查与复用判定','实际排期','路由复用核对','路由格转换','路由选层','回读观察格','观察格差','逐项暂存发布','后台身份及旧区域','实际几何','验证现有格覆盖','重建几何范围','枚举目标格','后台提交入口','更新后台状态','保存覆盖集合','重新计算后台时限','后台返回','预测形状范围','预测边界时限','预测扫掠与返回','路由提交入口','路由记录','成员身份与定位','成员目标集','成员差量','反向桶','正向成员','成员水位与版本']
+P('labels').write_text('\n'.join(names))
+for a in ['D','C']:
+ path=P('src')/a;path.mkdir(parents=True,exist_ok=True)
+ with open('logs/'+a+'.map','w') as report:
+  for n,proj in projects.items():
+   if a=='C' and n not in ['06','24']:continue
+   f=root/proj
+   files=[]
+   for item in ET.parse(f/('WorldSpatial.A'+n+'.csproj')).iter('Compile'):
+    p=f/item.attrib['Include'];marks=coarse.get(p.stem,{}).copy()
+    if a=='D':marks.update(detail.get(p.stem,{}))
+    if marks:
+     lines=p.read_text().splitlines()
+     for i,k in sorted(marks.items()):
+      print(p.name,i,k,names[k],lines[i-1].strip(),file=report)
+      lines[i-1]='Clock61.At('+str(k)+'); '+lines[i-1]
+     p=path/p.name;p.write_text('\n'.join(lines))
+    files.append(str(p))
+   files.append(str(f/('obj/Release/net10.0/WorldSpatial.A'+n+'.AssemblyInfo.cs')))
+   if n=='06':files.append('MeterLib.cs')
+   (path/(n+'.rsp')).write_text('\n'.join(files)+'\n')
+p=P('../n58/Meter.cs').read_text()
+i=p.index('  var counters=');j=p.index('  long cpu0=',i)
+p=p[:i]+'''  Clock61.Reset();
+'''+p[j:]
+p=p.replace(' t=Stopwatch.GetTimestamp();\n  for(int i=0;i<count;i++)Check(w.SetPosition',' t=Stopwatch.GetTimestamp(); Clock61.Start(t,al);\n  for(int i=0;i<count;i++)Check(w.SetPosition')
+p=p.replace('t1=Stopwatch.GetTimestamp(); status=w.Tick(160);','t1=Stopwatch.GetTimestamp(); Clock61.At(2);status=w.Tick(160);')
+p=p.replace('  g=GC.GetTotalPauseDuration().Ticks-g;', '  Clock61.Stop(end,al+alloc);\n  g=GC.GetTotalPauseDuration().Ticks-g;')
+p=p.replace('  Console.Error.WriteLine($"CPU,{round},{cpu},"+(m==null?"":string.Join(",",m)));','  Clock61.Dump(round);Console.Error.WriteLine($"CPU,{round},{cpu},");')
+assert p.count('Clock61.Start')==1
+P('Recorded.cs').write_text(p)

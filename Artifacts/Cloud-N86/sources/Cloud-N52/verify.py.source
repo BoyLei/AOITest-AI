@@ -1,0 +1,10 @@
+from pathlib import Path
+import json,hashlib
+for fn,v in json.load(open('source.json'))['files'].items():
+ b=Path('../n44/src',fn).read_bytes()
+ assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==v['sha']
+s=Path('layout.log').read_text()
+for key,n in [('EntitySnapshot',200),('CertificateEntry',352),('CertificateBefore',360),('SafetyCertificate',304),('SlotAppointment',96),('DeadlineTicket',40),('EntityDue',56),('PublicPositionWrite',64)]:
+ assert f'{key} {n} WorldSpatial.' in s
+for k in (32,48,56,64,96,104,200,248,304,352,360,368):
+ print(k,k*17625)

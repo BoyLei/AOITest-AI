@@ -1,0 +1,10 @@
+set -eu
+ulimit -c 0
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Focus.dll "${refs[@]}" Focus.cs
+for a in U B;do cp Focus.dll $a/frames/;done
+run(){ local a=${1:0:1};DOTNET_STARTUP_HOOKS="$PWD/Hook.dll" dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json $a/frames/Focus.dll "$2" >raw/$1.$2.csv 2>logs/$1.$2;echo $1.$2; }
+for id in U1 B1 B2 U2;do run $id all;done
+for m in high ten;do for id in U1 B1;do run $id $m;done;done
+for id in U3 B3;do DOTNET_TieredCompilation=0 DOTNET_JitDisasm='*SafetyWindowBook:TryGetCurrentEntry *SafetyWindowBook:LookupSlot Multi:Work* Multi:Copy* *SafetyWindowBook:ApplyOrdinarySampleCore' DOTNET_JitStdOutFile="$PWD/logs/$id.asm" run $id all;done

@@ -1,0 +1,222 @@
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Prediction.Safety;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+var owner=new WorldSession(50,6);
+var fish=DeadlineProviderKind.FishMMO;
+ShapeConfig box=new(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position pos=new(4,0,4);
+MotionPlan plan(long t,long rev=1)=>new(new Position(1,0,0),t+1000,rev,MotionTrust.GuaranteedLinear);
+int count=0;
+void check(bool ok,string msg){count++; if(!ok)throw new Exception(msg);}
+void test(string name,Action body){try{body();Console.WriteLine($"PASS {name}");}catch(Exception e){Console.WriteLine($"FAIL {name} {e}");Environment.ExitCode=1;}}
+foreach(long t in new long[]{0,uint.MaxValue-40L,2L*uint.MaxValue+5})
+test("public simultaneous "+t,()=>{
+using var w=new PublicAoiWorld(owner,fish,new(){Capacity=1,StartTick=t,FishSpokes=8});
+var h=Enumerable.Range(1,99).Select(x=>w.Create(x,pos,box)).ToArray();
+foreach(var e in h)check(w.SetMotion(e,plan(t))==WriteStatus.Queued,"motion");
+w.Tick(t);
+check(w.TryGetAppointment(h[0],out var a)&&a.DueTick==t+200,"arm "+a);
+long d=a.DueTick;
+w.Tick(d-1);check(w.ProcessedDueCount==0,"early");
+check(w.SetMotion(h[0],plan(d,2))==WriteStatus.Queued,"rearm");
+check(w.Remove(h[1])==WriteStatus.Queued,"remove");
+check(w.InvalidateMotion(h[2])==WriteStatus.Queued,"invalidate");
+check(w.SetPosition(h[3],new Position(100,0,4))==WriteStatus.Queued,"pos");
+w.Tick(d);
+Console.WriteLine($"d={d} consumed={w.ProcessedDueCount} rejected={w.RejectedDue} rearm={w.TryGetAppointment(h[0],out var b)} {b.DueTick} pos={w.TryGetPublishedEntity(h[3],out var state)} {state?.X}");
+check(w.ProcessedDueCount==95&&w.RejectedDue==0&&w.AppointmentFailures==0,"count");
+check(b.MotionRevision==2&&b.DueTick>d&&state.X==100,"input wins");
+check(!w.TryGetAppointment(h[1],out _)&&!w.TryGetAppointment(h[2],out _),"cancel");
+var next=w.Create(995,pos,box);
+check(next.Slot==h[1].Slot&&next.Generation>h[1].Generation,"generation");
+check(w.SetMotion(h[1],plan(d,3))!=WriteStatus.Queued,"stale");
+check(w.SetMotion(next,plan(d))==WriteStatus.Queued,"next");
+w.Tick(d+1);
+check(w.TryGetAppointment(next,out var c)&&c.Entity==next&&c.DueTick==d+201,"next arm");
+check(h.Append(next).Count(x=>w.TryGetAppointment(x,out var q)&&q.DueTick<=d+201)==97,"97 valid next tickets incl. 95 renewals");
+w.Tick(d+201);check(w.ProcessedDueCount==192,"second count "+w.ProcessedDueCount);
+w.Tick(d+201);w.Tick(d+200);check(w.ProcessedDueCount==192&&w.NowTick==d+201,"replay");
+});
+foreach(long jump in new long[]{int.MaxValue,2147483648L,3L*uint.MaxValue+31})
+test("jump "+jump,()=>{
+long t=uint.MaxValue-8L;
+using var w=new PublicAoiWorld(owner,fish,new(){Capacity=1,StartTick=t});
+var e=w.Create(1,pos,box);w.SetMotion(e,plan(t));w.Tick(t);
+w.Tick(t+jump);check(w.ProcessedDueCount==1&&w.NowTick==t+jump,"jump");
+w.SetMotion(e,plan(t+jump+1,2));w.Tick(t+jump+1);
+w.Tick(t+jump+201);check(w.ProcessedDueCount==2,"after reset");
+});
+test("standalone host",()=>{
+using var host=new DeadlineAoiHost(owner,fish,new(){Capacity=1});
+var e=host.Add(7,pos,box);host.SetMotion(e,plan(0));
+check(host.TryGetAppointment(e,out var a),"appointment");
+check(host.Tick(a.DueTick-1).ProcessedDue==0&&host.Tick(a.DueTick).ProcessedDue==1,"due");
+host.SetMotion(e,plan(a.DueTick,2));host.Remove(e);check(host.Tick(500).ProcessedDue==0,"cancel");
+});
+foreach(bool thin in new[]{false,true}){
+if(thin&&args[0]=="Base")continue;
+test("buffer wheel="+thin,()=>{
+using var book=thin?(EntityDueBook)Activator.CreateInstance(typeof(EntityDueBook),BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{owner,fish,1,0L,8,true},null):new EntityDueBook(owner,fish,1);
+for(int i=0;i<77;i++)book.Arm(new EntityHandle(owner,i,1),1,20-i%4);
+book.AdvanceTo(22);
+var buf=new EntityDue[77];var r=book.DrainDue(buf.AsSpan(0,76));
+check(r.Required==77&&r.Written==0&&r.Remaining==77&&buf.All(x=>x==default),"short");
+book.Cancel(new EntityHandle(owner,0,1));
+r=book.DrainDue(buf);check(r.Written==76&&buf.Take(76).All(x=>x.Entity.Slot!=0),"retry "+r);
+check(buf.Take(76).SequenceEqual(buf.Take(76).OrderBy(x=>x.DueTick).ThenBy(x=>x.AppointmentRevision)),"order");
+check(book.DrainDue(buf).Written==0,"double");
+});
+}
+foreach(bool on in new[]{true,false})
+foreach(long limit in new[]{2147483647L,2147483648L})
+test($"horizon {limit} on={on}",()=>{
+var opt=new DeadlineHostOptions{PredictionEnabled=on,PredictionLimitTicks=limit,VisibleTicks=limit,PreloadTicks=limit,ExternalTicks=limit};
+using var h=new DeadlineAoiHost(owner,fish,opt);
+bool reject=false;
+try{using var w=new PublicAoiWorld(owner,fish,opt);var e=w.Create(1,pos,box);w.SetMotion(e,plan(0));w.Tick(0);check(w.TryGetPublishedEntity(e,out _),"publish");}catch(ArgumentOutOfRangeException ex){Console.WriteLine(ex.Message);reject=true;}
+check(!reject,"unexpected rejection");
+});
+Console.WriteLine("assertions "+count);
+foreach(bool on in new[]{false,true})
+foreach(int i in Enumerable.Range(0,4))
+test($"single low {i} on={on}",()=>{
+long L(int j)=>i==j?120:2147483648;
+var opt=new DeadlineHostOptions{PredictionEnabled=on,PredictionLimitTicks=L(0),VisibleTicks=L(1),PreloadTicks=L(2),ExternalTicks=L(3)};
+using var w=new PublicAoiWorld(owner,fish,opt);var e=w.Create(1,pos,box);w.SetMotion(e,plan(0));w.Tick(0);
+check(w.TryGetPublishedEntity(e,out _),"publish");
+check(w.TryGetAppointment(e,out var a)==on&&(!on||a.DueTick==120),"appointment "+a);
+w.Tick(120);check(w.ProcessedDueCount==(on?1:0),"due");
+});
+test("same slot replace after firing",()=>{
+bool thin=args[0]=="Thin";
+using var book=thin?(EntityDueBook)Activator.CreateInstance(typeof(EntityDueBook),BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{owner,fish,1,0L,8,true},null):new EntityDueBook(owner,fish,1);
+var old=new EntityHandle(owner,5,23);var live=new EntityHandle(owner,5,24);
+book.Arm(old,1,40);book.AdvanceTo(40);
+if(!thin) {var expired=new EntityDue[1];check(book.DrainDue(expired).Written==1,"old drain");}
+book.Cancel(old);book.Arm(live,1,44);book.Cancel(old);
+var buf=new EntityDue[2];check(book.DrainDue(buf).Written==0,"stale");
+book.AdvanceTo(44);check(book.DrainDue(buf).Written==1&&buf[0].Entity==live,"replacement");
+});
+Console.WriteLine("total assertions "+count+" exit "+Environment.ExitCode);
+test("prediction disabled long plan",()=>{
+long limit=2L*uint.MaxValue+7;
+var opt=new DeadlineHostOptions{PredictionEnabled=false,PredictionLimitTicks=limit,VisibleTicks=limit,PreloadTicks=limit,ExternalTicks=limit,Capacity=1};
+using var w=new PublicAoiWorld(owner,fish,opt);
+var e=w.Create(1,pos,box);
+check(w.SetMotion(e,plan(limit))==WriteStatus.Queued,"long motion");
+w.Tick(0);
+check(w.TryGetPublishedEntity(e,out var before)&&before.X==4&&!w.TryGetCertificate(e,out _)&&!w.TryGetAppointment(e,out _),"before");
+check(w.SetPosition(e,new Position(23,0,1))==WriteStatus.Queued,"ordinary");
+w.Tick(1);
+check(w.TryGetPublishedEntity(e,out var after)&&after.X==23&&!w.TryGetCertificate(e,out _)&&!w.TryGetAppointment(e,out _),"after");
+w.Tick(limit);
+check(w.NowTick==limit&&w.ProcessedDueCount==0&&w.AppointmentFailures==0&&w.RejectedDue==0,"long jump");
+check(w.TryGetPublishedEntity(e,out var last)&&last.X==23&&!w.TryGetCertificate(e,out _)&&!w.TryGetAppointment(e,out _),"jump state");
+});
+Console.WriteLine("final assertions "+count+" exit "+Environment.ExitCode);
+const long m=int.MaxValue;
+foreach(long len in new[]{199L,m-1,m,m+1,2*m+27})
+test("long plan "+len,()=>{
+long t=uint.MaxValue-35L;
+long L=3*m;
+var opt=new DeadlineHostOptions{PredictionLimitTicks=L,VisibleTicks=L,PreloadTicks=L,ExternalTicks=L,Capacity=2,StartTick=t,TicksPerSecond=1000000000000};
+using var w=new PublicAoiWorld(owner,fish,opt);
+var e=w.Create(1,pos,box);
+MotionPlan motion=new(new Position(1,0,0),t+len,1,MotionTrust.GuaranteedLinear);
+check(w.SetMotion(e,motion)==WriteStatus.Queued,"plan");w.Tick(t);
+long end=t+len,seq=0,last=0;
+while(t<end){
+long due=args[0]=="Thin"?Math.Min(end,t+m):end;
+check(w.TryGetAppointment(e,out var a),"armed");
+Console.WriteLine($"at={t} actual={a.DueTick} expected={due} delta={a.DueTick-t} seq={a.AppointmentRevision}");
+check(a.DueTick==due&&a.AppointmentRevision>last&&a.MotionRevision==1,"due exact");
+last=a.AppointmentRevision;
+check(w.TryGetCertificate(e,out var cert)&&cert.ExpiresTick==due&&cert.Plan==motion,"certificate");
+w.Tick(due-1);check(w.ProcessedDueCount==seq&&w.TryGetAppointment(e,out var same)&&same==a,"early");
+w.Tick(due);seq++;check(w.ProcessedDueCount==seq,"on time");
+w.Tick(due);check(w.ProcessedDueCount==seq,"replay");t=due;
+}
+check(!w.TryGetAppointment(e,out _)&&!w.TryGetCertificate(e,out _)&&w.AppointmentFailures==0&&w.RejectedDue==0,"expired");
+using var host=new DeadlineAoiHost(owner,fish,opt);
+var old=host.Add(2,pos,box);
+check(host.SetMotion(old,motion)==WriteStatus.Queued&&host.TryGetAppointment(old,out var oa)&&oa.DueTick==end,"standalone appointment");
+check(host.Tick(end-1).ProcessedDue==0&&host.Tick(end).ProcessedDue==1,"standalone deadline");
+});
+Console.WriteLine($"N44 assertions {count} exit {Environment.ExitCode}");
+if(args[0]=="Thin")test("end of positive Int64 domain",()=>{
+const long end=long.MaxValue,start=end-90;
+using var w=new PublicAoiWorld(owner,fish,new(){StartTick=start,PredictionLimitTicks=end,VisibleTicks=end,PreloadTicks=end,ExternalTicks=end});
+var e=w.Create(92,pos,box);
+check(w.SetMotion(e,new MotionPlan(new Position(1,0,0),end,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"accept plan");
+w.Tick(start);
+check(w.TryGetAppointment(e,out var a)&&a.DueTick==end&&a.MotionRevision==1,"terminal ticket");
+check(w.TryGetCertificate(e,out var c)&&c.ExpiresTick==end&&c.IssuedTick==start,"terminal certificate");
+Console.WriteLine($"start={start} due={a.DueTick} certificate={c.ExpiresTick}");
+w.Tick(end-1);
+check(w.NowTick==end-1&&w.ProcessedDueCount==0&&w.TryGetAppointment(e,out var before)&&before==a&&w.TryGetCertificate(e,out var cert)&&cert.ExpiresTick==end,"one before");
+Console.WriteLine($"at={w.NowTick} processed={w.ProcessedDueCount}");
+w.Tick(end);
+check(w.NowTick==end&&w.ProcessedDueCount==1&&!w.TryGetAppointment(e,out _)&&!w.TryGetCertificate(e,out _),"terminal expiry");
+Console.WriteLine($"at={w.NowTick} processed={w.ProcessedDueCount}");
+w.Tick(end);
+check(w.ProcessedDueCount==1&&w.RejectedDue==0&&w.AppointmentFailures==0&&w.TryGetPublishedEntity(e,out var final)&&final.X==4,"terminal replay");
+});
+Console.WriteLine($"edge final assertions {count} exit {Environment.ExitCode}");
+test("loaded images",()=>{
+foreach(var img in new[]{typeof(SafetyWindowBook).Assembly, typeof(PublicAoiWorld).Assembly,typeof(EntityDueBook).Assembly}){
+string path=img.Location;
+string origin=Path.GetFullPath($"../{args[1]}/frames/{Path.GetFileName(path)}");
+string hash(string p)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(p)));
+var ctx=AssemblyLoadContext.GetLoadContext(img);
+Console.WriteLine($"pid={Environment.ProcessId} ctx={ctx.Name} path={path} source={origin} SHA256={hash(path)}");
+check(ctx==AssemblyLoadContext.Default&&hash(path)==hash(origin)&&path==Path.GetFullPath($"bin/{args[1]}/{Path.GetFileName(path)}")&&AppDomain.CurrentDomain.GetAssemblies().Count(x=>x.GetName().Name==img.GetName().Name)==1,"load identity");
+}});
+test("eight failure returns",()=>{
+var movement=new MovementInputStore(owner,8);
+var backend=new FatRegionBackend(owner,new CellMembershipIndex(owner),new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,0.25,1000,200));
+var book=new SafetyWindowBook(owner,movement,backend,RegionLimits.None);
+void fail(string label,EntityHandle h,long now,SafetyIssueStatus status){
+var actual=book.IssueCertificate(h,now);
+Console.WriteLine($"{label} {actual.Status} default={actual.Certificate==default}");
+check(actual.Status==status&&actual.Certificate==default,label);
+}
+fail("foreign",new EntityHandle(new(55,2),1,2),1,SafetyIssueStatus.InvalidHandle);
+var e=movement.Create(111,pos,box);movement.SetMotion(e,plan(0));movement.Commit();
+fail("negative",e,-1,SafetyIssueStatus.InvalidInput);
+fail("missing snapshot",new EntityHandle(owner,77,3),0,SafetyIssueStatus.NotRegistered);
+fail("missing backend",e,0,SafetyIssueStatus.NotRegistered);
+backend.Register(e,new RealPose(e,pos,Rotation.Identity,1,1),box,plan(0),0);
+check(book.IssueCertificate(e,0).Status==SafetyIssueStatus.Issued,"issue first");
+movement.SetMotion(e,plan(0,2));
+fail("pending",e,0,SafetyIssueStatus.Conflict);
+check(book.CertificateCount==0,"revoked");
+movement.Commit();
+fail("plan mismatch",e,0,SafetyIssueStatus.Conflict);
+var idle=movement.Create(112,pos,box);movement.Commit();
+backend.Register(idle,new RealPose(idle,pos,Rotation.Identity,1,1),box,null,0);
+fail("no plan",idle,0,SafetyIssueStatus.Unproven);
+var z=movement.Create(113,pos,box);movement.SetMotion(z,plan(0));movement.Commit();
+backend.Register(z,new RealPose(z,pos,Rotation.Identity,1,1),box,plan(0),0);
+check(book.IssueCertificate(z,0).Status==SafetyIssueStatus.Issued,"before layer injection");
+var getter=typeof(FatRegionBackend).GetMethod("BorrowRegisteredCells",BindingFlags.Instance|BindingFlags.NonPublic);
+var mem=(ReadOnlyMemory<CellKey>)getter.Invoke(backend,new object[]{z});
+check(MemoryMarshal.TryGetArray(mem,out ArraySegment<CellKey> cells)&&cells.Count==1,"fixture");
+var original=cells[0];
+try {cells[0]=new CellKey(IndexLayer.Fine,0,0);fail("injected wrong layer",z,0,SafetyIssueStatus.Unproven);check(book.CertificateCount==0,"layer revoked");}
+finally {cells[0]=original;}
+check(book.IssueCertificate(z,0).Status==SafetyIssueStatus.Issued,"after restoration");
+});
+Console.WriteLine($"N46 assertions {count} exit {Environment.ExitCode}");

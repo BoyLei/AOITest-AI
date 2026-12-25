@@ -1,0 +1,16 @@
+from pathlib import Path as P
+import shutil
+shutil.copytree('D','F')
+p=P('F24');p.mkdir()
+for f in P('D24').iterdir():
+ if f.is_file():shutil.copy(f,p)
+f=p/'DeadlineAoiHost.cs'
+s=f.read_text()
+i=s.index('bool slotIdle = transactionStaging')
+j=s.index('case SafetySampleStatus.InvalidInput:',i)
+s=s[:i]+'''bool ProbeIdle(){
+ Rank.c[18]++;Rank.Begin(8);bool idle=dueBook.IsCurrentSlotIdle(entity);Rank.End(8);if(idle)Rank.c[19]++;return idle;}
+ bool ProbeRoute(){
+ Rank.c[20]++;Rank.Begin(9);bool hit=layerRouter.TryGetRoute(entity,out _);Rank.End(9);if(hit)Rank.c[21]++;return hit;}
+ '''+s[i:j].replace('dueBook.IsCurrentSlotIdle(entity)','ProbeIdle()').replace('layerRouter.TryGetRoute(entity, out _)','ProbeRoute()')+s[j:]
+f.write_text(s)

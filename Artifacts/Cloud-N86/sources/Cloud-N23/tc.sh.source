@@ -1,0 +1,11 @@
+set -eu
+ulimit -c 0
+mkdir "$1"
+for x in cross same;do
+ rounds=28; if [ "$x" = cross ];then rounds=48;fi
+ for v in U$2 $2U;do
+ f="$1/$x-$v"
+ LOAD=$x dotnet driver/bin/Release/net10.0/Driver.dll "$v" "$rounds" >$f.csv 2>$f.err &
+ pid=$!;echo "$x $v $pid";wait $pid;echo "$x $v exit 0"
+ done
+done

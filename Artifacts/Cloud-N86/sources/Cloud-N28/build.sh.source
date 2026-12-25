@@ -1,0 +1,30 @@
+set -eu
+ulimit -c 0
+w=Experiments/AOI/WorldSpatialV1
+s=$w/DynamicBackend/FatRegion
+for v in B MB;do
+ extra=''
+ if [ "$v" = B ];then cp -r U B;else extra=-p:DefineConstants=C2_ATOMIC_TEST;cp -r MU MB;fi
+ dotnet build src/$s -c Release -p:Optimize=true $extra -m:2 --configfile src/$w/Benchmarks/Cloud/NuGet.Config >logs/$v.build
+ cp src/$s/bin/Release/net10.0/WorldSpatial.A08.dll $v/
+done
+for p in $w/DynamicBackend/FatRegion/SelfTest $w/tests/Independent/A08 $w/tests/Independent/T04P01;do
+ name=$(basename $(dirname $p))-${p##*/}
+ cp -r ../n20/s21/$p/bin/Release/net10.0 "$name"
+ exe=$(basename "$(find "$name" -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if [[ "$p" = *T04P01 ]];then args=all;fi
+ for v in U B;do
+ cp $v/WorldSpatial*.dll "$name/"
+ dotnet "$name/$exe.dll" $args >logs/$name.$v 2>&1
+ done
+ cmp logs/$name.U logs/$name.B
+done
+for v in U B;do (cd $v;sha256sum *.dll)>logs/$v.sha;done
+for exe in WorldSpatial.T04.FinalDensePose Edge Fault Checks;do
+ for v in MU MB;do dotnet $v/$exe.dll >logs/$exe.$v 2>&1;done
+ cmp logs/$exe.MU logs/$exe.MB
+done
+for v in U B;do dotnet $v/Checks.dll >logs/Checks.$v;done
+cmp logs/Checks.U logs/Checks.B
+dotnet MB/Buckets.dll >logs/keys.B

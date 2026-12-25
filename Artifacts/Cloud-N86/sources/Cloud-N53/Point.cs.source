@@ -1,0 +1,43 @@
+using WorldSpatial.V1.Integration.Deadline;
+using System;
+using System.Reflection;
+using System.Diagnostics;
+using System.Collections.Generic;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Contracts;
+class Multi{
+ const BindingFlags F=BindingFlags.Instance|BindingFlags.NonPublic;
+ static object Host(PublicAoiWorld w)=>w.GetType().GetField("host",F).GetValue(w);
+ static object Get(object o,string n)=>o.GetType().GetField(n,F).GetValue(o);
+ static void Check(bool ok){if(!ok)throw new Exception("failed");}
+ [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+ static int Capacity(object o){var c=Get(o,"certificates");return c is Array a?a.Length:((Array)Get(c,"_entries"))?.Length??0;}
+ static void Main(string[] args){
+ int n=17625;string mode=args[0];int k=mode=="all"?n:mode=="ten"?1763:1;
+ var w=new PublicAoiWorld(new WorldSession(90,1),DeadlineProviderKind.FishMMO,new(){Capacity=n+144,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var h=new EntityHandle[n];for(int i=0;i<n;i++)h[i]=w.Create(i+1,new Position(4.5+8*(i%160),0,4.5+8*(i/160)),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ Check(w.Tick(0)==TickStatus.Published);
+ var host=(DeadlineAoiHost)Host(w);var book=Get(Get(host,"safety"),"inner");
+ int first=mode=="low"?0:n-k;
+ for(int i=first;i<first+k;i++)Check(w.SetMotion(h[i],new MotionPlan(new Position(.05,0,.03),80,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ var b=GC.GetAllocatedBytesForCurrentThread();Check(w.Tick(20)==TickStatus.Published);long alloc=GC.GetAllocatedBytesForCurrentThread()-b;
+ int cap=Capacity(book);Check(host.CertificateCount==k);
+ for(int i=0;i<n;i++){bool active=i>=first&&i<first+k;Check(w.TryGetCertificate(h[i],out var c)==active&&w.TryGetAppointment(h[i],out var a)==active&&(!active||c.Entity==h[i]&&a.DueTick==80));}
+
+ var method=book.GetType().GetMethod("TryGetCurrentEntry",F);
+ typeof(Multi).GetMethod("Sample").MakeGenericMethod(method.GetParameters()[1].ParameterType.GetElementType()).Invoke(null,new object[]{method,book,h,k});
+ GC.KeepAlive(w);
+ }
+ delegate bool Lookup<T>(EntityHandle e,out T entry);
+ public static void Sample<T>(MethodInfo method,object book,EntityHandle[] h,int k){
+ var lookup=method.CreateDelegate<Lookup<T>>(book);
+ Console.Error.WriteLine($"pid={Environment.ProcessId} {method} size={System.Runtime.CompilerServices.Unsafe.SizeOf<T>()}");
+ for(int r=-12;r<24;r++){
+ int got=0;long b=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ for(int i=0;i<h.Length;i++)if(lookup(h[i],out _))got++;
+ var ms=Stopwatch.GetElapsedTime(t).TotalMilliseconds;long alloc=GC.GetAllocatedBytesForCurrentThread()-b;Check(got==k);
+ Console.WriteLine($"{r},{got},{ms},{alloc}");
+ }
+ }}

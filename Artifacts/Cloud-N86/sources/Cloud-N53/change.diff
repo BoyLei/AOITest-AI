@@ -1,0 +1,117 @@
+--- ../n44/src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 09:02:16.094065530 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 09:56:17.900512748 +0000
+@@ -28,7 +28,36 @@
+     private readonly RegionLimits regions;
+     private readonly FatRegionSettings settings;
+     private readonly HashSet<BakedCell> predictionCells = new();
+-    private readonly Dictionary<int, CertificateEntry> certificates = new();
++    private CertificateEntry[] certificates = Array.Empty<CertificateEntry>();
++    private int occupied;
++
++    private bool LookupSlot(int slot, out CertificateEntry value)
++    {
++        if ((uint)slot < (uint)certificates.Length && certificates[slot].Certificate.Entity.Generation > 0)
++        {
++            value = certificates[slot];
++            return true;
++        }
++        value = default;
++        return false;
++    }
++
++    private void PutSlot(int slot, in CertificateEntry value)
++    {
++        if (slot >= certificates.Length)
++            Array.Resize(ref certificates, Math.Max(checked(slot + 1), Math.Max(4, checked(certificates.Length * 2))));
++        if (certificates[slot].Certificate.Entity.Generation == 0) occupied++;
++        certificates[slot] = value;
++    }
++
++    private bool ClearSlot(int slot)
++    {
++        if ((uint)slot >= (uint)certificates.Length || certificates[slot].Certificate.Entity.Generation == 0)
++            return false;
++        certificates[slot] = default;
++        occupied--;
++        return true;
++    }
+     private readonly Dictionary<int, CertificateBefore> certificateBefore = new();
+     internal bool DirectHost { get; set; }
+     private bool certificateTransactionActive;
+@@ -115,7 +144,7 @@
+             throw new InvalidOperationException("A safety certificate transaction is already active.");
+         }
+ 
+-        previousCertificateCount = certificates.Count;
++        previousCertificateCount = occupied;
+         previousCounts = (IssuedCertificateCount, RevokedCertificateCount, PoseOnlySampleCount, RecheckSampleCount, RejectedSampleCount, BoundaryPredictionCount);
+         certificateTransactionActive = true;
+     }
+@@ -139,11 +168,11 @@
+ #endif
+             if (item.Value.HadValue)
+             {
+-                certificates[item.Key] = item.Value.Value;
++                PutSlot(item.Key, item.Value.Value);
+             }
+             else
+             {
+-                certificates.Remove(item.Key);
++                ClearSlot(item.Key);
+             }
+         }
+ 
+@@ -164,7 +193,7 @@
+     {
+         if (certificateTransactionActive && !certificateBefore.ContainsKey(slot))
+         {
+-            bool hadValue = certificates.TryGetValue(slot, out CertificateEntry previous);
++            bool hadValue = LookupSlot(slot, out CertificateEntry previous);
+             AddCertificateBefore(slot, hadValue, previous);
+         }
+     }
+@@ -189,7 +218,7 @@
+     public WorldSession Owner => owner;
+ 
+     /// <summary>当前公开的有效或待重核证书数量。外层尚未完成时保持进入事务前的数量。</summary>
+-    public int CertificateCount => certificateTransactionActive ? previousCertificateCount : certificates.Count;
++    public int CertificateCount => certificateTransactionActive ? previousCertificateCount : occupied;
+ 
+     /// <summary>成功签发（含重签）证书的累计次数。</summary>
+     public long IssuedCertificateCount { get; private set; }
+@@ -423,7 +452,7 @@
+             snapshot.Orientation,
+             snapshot.Shape,
+             prediction.Sweep);
+-        certificates[entity.Slot] = new CertificateEntry(certificate, region.FatBounds);
++        PutSlot(entity.Slot, new CertificateEntry(certificate, region.FatBounds));
+         IssuedCertificateCount++;
+ #if C2_ATOMIC_TEST
+         if (certificateTransactionActive)
+@@ -1082,7 +1111,7 @@
+     /// <summary>直接按槽取候选后必须核对其完整世代，旧柄不能读或撤新代证书。</summary>
+     private bool TryGetCurrentEntry(EntityHandle entity, out CertificateEntry entry)
+     {
+-        if (certificates.TryGetValue(entity.Slot, out entry) && entry.Certificate.Entity == entity)
++        if (LookupSlot(entity.Slot, out entry) && entry.Certificate.Entity == entity)
+         {
+             return true;
+         }
+@@ -1097,7 +1126,7 @@
+             return false;
+         }
+ 
+-        if (certificates.Remove(entity.Slot))
++        if (ClearSlot(entity.Slot))
+         {
+             RevokedCertificateCount++;
+ #if C2_ATOMIC_TEST
+@@ -1117,7 +1146,7 @@
+ #if C2_ATOMIC_TEST
+         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.SafetyWindowBook.SlotLookup", 1);
+ #endif
+-        if (certificates.TryGetValue(slot, out CertificateEntry entry) && entry.Certificate.Entity != keep)
++        if (LookupSlot(slot, out CertificateEntry entry) && entry.Certificate.Entity != keep)
+         {
+             RemoveCertificate(entry.Certificate.Entity);
+         }

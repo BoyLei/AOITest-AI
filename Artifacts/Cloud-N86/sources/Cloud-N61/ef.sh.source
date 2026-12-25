@@ -1,0 +1,6 @@
+source config
+python3 focus.py
+mkdir -p E
+cp C/*.{dll,json} E/
+csc E 24 -nullable:disable -target:library -out:E/WorldSpatial.A24.dll @src/E/24.rsp
+sha256sum E/*.dll >logs/E.sha

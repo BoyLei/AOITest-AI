@@ -1,0 +1,33 @@
+import csv,math,statistics as s
+from pathlib import Path as P
+modes='ordered shuffle sparse repeat keep'.split()
+o=csv.writer(open('rank.csv','w'));o.writerow('mode stage calls n medianRaw medianEmpty netMedian net95 netMax'.split())
+d=[x.strip().split(',') for x in open('logs/D.err') if x.startswith(('T,','C,'))]
+for k,m in enumerate(modes):
+ r=[x for x in d if int(x[1])//16==k and int(x[1])%16>=8]
+ c=[list(map(int,x[2:])) for x in r if x[0]=='C'];assert len(c)==8
+ for i,name in enumerate('latest lookupWrite touch writeState installLookup installStore'.split()):
+  a,b=zip(*[(int(x[3]),int(x[4])) for x in r if x[0]=='T' and int(x[2])==i])
+  v=sorted(x-y for x,y in zip(a,b))
+  o.writerow([m,name,s.mean(t[i] for t in c),len(v),s.median(a),s.median(b),s.median(v),v[math.ceil(.95*len(v))-1],v[-1]])
+o=csv.writer(open('timing.csv','w'));o.writerow('mode order arm stage n mean median p95 max cpuMean cpuP95 cpuMax bytes wins cpuWins pairedMedian throttleRows'.split())
+for mode in modes:
+ allrows=[]
+ for order in ['UBC','BCU','CUB','all']:
+  if order!='all':
+   logs=P('raw/'+order+'.err').read_text().splitlines();h=[x for x in logs if x.startswith('pass ')];assert len(h)==3 and len(set(h))==1
+   r=list(csv.DictReader(open('raw/'+order+'.csv')));assert len(r)==480
+   rows=[]
+   for j in range(32):
+    g={x['arm']:x for x in r if x['mode']==mode and int(x['round'])==j}
+    assert len(g)==3 and all(len(set(x[k] for x in g.values()))==1 for k in ('sum','tid','count'))
+    if j>=8:rows.append(g)
+   allrows+=rows
+  else:rows=allrows
+  for arm in 'UBC':
+   for stage,fields,mem in [('work',['work'],['wb']),('install',['install'],['ib']),('clear',['clear'],['cb']),('total',['work','install','clear'],['wb','ib','cb'])]:
+    def val(v,f):return [sum(float(x[v][k]) for k in f) for x in rows]
+    a=val(arm,fields);b=val(arm,[k+'CPU' for k in fields])
+    du=[x-y for x,y in zip(a,val('U',fields))];dc=[x-y for x,y in zip(b,val('U',[k+'CPU' for k in fields]))]
+    def p(v):return sorted(v)[math.ceil(.95*len(v))-1]
+    o.writerow([mode,order,arm,stage,len(a),*[round(n,5) for n in [s.mean(a),s.median(a),p(a),max(a),s.mean(b),p(b),max(b),s.mean(val(arm,mem)),sum(x<0 for x in du),sum(x<0 for x in dc),s.median(du),sum(int(x[arm]['throttles'])>0 for x in rows)]]])

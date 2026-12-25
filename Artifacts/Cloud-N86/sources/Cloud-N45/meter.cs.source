@@ -1,0 +1,9 @@
+internal static class Meter45 {
+ internal static long[] V=new long[36];
+ static long prior,each;
+ static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ internal static void Start(){Array.Clear(V,0,V.Length);prior=Now();}
+ internal static void P(int k){long n=Now();V[k]+=n-prior;prior=n;}
+ internal static void Begin(){each=Now();}
+ internal static void S(int k){long n=Now();V[k]+=n-each;each=n;}
+}

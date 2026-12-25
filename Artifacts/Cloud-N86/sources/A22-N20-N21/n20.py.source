@@ -1,0 +1,14 @@
+from pathlib import Path as P
+p=P('src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs')
+s=p.read_text()
+a=s.index('            region = original;')
+b=s.index('\n        }',a)
+t=s[a:b].replace('original?.','original.').replace(' ?? default','').replace(' ?? 0','')
+s=s[:a]+'''            if (original is null)
+            {
+                this = default;
+                return;
+            }
+
+'''+t+s[b:]
+p.write_text(s)

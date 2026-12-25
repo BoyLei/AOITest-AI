@@ -1,0 +1,14 @@
+set -eu
+W=Experiments/AOI/WorldSpatialV1
+dir=$PWD/../../r8abc/C/src/$W/Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0
+dotnet build probe/Due.csproj -c Release -p:Optimize=true -p:UseSharedCompilation=false --disable-build-servers -m:1 -p:Dir="$dir" -o "$PWD/base" --configfile "$PWD/../d11/$W/Benchmarks/Cloud/NuGet.Config" >logs/probe.build
+(cd base; sha256sum *.dll) >logs/orig.sha
+for v in A1 B1 B2 A2 B3 A3 A4 B4;do
+ size=32
+ if [ "${v:0:1}" = B ];then size=128;fi
+ dotnet base/Due.dll 12 diag "$size" >logs/batch-12-$v.csv 2>logs/batch-12-$v.err &
+ pid=$!
+ echo "$v $size $pid"
+ wait $pid
+ echo "$v exit 0"
+done

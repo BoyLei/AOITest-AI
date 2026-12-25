@@ -1,0 +1,41 @@
+from pathlib import Path
+import json,hashlib
+for f,v in json.load(open('../n47/source.json'))['files'].items():
+ b=Path('src',f).read_bytes()
+ assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==v['sha']
+def edit(name,a,b):
+ p=next(Path('src').rglob(name))
+ s=p.read_text();assert s.count(a)==1
+ p.write_bytes(s.replace(a,b).replace('\n','\r\n').encode())
+p=next(Path('src').rglob('SafetyWindowBook.cs'))
+s=p.read_text()
+l=s.index('    public SafetyIssueResult IssueCertificate(EntityHandle entity, long nowTick)')
+r=s.index('        RemoveCertificate(entity);\n        RemoveCertificatesForSlot',l)
+edit(p.name,s[l:r],s[l:r]+'''        return IssueFromActual(entity, nowTick, in snapshot);
+    }
+
+    // Only for the direct host's single due item, before any external callback.
+    internal SafetyIssueResult IssueRecheckedDue(EntityHandle entity, long nowTick, in EntitySnapshot snapshot)
+    {
+        if (!DirectHost || !IsOwned(entity) || nowTick < 0)
+            return IssueCertificate(entity, nowTick);
+        return IssueFromActual(entity, nowTick, in snapshot);
+    }
+
+    private SafetyIssueResult IssueFromActual(EntityHandle entity, long nowTick, in EntitySnapshot snapshot)
+    {
+''')
+edit('PublicFacadeBatch.cs','            SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);','''#if C2_ATOMIC_TEST
+            SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
+#else
+            SafetyIssueResult issued = rechecked.Outcome == FatRegionOutcome.Rechecked
+                ? safety.IssueRecheckedDue(due.Entity, tick, in state)
+                : safety.IssueCertificate(due.Entity, tick);
+#endif''')
+edit('DeadlineAoiHost.cs','        public SafetyIssueResult IssueCertificate(EntityHandle entity, long nowTick)','''        internal SafetyIssueResult IssueRecheckedDue(EntityHandle entity, long nowTick, in EntitySnapshot snapshot)
+        {
+            return predictionEnabled ? inner.IssueRecheckedDue(entity, nowTick, in snapshot)
+                : IssueCertificate(entity, nowTick);
+        }
+
+        public SafetyIssueResult IssueCertificate(EntityHandle entity, long nowTick)''')

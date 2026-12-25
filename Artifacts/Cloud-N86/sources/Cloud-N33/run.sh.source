@@ -1,0 +1,38 @@
+source ./env
+ulimit -c 0
+m=src/$w/Membership/Delta
+python3 change.py >$m/CellMembershipIndex.cs
+diff -u --label a/$w/Membership/Delta/CellMembershipIndex.cs --label b/$w/Membership/Delta/CellMembershipIndex.cs base $m/CellMembershipIndex.cs >isolated.patch || test $? = 1
+cp -rT U B;cp -rT MU MB
+build $m B
+cp $m/bin/Release/net10.0/WorldSpatial.A06.dll B/
+dotnet build $m -c Release -p:Optimize=true -p:DefineConstants=C2_ATOMIC_TEST -m:2 --configfile src/$w/Benchmarks/Cloud/NuGet.Config >logs/MB.build
+cp $m/bin/Release/net10.0/WorldSpatial.A06.dll MB/
+build member member
+for test in mSelfTest mA06 mT04P01;do
+ exe=$(basename "$(find $test -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if [ "$test" = mT04P01 ];then args=all;fi
+ for v in U B;do
+ cp "$v"/WorldSpatial*.dll "$test/"
+ dotnet "$test/$exe.dll" $args >logs/$test.$v 2>&1
+ done
+ cmp logs/$test.U logs/$test.B
+done
+for v in U B MU MB;do
+ cp member/bin/Release/net10.0/Pair.dll $v/
+ (cd $v;sha256sum *.dll)>logs/$v.sha
+done
+mkdir -p macro
+for v in U B;do
+ dotnet M$v/WorldSpatial.T04.FinalDensePose.dll >logs/late.$v
+ cp -rT M$v macro/$v
+done
+cmp logs/late.U logs/late.B
+(cd macro;LOAD=coarse dotnet ../driver/bin/Release/net10.0/Driver.dll UB 4 >../logs/macro.csv 2>../logs/macro.err)
+for mode in coarse fine same;do
+ for arm in UB BU;do
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll $arm 96 >logs/$mode$arm.csv 2>logs/$mode$arm.err &
+ pid=$!;echo "$mode $arm $pid";wait "$pid";echo "$mode $arm exit 0"
+ done
+done

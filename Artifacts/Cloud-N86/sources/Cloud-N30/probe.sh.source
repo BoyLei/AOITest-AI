@@ -1,0 +1,14 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+python3 probe.py
+for v in D E;do
+ dotnet build ${v}24 -c Release --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/$v.build
+ cp ${v}24/bin/Release/net10.0/WorldSpatial.A24.dll $v/
+ dotnet $v/Test.dll >logs/$v.functional 2>logs/$v.probe
+ for mode in safe cross mix;do
+ p=$mode;if test $mode = mix;then p=cross;fi
+ cp $p/bin/Release/net10.0/Pair.dll $v/
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll $v 6 >logs/$v.$mode.csv 2>logs/$v.$mode.err
+ done
+done

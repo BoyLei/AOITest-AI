@@ -1,0 +1,24 @@
+from pathlib import Path
+p=Path('src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs')
+s=p.read_text().replace('Dictionary<EntityHandle, RegionBefore> regionBefore = new();','''Dictionary<EntityHandle, int> regionBefore = new();
+    private RegionBefore[] beforeValues = Array.Empty<RegionBefore>();''')
+s=s.replace('regionBefore.Clear();','ClearRegionJournal();').replace('KeyValuePair<EntityHandle, RegionBefore> item','KeyValuePair<EntityHandle, int> item').replace('item.Value.HadRegion','beforeValues[item.Value].HadRegion').replace('item.Value.Restore()','beforeValues[item.Value].Restore()')
+s=s.replace('    private void RequireRegionTransaction()', '''    /// <summary>释放已写前像持有的引用，再重置完整句柄到连续位置的映射。</summary>
+    private void ClearRegionJournal()
+    {
+        Array.Clear(beforeValues, 0, regionBefore.Count);
+        regionBefore.Clear();
+    }
+
+    private void RequireRegionTransaction()''')
+s=s.replace('            regionBefore.Add(entity, new RegionBefore(region));','''            int index = regionBefore.Count;
+            if (index == beforeValues.Length)
+            {
+                // 按字典近倍增方式预留容量，扩容失败时已有位置和前像仍有效。
+                int capacity = regionBefore.EnsureCapacity(index == 0 ? 1 : checked(index * 2));
+                Array.Resize(ref beforeValues, capacity);
+            }
+            RegionBefore before = new RegionBefore(region);
+            regionBefore.Add(entity, index);
+            beforeValues[index] = before;''')
+p.write_text(s)

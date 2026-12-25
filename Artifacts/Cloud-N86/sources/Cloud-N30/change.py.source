@@ -1,0 +1,63 @@
+from pathlib import Path as P
+w=P("src/Experiments/AOI/WorldSpatialV1")
+p=w/'MovementInput/MovementInputStore.cs'
+s=p.read_text().replace('        private bool transactionMode;', '''        private bool transactionMode;
+        private bool positionListOwnsWriteSet;
+
+        // Only the sealed facade position list can supply every key. No identity changes.
+        internal bool UsePositionWriteSet()
+        {
+            if (!transactionMode || snapshotPhase != SnapshotPhase.Preparing || pending.Count != 0 ||
+                pendingIndex.Count != 0 || backup.Count != 0 || mayHaveAdditions)
+            {
+                return false;
+            }
+            positionListOwnsWriteSet = true;
+            return true;
+        }
+
+        // Both entries already exist. No callback or structural change during this handoff.
+        internal void FinishPosition(EntityHandle handle, bool publish)
+        {
+            if (publish)
+                publishedStates[handle] = stagedStates[handle];
+            else
+                stagedStates[handle] = publishedStates[handle];
+        }''')
+s=s.replace('                Touch(handle, in previous);\n                state = previous with','''                if (!positionListOwnsWriteSet)
+                    Touch(handle, in previous);
+                else
+                    EnsureSnapshotWritable();
+                state = previous with''')
+s=s.replace('            backup.Clear();','            positionListOwnsWriteSet = false;\n            backup.Clear();')
+assert s.count('positionListOwnsWriteSet')==4
+p.write_text(s)
+p=w/'Integration/PublicFacade/PublicFacadeBatch.cs'
+s=p.read_text().replace('out bool hasLayerCoverage, out bool hasObserverOperations)','out bool hasLayerCoverage, out bool hasObserverOperations, out bool onlyPositions)')
+s=s.replace('        hasObserverOperations = false;', '''        hasObserverOperations = false;
+        onlyPositions = operations.GetType() == typeof(List<PublicBatchSlot>) && positions != null &&
+            positions.GetType() == typeof(List<PublicPositionWrite>) && positions.Count > 0 &&
+            positions.Count == operations.Count && positions.Count == transformCapacityHint;''',1)
+s=s.replace('            if (slot.Kind == PublicBatchKind.SetPosition)','''            onlyPositions = onlyPositions && slot.PositionIndex == i && slot.Command == null;
+            if (slot.Kind == PublicBatchKind.SetPosition)''',1)
+s=s.replace('        bool firstDrainEmpty = dueItems.Count == 0;', '        bool firstDrainEmpty = dueItems.Count == 0;')
+s=s.replace('        bool committed = false;', '        bool committed = false;\n        bool positionWriteSet = false;',1)
+s=s.replace('            if (!ApplyEntityOperations(','''            // Due rechecks only read movement. Keep all spatial, scheduler and publication journals.
+            positionWriteSet = onlyPositions && movement.UsePositionWriteSet();
+            if (!ApplyEntityOperations(''',1)
+s=s.replace('            committed = true;','''            // Identity installation is the last fallible step. Publish the unchanged key set before callbacks.
+            if (positionWriteSet)
+            {
+                for (int i = 0; i < positions.Count; i++)
+                    movement.FinishPosition(positions[i].Entity, true);
+            }
+            committed = true;''',1)
+s=s.replace('                    RollbackHostCommitScope();','''                    // The old published table is intact even after a partial position batch.
+                    if (positionWriteSet)
+                    {
+                        for (int i = 0; i < positions.Count; i++)
+                            movement.FinishPosition(positions[i].Entity, false);
+                    }
+                    RollbackHostCommitScope();''',1)
+assert s.count('onlyPositions')==6
+p.write_text(s)

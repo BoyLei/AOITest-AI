@@ -1,0 +1,23 @@
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -812,8 +812,9 @@
+         int maxX;
+         int minZ;
+         int maxZ;
+-        if (region.Cells.Count == 1 && region.OrderedCells[0].Layer == settings.Layer
+-            && region.FatBounds.Contains(tightBounds))
++        bool insideSingle = region.Cells.Count == 1 && region.OrderedCells[0].Layer == settings.Layer
++            && region.FatBounds.Contains(tightBounds);
++        if (insideSingle)
+         {
+             // 已登记的唯一闭格覆盖原外盒，包含在其中的有效紧盒也只能落在该格。
+             CellKey cell = region.OrderedCells[0];
+@@ -840,7 +841,7 @@
+         }
+         else
+         {
+-            selected = region.FatBounds.Contains(tightBounds) ? region.FatBounds : tightBounds;
++            selected = (insideSingle || region.FatBounds.Contains(tightBounds)) ? region.FatBounds : tightBounds;
+         }
+         return true;
+     }

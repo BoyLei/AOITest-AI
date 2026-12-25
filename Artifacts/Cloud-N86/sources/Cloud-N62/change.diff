@@ -1,0 +1,94 @@
+--- U.cs	2026-12-25 11:56:03.251861515 +0000
++++ B.cs	2026-12-25 11:56:03.252355344 +0000
+@@ -55,7 +55,9 @@
+ 
+     private readonly WorldSession owner;
+     private readonly Dictionary<CellKey, HashSet<EntityHandle>> buckets = new();
+-    private readonly Dictionary<EntityHandle, HashSet<CellKey>> memberships = new();
++    // 单世界索引在正向访问前已校验所属会话与世代水位。
++    // 有成员的槽拒绝升代，只有先清空旧代才能复用；反向桶仍保留完整柄。
++    private readonly Dictionary<int, HashSet<CellKey>> memberships = new();
+     private readonly Dictionary<int, long> generationWatermarks = new();
+     private readonly HashSet<CellKey> emptyCells = new();
+     private readonly HashSet<CellKey> scratchTarget = new();
+@@ -174,7 +176,7 @@
+     internal bool HasCurrentSingleMember(EntityHandle entity, CellKey cell)
+     {
+         return IsOwned(entity) && generationWatermarks.TryGetValue(entity.Slot, out long generation)
+-            && generation == entity.Generation && memberships.TryGetValue(entity, out HashSet<CellKey>? cells)
++            && generation == entity.Generation && memberships.TryGetValue(entity.Slot, out HashSet<CellKey>? cells)
+             && IsSameSingleCell(cells, cell);
+     }
+ 
+@@ -182,7 +184,7 @@
+     internal bool HasCurrentOrderedFineMembers(EntityHandle entity, ReadOnlySpan<CellKey> target, IndexLayer sourceLayer)
+     {
+         if (!IsOwned(entity) || !generationWatermarks.TryGetValue(entity.Slot, out long generation)
+-            || generation != entity.Generation || !memberships.TryGetValue(entity, out HashSet<CellKey>? cells)
++            || generation != entity.Generation || !memberships.TryGetValue(entity.Slot, out HashSet<CellKey>? cells)
+             || cells == null || cells.Count != target.Length || target.IsEmpty)
+         {
+             return false;
+@@ -221,7 +223,7 @@
+         {
+             return new MembershipUpdate(Version, failure, 0, 0);
+         }
+-        bool hadMembership = memberships.TryGetValue(entity, out HashSet<CellKey>? oldCells);
++        bool hadMembership = memberships.TryGetValue(entity.Slot, out HashSet<CellKey>? oldCells);
+         // 已校验世代。合法单格与原集合唯一的格键相同，增删差量必为空。
+         if (targetCells.Length == 1 && IsSameSingleCell(oldCells, targetCells[0]))
+         {
+@@ -279,11 +281,11 @@
+         }
+         if (current.Count == 0)
+         {
+-            memberships.Remove(entity);
++            memberships.Remove(entity.Slot);
+         }
+         else
+         {
+-            memberships[entity] = current;
++            memberships[entity.Slot] = current;
+             if (!hadMembership)
+             {
+             }
+@@ -309,7 +311,7 @@
+         {
+             return new MembershipUpdate(Version, failure, 0, 0);
+         }
+-        if (!memberships.TryGetValue(entity, out HashSet<CellKey>? existing))
++        if (!memberships.TryGetValue(entity.Slot, out HashSet<CellKey>? existing))
+         {
+             WriteWatermark(entity, previous);
+             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
+@@ -325,7 +327,7 @@
+                 return new MembershipUpdate(Version, MembershipChangeStatus.Conflict, 0, 0);
+             }
+         }
+-        memberships.Remove(entity);
++        memberships.Remove(entity.Slot);
+         WriteWatermark(entity, previous);
+         BucketRemoves += removedCount;
+         Version++;
+@@ -515,10 +517,10 @@
+                 entry.Forward!.Add(entry.Cell);
+                 break;
+             case MembershipUndoKind.ForwardEntryCreated:
+-                memberships.Remove(entry.Entity);
++                memberships.Remove(entry.Entity.Slot);
+                 break;
+             case MembershipUndoKind.ForwardEntryRemoved:
+-                memberships.Add(entry.Entity, entry.Forward!);
++                memberships.Add(entry.Entity.Slot, entry.Forward!);
+                 break;
+             default:
+                 throw new InvalidOperationException("未知成员事务逆操作。");
+@@ -545,7 +547,7 @@
+             return false;
+         }
+         if (entity.Generation > watermark &&
+-            memberships.ContainsKey(new EntityHandle(owner, entity.Slot, watermark)))
++            memberships.ContainsKey(entity.Slot))
+         {
+             failure = MembershipChangeStatus.Conflict;
+             return false;

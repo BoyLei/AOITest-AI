@@ -1,0 +1,13 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+def put(src,out,marks):
+ lines=(w/src).read_text().splitlines()
+ for i,v in sorted(marks.items(),reverse=True):lines.insert(i-1,v if isinstance(v,str) else f'if(C75.pick) C75.M({v});')
+ P(out+'.cs').write_text('\n'.join(lines))
+put('Integration/PublicFacade/PublicFacadeBatch.cs','Facade',{301:'C75.Start(nowTick);',305:'C75.End();',589:'C75.Next();',593:'if(C75.pick) C75.M(18); C75.pick=false;'})
+put('Integration/Deadline/DeadlineAoiHost.cs','Host',{531:0,534:1,560:14,578:15,584:16,587:17})
+put('Prediction/Safety/SafetyWindowBook.cs','Stage',{586:2,596:3,914:4,928:6,941:12,948:13,920:5})
+put('DynamicBackend/FatRegion/FatRegionBackend.cs','FatRegionBackend',{464:7,485:8,487:9,502:10,503:11})
+P('08.rsp').write_text(P('../n67/08.rsp').read_text()+'\nProbe.cs\nClock.cs\n')
+P('10.rsp').write_text(P('../n71/10.rsp').read_text())
+P('24.rsp').write_text(P('../n71/24.rsp').read_text().replace(str(w/'Integration/Deadline/DeadlineAoiHost.cs'),'Host.cs').replace('Meter.cs',''))

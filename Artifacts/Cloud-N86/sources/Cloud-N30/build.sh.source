@@ -1,0 +1,9 @@
+set -eu
+w=Experiments/AOI/WorldSpatialV1
+for v in B MB;do
+ extra=''
+ if [ "$v" = B ];then cp -rT U B;else extra=-p:DefineConstants=C2_ATOMIC_TEST;cp -rT MU MB;fi
+ dotnet build src/$w/Integration/PublicFacade -c Release -p:Optimize=true $extra -m:3 --configfile src/$w/Benchmarks/Cloud/NuGet.Config >logs/$v.build
+ cp src/$w/Integration/PublicFacade/bin/Release/net10.0/WorldSpatial.A{03,24}.dll $v/
+done
+for v in U B;do (cd $v;sha256sum *.dll)>logs/$v.sha;done

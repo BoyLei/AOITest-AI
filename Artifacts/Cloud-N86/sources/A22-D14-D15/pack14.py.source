@@ -1,0 +1,15 @@
+from pathlib import Path as P
+import zipfile,hashlib
+files=[P(f) for f in ['d14stats.py','d14.csv','sensitivity.py','sensitivity.csv','pack14.py','logs/d12.git','logs/d12.patch']]+list(P('hot/logs').glob('12-*.csv'))
+for d,n in [('tail14',16),('batch15',8)]:
+ assert (P(d)/'ab.log').read_text().count("exit 0")==n
+ for sub in ['','logs','probe']:
+  files.extend(f for f in (P(d)/sub).iterdir() if f.is_file())
+dest=P('../../A22-D14-D15.zip')
+with zipfile.ZipFile(dest,'x',zipfile.ZIP_DEFLATED) as z:
+ for f in files:z.write(f)
+ z.writestr('SHA256SUMS',''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  '+str(f)+'\n' for f in files))
+with zipfile.ZipFile(dest) as z:
+ assert z.testzip() is None
+ for f in files:assert z.read(str(f))==f.read_bytes()
+ print(len(files),hashlib.sha256(dest.read_bytes()).hexdigest())

@@ -1,0 +1,9 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Deadline.EntityDue;
+public sealed class Reuse:IListArm{
+ readonly List<EntityDue> list=new();
+ public List<EntityDue> Drain(Action<List<EntityDue>> collect){
+  list.Clear();collect(list);return list;
+ }
+}

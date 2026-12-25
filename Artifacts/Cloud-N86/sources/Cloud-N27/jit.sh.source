@@ -1,0 +1,5 @@
+set -eu
+export LD_LIBRARY_PATH="$PWD"
+export DOTNET_JitDisasm='*SetPositionCore *TryGetRoute *HasRegisteredRoute' DOTNET_JitStdOutFile="$PWD/logs/$1.asm"
+LOAD=same dotnet driver/bin/Release/net10.0/Driver.dll $1 14 >logs/$1.csv 2>logs/$1.err &
+echo $!;wait $!

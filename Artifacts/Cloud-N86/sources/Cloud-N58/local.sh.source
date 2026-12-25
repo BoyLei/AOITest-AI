@@ -1,0 +1,8 @@
+source config
+python3 candidate.py
+diff -u U.cs B.cs >change.diff || test $? = 1
+build B
+csc -r:U/WorldSpatial.A07.dll -out:Local.dll Local.cs
+csc -r:U/WorldSpatial.A07.dll -nullable:enable -out:Self.dll "$f/SelfTest/Program.cs"
+for a in U B;do cp Local.dll Self.dll Meter.dll "$a/";run ${a}self Self;done
+for k in U1 B1 B2 U2;do run "$k" Local;done

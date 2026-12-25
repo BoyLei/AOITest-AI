@@ -1,0 +1,77 @@
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+var owner=new WorldSession(50,6);
+var fish=DeadlineProviderKind.FishMMO;
+ShapeConfig box=new(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position pos=new(4,0,4);
+MotionPlan plan(long until,long rev=1)=>new(new Position(1,0,0),until,rev,MotionTrust.GuaranteedLinear);
+int count=0;
+void check(bool ok,string msg){count++; if(!ok)throw new Exception(msg);}
+void test(string name,Action body){try{body();Console.WriteLine($"PASS {name}");}catch(Exception e){Console.WriteLine($"FAIL {name} {e}");Environment.ExitCode=1;}}
+ViewSpec view(int x)=>new(new ViewRect(8*x,0,8*x+7,7),new ViewRect(8*x,400,8*x+7,407));
+foreach(int mode in new[]{0,1,2,3,4})
+test("observer and expiration "+mode,()=>{
+using var w=new PublicAoiWorld(owner,fish,new(){Capacity=1});
+var home=w.RegisterObserver(view(0));var away=w.RegisterObserver(view(5));
+var h=Enumerable.Range(1,41).Select(i=>w.Create(i,pos,box)).ToArray();
+int k=mode==2?0:mode==3?40:20;
+bool exp=mode>0,renew=mode>=2;
+foreach(var e in h)check(w.SetMotion(e,plan((renew&&e==h[10])?900:200))==WriteStatus.Queued,"motion");
+w.Tick(0);
+foreach(var e in h)check(w.TryGetAppointment(e,out var a)&&a.DueTick==200,"ticket");
+if(exp)check(w.StageLayerCoverage(h[k],new[]{new BakedCell(5,0)})==WriteStatus.Queued,"stage");
+w.Tick(1);
+check(w.GetState(home,h[k])==(exp?Zone.Hidden:Zone.Visible)&&w.GetState(away,h[k])==(exp?Zone.Visible:Zone.Hidden),"coverage");
+var changes=new List<(ObserverHandle who,long v,ZoneChange c)>();
+w.Changed+=(who,v,list)=>{foreach(var c in list)changes.Add((who,v,c));};
+w.Tick(199);
+check(w.ProcessedDueCount==0&&changes.Count==0,"early");
+long pre=w.PublishedVersion, re=w.RecheckCount, rb=w.RebuildCount, ic=w.IssuedCertificateCount;
+if(mode==4)check(w.UpdateObserver(away,view(8))==WriteStatus.Queued,"simultaneous observer");
+w.Tick(200);
+Console.WriteLine($"due {w.ProcessedDueCount} rechecked {w.RecheckCount-re} rebuild {w.RebuildCount-rb} issued {w.IssuedCertificateCount-ic} version {w.PublishedVersion} net {changes.Count}");
+foreach(var (who,v,c) in changes)Console.WriteLine($"zone {who.Slot} {v} {c.Entity.Slot} {c.Old}->{c.New}");
+check(w.ProcessedDueCount==41&&w.PublishedVersion==pre+1&&w.RecheckCount-re==41&&w.RebuildCount==rb,"rechecked");
+check(w.IssuedCertificateCount-ic==(renew?1:0),"renewals");
+check(w.GetState(home,h[k])==Zone.Visible&&w.GetState(away,h[k])==Zone.Hidden,"coverage removed");
+check(changes.Count==(exp?2:0)&&w.CallbackFailures.Count==0,"net");
+if(exp)check(changes.Count(x=>x.who==home&&x.c.New==Zone.Visible&&x.c.Old==Zone.Hidden)==1&&changes.Count(x=>x.who==away&&x.c.New==Zone.Hidden&&x.c.Old==Zone.Visible)==1&&changes.All(x=>x.c.Entity==h[k]&&x.v==pre+1),"delta payload");
+foreach(var e in h){
+bool r=renew&&e==h[10];check(w.TryGetAppointment(e,out var a)==r&&(!r||a.DueTick==400)&&w.TryGetCertificate(e,out _)==r,"after ticket");
+check(w.TryGetPublishedEntity(e,out var s)&&s.X==4&&s.RegisteredCells.Length==1,"actual");
+}
+w.Tick(400);check(w.ProcessedDueCount==(renew?42:41)&&changes.Count==(exp?2:0),"no replay");
+});
+test("old generation suppressed",()=>{
+using var w=new PublicAoiWorld(owner,fish);
+var old=w.Create(7,pos,box);var move=w.Create(8,pos,box);var expire=w.Create(9,pos,box);
+foreach(var e in new[]{old,move,expire})w.SetMotion(e,plan(200));
+w.Tick(0);
+w.Remove(old);w.SetMotion(move,plan(600,2));w.Tick(200);
+check(w.ProcessedDueCount==1&&w.TryGetAppointment(move,out var b)&&b.MotionRevision==2&&b.DueTick==400,"replace on expiry");
+var next=w.Create(10,pos,box);check(next.Slot==old.Slot&&next.Generation>old.Generation,"generation");
+w.SetMotion(next,plan(401));check(w.SetMotion(old,plan(400,2))==WriteStatus.InvalidHandle,"stale");
+w.Tick(201);w.Tick(200);w.Tick(201);
+check(w.NowTick==201&&w.ProcessedDueCount==1&&w.TryGetAppointment(next,out var c)&&c.DueTick==401,"backwards");
+w.Tick(402);check(w.ProcessedDueCount==3&&!w.TryGetAppointment(next,out _)&&w.RejectedDue==0&&w.AppointmentFailures==0,"late");
+});
+test("multi cell rechecked without explicit coverage",()=>{
+using var w=new PublicAoiWorld(owner,fish);
+var front=w.RegisterObserver(view(0));var back=w.RegisterObserver(view(1));
+var e=w.Create(17,new Position(8,0,4),box);
+w.SetMotion(e,plan(200));w.Tick(0);
+check(w.TryGetAppointment(e,out var a)&&a.DueTick==200,"multi ticket");
+check(w.TryGetPublishedEntity(e,out var b)&&b.RegisteredCells.Length>1,"multi registered");
+int net=0;w.Changed+=(who,v,list)=>net+=list.Length;
+long r=w.RecheckCount,rb=w.RebuildCount;
+w.Tick(200);
+check(w.RecheckCount==r+1&&w.RebuildCount==rb&&w.ProcessedDueCount==1&&!w.TryGetCertificate(e,out _),"multi expired");
+check(w.GetState(front,e)==Zone.Visible&&w.GetState(back,e)==Zone.Visible&&net==0,"multi stable");
+check(w.TryGetPublishedEntity(e,out var c)&&b.RegisteredCells.SequenceEqual(c.RegisteredCells),"multi same");
+});
+Console.WriteLine($"assertions {count} exit {Environment.ExitCode}");

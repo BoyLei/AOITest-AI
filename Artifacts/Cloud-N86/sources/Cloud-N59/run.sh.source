@@ -1,0 +1,29 @@
+set -euo pipefail
+source ../../bin/env
+exec 9>../../a22.lock
+flock -n 9
+ulimit -c 0
+mkdir logs raw
+w="$PWD/../n56/4c443b67/Experiments/AOI/WorldSpatialV1"
+cp ../n58/Trace.dll .
+for a in B U;do
+ cp -r ../n58/$a .
+ cp ../n56/4c443b67/Tools/WinInt59/Steady/bin/Release/net10.0/Steady.{dll,runtimeconfig.json,deps.json} "$a/"
+ sha256sum "$a"/*.dll >logs/$a.sha
+done
+cmp ../n58/U.cs "$w/Membership/LayerRouter/DynamicLayerRouter.cs"
+python3 -B - <<'PY'
+from pathlib import Path as P
+a={f.name for f in P('B').glob('*.dll')};assert a=={f.name for f in P('U').glob('*.dll')}
+assert [k for k in a if P('U',k).read_bytes()!=P('B',k).read_bytes()]==['WorldSpatial.A07.dll']
+PY
+run(){ local key=$1;shift;echo START $key;local code=0;DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet "$@" >"raw/$key.csv" 2>"logs/$key" || code=$?;echo "$code">logs/$key.exit;test "$code" = 0;grep -E '^start,|^end,' logs/$key; }
+for a in B U;do run ${a}Local exec --runtimeconfig "$a/Cross.runtimeconfig.json" "$a/Local.dll";done
+for a in B U;do run ${a}Cross "$a/Cross.dll" 7;done
+for a in B U;do run ${a}Steady "$a/Steady.dll";done
+for scenario in 0-dense-simultaneous 3-dense-dispersed;do
+ for a in B U;do
+  key=${a}obs${scenario:0:1}
+  run "$key" "$a/BenchmarkRunner.dll" --session --source-root "$w" --arms F1 --rounds 1 --warmup 1 --seed 20261224 --scenario "p01-move100-obs$scenario" --out "$PWD/raw/$key"
+ done
+done

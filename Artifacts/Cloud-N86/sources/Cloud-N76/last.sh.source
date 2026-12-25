@@ -1,0 +1,4 @@
+set -eu
+while ! test -e logs/post;do sleep 2;done
+sleep 1
+bash keys.sh >keys.log 2>&1

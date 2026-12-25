@@ -1,0 +1,31 @@
+using System;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+class Turn {
+ static object Field(object ob,string n)=>ob.GetType().GetField(n,System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(ob);
+ static EntityDue[] Buf(PublicAoiWorld w)=>(EntityDue[])Field(Field(w,"host"),"dueScratch");
+ static PublicAoiWorld New(int i)=>new PublicAoiWorld(new WorldSession(i,17),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=16,CellWidth=8,PredictionEnabled=true});
+ static void Check(bool b,string n){Console.WriteLine(n+" "+b);if(!b)throw new Exception(n);}
+ static void Main(string[] args){
+ using var a=New(15);using var b=New(16);
+ var x=Buf(a);var y=Buf(b);
+ var z=new EntityDue(new EntityHandle(new WorldSession(999,88),10,444),111,111,0);
+ Check(x!=y,"distinct");Array.Fill(y,z);
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var h=a.Create(50000,new Position(2,0,4),shape);
+ var plan=new MotionPlan(new Position(1,0,0),200,1,MotionTrust.GuaranteedLinear);
+ Check(a.SetMotion(h,plan)==WriteStatus.Queued && a.Tick(0)==TickStatus.Published,"initial");
+ Check(a.TryGetAppointment(h,out var ap),"timer");x=Buf(a);Array.Fill(x,z);
+ var before=a.ProcessedDueCount;var status=a.Tick(ap.DueTick);
+ Console.WriteLine($"tick={ap.DueTick} status={status} delta={a.ProcessedDueCount-before}");
+ Check(a.ProcessedDueCount==before+1,"one due");
+ Check(x==Buf(a)&&x[0].Entity==(args[0]=="B"?h:z.Entity),"scratch contract");
+ for(int i=1;i<x.Length;i++)Check(x[i]==z,"tail "+i);
+ foreach(var item in y)if(item!=z)throw new Exception("alias");
+ Check(a.Tick(ap.DueTick)==TickStatus.Unchanged&&a.ProcessedDueCount==before+1,"same tick no redrain");
+ }
+}

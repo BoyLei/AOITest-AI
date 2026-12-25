@@ -1,0 +1,49 @@
+from pathlib import Path as P
+import xml.etree.ElementTree as E,shutil,json,difflib
+w=P('../r8abc/C/src/Experiments/AOI/WorldSpatialV1').resolve()
+dll=w/'Benchmarks/Cloud/BenchmarkRunner/bin/Release/net10.0'
+for mode in 'TD':
+ b=P(mode);b.mkdir(exist_ok=True)
+ for f in [*dll.glob('*.dll'),*dll.glob('BenchmarkRunner.*json')]:shutil.copy(f,b)
+ for m,sub in [('08','DynamicBackend/FatRegion'),('10','Prediction/Safety'),('24','Integration/PublicFacade')]:
+  if mode=='T' and m!='24':continue
+  proj='WorldSpatial.A'+m
+  xml=E.parse(w/sub/(proj+'.csproj'));dest=P(mode+m);dest.mkdir(exist_ok=True)
+  for g in xml.findall('ItemGroup'):
+   for e in list(g):
+    if e.tag=='ProjectReference':g.remove(e);continue
+    if e.tag!='Compile':continue
+    f=w/sub/e.get('Include');e.set('Include',f.name)
+    a=f.read_text().splitlines(True);z=a.copy()
+    def add(i,s):z[i-1]=s+'\n'+z[i-1]
+    def marks(data):
+     if mode=='D':
+      for i,k in data.items():add(i,f'D16.Mark({k});')
+    if f.name=='PublicFacadeBatch.cs':
+     add(350,'D16.Start(nowTick,dueItems.Count,firstDrainEmpty);')
+     add(354,'D16.Mark(30);')
+     add(361,'D16.Mark(31);')
+     add(367,'D16.Mark(32);')
+     add(370,'D16.End();')
+     marks({917:1,922:2,926:3,934:4,937:5,947:6,948:7,953:15,954:16,955:23,959:24,962:25,974:26,977:27,979:28})
+     if mode=='D':
+      add(934,'if(seen!=null) D16.Hit(34);')
+      add(970,'D16.Mark(25);')
+      add(968,'D16.Hit(35);')
+      add(361,'D16.Hit(36);' if False else '')
+      add(362,'if(versionChanged) D16.Hit(37);')
+      add(357,'if(stateChanged) D16.Hit(36);')
+    if f.name=='FatRegionBackend.cs':
+     marks({466:8,467:9,488:10,490:11,505:12,506:13,516:14,474:33})
+    if f.name=='SafetyWindowBook.cs':
+     marks({233:17,235:18,240:19,256:20,299:21,301:22})
+     z[300]=a[300];add(300,'D16.Mark(22);')
+     add(273,'if(planExpired) D16.Hit(38);')
+    if a!=z:(P(mode+f.name+'.patch')).write_text(''.join(difflib.unified_diff(a,z)))
+    (dest/f.name).write_text(''.join(z))
+  g=E.SubElement(xml.getroot(),'ItemGroup')
+  for dep in b.glob('*.dll'):
+   if dep.stem not in [proj,'BenchmarkRunner','WorldSpatial.A22','WorldSpatial.A24','WorldSpatial.A23'] and not(m=='08' and dep.stem=='WorldSpatial.A10'):E.SubElement(g,'Reference',Include=str(dep.resolve()))
+  if m==('08' if mode=='D' else '24'):
+   E.SubElement(g,'Compile',Include='../D16.cs')
+  xml.write(dest/(proj+'.csproj'))

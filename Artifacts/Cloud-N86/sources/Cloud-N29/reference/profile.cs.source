@@ -1,0 +1,59 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+public static class Slice{
+ public static IEnumerable<string> Run(int rounds){
+ const int n=17625;
+ var store=new MovementInputStore(new WorldSession(23,1),17769);
+ const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic;
+ var type=store.GetType();
+ T Method<T>(string s) where T: Delegate=>type.GetMethod(s,f)!.CreateDelegate<T>(store);
+ var begin=Method<Action>("BeginSnapshotTransaction");
+ var install=Method<Action>("InstallSnapshotTransaction");
+ var done=Method<Action>("CompleteSnapshotTransaction");
+ var write=Method<Func<EntityHandle,Position,int,bool,bool,WriteStatus>>("WriteAndCommitSample");
+ var dump=type.Assembly.GetType("Rank")?.GetMethod("Dump");
+ var journal=(System.Collections.IDictionary)type.GetField("backup",f)!.GetValue(store)!;
+ void Must(bool ok){if(!ok)throw new Exception("state mismatch");}
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var keys=Enumerable.Range(0,n).Select(i=>store.Create(i+1,new Position(i,0,0),shape,i)).ToArray();
+ store.Commit();store.BeginTransaction();Clock.Init();
+ Console.Error.WriteLine($"snapshot {Unsafe.SizeOf<EntitySnapshot>()} backup {typeof(Unsafe).GetMethod("SizeOf")!.MakeGenericMethod(type.GetNestedType("BackupEntry",BindingFlags.NonPublic)!).Invoke(null,null)}");
+ long total=0;
+ int groups=5;int step=rounds/groups;
+ foreach(string load in new[]{"ordered","shuffle","sparse","repeat","keep"}){
+ if(load=="keep"){foreach(var key in keys)Must(store.SetMotion(key,new MotionPlan(new Position(.01,0,0),500,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);store.Commit();}
+ var seq=keys.ToArray();if(load=="shuffle"||load=="sparse")new Random(20261224).Shuffle(seq);
+ int count=load=="sparse"?1763:n,passes=load=="repeat"?2:1;
+ for(int j=0;j<step;j++){
+ int ix=Array.IndexOf(new[]{"ordered","shuffle","sparse","repeat","keep"},load)*step+j;
+ begin();Must(store.TryGetPublished(seq[0],out var old));
+ var p=new Position(ix,0,4);
+ long sum=0;
+ Clock.snapshot(out Obs before);
+ long b=GC.GetAllocatedBytesForCurrentThread(),c0=Clock.cpu(),a=Stopwatch.GetTimestamp();
+ for(int k=0;k<passes;k++)for(int i=0;i<count;i++){
+  var h=seq[i];if(!store.TryGetLatest(h,out var state))throw new Exception("work");sum+=state.PoseVersion;
+  if(write(h,p,1,load=="keep",true)!=WriteStatus.Queued)throw new Exception("write");
+ }
+ long z=Stopwatch.GetTimestamp(),c1=Clock.cpu(),bz=GC.GetAllocatedBytesForCurrentThread();
+ Must(journal.Count==count&&store.PendingCount==0);
+ long c2=Clock.cpu(),i0=Stopwatch.GetTimestamp();
+ install();
+ long i1=Stopwatch.GetTimestamp(),c3=Clock.cpu(),bi=GC.GetAllocatedBytesForCurrentThread();
+ Must(store.TryGetPublished(seq[0],out var hidden)&&hidden==old);
+ long c4=Clock.cpu(),d0=Stopwatch.GetTimestamp();
+ done();
+ long d1=Stopwatch.GetTimestamp(),c5=Clock.cpu(),bd=GC.GetAllocatedBytesForCurrentThread();
+ Clock.snapshot(out Obs after);
+ Must(before.tid==after.tid&&journal.Count==0&&store.TryGetPublished(seq[0],out var cur)&&cur.HasMotionPlan==(load=="keep")&&cur.Position==p&&cur.PoseVersion==old.PoseVersion+passes);
+ total+=sum;
+ dump?.Invoke(null,new object[]{ix});
+ yield return $"{load},{j},{count},{sum},{(z-a)/1e6},{(c1-c0)/1e6},{(i1-i0)/1e6},{(c3-c2)/1e6},{(d1-d0)/1e6},{(c5-c4)/1e6},{bz-b},{bi-bz},{bd-bi},{before.Delta(after)}";
+ }
+ }
+ foreach(var h in keys){Must(store.TryGetPublished(h,out var v)&&store.TryGetLatest(h,out var w)&&w==v);total=unchecked(total*31+v.PoseVersion);}
+ Console.Error.WriteLine($"pass {total}");
+ }}

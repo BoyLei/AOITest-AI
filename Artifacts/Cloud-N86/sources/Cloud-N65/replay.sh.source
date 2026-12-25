@@ -1,0 +1,8 @@
+source config
+for a in A B C;do
+ mkdir -p "$a";cp ../n64/U/{Cross.runtimeconfig.json,WorldSpatial*.dll} "$a/"
+ csc -define:$a -out:$a/Replay.dll Replay.cs
+done
+for k in A1 B1 C1 C2 B2 A2;do
+ if [[ $k == *1 ]];then run $k Replay X71 Cross A22 Control2 Control64;else run $k Replay Control64 Control2 A22 Cross X71;fi
+done

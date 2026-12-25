@@ -1,0 +1,26 @@
+using System;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+const long max=int.MaxValue;
+var owner=new WorldSession(5,1);
+PublicAoiWorld Open(long n)=>new(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=4,PredictionLimitTicks=n,VisibleTicks=n,PreloadTicks=n,ExternalTicks=n});
+try{using var invalid=Open(max+1);throw new Exception("unsupported effective horizon admitted");}
+catch(ArgumentOutOfRangeException e) when(e.ParamName=="options"){Console.WriteLine("reject unsupported settings before accepting input");}
+using var world=Open(max);
+var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+var h=typeof(PublicAoiWorld).GetField("host",flags).GetValue(world);
+var b=(EntityDueBook)h.GetType().GetField("dueBook",flags).GetValue(h);
+var e1=new EntityHandle(owner,0,1);
+if(b.Arm(e1,1,max).Status!=DueUpdateStatus.Scheduled||b.Arm(e1,2,max+1).Status!=DueUpdateStatus.Conflict||!b.TryGetAppointment(e1,out var ap)||ap.MotionRevision!=1)throw new Exception("limit admission");
+b.AdvanceTo(5*max);
+var output=new EntityDue[1];
+if(b.DrainDue(output).Written!=1||output[0].MotionRevision!=1||output[0].DueTick!=max)throw new Exception("long jump");
+try{b.AdvanceTo(0);throw new Exception("backward");}catch(ArgumentOutOfRangeException){}
+if(b.Arm(e1,2,5*max+1).Status!=DueUpdateStatus.Scheduled)throw new Exception("after jump");
+b.AdvanceTo(5*max+1);
+if(b.DrainDue(output).Written!=1||output[0].MotionRevision!=2)throw new Exception("after jump delivery");
+Console.WriteLine("PASS half range, preserve on rejected replacement, long nonempty jump, backward clock, rearm");

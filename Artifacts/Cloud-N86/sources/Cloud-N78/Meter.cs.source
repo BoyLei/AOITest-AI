@@ -1,0 +1,18 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime;
+public class Key78<T>:IEqualityComparer<T> where T:struct,IEquatable<T>{
+ readonly int id;
+ public Key78(int key){id=key*4;}
+ T last;
+ public int GetHashCode(T k){if(M78.on){if(M78.a[id]++!=0 && last.Equals(k))M78.a[id+3]++;last=k;}return k.GetHashCode();}
+ public bool Equals(T a,T b){bool eq=a.Equals(b);if(M78.on)M78.a[id+(eq?1:2)]++;return eq;}
+}
+public static class M78{
+ public static bool on;
+ public static long[] a=new long[72];
+ static long w,c,j,g,b;
+ public static void Start(){Array.Clear(a);on=true;j=JitInfo.GetCompilationTime(true).Ticks;g=GC.GetTotalPauseDuration().Ticks;b=GC.GetAllocatedBytesForCurrentThread();c=Clock.Now();w=Stopwatch.GetTimestamp();}
+ public static void End(long t){long wall=Stopwatch.GetTimestamp()-w,cpu=Clock.Now()-c;on=false;long al=GC.GetAllocatedBytesForCurrentThread()-b;long jit=JitInfo.GetCompilationTime(true).Ticks-j,gc=GC.GetTotalPauseDuration().Ticks-g;Console.Error.WriteLine($"key,{t},{wall},{cpu},{jit},{gc},{al},{string.Join(',',a)}");}
+}

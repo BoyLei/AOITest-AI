@@ -1,0 +1,21 @@
+"""Independent reconstruction of exact Cross71 Coarse keys for overlap checks only."""
+from collections import Counter
+def keys(i,after):
+ if i>=17625:return {(i-17625,300)}
+ t,g=divmod(i,3)
+ x,z=4*(t%125),5*(t//125)
+ if g==0:return {(x,z),(x+1,z)} if after else {(x,z)}
+ if g==1:return {(x+2,z+1)} if after else {(x,z+1),(x+1,z+1)}
+ return {(x,z+3 if after else z+2)}
+before,after=map(lambda flag:Counter(k for i in range(17689) for k in keys(i,flag)),[False,True])
+assert max(before.values())==max(after.values())==1
+print('coarse initial final union',len(before),len(after),len(before.keys()|after.keys()))
+print('removed from union',len(before-after),'new in union',len(after-before))
+assert len(after-before)==len(before-after)==17625
+groups=Counter()
+for i in range(17625):
+ a,b=keys(i,False),keys(i,True)
+ groups[len(a),len(b),len(a-b),len(b-a),len(a&b)]+=1
+assert groups=={(1,2,0,1,1):5875,(2,1,2,1,0):5875,(1,1,1,1,0):5875}
+print('old,new,remove,add,intersection',groups)
+print('same-call pair opportunities per Coarse index',sum(min(k[2],k[3])*n for k,n in groups.items()))

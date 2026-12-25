@@ -1,0 +1,3 @@
+source config
+csc U xx -out:U/Replay.dll Layout.cs Clock.cs Events.cs
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig U/BenchmarkRunner.runtimeconfig.json U/Replay.dll >raw/replay.csv 2>logs/replay

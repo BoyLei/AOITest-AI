@@ -1,0 +1,11 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+dotnet build neg -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/neg.build
+for x in U B;do cp neg/bin/Release/net10.0/Neg* $x/;dotnet $x/Neg.dll >logs/neg.$x;done
+cmp logs/neg.U logs/neg.B
+bash ed.sh
+for mode in same cross mix;do
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll E 20 >logs/E$mode.csv 2>logs/E$mode.err &
+ pid=$!;echo "$mode $pid";wait $pid;echo "$mode exit 0"
+done

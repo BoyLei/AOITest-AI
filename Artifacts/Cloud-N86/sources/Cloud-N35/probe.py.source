@@ -1,0 +1,27 @@
+from pathlib import Path
+d=Path('src/Experiments/AOI/WorldSpatialV1')
+def edit(f,path,spans,before={},after={}):
+ b=before.copy();e=after.copy()
+ for i,l,r in spans:
+  b[l]=b.get(l,'')+f'Split.A({i});'
+  e[r]=f'Split.Z({i});'+e.get(r,'')
+ with (d/path).open('w') as out:
+  if f!='backend':print('using Split=WorldSpatial.V1.DynamicBackend.FatRegion.Split;',file=out)
+  for n,l in enumerate(open(f),1):
+   if n in b:print(b[n],file=out)
+   if f=='host' and n==992:l=l.replace('return ','var verified = ')
+   print(l,end='',file=out)
+   if n in e:print(e[n],file=out)
+  if f=='backend':print(open('meter.cs').read(),file=out)
+edit('backend','DynamicBackend/FatRegion/FatRegionBackend.cs',
+[(0,557,568),(1,569,569),(2,570,573),(3,454,461),(4,462,466),(5,467,467),(6,468,471),(7,488,489),(8,495,498),(9,505,505),(10,825,826),(11,827,830),(12,833,833),(13,834,836),(14,843,843)],
+{294:'Split.H(40);',820:'Split.H(41);',839:'Split.H(42);',843:'Split.H(43);',516:'Split.H(44);',630:'Split.H(45);',707:'Split.H(46);'},
+{471:'if(isDue)Split.H(47);if(geometryChanged)Split.H(48);',836:'if(sameRange)Split.H(49);'})
+edit('orig','Prediction/Safety/SafetyWindowBook.cs',
+[(15,538,553),(16,588,588),(17,896,905),(18,1095,1098),(19,1100,1103),(20,1104,1106),(21,919,919),(22,933,933),(23,940,940)],
+{1065:'Split.H(50);',950:'Split.H(51);'},
+{553:'if(geometryMatches&&reservationMatches&&nowTick<certificate.ExpiresTick&&!onPath)Split.H(52);'})
+edit('host','Integration/Deadline/DeadlineAoiHost.cs',
+[(24,503,508),(25,512,514),(26,554,554),(27,984,990),(28,991,991),(29,992,994),(30,560,562),(31,555,558)],
+{563:'Split.H(53);',565:'Split.H(54);'},{994:'return verified;',984:'if(hadAppointment&&current.HasProviderTicket)Split.H(55);'})
+edit('facade','Integration/PublicFacade/PublicFacadeBatch.cs',[],{299:'Split.Phase(0);',305:'Split.Phase(1);',322:'Split.Phase(2);',326:'Split.Phase(3);',340:'Split.Phase(4);',348:'Split.Phase(5);',353:'Split.Phase(6);',355:'Split.Phase(7);',356:'Split.Phase(8);',207:'Split.H(56);',218:'Split.H(57);'})

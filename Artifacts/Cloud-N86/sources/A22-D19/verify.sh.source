@@ -1,0 +1,31 @@
+set -eu
+w=Experiments/AOI/WorldSpatialV1
+c=$w/Benchmarks/Cloud
+r=$c/BenchmarkRunner
+s=$w/Deadline/EntityDue/SelfTest
+build(){ dotnet build "$@" -c Release -p:Optimize=true -m:2 --configfile "$PWD/A/$c/NuGet.Config"; }
+build "A/$r/BenchmarkRunner.csproj" >runner.log
+for d in A repo;do
+ build "$d/$s/SelfTest.csproj" >$d.build
+ dotnet "$d/$s/bin/Release/net10.0/SelfTest.dll" >$d.self 2>&1
+done
+cmp A.self repo.self
+a="$PWD/A/$r/bin/Release/net10.0"
+cmp "$a/WorldSpatial.A12.dll" A/$s/bin/Release/net10.0/WorldSpatial.A12.dll
+build check/Check.csproj -p:SourceDll="$a" -o "$PWD/check/A" >check/build.log
+build probe/Due.csproj -p:Dir="$a" -o "$PWD/probe/A" >probe/build.log
+mkdir -p runner;cp -r "$a" runner/A
+for x in check probe runner;do
+ cp -r "$x/A" "$x/B"
+ cp repo/$s/bin/Release/net10.0/WorldSpatial.A12.dll "$x/B/"
+ for v in A B;do
+  (cd "$x/$v";sha256sum *.dll) >"$x/$v.sha"
+  if [ "$x" = check ];then dotnet "check/$v/Check.dll" >"check/$v.log" 2>&1;fi
+ done
+ diff "$x/A.sha" "$x/B.sha" >"$x/diff" || test $? = 1
+ test "$(grep -c '^>' "$x/diff")" = 1
+ grep -q '^> .* WorldSpatial.A12.dll$' "$x/diff"
+done
+cmp check/A.log check/B.log
+dotnet build-server shutdown >shutdown.log
+tail -3 check/B.log;tail -2 repo.self

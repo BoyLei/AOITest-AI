@@ -1,0 +1,37 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+p=w/'Prediction/Safety/SafetyWindowBook.cs'
+s=p.read_text()
+old='        RemoveCertificate(entity);\n        RemoveCertificatesForSlot(entity.Slot, entity);'
+new='''#if C2_ATOMIC_TEST
+'''+old+'''
+#else
+        // 已核完整柄并取得当前状态。原来连续清同代和异代，每槽至多一份证书。
+        if (certificates.Remove(entity.Slot))
+        {
+            RevokedCertificateCount++;
+        }
+#endif'''
+assert s.index(old)==s.index(old,s.index('public SafetyIssueResult IssueCertificate'))
+P('Base.cs').write_text(s)
+P('Candidate.cs').write_text(s.replace(old,new,1))
+P('B.rsp').write_text(P('10.rsp').read_text().replace('Stage.cs','Candidate.cs'))
+s=(w/'Prediction/Safety/SelfTest/Program.cs').read_text()
+s=s[:s.index('    private static void ValidateInputsAndUnregistered')]+'''
+ static void Main(){
+ const int n=17625;
+ var ctx=new Context(world,8,0.25,1000,1000,IndexLayer.Coarse);
+ var h=new EntityHandle[n];
+ var plan=Plan(new Position(1,0,0),1,80);
+ for(int i=0;i<n;i++)h[i]=CreateRegistered(ctx,i+1,new Position(4+i%133*8,0,4+i/133*8),unitBox,plan);
+ for(int r=-4;r<12;r++){
+ foreach(var x in h)if(ctx.Book.IssueCertificate(x,0).Status!=SafetyIssueStatus.Issued)throw new Exception("setup");
+ long revoked=ctx.Book.RevokedCertificateCount,b=GC.GetAllocatedBytesForCurrentThread(),t=System.Diagnostics.Stopwatch.GetTimestamp();
+ foreach(var x in h)if(ctx.Book.IssueCertificate(x,80).Status!=SafetyIssueStatus.Unproven)throw new Exception("status");
+ long dt=System.Diagnostics.Stopwatch.GetTimestamp()-t,alloc=GC.GetAllocatedBytesForCurrentThread()-b;
+ if(ctx.Book.RevokedCertificateCount-revoked!=n||ctx.Book.CertificateCount!=0)throw new Exception("revoked");
+ Console.WriteLine($"{r},{dt},{alloc}");
+ }
+ }
+}'''
+P('Local.cs').write_text(s.replace('MovementInputStore(owner, 32)','MovementInputStore(owner, 18000)'))

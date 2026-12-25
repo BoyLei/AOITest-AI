@@ -1,0 +1,18 @@
+from pathlib import Path as P
+s=P('summary.py').read_text().replace("output('summary'","output('clean-summary'").replace("output('tails'","output('clean-tails'").replace("output('rank'","output('calibrated-rank'").replace('for mode in sys.argv','''stages+=['Router.'+n for n in stages[7:11]]+['unused']*8+['Router.A06.SingleCheck']
+for mode in sys.argv''')
+i=s.index(' for f in sorted');j=s.index('  for l in log:')
+s=s[:i]+''' ref=None;hs=None
+ for f in [P('calibrated/'+mode+'.csv')]+sorted(P('clean').glob(mode+'-*.csv')):
+  rows=list(csv.DictReader(f.open()));log=f.with_suffix('.err').read_text().splitlines()
+  h=[x for x in log if x.startswith('pass ')]
+  assert len(h)==1 and len(rows)==32,(f,h)
+  if ref==None:ref=rows;hs=h
+  assert h==hs and all(all(a[k]==b[k] for k in 'round recheck registration version rebuild prediction due'.split()) for a,b in zip(rows,ref))
+  r.extend([{**{k:float(v) for k,v in q.items() if k!='arm'},'file':f.stem,'arm':q['arm']} for q in rows[8:]])
+'''+s[j:]
+s=s.replace("for arm in 'UD':","for arm in 'EU':").replace("assert len(a)==40","assert len(a)==(24 if arm=='E' else 48)").replace('in cc[k])/40','in cc[k])/24').replace('  def col','  def col')
+if 'preview' in __import__('sys').argv:
+ s=s.replace("+sorted(P('clean').glob(mode+'-*.csv'))","")
+ s=s.replace("for arm in 'EU':","for arm in 'E':").replace("sys.argv[1:] or ","")
+exec(s)

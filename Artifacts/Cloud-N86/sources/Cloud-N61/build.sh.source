@@ -1,0 +1,18 @@
+source config
+python3 gen.py
+for a in D C U;do
+ mkdir -p "$a"
+ cp "$base"/*.{dll,json} "$a/"
+ for n in 06 07 08 09 10 24;do
+  if test -e src/$a/$n.rsp;then
+   mode=enable
+   if [[ $n == 24 ]];then mode=disable;fi
+   csc "$a" "$n" -nullable:$mode -target:library -out:"$a/WorldSpatial.A$n.dll" @src/$a/$n.rsp >logs/$a$n.build || { head -6 logs/$a$n.build;exit 1; }
+   echo $a$n
+  fi
+ done
+ src=Recorded.cs
+ [[ $a != U ]] || src=../n58/Meter.cs
+ csc "$a" none -out:"$a/Runner.dll" "$src"
+ sha256sum "$a"/*.dll >logs/$a.sha
+done

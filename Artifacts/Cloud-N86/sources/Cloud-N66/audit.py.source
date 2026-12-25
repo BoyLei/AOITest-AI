@@ -1,0 +1,41 @@
+from collections import Counter
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==P('.' if k=='Trace' else x[0],k+'.dll').resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+for k in ['HTurn','HCross71']:
+ assert load(k)['WorldSpatial.A06'][1]==sha('../n64/U/atomic/WorldSpatial.A06.dll').upper()
+assert load('A1')['Repeat'][0]!=load('C1')['Repeat'][0]
+for scene in ['X71','Cross']:
+ p='raw/'+scene+'.events'
+ assert sha(p)==sha('../n65/'+p)
+ occ=Counter();mx=0
+ for line in open(p):
+  z=line.strip().split(',')
+  if int(z[0])>1:continue
+  key=tuple(z[1:2]+z[3:6]);occ[key]+=int(z[2]);mx=max(mx,occ[key])
+ print(scene,'max members',mx,'end',Counter(occ.values()),sha(p))
+ for a in 'AC':
+  d=[]
+  for i in range(1,5):
+   k=a+str(i)
+   assert load(k)==load(a+'1')
+   rr=[{**{j:int(v) for j,v in r.items() if j!='scene'},'k':k} for r in rows(k) if r['scene']==scene and int(r['round'])>=0]
+   assert len(rr)==12 and all(r['hz']==10**9 for r in rr)
+   d.extend(rr)
+  print(scene,a,[(j,stats([r[j]/1e6 for r in d])) for j in ('write','wcpu','read','rcpu','bytes')])
+  for j in ('write','read'):
+   print(j,'pair mean/max',[stats([r[j]/1e6 for r in d if r['k']==a+str(i)])[::2] for i in range(1,5)])
+  print('max read',max(d,key=lambda r:r['read']))
+  print('read sums',[(j,sum(r[j] for r in d))for j in ['rbytes','rpause','jit','g0','g1','g2']])

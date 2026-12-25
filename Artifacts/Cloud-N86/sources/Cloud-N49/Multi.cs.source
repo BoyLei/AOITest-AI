@@ -1,0 +1,54 @@
+using System;
+using System.Reflection;
+using System.Diagnostics;
+using System.Collections.Generic;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Contracts;
+class Multi{
+ const BindingFlags F=BindingFlags.Instance|BindingFlags.NonPublic;
+ static object Host(PublicAoiWorld w)=>w.GetType().GetField("host",F).GetValue(w);
+ static List<EntityDue> Items(PublicAoiWorld w)=> (List<EntityDue>)Host(w).GetType().GetField("publicDueItems",F)?.GetValue(Host(w));
+ static void Check(bool v){if(!v)throw new Exception("invalid");}
+ static void Main(string[] args){
+ bool b=args[0]=="B",fault=args[1]=="fault";
+ int n=fault?3:17625,m=fault?1:4;
+ Console.WriteLine($"pid {Environment.ProcessId} {args[0]} {args[1]}");
+ var worlds=new PublicAoiWorld[m];var h=new EntityHandle[m,n];
+ for(int j=0;j<m;j++){
+ var w=worlds[j]=new PublicAoiWorld(new WorldSession(50+j,1),DeadlineProviderKind.FishMMO,new(){Capacity=n+144,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ Check((Items(w)!=null)==b);
+ for(int i=0;i<n;i++)h[j,i]=w.Create(i+1,new Position(4.5+8*(i%160),0,4.5+8*(i/160)),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ Check(w.Tick(0)==TickStatus.Published);
+ }
+ for(int r=0;r<5;r++){
+ long start=20+160*r;
+ for(int j=0;j<m;j++){
+ var w=worlds[j];
+ for(int i=0;i<n;i++)Check(w.SetMotion(h[j,i],new MotionPlan(new Position(.05,0,.03),start+60,r+1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ Check(w.Tick(start)==TickStatus.Published);
+ if(fault){
+ var host=Host(w);
+ var depth=w.GetType().GetField("externalReadDepth",F);depth.SetValue(w,1);Check(w.Tick(start+60)==TickStatus.Reentrant);depth.SetValue(w,0);
+ host.GetType().GetField("layerStates",F).SetValue(host,null);
+ try{w.Tick(start+60);throw new Exception("no fault");}
+ catch(NullReferenceException e){Console.WriteLine(e.StackTrace);Check(e.StackTrace.Contains("ProcessDueItems"));}
+ Check(!b||Items(w).Count==0&&Items(w).Capacity>=n);
+ try{w.Tick(start+61);throw new Exception("not disposed");}catch(InvalidOperationException ex)when(ex.Message=="Closed world write"){}
+ Console.WriteLine("PASS fault, reentrant guard and closed write");return;
+ }
+ long ver=w.PublishedVersion;
+ long bytes=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ var status=w.Tick(start+60);
+ var ms=Stopwatch.GetElapsedTime(t).TotalMilliseconds;bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+ Check(status==TickStatus.Published&&w.PublishedVersion==ver+1&&w.ProcessedDueCount==(r+1)*n&&w.RejectedDue==0);
+ Check(!b||Items(w).Count==0&&Items(w).Capacity==n);
+ Console.WriteLine($"tick {r} {j} {ms} {bytes} {Items(w)?.Capacity??0}");
+ }}
+ var before=GC.GetTotalMemory(true);
+ foreach(var w in worlds)if(b)Items(w).Capacity=0;
+ var after=GC.GetTotalMemory(true);
+ Console.WriteLine($"heap {before} {after} delta {before-after} peakRSS {Process.GetCurrentProcess().PeakWorkingSet64}");
+ GC.KeepAlive(worlds);GC.KeepAlive(h);
+ }}

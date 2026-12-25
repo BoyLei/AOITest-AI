@@ -1,0 +1,9 @@
+set -eu
+root=$PWD
+cd vu1
+m=Experiments/AOI/WorldSpatialV1/Observers/Subscriptions
+git diff --check
+git diff >"$root/vu/change.patch"
+dotnet build "$m/SelfTest/SelfTest.csproj" -c Release -p:Optimize=true -p:UseSharedCompilation=false -m:1 --disable-build-servers --configfile "$m/SelfTest/NuGet.Config" >"$root/vu/build.log"
+dotnet "$m/SelfTest/bin/Release/net10.0/SelfTest.dll" >"$root/vu/self.log" 2>&1
+dotnet run --project Tools/CSharpStyleGate -p:UseSharedCompilation=false -- . >"$root/vu/style.log" 2>&1

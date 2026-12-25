@@ -1,0 +1,14 @@
+using System;
+using System.Runtime.Loader;
+using System.IO;
+using System.Security.Cryptography;
+internal static class StartupHook {
+ public static void Initialize() {
+  AppDomain.CurrentDomain.AssemblyLoad+=(_,e)=>{
+    var a=e.LoadedAssembly;
+    var n=a.GetName().Name;
+    if (n.StartsWith("WorldSpatial.")||n=="Pair")
+      Console.Error.WriteLine($"load,{AssemblyLoadContext.GetLoadContext(a).Name},{n},{a.ManifestModule.ModuleVersionId},{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(a.Location)))},{a.Location}");
+  };
+ }
+}

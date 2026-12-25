@@ -1,0 +1,16 @@
+set -eu
+test "$(cat vu/run.exit)" = 0
+exec 8<../../a22.lock
+flock -x 8
+p=$PWD/vu/check
+mkdir -p "$p/home" "$p/tmp"
+export DOTNET_CLI_HOME="$p/home" NUGET_PACKAGES="$p/packages" TMPDIR="$p/tmp" HOME="$p/home"
+for v in qsbinC vubin;do
+ (cd "$v"; sha256sum -c "../vu/$v.sha") >"$p/$v.verify"
+ dotnet build "$p/Check.csproj" -c Release -p:Optimize=true -p:SourceDll="$PWD/$v" -p:BaseIntermediateOutputPath="$p/obj-$v/" -o "$p/bin-$v" --configfile "$PWD/vu1/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config" -p:UseSharedCompilation=false --disable-build-servers >"$p/$v.build" 2>&1
+ for f in WorldSpatial.A13.dll WorldSpatial.Contracts.dll;do cmp "$p/bin-$v/$f" "$v/$f";done
+ dotnet "$p/bin-$v/Check.dll" >"$p/$v.log" 2>"$p/$v.err"
+ echo "$v exit 0"
+done
+cmp "$p/qsbinC.log" "$p/vubin.log"
+echo "identical stdout"

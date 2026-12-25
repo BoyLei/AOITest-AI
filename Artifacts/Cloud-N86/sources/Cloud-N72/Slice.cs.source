@@ -1,0 +1,48 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Integration.Deadline;
+namespace WorldSpatial.V1.Integration.PublicFacade;
+public sealed partial class PublicAoiWorld {
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static long Mix(EntityHandle h,Position p,int n)=>h.Owner.WorldId+h.Owner.SessionId+h.Slot+h.Generation+n+BitConverter.DoubleToInt64Bits(p.X)+BitConverter.DoubleToInt64Bits(p.Y)+BitConverter.DoubleToInt64Bits(p.Z);
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static long ScanA(IReadOnlyList<PublicBatchSlot> ops,List<PublicPositionWrite> positions){
+ long sum=0;
+ for(int i=0;i<ops.Count;i++){
+ var slot=ops[i];if(slot.Kind!=PublicBatchKind.SetPosition)throw new Exception();
+ PublicPositionWrite sample=positions[slot.PositionIndex];
+ sum=unchecked(sum*31+Mix(sample.Entity,sample.Position,sample.PositionWriteCount)+sample.PositionWriteCount);
+ }
+ return sum;
+ }
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static long ScanB(IReadOnlyList<PublicBatchSlot> ops,List<PublicPositionWrite> positions){
+ long sum=0;
+ for(int i=0;i<ops.Count;i++){
+ var slot=ops[i];if(slot.Kind!=PublicBatchKind.SetPosition)throw new Exception();
+ ref readonly PublicPositionWrite sample=ref CollectionsMarshal.AsSpan(positions)[slot.PositionIndex];
+ int count=sample.PositionWriteCount;
+ sum=unchecked(sum*31+Mix(sample.Entity,sample.Position,count)+count);
+ }
+ return sum;
+ }
+ void Slice72(long t){
+ if(t!=1 && t!=2)return;
+ if(pending.Count!=17625||positionOperations.Count!=17625)throw new Exception();
+ var expected=ScanA(pending,positionOperations);
+ for(int k=-8;k<20;k++){
+ foreach(char variant in ((k%2==0)==(t==1)?"AB":"BA")){
+ long cpu=Clock.Now(),b=GC.GetAllocatedBytesForCurrentThread(),start=Stopwatch.GetTimestamp();
+ for(int j=0;j<16;j++){
+ long v=variant=='A'?ScanA(pending,positionOperations):ScanB(pending,positionOperations);
+ if(v!=expected)throw new Exception();}
+ long dt=Stopwatch.GetTimestamp()-start,alloc=GC.GetAllocatedBytesForCurrentThread()-b,c=Clock.Now()-cpu;
+ Console.Error.WriteLine($"slice,{t},{k},{variant},{dt},{c},{alloc},{expected}");
+ }
+ }
+ }
+}

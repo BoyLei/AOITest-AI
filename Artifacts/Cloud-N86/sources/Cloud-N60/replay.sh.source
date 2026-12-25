@@ -1,0 +1,6 @@
+source config
+python3 local.py
+csc -r:U/WorldSpatial.A06.dll -out:Local.dll Local.cs
+cp Local.dll U/
+run Urules Local rules
+run Ucontrol Local

@@ -1,0 +1,6 @@
+source config
+export DOTNET_TieredCompilation=0
+for k in Af1 Cf1 Cf2 Af2; do run $k Repeat X71 Cross;done
+unset DOTNET_TieredCompilation
+export DOTNET_JitDisasm='Map:Copy Map:Apply Replay:Walk' DOTNET_JitStdOutFile=$PWD/tier.txt
+run Ctier Repeat X71 Cross

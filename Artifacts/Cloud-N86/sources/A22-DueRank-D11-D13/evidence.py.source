@@ -1,0 +1,11 @@
+import csv,json,hashlib
+from pathlib import Path
+from collections import Counter
+out=csv.writer(open('issue.csv','w'))
+fields=['segment','frameIndex','processedDueDelta','inputSetPosition','issuedCertificatesDelta','boundaryPredictionsDelta','appointmentPresentCount','recheckCountDelta']
+out.writerow(['block','scenario','round','trace_sha256',*fields])
+for f in sorted(Path('../r8abc/raw').glob('*/p01-move100*/C/out/round-*-F1/trace.jsonl')):
+ r=json.loads(f.with_name('receipt.json').read_text())
+ assert r['traceSha256']==hashlib.sha256(f.read_bytes()).hexdigest()
+ for t in map(json.loads,f.read_text().splitlines()):
+  if t['segment'] in ['Peak','Due']:out.writerow([f.parts[3],r['scenarioId'],r['round'],r['traceSha256'],*[t[k] for k in fields]])

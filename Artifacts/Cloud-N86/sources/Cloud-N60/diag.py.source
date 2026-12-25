@@ -1,0 +1,24 @@
+from pathlib import Path
+u=Path('U.cs').read_text()
+i=u.index('    public MembershipUpdate SetMembership(')
+s=u[i:]
+def m(anchor,txt):
+ global s
+ i=s.index(anchor)
+ s=s[:i]+txt+'\n        '+s[i:]
+m('if (!IsOwned(entity))','long t=T();')
+m('if (!CellDeltaRules.TryCollectSet','long a=T();')
+m('CellDeltaRules.Compute(','long b=T();')
+m('int addedCount =','long c=T();')
+m('HashSet<CellKey> current =','long d=T();')
+m('return new MembershipUpdate(Version, MembershipChangeStatus.Applied','''long e=T();
+        int j=ReferenceEquals(first??=this,this)?0:9;
+        M[j]++; M[j+1]+=a-t;M[j+2]+=b-a;M[j+3]+=c-b;M[j+4]+=d-c;M[j+5]+=e-d;
+        M[j+6]+=addedCount;M[j+7]+=removedCount;
+        if(hadMembership && targetCells.Length==2 && addedCount==1 && removedCount==0) M[j+8]++;''')
+Path('D.cs').write_text(u[:i]+'''    public static long[] M=new long[18];
+    static CellMembershipIndex? first;
+    static long T()=>System.Diagnostics.Stopwatch.GetTimestamp();
+'''+s)
+p=Path('../n58/Meter.cs').read_text().replace('WorldSpatial.V1.Membership.LayerRouter.DynamicLayerRouter','WorldSpatial.V1.Membership.Delta.CellMembershipIndex')
+Path('Meter.cs').write_text(p)

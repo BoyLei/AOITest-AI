@@ -1,0 +1,36 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index 601c9d7..714f6de 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -108,16 +108,22 @@ public sealed class FatRegionBackend
+ 
+         public RegionBefore(EntityRegion? original)
+         {
++            if (original is null)
++            {
++                this = default;
++                return;
++            }
++
+             region = original;
+-            fatBounds = original?.FatBounds ?? default;
+-            tightBounds = original?.TightBounds ?? default;
+-            cells = original?.Cells;
+-            orderedCells = original?.OrderedCells;
+-            pose = original?.LastPose ?? default;
+-            shape = original?.Shape ?? default;
+-            plan = original?.Plan;
+-            reservationRevision = original?.ReservationRevision ?? 0;
+-            nextCheckTick = original?.NextCheckTick ?? 0;
++            fatBounds = original.FatBounds;
++            tightBounds = original.TightBounds;
++            cells = original.Cells;
++            orderedCells = original.OrderedCells;
++            pose = original.LastPose;
++            shape = original.Shape;
++            plan = original.Plan;
++            reservationRevision = original.ReservationRevision;
++            nextCheckTick = original.NextCheckTick;
+         }
+ 
+         public bool HadRegion => region is not null;

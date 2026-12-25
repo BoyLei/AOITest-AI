@@ -1,0 +1,11 @@
+import statistics as s,csv
+d=[{k:int(v) for k,v in r.items()} for r in csv.DictReader(open('raw/D.trace'))][4:]
+assert len(d)==8 and all(r['eligible']==r['rechecked']==r['unproven']==r['touched']==r['due']==17625 and r['compare']==r['explicit']==0 for r in d)
+for k in ['A','D']:
+ rows=list(csv.DictReader(open('raw/'+k+'.csv')))[4:]
+ assert all(r['issued']==r['rebuilds']=='0' and r['due']==r['rechecks']==r['predictions']=='17625' for r in rows)
+ print(k,s.mean(float(r['ms']) for r in rows))
+print('n',sum(r['samples'] for r in d),'eligible',sum(r['eligible'] for r in d))
+for k in ['whole','loop','last']+list(d[0])[11:]:
+ a=[r[k]/(1e6 if k in ('whole','loop','last') else r['samples']) for r in d]
+ print(k,*[round(v,3) for v in (s.mean(a),s.median(a),max(a))])

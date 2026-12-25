@@ -1,0 +1,18 @@
+set -eu
+ulimit -c 0
+for d in local edge;do dotnet build "$d" -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/$d.build;done
+for v in U B;do
+ cp edge/bin/Release/net10.0/Edge.* M$v/
+ dotnet M$v/Edge.dll >logs/edge.$v 2>&1
+done
+cmp logs/edge.U logs/edge.B
+mkdir -p small
+for v in U B;do cp -r "$v" small/;cp local/bin/Release/net10.0/Pair.dll small/$v/;done
+cd small
+for v in UB BU;do
+ dotnet ../driver/bin/Release/net10.0/Driver.dll "$v" 88 >local-$v.csv 2>local-$v.err &
+ pid=$!;echo $pid;wait $pid
+done
+cd ..
+sed "s/\['same','cross','mix'\]/['local']/" stat.py >small.py
+python3 small.py small 16

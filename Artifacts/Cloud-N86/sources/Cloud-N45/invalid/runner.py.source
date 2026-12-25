@@ -1,0 +1,7 @@
+from pathlib import Path
+p=Path('Pair.cs').read_text().replace('mode=="sync"?1:4,12,6','mode=="sync"?1:4,6,4').replace('i=-6;i<12','i=-4;i<6').replace('var first=i%2==0?a:b;var second=i%2==0?b:a;', 'bool ab=(i%2==0)==(args[0]=="AB");var first=ab?a:b;var second=ab?b:a;')
+p=p.replace('        for (int round=', '''        var type=typeof(WorldSpatial.V1.Deadline.EntityDue.EntityDueBook).Assembly.GetType("WorldSpatial.V1.Deadline.EntityDue.Meter45");
+        var meter=(long[])type?.GetField("V",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)?.GetValue(null);
+        for (int round=''').replace('                Check(status==','''                if(meter!=null)Console.Error.WriteLine($"M,{arm},{mode},{round},{k},{tick},"+string.Join(",",meter));
+                Check(status==''')
+Path('Runner.cs').write_text('using System;using System.IO;using System.Collections.Generic;\n'+p)

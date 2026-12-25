@@ -1,0 +1,27 @@
+--- /workspace/aoi-perf/runs/n56/4c443b67/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs	2026-12-25 10:40:20.648734052 +0000
++++ inspect/runner.cs	2026-12-25 10:49:15.016244278 +0000
+@@ -9,6 +9,7 @@
+ using WorldSpatial.V1.Integration.PublicFacade;
+ using WorldSpatial.V1.Ports;
+ 
++[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+ namespace WorldSpatial.V1.Benchmarks.Cloud;
+ 
+ /// <summary>单个臂×轮次的真实 PublicAoiWorld 整帧运行器：固定脚本、真实 FishMMO provider、逐帧原始记录与独立预期核对。</summary>
+@@ -334,6 +335,16 @@
+                     long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                     long end = Stopwatch.GetTimestamp();
+                     long durationTicks = end - start;
++                    {
++                        const System.Reflection.BindingFlags bf=System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
++                        object h=world.GetType().GetField("host",bf)!.GetValue(world)!;
++                        object pub=h.GetType().GetField("publication",bf)!.GetValue(h)!;
++                        var net=(CellDelta[])pub.GetType().GetProperty("LastPublishedChanges")!.GetValue(pub)!;
++                        int adds=0;
++                        HashSet<CellKey> uniq=new();
++                        foreach(var item in net){ if(item.Added)adds++;uniq.Add(item.Cell); }
++                        Console.Error.WriteLine($"NET,{plan.Tick},{versionBefore},{world.PublishedVersion},{net.Length},{adds},{uniq.Count},{System.Runtime.CompilerServices.Unsafe.SizeOf<CellDelta>()}");
++                    }
+ 
+                     sample.DurationTicks = durationTicks;
+                     sample.AllocatedBytes = allocatedAfter - allocatedBefore;

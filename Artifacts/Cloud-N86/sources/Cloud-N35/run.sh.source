@@ -1,0 +1,9 @@
+source ./env
+ulimit -c 0
+build driver driver
+build safe pair
+for v in U D;do cp safe/bin/Release/net10.0/Pair.dll $v/;done
+for m in center edge multi;do
+ LOAD=$m dotnet driver/bin/Release/net10.0/Driver.dll UD 40 >logs/$m.csv 2>logs/$m.err
+ echo "$m OK"
+done

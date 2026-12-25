@@ -1,0 +1,54 @@
+using System;using System.Collections.Generic;
+using System.Diagnostics;using WorldSpatial.V1.Prediction.Boundaries;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+
+internal static class Program
+{
+    const int N = 17625;
+    [DllImport("libc", EntryPoint = "clock_gettime")]
+    static extern int Clock(int id, out Timespec time);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Timespec { public long Sec, Ns; }
+    static long Cpu()
+    {
+        if (Clock(3, out var t) != 0) throw new InvalidOperationException("CLOCK_THREAD_CPUTIME_ID");
+        return t.Sec * 1000000000L + t.Ns;
+    }
+    static void Check(bool ok, string what)
+    {
+        if (!ok) throw new InvalidOperationException(what);
+    }
+    static void Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        string mode=args[0], arm=args[3];
+        int rounds=int.Parse(args[1]), warm=int.Parse(args[2]);
+        Check(mode is "expire" or "renew" or "swap","mode");
+        Console.Error.WriteLine($"pid={Environment.ProcessId} arm={arm} mode={mode} n={N} rounds={rounds} warm={warm} hz={Stopwatch.Frequency} cpu={Cpu()}");
+        Console.WriteLine("arm,mode,round,bucket,tick,expected,ms,cpu_ms,bytes,pause_ms,g0,g1,g2,status,due,rechecks,predictions,issued,registrations,rebuilds,version,rejected,appointmentFailures,publishFailures,observerFailures");
+        Run(mode,1,rounds,warm,arm);
+    }
+    public static IEnumerable<int> Run(string mode,int groups,int rounds,int warm,string arm)
+    {
+        var input=new BoundaryRequest[N];
+        for(int i=0;i<N;i++){
+          int x=i%160,z=i/160;
+          input[i]=new BoundaryRequest(80,1000,new Position(4.5+8*x,0,4.5+8*z),Rotation.Identity,new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0),new MotionPlan(new Position(i%2==0?.05:-.04,0,i%3==0?.03:-.02),200,1,MotionTrust.GuaranteedLinear),8,new HashSet<BakedCell>{new(x,z)},60,new RegionLimits(200,300,500),140);
+        }
+        var results=new BoundaryResult[N];
+        for(int j=-warm;j<rounds;j++){
+          long b=GC.GetAllocatedBytesForCurrentThread(),cpu=Cpu(),t=Stopwatch.GetTimestamp();
+          for(int i=0;i<N;i++)results[i]=BoundaryPredictor.Predict(input[i]);
+          long duration=Stopwatch.GetTimestamp()-t;
+          cpu=Cpu()-cpu;b=GC.GetAllocatedBytesForCurrentThread()-b;
+          for(int i=0;i<N;i++)Check(results[i].IsProven && results[i].NextCheckTick==140,"predict");
+          Console.WriteLine($"{arm},{mode},{j},0,80,{N},{duration*1000d/Stopwatch.Frequency},{cpu/1e6},{b},0,0,0,0,Proven");
+          yield return j;
+        }
+    }
+}

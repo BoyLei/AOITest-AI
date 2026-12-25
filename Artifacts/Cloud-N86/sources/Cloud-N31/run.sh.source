@@ -1,0 +1,21 @@
+set -eu
+export LD_LIBRARY_PATH="$PWD"
+w=Experiments/AOI/WorldSpatialV1
+m=src/$w/MovementInput
+cfg=src/$w/Benchmarks/Cloud/NuGet.Config
+for v in F C;do
+ cp -rT U $v
+ python3 make.py $v >$m/MovementInputStore.cs
+ dotnet build $m -c Release -p:Optimize=true -m:2 --configfile $cfg >logs/$v.build
+ cp $m/bin/Release/net10.0/WorldSpatial.A03.dll $v/
+ cp $m/MovementInputStore.cs logs/$v.cs
+done
+for p in safe cross;do
+ sed -i 's/WorldSpatial.V1.DynamicBackend.FatRegion.FatRegionBackend/WorldSpatial.V1.MovementInput.MovementInputStore/;s/GetType("Rank")/GetType("TraceMove")/' $p/Program.cs
+ dotnet build $p -c Release -p:Dir="$PWD/U" --configfile $cfg >logs/$p.build
+ for v in U C F;do cp $p/bin/Release/net10.0/Pair.dll $v/;done
+ for order in UCF FCU;do
+ LOAD=$p dotnet driver/bin/Release/net10.0/Driver.dll $order 30 >logs/$p$order.csv 2>logs/$p$order.err
+ echo "$p $order OK"
+ done
+done

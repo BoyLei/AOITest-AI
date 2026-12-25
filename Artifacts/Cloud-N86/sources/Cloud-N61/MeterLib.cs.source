@@ -1,0 +1,17 @@
+using System;
+using System.Diagnostics;
+public static class Clock61 {
+ static readonly long[] time=new long[96],bytes=new long[96],count=new long[96];
+ static int cur;
+ static long t,b;
+ static bool active;
+ public static void Reset(){Array.Clear(time);Array.Clear(bytes);Array.Clear(count);active=false;}
+ public static void Start(long x,long y){t=x;b=y;cur=1;count[1]=1;active=true;}
+ public static void At(int k){
+  if(!active)return;
+  var x=Stopwatch.GetTimestamp();var y=GC.GetAllocatedBytesForCurrentThread();
+  time[cur]+=x-t;bytes[cur]+=y-b;count[k]++;cur=k;t=x;b=y;
+ }
+ public static void Stop(long x,long y){time[cur]+=x-t;bytes[cur]+=y-b;active=false;}
+ public static void Dump(int round){for(int i=1;i<count.Length;i++)if(count[i]!=0)Console.Error.WriteLine($"LED,{round},{i},{count[i]},{time[i]},{bytes[i]}");}
+}

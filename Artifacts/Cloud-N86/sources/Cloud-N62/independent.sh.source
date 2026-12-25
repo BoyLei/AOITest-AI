@@ -1,0 +1,11 @@
+source config
+csc -r:U/WorldSpatial.A06.dll -out:Standalone.dll Standalone.cs
+for a in B U;do
+ cp Standalone.dll "$a/"
+ run ${a}edge Standalone
+ code=0
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet exec --runtimeconfig "$a/Cross.runtimeconfig.json" "$a/Standalone.dll" rollback >raw/${a}rb.csv 2>logs/${a}rb || code=$?
+ echo $code >logs/${a}rb.exit
+done
+cmp raw/Uedge.csv raw/Bedge.csv
+python3 -B -c "from verify import pair;pair('Uedge','Bedge')"

@@ -1,0 +1,12 @@
+using System;
+using System.Diagnostics;
+using System.Runtime;
+public static class C75{
+ public static bool pick;
+ static long[] x=new long[24],n=new long[24];static long t,w,c,j,g;static int f,r;
+ public static void Start(long tick){Array.Clear(x);Array.Clear(n);f=(int)tick;r=0;pick=false;j=JitInfo.GetCompilationTime(true).Ticks;g=GC.GetTotalPauseDuration().Ticks;c=Clock.Now();w=Stopwatch.GetTimestamp();}
+ public static void Next(){pick=((++r+f+EnvironmentSalt)&63)==0;if(pick)t=Stopwatch.GetTimestamp();}
+ static int EnvironmentSalt=0;
+ public static void M(int i){var a=Stopwatch.GetTimestamp();x[i]+=a-t;n[i]++;t=a;}
+ public static void End(){var b=Stopwatch.GetTimestamp()-w;var a=Clock.Now()-c;var y=JitInfo.GetCompilationTime(true).Ticks-j;var p=GC.GetTotalPauseDuration().Ticks-g;Console.Error.WriteLine($"probe,{f},{r},{b},{a},{y},{p},{string.Join(',',x)},{string.Join(',',n)}");EnvironmentSalt+=17;}
+}

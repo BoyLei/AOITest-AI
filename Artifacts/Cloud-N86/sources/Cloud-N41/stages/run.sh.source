@@ -1,0 +1,11 @@
+source ./env
+ulimit -c 0
+mkdir -p raw
+for r in U1 T1 D1 D2 T2 U2; do
+ a=${r:0:1}
+ N41_TRACE="$PWD/raw/$r.trace" dotnet "$a/Frames.dll" sync 12 6 "$r" >raw/$r.csv 2>raw/$r.err &
+ pid=$!
+ echo "$(date -u +%FT%TZ) $r pid=$pid"
+ wait "$pid"
+ echo "$(date -u +%FT%TZ) $r exit=0"
+done

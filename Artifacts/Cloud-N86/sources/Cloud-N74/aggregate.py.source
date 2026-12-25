@@ -1,0 +1,17 @@
+exec(open('stats.py').read().split('keys=sys.argv')[0])
+for a in 'DEUB':
+ for start in [0,20]:
+  t=[];pre=[];ex=[]
+  for o in 'ab':
+   k=a+o
+   rows=list(csv.DictReader(open('raw/'+k+'.csv')))
+   t+=rows[start:]
+   if a not in 'DE':continue
+   m={(int(r[1]),int(r[2])):tuple(map(int,r[3:])) for r in csv.reader(open('logs/'+k)) if r and r[0]=='mark'}
+   for i in range(start+1,81):
+    for v,j,l in [(pre,2,3),(ex,5,6)]:
+     v.append([(m[i,l][f]-m[i,j][f])/q for f,q in enumerate([1e6,1e6,1,1e4])])
+  print(a,start,'total,tick,thread,allocMax,GCpause')
+  print(*[stats([int(r[n])/1e6 for r in t]) for n in ['total','tick','ctick']],max(int(r['alloc']) for r in t),sum(int(r['pause']) for r in t)/1e4)
+  if pre:
+   for v in [pre,ex]:print('stage wall cpu alloc jit',*[stats(x) for x in zip(*v)])

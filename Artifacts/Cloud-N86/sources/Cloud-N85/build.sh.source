@@ -1,0 +1,11 @@
+source config
+python3 candidate.py
+diff -u Base.cs Candidate.cs >change.diff || test $? = 1
+csc B 08 -target:library -nullable:enable -out:B/WorldSpatial.A08.dll @candidate.rsp
+for t in Self08 Independent08 Self10 Independent10;do
+for a in U B;do
+ DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/$t.dll >raw/$a$t 2>logs/$a$t
+ tail -1 raw/$a$t|cut -c1-100
+done
+cmp raw/U$t raw/B$t
+done

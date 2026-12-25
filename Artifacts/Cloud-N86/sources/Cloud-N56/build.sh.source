@@ -1,0 +1,12 @@
+set -eu
+source ../../bin/env
+export C=Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud
+for a in 4c443b67 88a94ccc;do
+ mkdir -p logs/$a
+ git -C $a log -1 --format='%H %T %P' >logs/$a/git
+ b="$PWD/$a/$C/BenchmarkRunner"
+ dotnet build "$b/BenchmarkRunner.csproj" -c Release -p:Optimize=true -p:UseSharedCompilation=false -m:1 --disable-build-servers --configfile "$PWD/$a/$C/NuGet.Config" >logs/$a/build 2>&1
+ d=$b/bin/Release/net10.0
+ sha256sum "$d"/*.dll >logs/$a/hashes
+ for flag in list arms;do dotnet "$d/BenchmarkRunner.dll" --$flag >logs/$a/$flag;done
+done

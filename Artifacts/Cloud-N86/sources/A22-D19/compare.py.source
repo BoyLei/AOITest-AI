@@ -1,0 +1,12 @@
+import csv,statistics as st
+f=list(csv.DictReader(open("frames.csv")))
+out=csv.writer(open('pairs.csv','w'));out.writerow('segment a b n faster_B median_delta p95_A p95_B max_A max_B'.split())
+import math
+for seg in ['Due','Peak']:
+ for a,b in [('A0','B1'),('A3','B2')]:
+  def series(v):return [float(x['ms']) for x in f if x['segment']==seg and x['session'].startswith(v) and x['round'].startswith('round')]
+  aa=series(a);bb=series(b)
+  if not aa or not bb:continue
+  dd=[y-x for x,y in zip(aa,bb,strict=True)]
+  p=lambda v:sorted(v)[math.ceil(.95*len(v))-1]
+  out.writerow([seg,a,b,len(aa),sum(x<0 for x in dd),st.median(dd),p(aa),p(bb),max(aa),max(bb)])

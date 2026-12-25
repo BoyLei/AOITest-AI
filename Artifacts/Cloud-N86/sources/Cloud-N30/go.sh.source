@@ -1,0 +1,24 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+for v in U B;do
+cp $v/WorldSpatial*.dll T04/
+dotnet T04/WorldSpatial.T04.P01.Independent.dll all >logs/T04.$v
+cp ../n29/R/Witness* $v/
+dotnet $v/Witness.dll w3 release >logs/w3.$v
+done
+cmp logs/T04.U logs/T04.B
+for v in MU MB;do dotnet $v/WorldSpatial.T04.FinalDensePose.dll >logs/late.$v;done
+cmp logs/late.MU logs/late.MB
+for mode in safe cross;do
+ dotnet build $mode -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/$mode.build
+done
+mkdir -p raw
+for mode in safe cross;do
+ for v in U B;do cp $mode/bin/Release/net10.0/Pair.dll $v/;done
+ for arm in UB BU;do
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll $arm 36 >raw/$mode-$arm.csv 2>raw/$mode-$arm.err &
+ pid=$!;echo "$mode $arm $pid";wait $pid;echo "$mode $arm exit 0"
+ done
+done
+python3 stat.py

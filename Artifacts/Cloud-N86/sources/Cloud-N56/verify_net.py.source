@@ -1,0 +1,24 @@
+from launch import *
+for s in S:
+ t=(P('inspect')/(s+'.err')).read_text().splitlines()
+ orig=verify(B,s)
+ diff=set();seen=set()
+ for row in t:
+  if row.startswith('load,'):
+   _,ctx,n,mid,h,f=row.split(',',5)
+   if n=='Trace':continue
+   assert ctx=='Default' and P(f).parent==P('inspect/out').resolve() and sha(P(f)).upper()==h and n not in seen
+   seen.add(n)
+   if (mid,h)!=orig[n]:diff.add(n)
+ assert seen==orig.keys() and diff=={'WorldSpatial.A22'}
+ def data(root):
+  a=[json.loads(l) for l in (P(root)/s/'round-0-F1/trace.jsonl').read_text().splitlines()]
+  for f in a:del f['durationTicks'],f['allocatedBytes']
+  return a
+ r=data('inspect')
+ assert r==data('raw/'+B)
+ ns=[list(map(int,l.split(',')[1:])) for l in t if l.startswith('NET,')]
+ assert len(ns)==len(r)
+ for f,(tick,v0,v1,d,adds,uniq,size) in zip(r,ns):
+  assert tick==f['tick'] and v1==f['publishedVersionAfter'] and v0==f['publishedVersionBefore']
+  print(s[-5:],tick,f['segment'],f['inputSetPosition'],f['processedDueDelta'],f['rebuildCountDelta'],f['issuedCertificatesDelta'],d if v1>v0 else 0,adds,uniq,size)

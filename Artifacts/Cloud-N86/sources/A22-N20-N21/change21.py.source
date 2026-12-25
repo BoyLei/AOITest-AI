@@ -1,0 +1,53 @@
+from pathlib import Path
+root=Path('s21/Experiments/AOI/WorldSpatialV1')
+p=root/'DynamicBackend/FatRegion/FatRegionBackend.cs'
+s=p.read_text()
+i=s.index('        WorldBounds tightBounds',s.index('public FatRegionResult ApplyActual('))
+j=s.index('        if (!IsOwned',s.index('public FatRegionResult InvalidateMotion('))
+s=s[:i]+'''        return ApplyRememberedActual(entity, pose, shape, nowTick, region);
+    }
+
+    /// <summary>作废后立即按实值复查。无中间回调时沿用同一条登记与首次写入前的撤销记录。</summary>
+    internal FatRegionResult InvalidateAndApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)
+    {
+#if C2_ATOMIC_TEST
+        bool hasCallback = regionTransactionActive && AfterRegionWrite != null;
+#endif
+        FatRegionResult invalidated = InvalidateMotionCore(entity, nowTick, out EntityRegion? region);
+        if (invalidated.Outcome != FatRegionOutcome.MotionInvalidated || region is null)
+        {
+            return invalidated;
+        }
+#if C2_ATOMIC_TEST
+        if (hasCallback)
+        {
+            return ApplyActual(entity, pose, shape, nowTick);
+        }
+#endif
+        if (!IsValidActualInput(entity, pose, shape))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidInput);
+        }
+        return ApplyRememberedActual(entity, pose, shape, nowTick, region);
+    }
+
+    /// <summary>输入已验证且已记入撤销记录，按实际姿态更新登记。</summary>
+    private FatRegionResult ApplyRememberedActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick, EntityRegion region)
+    {
+'''+s[i:j]+'''        return InvalidateMotionCore(entity, nowTick, out _);
+    }
+
+    /// <summary>保留作废时的登记供紧邻的实值复查使用。</summary>
+    private FatRegionResult InvalidateMotionCore(EntityHandle entity, long nowTick, out EntityRegion? region)
+    {
+        region = null;
+'''+s[j:].replace('out EntityRegion? region','out region',1)
+p.write_text(s)
+p=root/'Prediction/Safety/SafetyWindowBook.cs'
+s=p.read_text()
+i=s.index('        if (!keepMotion)',s.index('private SafetySampleResult RecheckAndPublish'))
+j=s.index('        RealPose proposed',i)
+s=s[:i]+s[j:].replace('FatRegionResult checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);','''FatRegionResult checkedActual = keepMotion
+            ? backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick)
+            : backend.InvalidateAndApplyActual(entity, proposed, snapshot.Shape, nowTick);''',1)
+p.write_text(s)

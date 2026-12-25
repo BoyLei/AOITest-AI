@@ -1,0 +1,14 @@
+exec(open('analysis.py').read().split("for s in '03':")[0])
+for s in '03':
+ compare('U'+s,'D'+s,['WorldSpatial.A08','WorldSpatial.A10','WorldSpatial.A24'])
+ _,frames=trace('D'+s);_,u=trace('U'+s)
+ v=[list(map(int,r[1:])) for r in csv.reader(open('logs/D'+s)) if r and r[0]=='probe']
+ assert len(v)==len(frames)==55
+ for k in [x for x in frames if x[0]=='round-0-F1']:
+  f=frames[k][0][2]
+  if f['segment']!='Normal' or not f['recheckSamplesDelta']:continue
+  t=k[1];q=[x for x in v[22:] if x[0]==t]
+  print(s,t,'recheck/pose',f['recheckSamplesDelta'],f['poseOnlyDelta'],'U/D ms',*[stats([x[1] for key,x in z.items() if key[0].startswith('round') and key[1]==t]) for z in [u,frames]])
+  print('exec wall cpu jit pause',[[round(a/b,3) for a,b in zip(x[2:6],[1e6,1e6,1e4,1e4])] for x in q])
+  print('hits', [sum(x[30+j] for x in q) for j in range(19)])
+  print('median ns', [round(st.median([x[6+j]/max(1,x[30+j]) for x in q])) for j in range(19)])

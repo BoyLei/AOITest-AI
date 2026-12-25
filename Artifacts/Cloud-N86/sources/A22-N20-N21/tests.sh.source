@@ -1,0 +1,20 @@
+set -eu
+ulimit -c 0
+w=src/Experiments/AOI/WorldSpatialV1
+build(){ dotnet build "$@" -c Release -p:Optimize=true -m:2 --configfile "$w/Benchmarks/Cloud/NuGet.Config"; }
+build "$w/DynamicBackend/FatRegion" >logs/$1.build
+cp -r U "$1"
+cp "$w/DynamicBackend/FatRegion/bin/Release/net10.0/WorldSpatial.A08.dll" "$1/"
+(cd "$1";sha256sum WorldSpatial*.dll BenchmarkRunner.dll Recompute.dll|sort -k2)>logs/$1.sha
+diff logs/U.sha logs/$1.sha >logs/$1.diff || test $? = 1
+for test in DynamicBackend/FatRegion/SelfTest tests/Independent/A08 tests/Independent/T04P01;do
+ p="$w/$test";name=${test##*/}
+ build "$p" >logs/$1.$name.build
+ d=$p/bin/Release/net10.0
+ exe=$(basename "$(find "$d" -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ for v in U "$1";do
+  cp "$v/WorldSpatial.A08.dll" "$d/"
+  dotnet "$d/$exe.dll" >logs/$1.$name.$v 2>&1
+ done
+ cmp logs/$1.$name.U logs/$1.$name.$1
+done

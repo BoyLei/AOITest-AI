@@ -1,0 +1,135 @@
+using System;
+using System.IO;
+using System.Runtime.Loader;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Diagnostics;
+using System.Linq;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Ports;
+
+class Driver{
+ [DllImport("libc",EntryPoint="clock_gettime")] static extern int Clock(int id,out Timespec t);
+ [StructLayout(LayoutKind.Sequential)]struct Timespec{public long S,N;}
+ static long Cpu(){Check(Clock(3,out var t)==0);return t.S*1000000000+t.N;}
+ static void Check(bool ok,[System.Runtime.CompilerServices.CallerLineNumber]int line=0){if(!ok)throw new Exception($"check failed {line}");}
+ static bool Same(double x,double y)=>BitConverter.DoubleToInt64Bits(x)==BitConverter.DoubleToInt64Bits(y);
+ static bool Box(WorldBounds a,WorldBounds b)=>Same(a.MinX,b.MinX)&&Same(a.MinY,b.MinY)&&Same(a.MinZ,b.MinZ)&&Same(a.MaxX,b.MaxX)&&Same(a.MaxY,b.MaxY)&&Same(a.MaxZ,b.MaxZ);
+ static bool Sweep(SweepBounds a,SweepBounds b)=>Same(a.MinX,b.MinX)&&Same(a.MinY,b.MinY)&&Same(a.MinZ,b.MinZ)&&Same(a.MaxX,b.MaxX)&&Same(a.MaxY,b.MaxY)&&Same(a.MaxZ,b.MaxZ);
+ static void Verify(Result[] a,Result[] b){
+  for(int i=0;i<a.Length;i++){ref readonly var x=ref a[i];ref readonly var y=ref b[i];Check(x==y&&Box(x.Bounds,y.Bounds)&&Sweep(x.Prediction.Sweep,y.Prediction.Sweep));}
+ }
+ static Rotation q=new(0,0.25881904510252074,0,0.9659258262890683);
+ static Row[] Capture(string mode){
+  bool mixed=mode=="mixed",expire=mode=="expire",edge=mode=="edge";
+  int n=edge?1:17625;long limit=expire?200:60;
+  using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+144,CellWidth=8,SafetyMargin=edge?.5:.25,TicksPerSecond=1000,PredictionLimitTicks=limit,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+  var handles=new EntityHandle[n];
+  var orig=new Position[n];var vel=new Position[n];
+  for(int i=0;i<n;i++){
+   var p=edge?new Position(6.980384757729336,0,4):new Position(4.5+8*(i%160),0,4.5+8*(i/160));
+   ShapeConfig shape=edge?new(ShapeKind.Box,new Position(.1,0,.5),new Position(1,1,1),0,0):mixed&&i%3==1?new(ShapeKind.Sphere,default,default,.4,0):mixed&&i%3==2?new(ShapeKind.Capsule,default,default,.3,1):new(ShapeKind.Box,default,new Position(1,1,1),0,0);
+   var id=w.Create(i+1,p,shape);Check(id!=default);
+   if(edge||(mixed&&i%2==0))Check(w.SetOrientation(id,q)==WriteStatus.Queued);
+   handles[i]=id;orig[i]=p;
+  }
+  Check(w.Tick(0)==TickStatus.Published);
+  for(int i=0;i<n;i++){
+   var v=vel[i]=edge?new Position(0,0,.01):new Position(i%2==0?.05:-.04,0,i%3==0?.03:-.02);
+   Check(w.SetMotion(handles[i],new MotionPlan(v,expire?80:200,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+  }
+  Check(w.Tick(20)==TickStatus.Published);
+  if(mixed){
+   for(int i=0;i<n;i++){
+    var p=orig[i];var v=vel[i];Check(w.SetPosition(handles[i],new Position(p.X+v.X*.059,0,p.Z+v.Z*.059))==WriteStatus.Queued);
+   }
+   Check(w.Tick(79)==TickStatus.Published&&w.PoseOnlySampleCount==n);
+  }
+  var input=new Row[n];var published=new HostEntitySnapshot[n];
+  for(int i=0;i<n;i++){
+   Check(w.TryGetAppointment(handles[i],out var a)&&a.DueTick==80&&a.MotionRevision==1);
+   Check(w.TryGetPublishedEntity(handles[i],out var x)&&x.HasPlan&&x.HasCertificate);
+   input[i]=new(x,a.AppointmentRevision,80,limit,0,null);
+  }
+  Array.Sort(input,(x,y)=>x.Ticket.CompareTo(y.Ticket));
+  Check(w.Tick(80)==TickStatus.Published&&w.ProcessedDueCount==n&&w.RejectedDue==0&&w.AppointmentFailures==0);
+  var oracle=new Result[n];
+  for(int i=0;i<n;i++){
+   var r=input[i];if(i>0)Check(input[i-1].Ticket<r.Ticket);
+   Check(w.TryGetPublishedEntity(r.State.Entity,out var next)&&next.HasCertificate==!expire);
+   Check(next.Shape==r.State.Shape&&next.Orientation==r.State.Orientation&&next.Plan==r.State.Plan&&next.Entity==r.State.Entity);
+   Check(w.TryGetAppointment(next.Entity,out var ticket)==!expire);
+   if(!expire)Check(ticket.DueTick==140&&next.Certificate.StartPosition==new Position(next.X,next.Y,next.Z));
+   input[i]=r with {Reservation=next.ReservationDueTick,Registered=next.RegisteredCells};
+   var result=expire?new BoundaryResult(BoundaryOutcome.Unprovable,BoundaryFailure.PlanExpired,default,80,80,0):
+     new BoundaryResult(BoundaryOutcome.Proven,BoundaryFailure.None,next.Certificate.Sweep,next.Certificate.IssuedTick,next.Certificate.ExpiresTick,next.Certificate.EffectiveHorizonTicks);
+   oracle[i]=new(next.Entity,r.Ticket,next.PoseVersion,next.ShapeVersion,next.Plan.Revision,next.TightBounds,result);
+  }
+  var check=new Result[n];A.Run(input,check);Verify(oracle,check);B.Run(input,check);Verify(oracle,check);
+  Console.Error.WriteLine($"capture {mode} n={n} poseOnly={w.PoseOnlySampleCount} tickets={input[0].Ticket}..{input[^1].Ticket} checked={n} rev={w.PublishedVersion}");
+  return input;
+ }
+ static IKernel A,B;
+ static void Edge(){
+  Row edge=Capture("edge")[0];
+  Row[] cases=Enumerable.Range(0,129).Select(i=>edge with {Ticket=i+1,Registered=i%2==0?new[]{new CellKey(IndexLayer.Coarse,0,0)}:new[]{new CellKey(IndexLayer.Coarse,0,0),new CellKey(IndexLayer.Coarse,1,0)}}).ToArray();
+  Result[] x=new Result[129],y=new Result[129];A.Run(cases,x);foreach(var k in kernels.Values){k.Run(cases,y);Verify(x,y);}
+  for(int i=0;i<129;i++)Check(x[i].Ticket==i+1&&x[i].Bounds.MaxX==7.999999999999999&&(i%2==0?x[i].Prediction.Failure==BoundaryFailure.UncoveredPose:x[i].Prediction.Sweep.MaxX==8&&x[i].Prediction.NextCheckTick==140));
+  Console.Error.WriteLine($"edge 129 realMax={x[0].Bounds.MaxX:R} one={x[0].Prediction.Failure} two={x[1].Prediction.Outcome} sweepMax={x[1].Prediction.Sweep.MaxX:R}");
+ }
+  static Dictionary<string,IKernel> kernels=new();
+ [DllImport("libc")] static extern int sched_getcpu();
+ [DllImport("libc")] static extern int getrusage(int who,out Usage u);
+ [StructLayout(LayoutKind.Sequential)] struct Usage{
+  public long us,uu,ss,su,rss,ix,id,iss,min,maj,swap,ib,ob,sm,rm,sig,v,iv;
+ }
+ static long Throttle()=>long.Parse(File.ReadLines("/sys/fs/cgroup/cpu.stat").First(s=>s.StartsWith("nr_throttled ")).Split(' ')[1]);
+ static void Measure(string name,int round,IKernel k,Row[] rows,Result[] output){
+  long th=Throttle();int core=sched_getcpu();
+  long jc=System.Runtime.JitInfo.GetCompiledMethodCount(),jt=System.Runtime.JitInfo.GetCompilationTime().Ticks;
+  int gc=GC.CollectionCount(0);long pause=GC.GetTotalPauseDuration().Ticks;
+  Check(getrusage(1,out var u)==0);
+  long bytes=GC.GetAllocatedBytesForCurrentThread(),cpu=Cpu(),t=Stopwatch.GetTimestamp();
+  k.Run(rows,output);
+  long elapsed=Stopwatch.GetTimestamp()-t;cpu=Cpu()-cpu;bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+  Check(getrusage(1,out var z)==0);
+  pause=GC.GetTotalPauseDuration().Ticks-pause;gc=GC.CollectionCount(0)-gc;
+  jt=System.Runtime.JitInfo.GetCompilationTime().Ticks-jt;jc=System.Runtime.JitInfo.GetCompiledMethodCount()-jc;
+  int end=sched_getcpu();th=Throttle()-th;
+  Console.WriteLine($"{round},{name},{elapsed*1e3/Stopwatch.Frequency:R},{cpu/1e6:R},{bytes},{gc},{pause/1e4},{core},{end},{z.v-u.v},{z.iv-u.iv},{z.min-u.min},{z.maj-u.maj},{th},{jc},{jt/1e4}"+(k is Probe p?p.Last:""));
+ }
+
+ static void Main(string[] args){
+  var seen=new HashSet<Guid>();var hashes=new HashSet<string>();
+  foreach(string file in Directory.GetFiles("binding","*.dll")){
+   string path=Path.GetFullPath(file);var asm=AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+   string name=asm.GetName().Name;string sha=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+   Check(asm.Location==path&&AssemblyLoadContext.GetLoadContext(asm)==AssemblyLoadContext.Default);
+   if(name.StartsWith("WorldSpatial"))Check(sha==Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("../n44/Thin/frames/"+name+".dll"))));
+   if(name=="Scalar"||name.StartsWith("Block")){
+    var instance=(IKernel)Activator.CreateInstance(asm.GetType(name,true));Check(instance.GetType().Assembly==asm&&seen.Add(asm.ManifestModule.ModuleVersionId)&&hashes.Add(sha));
+    kernels.Add(name,instance);if(name=="Scalar")A=instance;else if(name=="Block")B=instance;
+   }
+   Console.Error.WriteLine($"DLL,Default,{path},{asm.ManifestModule.ModuleVersionId},{sha}");
+  }
+  Check(seen.Count==6&&A!=null&&B!=null);
+  Console.Error.WriteLine($"pid={Environment.ProcessId} hz={Stopwatch.Frequency} hot={System.Runtime.CompilerServices.Unsafe.SizeOf<Hot>()} bounds={System.Runtime.CompilerServices.Unsafe.SizeOf<WorldBounds>()}");
+  if(args[0]=="probe"){kernels.Add("PA",new Probe(false));kernels.Add("PB",new Probe(true));}
+  Edge();
+  var rows=Capture("mixed");var oracle=new Result[rows.Length];A.Run(rows,oracle);
+  var dst=new Result[rows.Length];var names=args[1].Split(',');
+  Console.Error.WriteLine($"row={System.Runtime.CompilerServices.Unsafe.SizeOf<Row>()} result={System.Runtime.CompilerServices.Unsafe.SizeOf<Result>()}");
+  Console.WriteLine("round,arm,wall,cpu,bytes,gc,pause,core,end,v,iv,min,maj,throttled,jits,jitMs,read,geometry,request,predict,save,blank");
+  int n=names.Length;
+  for(int j=-12;j<int.Parse(args[2]);j++)for(int i=0;i<n;i++){
+   string name=names[(i+j+12)%n];var k=kernels[name];Measure(name,j,k,rows,dst);Verify(oracle,dst);
+  }
+  Console.Error.WriteLine("PASS");
+ }
+}

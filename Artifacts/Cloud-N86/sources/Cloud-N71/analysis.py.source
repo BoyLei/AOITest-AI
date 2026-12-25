@@ -1,0 +1,59 @@
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+from collections import Counter
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==P('.' if k=='Trace' else x[0],k+'.dll').resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def check(k):
+ d=load(k)
+ assert 'WorldSpatial.A10' in d
+ return d
+def trace(k):
+ d=check(k)
+ out={}
+ for p in sorted(P('raw/'+k).glob('*/receipt.json')):
+  r=json.loads(p.read_text())
+  assert r['status']=='Completed' and r['exitCode']==0 and r['seed']==20261224 and r['entityCount']==17689 and not r['localSmoke']
+  assert r['arm']=='F1' and r['predictionEnabled'] and not r['providerSwitched'] and r['actualProviderId']=='fishmmo-timerwheel-1155a0dee2f9'
+  t=p.parent/'trace.jsonl';assert sha(t)==r['traceSha256']
+  for l in t.read_text().splitlines():
+   f=json.loads(l);assert not f['firstDifference']
+   ms=f.pop('durationTicks')*1000/r['stopwatchFrequency'];al=f.pop('allocatedBytes')
+   out[p.parent.name,f['tick']]=((r['fixtureHash'],r['scriptSha256'],f),ms,al)
+ return d,out
+def compare(a,b,diff):
+ da,x=trace(a);db,y=trace(b)
+ assert set(da)==set(db) and {i for i in da if da[i]!=db[i]}==set(diff)
+ assert x.keys()==y.keys() and all(x[k][0]==y[k][0] for k in x)
+ print(a,b,'equal',len(x))
+ for d in [x,y]:
+  for seg in ('Peak','Due','Normal'):
+   v=[q for k,q in d.items() if k[0].startswith('round') and q[0][2]['segment']==seg]
+   if v:print(seg,stats([q[1] for q in v]),max(q[2] for q in v))
+for s in '03':
+ compare('U'+s,'D'+s,['WorldSpatial.A24'])
+ compare('U'+s,'E'+s,['WorldSpatial.A24','WorldSpatial.A10'])
+ m=[list(map(int,r[1:])) for r in csv.reader(open('logs/D'+s)) if r[0]=='meter']
+ e=[list(map(int,r[1:])) for r in csv.reader(open('logs/E'+s)) if r[0]=='issue']
+ assert len(m)==len(e) and all(a[0:3]==b[0:3] for a,b in zip(m,e))
+ n=len(m)*2//5
+ for t in sorted(set(r[0] for r in m)):
+  v=[r for r in m[n:] if r[0]==t];q=[r for r in e[n:] if r[0]==t]
+  print(t,'D',v[0][1:3],[round(st.mean(i)/1e6,3) for i in list(zip(*v))[3:19]],v[0][20:28])
+  print(t,'E',[round(st.mean(i)/1e6,3) for i in list(zip(*q))[3:]])
+for k in ['Self','Independent','1','2']:
+ x,y=check('U'+k),check('B'+k)
+ print(k,[n for n in x if x[n]!=y[n]])
+ assert x['WorldSpatial.A10']!=y['WorldSpatial.A10']
+for a in ['U1','B1','B2','U2']:
+ print(a,stats([int(r[1])/1e6 for r in csv.reader(open('raw/'+a+'.csv')) if int(r[0])>=0]))

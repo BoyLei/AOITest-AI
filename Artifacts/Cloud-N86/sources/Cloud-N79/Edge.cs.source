@@ -1,0 +1,62 @@
+using System;
+using System.IO;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Deadline;
+static void Check(bool ok){if(!ok)throw new Exception("mismatch");}
+foreach(var file in Directory.GetFiles("U","WorldSpatial*.dll")){
+ var a=AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(file));
+ string f=a.GetName().Name+".dll";
+ string expected=Path.GetFullPath("U/"+f);
+ Check(a.Location==expected&&AssemblyLoadContext.GetLoadContext(a)==AssemblyLoadContext.Default);
+ string h=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(expected)));
+ Check(h==Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("../n75/U/"+f))));
+ Console.WriteLine($"Default {a.Location} {a.ManifestModule.ModuleVersionId} {h}");
+}
+var p=new Position(6.980384757729336,0,4);
+var q=new Rotation(0,0.25881904510252074,0,0.9659258262890683);
+var shape=new ShapeConfig(ShapeKind.Box,new Position(0.1,0,0.5),new Position(1,1,1),0,0);
+var plan=new MotionPlan(new Position(0,0,0.01),200,1,MotionTrust.GuaranteedLinear);
+BoundaryResult Test(HashSet<BakedCell> g)=>BoundaryPredictor.Predict(new BoundaryRequest(0,1000,p,q,shape,plan,8,g,60,new RegionLimits(200,300,500),null));
+var box=ShapeGeometry.ComputeBounds(shape,p,q);
+var one=Test(new(){new(0,0)});
+var both=Test(new(){new(0,0),new(1,0)});
+Console.WriteLine($"geometry X=[{box.MinX:R},{box.MaxX:R}] Z=[{box.MinZ:R},{box.MaxZ:R}] one={one.Failure} both={both.Outcome} sweepMaxX={both.Sweep.MaxX:R} next={both.NextCheckTick}");
+Check(box.MaxX<8&&one.Failure==BoundaryFailure.UncoveredPose&&both.IsProven&&both.Sweep.MaxX==8&&both.NextCheckTick==60);
+foreach(double margin in new[]{0.0,0.25,0.5}) {
+ using var world=new PublicAoiWorld(new WorldSession(302,1), DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=4,CellWidth=8,SafetyMargin=margin,TicksPerSecond=1000,PredictionLimitTicks=60,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var id=world.Create(1,p,shape);
+ Check(id!=default);
+ var rot=world.SetOrientation(id,q);
+ var motion=world.SetMotion(id,plan);
+ var tick=world.Tick(0);
+ var cert=world.TryGetCertificate(id,out var certData);
+ var booked=world.TryGetAppointment(id,out var appt);
+ Console.WriteLine($"margin={margin:R} rotation={rot} motion={motion} tick={tick} predictions={world.BoundaryPredictionCount} cert={cert} ticket={booked} due={appt.DueTick} rechecks={world.RecheckCount} rejected={world.RejectedDue} armFailures={world.AppointmentFailures}");
+ Check(rot==WriteStatus.Queued&&motion==WriteStatus.Queued&&tick==TickStatus.Published&&world.BoundaryPredictionCount==1&&world.AppointmentFailures==0);
+ Check(cert==(margin==0.5)&&booked==cert&&(!booked||appt.DueTick==60));
+ var early=world.Tick(59);var before=world.ProcessedDueCount;var at=world.Tick(60);
+ Check(before==0&&early==TickStatus.Unchanged&&world.ProcessedDueCount==(booked?1:0)&&world.TryGetAppointment(id,out var after)==booked&&(!booked||after.DueTick==120));
+ Console.WriteLine($"tick59={early} consumed59={before} tick60={at} consumed60={world.ProcessedDueCount} next={world.TryGetAppointment(id,out var a2)} due2={a2.DueTick}");
+}
+using(var w=new PublicAoiWorld(new WorldSession(303,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=4,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=60,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500})){
+ var id=w.Create(2,new Position(4,0,4),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ Check(w.SetMotion(id,new MotionPlan(new Position(1,0,0),200,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ Check(w.Tick(0)==TickStatus.Published);
+ var position=new Position(4.059,0,4);
+ var baseline=w.RecheckCount;
+ Check(w.SetPosition(id,position)==WriteStatus.Queued&&w.Tick(59)==TickStatus.Published);
+ Check(w.TryGetCertificate(id,out var old)&&w.PoseOnlySampleCount==1&&w.RecheckCount==baseline&&w.ProcessedDueCount==0);
+ Console.WriteLine($"pose-only tick59 x={position.X:R} certOriginX={old.StartPosition.X:R} expires={old.ExpiresTick} rechecksAdded={w.RecheckCount-baseline}");
+ Check(w.Tick(60)==TickStatus.Published&&w.ProcessedDueCount==1);
+ Check(w.TryGetCertificate(id,out var live)&&live.StartPosition==position);
+ Check(live.ExpiresTick==120&&old.ExpiresTick==60&&old.StartPosition.X==4&&live.ReservationRevision>old.ReservationRevision&&w.RecheckCount==baseline+1);
+ Console.WriteLine($"no input tick60 certOriginX={live.StartPosition.X:R} expires={live.ExpiresTick} rechecksAdded={w.RecheckCount-baseline} reservationRevision {old.ReservationRevision}->{live.ReservationRevision}");
+}
+Console.WriteLine("PASS");

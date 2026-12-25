@@ -1,0 +1,10 @@
+exec(open('verify.py').read().split('for t in [')[0])
+for k in ['repeat','keys','three']:bind(k)
+assert P('raw/Urepeat').read_bytes()==P('raw/Brepeat').read_bytes()
+for t in ['keys','three']:
+ for a in 'UB':
+  v=list(csv.reader(open('raw/'+a+t)))
+  if t=='keys':assert len(v)==2 and v[1][-2:]==['3','266']
+  else:assert len(v)==16 and all(r[0]=='3' for r in v)
+  print(a,t,v[-2:])
+print('extra PASS')

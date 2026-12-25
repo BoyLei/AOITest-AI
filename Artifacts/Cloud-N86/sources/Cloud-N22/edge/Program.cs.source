@@ -1,0 +1,55 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Reflection;
+static void Must(bool ok,string msg){if(!ok)throw new Exception(msg);}
+var world=new WorldSession(23,1);
+var m=new CellMembershipIndex(world);
+var b=new FatRegionBackend(world,m,new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+var h=new EntityHandle(world,2,1);
+ShapeConfig Sphere(double r)=>new ShapeConfig(ShapeKind.Sphere,default,default,r,0);
+RealPose Pose(double x,double z,int j)=>new RealPose(h,new Position(x,0,z),Rotation.Identity,j,j);
+Must(b.Register(h,Pose(4,4,1),Sphere(4.6),null,0).Outcome==FatRegionOutcome.Registered,"register");
+int j=1;
+foreach(double r in new[]{4.6,4,0.5,8,12.01})
+foreach(double x in new[]{4,12,-4,-12,0,-8,Math.BitIncrement(-8.0),Math.BitDecrement(8.0),8,4.5,3.5,8*2147483640.0,-8*2147483640.0})
+foreach(double z in new[]{4,-4,0,8}){
+ j++;b.InvalidateMotion(h,j);
+ var p=Pose(x,z,j);var result=b.ApplyActual(h,p,Sphere(r),j);
+ Must(result.Outcome==FatRegionOutcome.Rebuilt||result.Outcome==FatRegionOutcome.Rechecked,"status");
+ if(!b.TryGetSnapshot(h,out var s))throw new Exception("snapshot");
+ Must(s.Pose==p&&FatCoverageRules.IsBoxCovered(s.RegisteredCells.ToArray(),s.TightBounds,IndexLayer.Coarse,8),"tight");
+ Must(FatCoverageRules.IsBoxCovered(s.RegisteredCells.ToArray(),s.FatBounds,IndexLayer.Coarse,8),"fat");
+ Console.WriteLine($"{j} {result} {string.Join('|',s.RegisteredCells)}");
+}
+const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+static object Field(object obj,string name)=>obj.GetType().GetField(name,f).GetValue(obj);
+foreach(string stage in new[]{"invalidate","actual","late"}){
+ using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=8,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+ var shape=Sphere(4.6);
+ var hh=w.Create(1,new Position(4,0,4),shape);
+ Must(w.Tick(0)==TickStatus.Published,"seed");
+ Must(w.TryGetPublishedEntity(hh,out var old),"old");
+ var host=Field(w,"host");var backend=Field(host,"backend");
+ var hook=backend.GetType().GetProperty("AfterRegionWrite",f);
+ var error=new Exception("fault");
+ var seq=new List<string>();
+ hook.SetValue(backend,(Action<string>)(point=>{seq.Add(point);if(point.StartsWith(stage))throw error;}));
+ var version=w.PublishedVersion;var re=w.RecheckCount;
+ var target=new Position(4.05,0,4);
+ Must(w.SetPosition(hh,target)==WriteStatus.Queued,"set");bool caught=false;
+ try{w.Tick(20);}catch(Exception ex)when(ReferenceEquals(error,ex)){caught=true;}finally{hook.SetValue(backend,null);}
+ Console.WriteLine($"{stage} {caught} {string.Join(',',seq)}");
+ if(stage!="late"){
+ Must(caught&&w.PublishedVersion==version&&w.RecheckCount==re&&w.TryGetPublishedEntity(hh,out var now)&&now.X==old.X&&now.PoseVersion==old.PoseVersion&&now.ReservationRevision==old.ReservationRevision&&now.RegisteredCells.SequenceEqual(old.RegisteredCells),"rollback");
+ Must(w.SetPosition(hh,target)==WriteStatus.Queued&&w.Tick(20)==TickStatus.Published,"retry");
+ }
+ Must(w.PublishedVersion==version+1&&w.RecheckCount==re+1&&w.TryGetPublishedEntity(hh,out var final)&&final.X==target.X&&final.PoseVersion==old.PoseVersion+1,"final");
+ Console.WriteLine("PASS");
+}

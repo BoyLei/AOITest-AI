@@ -1,0 +1,12 @@
+from verify import *
+pair('Udiag','Ddiag')
+for x in ['Ddiag','Udiag']:
+ r=rows(x)[3:];t=[[int(v) for v in l.strip().rstrip(',').split(',')[2:]] for l in open('logs/'+x) if l.startswith('CPU,')][3:]
+ assert len(t)==len(r)==4 and all(f['actual']==f['count']=='17625' for f in r)
+ assert [[f[k] for k in 'round mode count cert reuse outside actual cell multi d200 early mid due digest version pose size hz'.split()] for f in r]==[[f[k] for k in 'round mode count cert reuse outside actual cell multi d200 early mid due digest version pose size hz'.split()] for f in rows('Udiag')[3:]]
+ wall=st.mean(int(f['total']) for f in r)
+ print(x,wall/1e6,'cpu',st.mean(p[0] for p in t)/1e6)
+ if x[0]=='D':
+  for i in range(1,10):
+   v=st.mean(p[i]+p[i+9] for p in t)
+   print(i,v/1e6,100*v/wall) if i in (2,3,4,5,6) else print(i,v)

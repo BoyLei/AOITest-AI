@@ -1,0 +1,77 @@
+case	input_commit_or_series	files	status
+A22-Codex-R3-P3	R3 c111477a / R4 89911841 / R5 8f51dd05 / R6 64a2963f / R7 e2258283 per directory	2	diagnostic / fixture only
+A22-Codex-R4-R3	R3 c111477a / R4 89911841 / R5 8f51dd05 / R6 64a2963f / R7 e2258283 per directory	2	diagnostic / fixture only
+A22-Codex-R5-R4	R3 c111477a / R4 89911841 / R5 8f51dd05 / R6 64a2963f / R7 e2258283 per directory	3	diagnostic / fixture only
+A22-Codex-R6-R5	R3 c111477a / R4 89911841 / R5 8f51dd05 / R6 64a2963f / R7 e2258283 per directory	4	diagnostic / fixture only
+A22-Codex-R7-R6	R3 c111477a / R4 89911841 / R5 8f51dd05 / R6 64a2963f / R7 e2258283 per directory	4	diagnostic / fixture only
+A22-D14-D15	cdeecaf387831211eb7f43bfdf975bc613bbbe9c	9	diagnostic / fixture only
+A22-D16	cdeecaf387831211eb7f43bfdf975bc613bbbe9c	17	diagnostic / fixture only
+A22-D17	cdeecaf387831211eb7f43bfdf975bc613bbbe9c	10	diagnostic / fixture only
+A22-D18	cdeecaf387831211eb7f43bfdf975bc613bbbe9c	11	diagnostic / fixture only
+A22-D19	f4c8e1edc01bb18d9d3f3ee09135e7d64460a413 + a6a15ded	12	diagnostic / fixture only
+A22-DueRank-D11-D13	cdeecaf387831211eb7f43bfdf975bc613bbbe9c	25	diagnostic / fixture only
+A22-N20-N21	56ee2b12e7691da9412dfb5a898c10c822df856e	36	HOLD / not released
+A22-R7-POS01	e2258283 + 8cf73a21	9	diagnostic / fixture only
+A22-R8-ABC	e2258283 / a3f5e545 / cdeecaf387831211eb7f43bfdf975bc613bbbe9c	9	diagnostic / fixture only
+A22-Tail8-Q5	cdeecaf387831211eb7f43bfdf975bc613bbbe9c	12	diagnostic / fixture only
+A22-VU1-VU2	cdeecaf387831211eb7f43bfdf975bc613bbbe9c	24	diagnostic / fixture only
+Cloud-N22	56ee2b12e7691da9412dfb5a898c10c822df856e	33	HOLD / not released
+Cloud-N23	56ee2b12e7691da9412dfb5a898c10c822df856e	32	HOLD / not released
+Cloud-N24	56ee2b12e7691da9412dfb5a898c10c822df856e	29	diagnostic / fixture only
+Cloud-N25	56ee2b12e7691da9412dfb5a898c10c822df856e	27	HOLD / not released
+Cloud-N26	56ee2b12e7691da9412dfb5a898c10c822df856e	29	HOLD / not released
+Cloud-N27	56ee2b12e7691da9412dfb5a898c10c822df856e	20	HOLD / not released
+Cloud-N28	56ee2b12e7691da9412dfb5a898c10c822df856e	31	HOLD / not released
+Cloud-N29	56ee2b12e7691da9412dfb5a898c10c822df856e	29	HOLD / not released
+Cloud-N30	56ee2b12e7691da9412dfb5a898c10c822df856e	26	HOLD / not released
+Cloud-N31	56ee2b12e7691da9412dfb5a898c10c822df856e	12	diagnostic / fixture only
+Cloud-N32	56ee2b12e7691da9412dfb5a898c10c822df856e	22	HOLD / not released
+Cloud-N33	56ee2b12e7691da9412dfb5a898c10c822df856e	20	HOLD / not released
+Cloud-N34	56ee2b12e7691da9412dfb5a898c10c822df856e	14	diagnostic / fixture only
+Cloud-N35	56ee2b12e7691da9412dfb5a898c10c822df856e	23	HOLD / not released
+Cloud-N37	28d94372462e39c31a9bea6fd5623096d57d5879	4	diagnostic / fixture only
+Cloud-N38	28d94372462e39c31a9bea6fd5623096d57d5879	6	diagnostic / fixture only
+Cloud-N39	28d94372462e39c31a9bea6fd5623096d57d5879 / 31ab7b1fc58ec6ecd668a35ed8d80fde838c0994 / 5500b9cf796738373a8edfc865fda8de9ce768e5	18	diagnostic / fixture only
+Cloud-N40	28d94372462e39c31a9bea6fd5623096d57d5879 / 31ab7b1fc58ec6ecd668a35ed8d80fde838c0994 / 5500b9cf796738373a8edfc865fda8de9ce768e5	7	diagnostic / fixture only
+Cloud-N41	5500b9cf796738373a8edfc865fda8de9ce768e5	11	diagnostic / fixture only
+Cloud-N42	5500b9cf796738373a8edfc865fda8de9ce768e5	24	HOLD / not released
+Cloud-N43	5500b9cf796738373a8edfc865fda8de9ce768e5	19	HOLD / not released
+Cloud-N44-final	28d94372462e39c31a9bea6fd5623096d57d5879 / 464f5985bc1d2c9aba7b8e1211579c450a4a68ff	12	diagnostic / fixture only
+Cloud-N45	28d94372462e39c31a9bea6fd5623096d57d5879 / 464f5985bc1d2c9aba7b8e1211579c450a4a68ff	15	diagnostic / fixture only
+Cloud-N46	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	26	HOLD / not released
+Cloud-N47	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	4	diagnostic / fixture only
+Cloud-N48	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	15	HOLD / not released
+Cloud-N49	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	12	HOLD / not released
+Cloud-N50	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	10	HOLD / not released
+Cloud-N51	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	19	HOLD / not released
+Cloud-N52	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	3	diagnostic / fixture only
+Cloud-N53	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	21	HOLD / not released
+Cloud-N54	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	15	diagnostic / fixture only
+Cloud-N55	464f5985bc1d2c9aba7b8e1211579c450a4a68ff	11	HOLD / not released
+Cloud-N56	88a94ccc / 4c443b6769c65c562cf34c212f95857d6273c1e6	20	diagnostic / fixture only
+Cloud-N57	4c443b6769c65c562cf34c212f95857d6273c1e6	9	HOLD / not released
+Cloud-N58	4c443b6769c65c562cf34c212f95857d6273c1e6	19	HOLD / not released
+Cloud-N59	4c443b6769c65c562cf34c212f95857d6273c1e6	8	HOLD / not released
+Cloud-N60	4c443b6769c65c562cf34c212f95857d6273c1e6	24	HOLD / not released
+Cloud-N61	4c443b6769c65c562cf34c212f95857d6273c1e6	14	diagnostic / fixture only
+Cloud-N62	4c443b6769c65c562cf34c212f95857d6273c1e6	17	HOLD / not released
+Cloud-N63	4c443b6769c65c562cf34c212f95857d6273c1e6	17	HOLD / not released
+Cloud-N64	4c443b6769c65c562cf34c212f95857d6273c1e6	24	HOLD / not released
+Cloud-N65	4c443b6769c65c562cf34c212f95857d6273c1e6	13	HOLD / not released
+Cloud-N66	4c443b6769c65c562cf34c212f95857d6273c1e6	20	HOLD / not released
+Cloud-N67	4c443b6769c65c562cf34c212f95857d6273c1e6	17	diagnostic / fixture only
+Cloud-N68	4c443b6769c65c562cf34c212f95857d6273c1e6	1	diagnostic / fixture only
+Cloud-N71	4c443b6769c65c562cf34c212f95857d6273c1e6	25	HOLD / not released
+Cloud-N72	4c443b6769c65c562cf34c212f95857d6273c1e6	34	HOLD / not released
+Cloud-N73	4c443b6769c65c562cf34c212f95857d6273c1e6	24	HOLD / not released
+Cloud-N74	4c443b6769c65c562cf34c212f95857d6273c1e6	19	HOLD / not released
+Cloud-N75	4c443b6769c65c562cf34c212f95857d6273c1e6	30	HOLD / not released
+Cloud-N76	4c443b6769c65c562cf34c212f95857d6273c1e6	32	HOLD / not released
+Cloud-N77	4c443b6769c65c562cf34c212f95857d6273c1e6	15	diagnostic / fixture only
+Cloud-N78	4c443b6769c65c562cf34c212f95857d6273c1e6	27	diagnostic / fixture only
+Cloud-N79	4c443b6769c65c562cf34c212f95857d6273c1e6	5	diagnostic / fixture only
+Cloud-N80	4c443b6769c65c562cf34c212f95857d6273c1e6	25	diagnostic / fixture only
+Cloud-N81	4c443b6769c65c562cf34c212f95857d6273c1e6	19	HOLD / not released
+Cloud-N82	4c443b6769c65c562cf34c212f95857d6273c1e6	18	HOLD / not released
+Cloud-N84	4c443b6769c65c562cf34c212f95857d6273c1e6	9	diagnostic / fixture only
+Cloud-N85	4c443b6769c65c562cf34c212f95857d6273c1e6	27	HOLD / not released

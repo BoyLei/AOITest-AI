@@ -1,0 +1,2 @@
+source config
+for k in Ux1 Bx1 Bx2 Ux2 Bx3 Ux3 Ux4 Bx4;do run "$k" Cross 7;done

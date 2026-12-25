@@ -1,0 +1,18 @@
+source config
+p=sdk/Tools/WinInt59/Cross71
+mkdir -p "$p" sdk/Experiments/AOI
+cp -a "$w" sdk/Experiments/AOI/
+cp Win71/* "$p"
+dotnet build "$p"/Cross71.csproj -c Release -m:1 -p:Optimize=true -p:UseSharedCompilation=false -p:NuGetAudit=false --no-dependencies --disable-build-servers --configfile "$w/Benchmarks/Cloud/NuGet.Config" >logs/sdkbuild
+for a in U B D;do cp "$p"/bin/Release/net10.0/Cross71.{dll,runtimeconfig.json,deps.json} "$a"/;done
+sed -e '/long version0 =/a\        WorldSpatial.V1.Membership.Delta.Bucket63.Start();' -e '/gen2 = GC.CollectionCount(2) - gen2;/a\        WorldSpatial.V1.Membership.Delta.Bucket63.Dump(round,160);' Win71/Cross71.cs > Measured.cs
+csc -r:D/WorldSpatial.A06.dll -out:D/Measured.dll Measured.cs
+for k in Uw1 Bw1 Bw2 Uw2 Dw1;do
+ a=${k:0:1};driver=Cross71
+ if [ "$a" = D ];then driver=Measured;fi
+ code=0
+ DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet exec --runtimeconfig "$a/Cross71.runtimeconfig.json" "$a/$driver.dll" 15 >raw/$k.csv 2>logs/$k || code=$?
+ echo "$code" >logs/$k.exit
+ test "$code" = 0
+ echo "$k OK"
+done

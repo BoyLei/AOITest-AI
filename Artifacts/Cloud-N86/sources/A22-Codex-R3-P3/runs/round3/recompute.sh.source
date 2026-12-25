@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+for side in before after; do
+ python3 -B ../../materials/checked.py --root "$side/raw" --out "$side/independent" --plan-hash 5594384b08bd4560ae582f5b52c9e3ef756d7f8551d2f8bcd9cfcac469b60a3d --source-sha "$(sha256sum "$side/source.sha256"|cut -d' ' -f1)" --environment-class cloud-linux --os-contains Debian >"$side/independent.log" 2>"$side/independent.err" && rc=0 || rc=$?
+ echo "$rc" >"$side/independent.exit"
+ cat "$side/independent.log" "$side/independent.err" |head -c 290
+done

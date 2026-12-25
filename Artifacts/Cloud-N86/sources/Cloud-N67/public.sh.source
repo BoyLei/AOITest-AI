@@ -1,0 +1,6 @@
+source config
+mkdir -p U
+cp "$base"/*.{dll,json} U/
+for s in Legacy Mixed;do sed -e 's/Meter.on=true;/Stats.Snapshot(w,"before");Stats.Begin();/' -e 's/Meter.on=false;/Stats.End();Stats.Snapshot(w,"after");/' -e 's/Meter.Log();//' $s.cs > U/$s.cs;done
+for name in Cross71 Turn;do csc U none -main:$name -out:U/$name.dll U/Mixed.cs U/Legacy.cs Stats.cs Meter.cs
+DOTNET_TieredCompilation=0 DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig U/Cross.runtimeconfig.json U/$name.dll 3 >raw/U$name.csv 2>logs/U$name;done

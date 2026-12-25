@@ -1,0 +1,36 @@
+using WorldSpatial.V1.MovementInput;using WorldSpatial.V1.Prediction.Safety;using WorldSpatial.V1.DynamicBackend.FatRegion;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+static void Must(bool ok,string msg){if(!ok)throw new Exception(msg);}
+const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+static object Field(object obj,string name)=>obj.GetType().GetField(name,f).GetValue(obj);
+ using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=8,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var h=w.Create(1,new Position(4,0,4),shape);
+ Must(w.Tick(0)==TickStatus.Published,"seed");
+ Must(w.TryGetPublishedEntity(h,out var old),"old");
+ var host=Field(w,"host");var backend=Field(host,"backend");
+var mv=(MovementInputStore)Field(host,"movement");
+var book=Field(Field(host,"safety"),"inner");
+var call=book.GetType().GetMethod("ApplyOrdinarySampleFromSnapshot",f).CreateDelegate<Apply>(book);
+Must(mv.TryGetPublished(h,out var snapshot),"snapshot");
+var before=((FatRegionBackend)backend).ReadRegisteredCells(h);
+Must(!before.IsEmpty,"registered");
+var p=new Position(15,0,15);
+Must(mv.SetPosition(h,p)==WriteStatus.Queued,"pending");
+book.GetType().GetMethod("BeginCertificateTransaction",f).Invoke(book,null);
+foreach(bool capture in new[]{true,false}){
+var r=call(h,p,20,1,in snapshot,capture,out var cells);
+Console.WriteLine($"{capture} {r.Status} {cells.Length}");
+Must(r.Status==SafetySampleStatus.Conflict&&(capture?cells==before:cells.IsEmpty),"conflict");
+}
+var bad=call(h with{Owner=new WorldSession(24,1)},p,20,1,in snapshot,true,out var invalid);
+Must(bad.Status==SafetySampleStatus.InvalidHandle&&invalid.IsEmpty,"foreign");
+book.GetType().GetMethod("RollbackCertificateTransaction",f).Invoke(book,null);
+Console.WriteLine("PASS");
+delegate SafetySampleResult Apply(EntityHandle h,Position p,long now,int count,scoped in EntitySnapshot snapshot,bool capture,out ReadOnlySpan<CellKey> cells);

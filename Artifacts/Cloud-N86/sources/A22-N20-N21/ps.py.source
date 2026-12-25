@@ -1,0 +1,17 @@
+from pathlib import Path as P
+import csv,statistics as s,math,sys
+d=P(sys.argv[1]);skip=int(sys.argv[2]);v=sys.argv[3]
+out=csv.writer(open(str(d)+'.csv','w'));out.writerow('group arm metric n mean median p95 max alloc pause_rows better_than_U'.split())
+tot=[]
+for f in sorted(d.glob('?.csv'))+[None]:
+ if f:
+  raw=list(csv.DictReader(open(f)))
+  assert (f.with_suffix('.err')).read_text().count('pass')==2
+  r=[q for q in raw if int(q['round'])>=skip];tot+=r
+ else:r=tot
+ for m in ['tick','total','entry']:
+  x,y=[[float(q[m]) for q in r if q['arm']==k] for k in ['U',v]]
+  assert len(x)==len(y)
+  for k,z in [('U',x),(v,y),('delta',[b-a for a,b in zip(x,y)])]:
+   rr=[q for q in r if q['arm']==k]
+   out.writerow([f.stem if f else 'all',k,m,len(z),*[round(w,6) for w in [s.mean(z),s.median(z),sorted(z)[math.ceil(len(z)*.95)-1],max(z),s.mean([int(q['bytes']) for q in rr] or [0]),sum(int(q['pause'])>0 for q in rr),sum(b<a for a,b in zip(x,y))]]])

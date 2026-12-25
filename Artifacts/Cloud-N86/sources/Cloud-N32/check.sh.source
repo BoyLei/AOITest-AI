@@ -1,0 +1,9 @@
+source ./env
+ulimit -c 0
+python3 change.py >$a/FatRegionBackend.cs
+diff -u --label a/${a#src/}/FatRegionBackend.cs --label b/${a#src/}/FatRegionBackend.cs original $a/FatRegionBackend.cs >isolated.patch || test $? = 1
+cp -r ../n28/MU .
+sed '/^dotnet MB\/Buckets/d' ../n28/build.sh >build.sh
+bash build.sh
+bash point.sh
+python3 pointstat.py

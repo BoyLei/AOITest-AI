@@ -1,0 +1,16 @@
+from pathlib import Path as P
+s=P('B.cs').read_text()
+s=s.replace('                bucket = spare;','                if (tracking) transfers[(int)cell.Layer]++;\n                bucket = spare;').replace('                bucket = new HashSet<EntityHandle>();','                if (tracking) created[(int)cell.Layer]++;\n                bucket = new HashSet<EntityHandle>();')
+s=s.replace('public sealed class CellMembershipIndex\n{','''public sealed class CellMembershipIndex
+{
+    internal static long[] transfers = new long[256],created=new long[256];
+    internal static bool tracking;
+    public static void Track(bool active)
+    {
+        tracking=active;
+        if (!active)for(int i=0;i<256;i++)if(transfers[i]+created[i]!=0)Console.Error.WriteLine($"count,{(IndexLayer)i},{transfers[i]},{created[i]}");
+    }''')
+assert s.count('if (tracking)')==2
+P('D.cs').write_text(s)
+p=P('Win71/Cross71.cs').read_text().replace('        long version0 =','        WorldSpatial.V1.Membership.Delta.CellMembershipIndex.Track(true);\n        long version0 =').replace('        Verify(true);','        WorldSpatial.V1.Membership.Delta.CellMembershipIndex.Track(false);\n        Verify(true);')
+P('Count.cs').write_text(p)

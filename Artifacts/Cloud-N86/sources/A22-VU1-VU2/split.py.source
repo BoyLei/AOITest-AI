@@ -1,0 +1,27 @@
+from pathlib import Path
+s=Path('queue/Program.cs').read_text()
+s=s.replace('void Stage(int i){\n foreach(var op in f.Frames[i].Operations){','void Part(int i,int start,int stop){\n var ops=f.Frames[i].Operations;\n for(int k=start;k<stop;k++){var op=ops[k];')
+s=s.replace(' if(w.PendingStagedCount!=f.Frames[i].Operations.Length)', '''}
+bool probe=args[0]=="D";
+double msP=0,msV=0,msM=0;
+long bp=0,bv=0,bm=0;
+void Stage(int i){
+ if(i!=5||!probe)Part(i,0,f.Frames[i].Operations.Length);
+ else{
+  long t0=Stopwatch.GetTimestamp(),b0=GC.GetAllocatedBytesForCurrentThread();
+  Part(5,0,17625);
+  long t1=Stopwatch.GetTimestamp(),b1=GC.GetAllocatedBytesForCurrentThread();
+  Part(5,17625,17628);
+  long t2=Stopwatch.GetTimestamp(),b2=GC.GetAllocatedBytesForCurrentThread();
+  Part(5,17628,35253);
+  long t3=Stopwatch.GetTimestamp(),b3=GC.GetAllocatedBytesForCurrentThread();
+  msP=1000.0*(t1-t0)/Stopwatch.Frequency;msV=1000.0*(t2-t1)/Stopwatch.Frequency;msM=1000.0*(t3-t2)/Stopwatch.Frequency;
+  bp=b1-b0;bv=b2-b1;bm=b3-b2;
+ }
+ if(w.PendingStagedCount!=f.Frames[i].Operations.Length)''')
+s=s.replace('changes},{w.PublishedVersion}', 'changes},{w.PublishedVersion},{msP},{msV},{msM},{bp},{bv},{bm}').replace('calls,changes,version','calls,changes,version,position_ms,view_ms,motion_ms,position_B,view_B,motion_B')
+s=s.replace('for(int r=0;r<6;r++){','''var ops5=f.Frames[5].Operations;
+if(ops5.Length!=35253)throw new Exception();
+for(int k=0;k<ops5.Length;k++)if(ops5[k].Kind!=(k<17625?ScriptOpKind.SetPosition:k<17628?ScriptOpKind.UpdateObserver:ScriptOpKind.SetMotion))throw new Exception();
+for(int r=0;r<9;r++){''').replace('if(r<5)','if(r<8)')
+Path('qsplit/Program.cs').write_text(s)

@@ -1,0 +1,4 @@
+source config
+python3 verify.py
+for a in A C;do csc -define:$a -out:$a/Verify.dll Verify.cs;run ${a}verify Verify X71 Cross;done
+cmp raw/Averify.csv raw/Cverify.csv

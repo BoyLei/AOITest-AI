@@ -1,0 +1,8 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Integration')
+p=w/'PublicFacade/PublicFacadeBatch.cs'
+s=p.read_text().splitlines()
+marks={297:'Meter.Start();',301:'Meter.End(0);',314:'Meter.End(1);',315:'Meter.End(2);',319:'Meter.End(3);',326:'Meter.End(4);',332:'Meter.End(5);',338:'Meter.End(6);Meter.Log(nowTick,dueItems.Count,processedDue);',873:'Meter.Next(7);',878:'Meter.Next(8);',891:'Meter.Next(9);',896:'Meter.Next(10);',901:'Meter.Next(11);if(hadExplicitCoverage)Meter.a[20]++;',902:'Meter.Next(12);',903:'Meter.Next(13);',907:'Meter.Next(14);if(issued.Status==SafetyIssueStatus.Issued)Meter.a[21]++;if(rechecked.Outcome==FatRegionOutcome.Rechecked)Meter.a[22]++;',922:'Meter.Next(15);Meter.a[23]=touched.Count;',937:'Meter.a[24]=batchChanges.Count;'}
+P('Facade.cs').write_text('\n'.join(marks.get(i,'')+'\n'+v for i,v in enumerate(s,1)))
+rsp=P('../n61/src/D/24.rsp').read_text().replace('src/D/PublicFacadeBatch.cs','Facade.cs').replace('src/D/PublicAoiWorld.cs',str(w/'PublicFacade/PublicAoiWorld.cs')).replace('src/D/',str(w/'Deadline')+'/')
+P('24.rsp').write_text(rsp+'\nMeter.cs\n')

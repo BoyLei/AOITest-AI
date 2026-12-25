@@ -1,0 +1,25 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs b/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
+index b9baa79..9a4b369 100644
+--- a/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
++++ b/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
+@@ -216,6 +216,11 @@ public sealed class CellMembershipIndex
+             WriteWatermark(entity, previous);
+             return new MembershipUpdate(Version, MembershipChangeStatus.Unchanged, 0, 0);
+         }
++        // 已有集合原地增删，非空时字典仍持有同一引用。测试回调可能重入，保留原写回。
++        bool writeEntry = oldCells is null;
++#if C2_ATOMIC_TEST
++        writeEntry |= BeforeBucketWrite is not null;
++#endif
+         for (int i = 0; i < scratchRemoved.Count; i++)
+         {
+ #if C2_ATOMIC_TEST
+@@ -260,7 +265,7 @@ public sealed class CellMembershipIndex
+             memberships.Remove(entity);
+             RecordUndo(MembershipUndoKind.ForwardEntryRemoved, entity, default, null, current);
+         }
+-        else
++        else if (writeEntry)
+         {
+             memberships[entity] = current;
+             if (!hadMembership)

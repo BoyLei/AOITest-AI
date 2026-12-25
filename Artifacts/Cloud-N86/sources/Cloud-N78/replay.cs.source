@@ -1,0 +1,28 @@
+using System;
+using System.Reflection;
+using System.Runtime;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+namespace WorldSpatial.V1.Integration.Deadline;
+public sealed partial class DeadlineAoiHost{
+ readonly EntityHandle[] sequence78=new EntityHandle[17625];
+ int seq78;
+ void Replay78(){
+ if(seq78!=17625)throw new Exception();
+ int count(string f)=>((System.Collections.IDictionary)dueBook.GetType().GetField(f,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(dueBook)).Count;
+ Console.Error.WriteLine($"counts,{count("generationWatermarks")},{count("appointments")},{count("pendingDue")}");
+ for(int rep=0;rep<4;rep++)for(int p=0;p<5;p++){
+ int k=(rep%2==0?p:4-p);long sum=0;
+ long g=GC.GetTotalPauseDuration().Ticks,j=JitInfo.GetCompilationTime(true).Ticks,al=GC.GetAllocatedBytesForCurrentThread(),c=Clock.Now(),w=Stopwatch.GetTimestamp();
+ switch(k){
+ case 0:foreach(var h in sequence78)sum+=h.Generation;break;
+ case 1:foreach(var h in sequence78)if(dueBook.IsCurrentSlotIdle(h))sum++;break;
+ case 2:foreach(var h in sequence78)sum+=backend.ReadRegisteredCells(h).Length;break;
+ case 3:foreach(var h in sequence78)if(layerRouter.TryGetRoute(h,out _))sum++;break;
+ case 4:foreach(var h in sequence78)if(movement.TryGetLatest(h,out var s))sum+=s.PoseVersion;break;
+ }
+ w=Stopwatch.GetTimestamp()-w;c=Clock.Now()-c;al=GC.GetAllocatedBytesForCurrentThread()-al;j=JitInfo.GetCompilationTime(true).Ticks-j;g=GC.GetTotalPauseDuration().Ticks-g;
+ Console.Error.WriteLine($"replay,{rep},{k},{w},{c},{al},{j},{g},{sum}");
+ }
+ }
+}

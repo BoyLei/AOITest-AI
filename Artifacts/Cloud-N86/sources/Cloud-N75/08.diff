@@ -1,0 +1,56 @@
+--- Base08.cs	2026-12-25 14:22:55.927625475 +0000
++++ New08.cs	2026-12-25 14:22:55.930900116 +0000
+@@ -448,6 +448,9 @@
+     /// 形状版本、形状或朝向变化会先作废旧运动证据与预约，不把旧预测格写入登记。
+     /// </summary>
+     public FatRegionResult ApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)
++        => ApplyActualCore(entity, pose, shape, nowTick, null);
++
++    private FatRegionResult ApplyActualCore(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick, EntityRegion? region)
+     {
+         if (!IsOwned(entity))
+         {
+@@ -457,7 +460,7 @@
+         {
+             return Failure(entity, FatRegionOutcome.InvalidInput);
+         }
+-        if (!regions.TryGetValue(entity, out EntityRegion? region))
++        if (region == null && !regions.TryGetValue(entity, out region))
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+@@ -550,7 +553,25 @@
+ 
+     /// <summary>主动作废当前运动证据与预约修订；A/G 不变，旧票据立即失效且要求立即以实际值复查。</summary>
+     public FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick)
++        => InvalidateMotionCore(entity, nowTick, out _);
++
++    // Ordinary recheck only. The invalidation and actual update stay adjacent.
++    internal FatRegionResult InvalidateAndApplyActual(EntityHandle entity, RealPose prior, int acceptedWrites,
++        ShapeConfig shape, long nowTick)
++    {
++        FatRegionResult invalidated = InvalidateMotionCore(entity, nowTick, out EntityRegion? region);
++        if (invalidated.Outcome != FatRegionOutcome.MotionInvalidated) return invalidated;
++#if C2_ATOMIC_TEST
++        // The invalidation hook can replace the registration.
++        region = null;
++#endif
++        RealPose proposed = prior with { PoseVersion = prior.PoseVersion + acceptedWrites };
++        return ApplyActualCore(entity, proposed, shape, nowTick, region);
++    }
++
++    private FatRegionResult InvalidateMotionCore(EntityHandle entity, long nowTick, out EntityRegion? region)
+     {
++        region = null;
+         if (!IsOwned(entity))
+         {
+             return Failure(entity, FatRegionOutcome.InvalidHandle);
+@@ -559,7 +580,7 @@
+         {
+             return Failure(entity, FatRegionOutcome.InvalidInput);
+         }
+-        if (!regions.TryGetValue(entity, out EntityRegion? region))
++        if (!regions.TryGetValue(entity, out region))
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }

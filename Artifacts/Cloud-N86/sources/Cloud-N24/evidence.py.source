@@ -1,0 +1,14 @@
+import csv,statistics as s,math
+from pathlib import Path as P
+w=csv.writer(open('sessions.csv','w'))
+w.writerow('name n wallMean wallP95 cpuMean cpuP95 rqMean throttleHits pauses minfltMean systemStealTicksMean'.split())
+for f in sorted(P('clean').glob('*.csv')):
+ r=list(csv.DictReader(f.open()))[8:]
+ def c(k):return [float(x[k]) for x in r]
+ def p95(k):return sorted(c(k))[math.ceil(.95*len(r))-1]
+ w.writerow([f.stem,len(r),s.mean(c('tick')),p95('tick'),s.mean(c('cpu_ns'))/1e6,p95('cpu_ns')/1e6,s.mean(c('wait_ns'))/1e6,sum(bool(v) for v in c('throttles')),sum(bool(v) for v in c('pause')),s.mean(c('minflt')),s.mean(c('steal_ticks'))])
+a=list(csv.DictReader(open('clean-tails.csv')))
+print('n',len(a),'throttle,GC,pauses,wait>1ms,gap>1ms',*[sum(float(r[k])>t for r in a) for k,t in [('throttles',0),('gc0',0),('pauseMs',0),('rqWait',1),('gap',1)]])
+for f in ['same','cross','mix']:
+ rows=[r for r in a if r['mode']==f]
+ print(f,'top3',[(r['file'],r['round'],r['wall'],r['cpu'],r['rqWait']) for r in rows[:3]])

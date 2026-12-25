@@ -1,0 +1,23 @@
+--- ../n24/src/Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/DynamicLayerRouter.cs	2026-12-25 04:59:58.000000000 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/DynamicLayerRouter.cs	2026-12-25 07:06:38.447610832 +0000
+@@ -355,6 +355,9 @@
+             update.RemovedCount);
+     }
+ 
++    /// <summary>只核对完整句柄的路径登记状态。</summary>
++    internal bool HasRegisteredRoute(EntityHandle entity) => routes.ContainsKey(entity);
++
+     /// <summary>读取实体当前唯一有效动态路径；未登记、已移除或失败句柄返回 false 与 None。</summary>
+     public bool TryGetRoute(EntityHandle entity, out DynamicRoute route)
+     {
+--- ../n24/src/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs	2026-12-25 04:59:58.000000000 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs	2026-12-25 07:06:38.450796881 +0000
+@@ -558,7 +558,7 @@
+                 }
+                 // A08 重建时替换有序格数组，重核前的跨度仍可用于逐格比较。
+                 if (transactionStaging && atomicHostActive && !explicitCoverage && !before.IsEmpty && before.SequenceEqual(backend.ReadRegisteredCells(entity))
+-                    && layerRouter.TryGetRoute(entity, out _))
++                    && layerRouter.HasRegisteredRoute(entity))
+                 {
+                     return WriteStatus.Queued;
+                 }

@@ -1,0 +1,22 @@
+--- Original.cs	2026-12-25 14:02:16.662331961 +0000
++++ Candidate.cs	2026-12-25 14:02:16.662568854 +0000
+@@ -585,12 +585,17 @@
+                     stateChanged = true;
+                     break;
+                 case PublicBatchKind.SetPosition:
++#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++                    ref readonly PublicPositionWrite sample = ref System.Runtime.InteropServices.CollectionsMarshal.AsSpan(positions)[slot.PositionIndex];
++#else
+                     PublicPositionWrite sample = positions[slot.PositionIndex];
+-                    if (SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount) != WriteStatus.Queued)
++#endif
++                    int writeCount = sample.PositionWriteCount;
++                    if (SetPositionCore(sample.Entity, sample.Position, writeCount) != WriteStatus.Queued)
+                     {
+                         return false;
+                     }
+-                    applied += sample.PositionWriteCount;
++                    applied += writeCount;
+                     stateChanged = true;
+                     break;
+                 case PublicBatchKind.SetMotion:

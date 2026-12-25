@@ -1,0 +1,4 @@
+source config
+for s in Self08 Self10 Independent08 Independent10;do cmp raw/U$s raw/B$s;done
+csc U none -nullable:enable -out:U/Local.dll Local.cs Clock.cs;cp U/Local.dll B/
+for k in Ua Ba Bb Ub;do a=${k:0:1};DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/BenchmarkRunner.runtimeconfig.json $a/Local.dll >raw/$k.csv 2>logs/$k;echo $k;done

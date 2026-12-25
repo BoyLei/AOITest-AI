@@ -1,0 +1,4 @@
+source config
+b=../n56/4c443b67/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud
+csc D xx -nullable:enable -out:D/Audit.dll Audit.cs "$b"/A22Canon.cs
+dotnet exec --runtimeconfig D/BenchmarkRunner.runtimeconfig.json D/Audit.dll >expected

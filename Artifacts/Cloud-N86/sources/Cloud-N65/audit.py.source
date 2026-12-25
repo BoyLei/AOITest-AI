@@ -1,0 +1,67 @@
+import csv,math,json,hashlib,statistics as st,uuid
+from pathlib import Path as P
+def sha(p):return hashlib.sha256(P(p).read_bytes()).hexdigest()
+def load(x):
+ data={}
+ for r in csv.reader(open('logs/'+x)):
+  if r[0]=='end' and x.endswith(('rev','obs')):print(x,'PID,gc,pause',r[1:6])
+  if r[0]!='load':continue
+  _,ctx,k,mid,h,p=r
+  assert ctx=='Default' and k not in data and uuid.UUID(mid).int and sha(p).upper()==h and P(p)==P('.' if k=='Trace' else x[0],k+'.dll').resolve()
+  data[k]=(mid,h)
+ return data
+def rows(x):return list(csv.DictReader(open('raw/'+x+'.csv')))
+def biz(r):return {k:v for k,v in r.items() if k not in 'durationTicks allocatedBytes ms cpu bytes gc input tick total alloc j g tin ttick tall ta ia'.split()}
+def stats(t):return tuple(round(v,5) for v in [st.mean(t),sorted(t)[math.ceil(len(t)*.95)-1],max(t)])
+from collections import Counter
+scenes='X71 Cross A22 Control2 Control64'.split()
+def log(x):return list(csv.reader(open('logs/'+x)))
+def mem(a,s):return [list(map(int,r[2:])) for n in '12' for r in log(a+n) if r[:2]==['memory',s]]
+def end(x):
+ l=log(x);assert l[0][0]=='start' and any(r[:2]==['end',l[0][1]] for r in l)
+ return next(r[-1] for r in l if r[0]=='end')
+for k in ['HTurn','HCross71','HCapture']:
+ end(k)
+ assert load(k)['WorldSpatial.A06'][1]==sha('../n64/U/atomic/WorldSpatial.A06.dll').upper()
+assert rows('HCross71')[0]['changes']=='266' and rows('HTurn')[0]['actual']=='17625'
+prev=''
+for k in 'A1 B1 C1 C2 B2 A2'.split():
+ assert log(k)[0][-1]>=prev
+ prev=end(k)
+ m=load(k);assert m==load(k[0]+'1')
+ assert set(m.keys())==set(load('A1').keys())
+ if k[0]!='A':assert [p for p in m if m[p]!=load('A1')[p]]==['Replay']
+ assert len(rows(k))==80
+assert load('C1')['Replay']!=load('B1')['Replay']
+def trace(scene):
+ maps=[{},{}];before=None
+ for row in csv.reader(open('raw/'+scene+'.events')):
+  step,i,op,l,x,z,*h=map(int,row);k=(l,x,z);h=tuple(h)
+  if step>=2:
+   if before!=step:
+    if before:assert all(not v for d in snap for v in d.values())
+    snap=[{k:v.copy() for k,v in d.items()} for d in maps]
+    print(scene,step,'per-index occupancy',*[dict(Counter(len(v) for v in d.values())) for d in maps])
+    before=step
+   snap[i][k].remove(h)
+  elif op==1:
+   v=maps[i].setdefault(k,set());assert h not in v;v.add(h)
+  else:
+   v=maps[i][k];v.remove(h)
+   if not v:del maps[i][k]
+ assert before==3 and all(not v for d in snap for v in d.values())
+for s in scenes:
+ trace(s)
+ for a in 'ABC':
+  def get(label):return [r for n in '12' for r in rows(label+n) if r['scene']==s and int(r['round'])>=0]
+  r=get(a)
+  assert [(x['updates'],x['handles']) for x in r]==[(x['updates'],x['handles']) for x in get('A')]
+  assert all(x['hz']=='1000000000' for x in r)
+  def metric(q):return stats([int(x[q])/1e6 for x in r])
+  print(a,'write',metric('write'),'read',metric('read'),'B',st.mean(int(x['bytes']) for x in r),'readB',st.mean(int(x['rbytes']) for x in r),'mem',mem(a,s),'GCpause',round(sum(int(x['pause'])/1e4 for x in r),3),'pairWrite',[round(st.mean(int(x['write'])/1e6 for x in r[j:j+12]),3) for j in [0,12]])
+for k in 'Av Bv Cv Cr Br Ar'.split():
+ end(k)
+ assert load(k)==load(k[0]+'v')
+ assert sorted(open('raw/'+k+'.csv').read().splitlines())==sorted(open('raw/Av.csv').read().splitlines())
+ assert len(rows(k))==5
+ print('verified',k,[r[1:] for r in log(k) if r[0]=='memory'])

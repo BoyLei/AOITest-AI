@@ -1,0 +1,17 @@
+internal static class Meter46 {
+ internal static long[] V=new long[128];
+ static long prior,coarse;
+ static bool sample;
+ static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ internal static void Start(int n){Array.Clear(V);V[100]=n;sample=false;coarse=Now();}
+ internal static void Phase(int j){long t=Now();V[j]=t-coarse;coarse=t;}
+ internal static void Begin(int i,long tick){
+   sample=((i+tick/20*7)&31)==0;
+   if(sample){prior=Now();Mark(0);}
+ }
+ internal static void Mark(int j){
+   V[j+40]++;
+   if(sample){long n=Now();V[j]+=n-prior;prior=n;}
+ }
+ internal static void End(){sample=false;}
+}

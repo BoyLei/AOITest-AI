@@ -1,0 +1,13 @@
+set -eu
+python3 runner.py
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/Base/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Pair.dll "${refs[@]}" Runner.cs
+for dir in U D;do for arm in Base Thin;do cp Pair.dll $dir/$arm/frames/;sha256sum $dir/$arm/frames/WorldSpatial*.dll >logs/$dir$arm.sha;done;done
+for test in UAB DBA DAB UBA;do
+ dir=${test:0:1}
+ date -u; cat /sys/fs/cgroup/cpu.stat
+ (cd $dir;dotnet exec --runtimeconfig Base/frames/Frames.runtimeconfig.json Base/frames/Pair.dll "${test:1}") >raw/$test.csv 2>raw/$test.log || { tail -8 raw/$test.log;exit 1; }
+ echo "$test exit=0";head -1 raw/$test.log
+done
+cat /sys/fs/cgroup/cpu.stat

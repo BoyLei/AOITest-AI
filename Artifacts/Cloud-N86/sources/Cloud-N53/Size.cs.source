@@ -1,0 +1,40 @@
+using WorldSpatial.V1.Integration.Deadline;
+using System;
+using System.Reflection;
+using System.Diagnostics;
+using System.Collections.Generic;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Contracts;
+class Multi{
+ const BindingFlags F=BindingFlags.Instance|BindingFlags.NonPublic;
+ static object Host(PublicAoiWorld w)=>w.GetType().GetField("host",F).GetValue(w);
+ static object Get(object o,string n)=>o.GetType().GetField(n,F).GetValue(o);
+ static void Check(bool ok){if(!ok)throw new Exception("failed");}
+ [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+ static int Capacity(object o){var c=Get(o,"certificates");return c is Array a?a.Length:((Array)Get(c,"_entries"))?.Length??0;}
+ static void Main(string[] args){
+ int n=17625;string mode=args[0];int k=mode=="all"?n:mode=="ten"?1763:1;
+ var w=new PublicAoiWorld(new WorldSession(90,1),DeadlineProviderKind.FishMMO,new(){Capacity=n+144,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var h=new EntityHandle[n];for(int i=0;i<n;i++)h[i]=w.Create(i+1,new Position(4.5+8*(i%160),0,4.5+8*(i/160)),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ Check(w.Tick(0)==TickStatus.Published);
+ var host=(DeadlineAoiHost)Host(w);var book=Get(Get(host,"safety"),"inner");
+ int first=mode=="low"?0:n-k;
+ for(int i=first;i<first+k;i++)Check(w.SetMotion(h[i],new MotionPlan(new Position(.05,0,.03),80,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ var b=GC.GetAllocatedBytesForCurrentThread();Check(w.Tick(20)==TickStatus.Published);long alloc=GC.GetAllocatedBytesForCurrentThread()-b;
+ int cap=Capacity(book);Check(host.CertificateCount==k);
+ for(int i=0;i<n;i++){bool active=i>=first&&i<first+k;Check(w.TryGetCertificate(h[i],out var c)==active&&w.TryGetAppointment(h[i],out var a)==active&&(!active||c.Entity==h[i]&&a.DueTick==80));}
+ Check(w.Tick(80)==TickStatus.Published&&host.CertificateCount==0&&w.ProcessedDueCount==k&&w.RejectedDue==0);
+ Check(Capacity(book)==cap);
+ var old=h[first];Check(w.Remove(old)==WriteStatus.Queued);w.Tick(81);
+ var next=w.Create(n+5,new Position(4,0,4),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ Check(next.Slot==old.Slot&&next.Generation>old.Generation);
+ Check(w.SetMotion(next,new MotionPlan(new Position(.05,0,.03),150,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued);
+ w.Tick(82);Check(!w.TryGetCertificate(old,out _)&&!w.TryGetAppointment(old,out _)&&w.TryGetCertificate(next,out var nc)&&nc.Entity==next&&host.CertificateCount==1);
+ w.Tick(150);Check(host.CertificateCount==0&&w.ProcessedDueCount==k+1&&w.RejectedDue==0);
+ var field=book.GetType().GetField("certificates",F);
+ long pre=GC.GetTotalMemory(true);field.SetValue(book,null);long post=GC.GetTotalMemory(true);
+ Console.WriteLine($"{Environment.ProcessId} {mode} active={k} firstSlot={old.Slot} lastSlot={h[first+k-1].Slot} cap={cap} alloc={alloc} held={pre-post} peakRSS={Process.GetCurrentProcess().PeakWorkingSet64} rebirth=PASS");
+ GC.KeepAlive(w);GC.KeepAlive(h);
+ }}

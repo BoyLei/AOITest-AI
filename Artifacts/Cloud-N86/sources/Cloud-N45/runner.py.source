@@ -1,0 +1,16 @@
+from pathlib import Path
+p=Path('Pair.cs').read_text().replace('mode=="sync"?1:4,12,6','mode=="sync"?1:4,6,4').replace('i=-6;i<12','i=-4;i<6').replace('var first=i%2==0?a:b;var second=i%2==0?b:a;', 'bool ab=(i%2==0)==(args[0]=="AB");var first=ab?a:b;var second=ab?b:a;')
+p=p.replace('        for (int round=', '''        var type=typeof(WorldSpatial.V1.Deadline.EntityDue.EntityDueBook).Assembly.GetType("WorldSpatial.V1.Deadline.EntityDue.Meter45");
+        var meter=(long[])type?.GetField("V",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)?.GetValue(null);
+        for (int round=''').replace('                Check(status==','''                if(meter!=null)Console.Error.WriteLine($"M,{arm},{mode},{round},{k},{tick},"+string.Join(",",meter));
+                Check(status==''')
+p=p.replace('            ctx.Resolving+=',"""            foreach(var file in Directory.GetFiles(dir+"/frames","WorldSpatial*.dll"))
+                ctx.LoadFromAssemblyPath(Path.GetFullPath(file));
+            ctx.Resolving+=""")
+p=p.replace('        var type=',"""        foreach(var asm in new[]{typeof(PublicAoiWorld).Assembly,typeof(WorldSpatial.V1.Deadline.EntityDue.EntityDueBook).Assembly,typeof(WorldSpatial.V1.Prediction.Safety.SafetyWindowBook).Assembly}){
+            string expected=Path.GetFullPath(arm+"/frames/"+asm.GetName().Name+".dll");
+            Check(asm.Location==expected && System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(asm)==System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(Program).Assembly),"assembly "+asm.Location);
+            Console.Error.WriteLine($"DLL,{arm},{mode},{asm.Location},{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(asm.Location)))}");
+        }
+        var type=""")
+Path('Runner.cs').write_text('using System;using System.IO;using System.Collections.Generic;\n'+p)

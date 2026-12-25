@@ -1,0 +1,16 @@
+set -eu
+python3 count.py
+for x in E08 F06;do
+ dotnet build "$x" -c Release -p:Optimize=true -p:GenerateDependencyFile=false --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/$x
+ cp "$x/bin/Release/net10.0/WorldSpatial.A${x:1}.dll" "${x:0:1}/"
+done
+for k in E F;do
+ for x in mix same cross;do
+ if [ "$k$x" = Fmix ];then continue;fi
+ LOAD=$x dotnet driver/bin/Release/net10.0/Driver.dll "$k" 8 >logs/$k$x.csv 2>logs/$k$x.err &
+ pid=$!;echo "$x $k $pid";wait $pid
+ done
+done
+for tree in src b06;do
+ (cd $tree;dotnet ../../tail8/vu1/Tools/CSharpStyleGate/bin/Debug/net10.0/CSharpStyleGate.dll .)>logs/style.$tree 2>&1 && echo 0 >logs/style.$tree.exit || echo $? >logs/style.$tree.exit
+done

@@ -1,0 +1,35 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH=$PWD
+w=Experiments/AOI/WorldSpatialV1
+m=src/$w/MovementInput
+config=src/$w/Benchmarks/Cloud/NuGet.Config
+bash prep.sh
+for d in D B MB;do
+ extra='';p=$m
+ if test $d = D;then p=diag;fi
+ if test $d = MB;then extra=-p:DefineConstants=C2_ATOMIC_TEST;cp -rT MU MB;else cp -rT U $d;fi
+ dotnet build $p -c Release -p:Optimize=true -m:2 $extra --configfile $config >logs/$d.build
+ cp $p/bin/Release/net10.0/WorldSpatial.A03.dll $d/
+done
+DOTNET_JitDisasm='*WritePositionSnapshot *InstallSnapshotTransaction *Touch' DOTNET_JitStdOutFile="$PWD/logs/B.asm" dotnet driver/bin/Release/net10.0/Driver.dll B 40 >logs/B.csv 2>logs/B.err
+dotnet driver/bin/Release/net10.0/Driver.dll D 80 >logs/D.csv 2>logs/D.err
+for p in $m/SelfTest src/$w/tests/Independent/A03;do
+ name=${p##*/}
+ dotnet build $p -c Release -m:2 --configfile $config >logs/$name.build
+ cp -rT $p/bin/Release/net10.0 "$name"
+done
+cp -rT ../n28/Independent-T04P01 T04
+for name in A03 SelfTest T04;do
+ exe=$(basename "$(find "$name" -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if test "$name" = T04;then args=all;fi
+ for v in U B;do
+ cp $v/WorldSpatial*.dll "$name/"
+ dotnet "$name/$exe.dll" $args >logs/$name.$v 2>&1
+ done
+ cmp logs/$name.U logs/$name.B
+done
+for v in MU MB;do dotnet $v/WorldSpatial.T04.FinalDensePose.dll >logs/late.$v;done
+cmp logs/late.MU logs/late.MB
+for v in U B;do (cd $v;sha256sum WorldSpatial*.dll)>logs/$v.sha;done

@@ -1,0 +1,14 @@
+set -eu
+ulimit -c 0
+python3 driver.py
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Pair.dll "${refs[@]}" Runner.cs
+for arm in U "$1";do cp Pair.dll "$arm/frames/";done
+python3 preload.py $1
+for order in $4;do
+ date -u;cat /sys/fs/cgroup/cpu.stat
+ dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json Pair.dll "$order" "$1" "$2" "$3" >raw/$1$order.csv 2>raw/$1$order.log || { tail -6 raw/$1$order.log;exit 1; }
+ echo "$1$order exit=0"
+done
+cat /sys/fs/cgroup/cpu.stat

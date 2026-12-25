@@ -1,0 +1,103 @@
+--- ../n24/src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs	2026-12-25 04:59:58.000000000 +0000
++++ src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs	2026-12-25 06:58:43.430329949 +0000
+@@ -554,6 +554,18 @@
+     /// <summary>主动作废当前运动证据与预约修订；A/G 不变，旧票据立即失效且要求立即以实际值复查。</summary>
+     public FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick)
+     {
++        return InvalidateMotion(entity, nowTick, false, out _);
++    }
++
++    /// <summary>仅在封闭重核请求时，利用本次完整句柄查找借出写前格。任何区域写入及钩子都在借读之后。</summary>
++    internal FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick, bool captureBefore,
++#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++        out ReadOnlySpan<CellKey> registeredBefore)
++#else
++        out ReadOnlyMemory<CellKey> registeredBefore)
++#endif
++    {
++        registeredBefore = default;
+         if (!IsOwned(entity))
+         {
+             return Failure(entity, FatRegionOutcome.InvalidHandle);
+@@ -566,6 +578,10 @@
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
++        if (captureBefore)
++        {
++            registeredBefore = region.OrderedCells;
++        }
+         RememberRegion(entity, region);
+         region.Plan = null;
+         region.ReservationRevision++;
+--- ../n24/src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 04:59:58.000000000 +0000
++++ src/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs	2026-12-25 06:58:43.430886861 +0000
+@@ -581,6 +581,12 @@
+             keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
+         }
+ 
++        // 无证封闭重核从此处到作废前没有写入或回调。冲突分支仍在撤证前单独借读。
++        if (captureRegisteredCells && hasSnapshot && !hasCurrentCertificate)
++        {
++            return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
++                certificateKnownAbsent: true, borrowAtInvalidation: true, out registeredBefore);
++        }
+         // PoseOnly 不消费登记格。重核前必须先借读，再撤证和写入可能替换格数组的 A08。
+         if (captureRegisteredCells)
+         {
+@@ -593,7 +599,7 @@
+         }
+         // 封闭事务首查无本代证书时，到正常撤证点之间只有只读查询，期间没有回调。
+         return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
+-            certificateKnownAbsent: hasSnapshot && !hasCurrentCertificate);
++            certificateKnownAbsent: hasSnapshot && !hasCurrentCertificate, borrowAtInvalidation: false, out _);
+     }
+ 
+     /// <summary>
+@@ -612,7 +618,7 @@
+             return SampleResult(SafetySampleStatus.InvalidInput);
+         }
+ 
+-        return RecheckAndPublish(entity, position, nowTick, false, 1, false, default, certificateKnownAbsent: false);
++        return RecheckAndPublish(entity, position, nowTick, false, 1, false, default, certificateKnownAbsent: false, borrowAtInvalidation: false, out _);
+     }
+ 
+     /// <summary>
+@@ -890,11 +896,25 @@
+         bool keepMotion,
+         int acceptedWriteCount,
+         bool hasSnapshot,
++#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++        scoped in EntitySnapshot workingSnapshot,
++        bool certificateKnownAbsent, bool borrowAtInvalidation, out ReadOnlySpan<CellKey> registeredBefore)
++#else
+         in EntitySnapshot workingSnapshot,
+-        bool certificateKnownAbsent)
++        bool certificateKnownAbsent, bool borrowAtInvalidation, out ReadOnlyMemory<CellKey> registeredBefore)
++#endif
+     {
++        registeredBefore = default;
+         if (movement.TryGetPending(entity, out _))
+         {
++            if (borrowAtInvalidation)
++            {
++#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++                registeredBefore = backend.ReadRegisteredCells(entity);
++#else
++                registeredBefore = backend.BorrowRegisteredCells(entity);
++#endif
++            }
+             RemoveCertificate(entity);
+             return SampleResult(SafetySampleStatus.Conflict);
+         }
+@@ -916,7 +936,9 @@
+         }
+         if (!keepMotion)
+         {
+-            FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
++            FatRegionResult invalidated = borrowAtInvalidation
++                ? backend.InvalidateMotion(entity, nowTick, true, out registeredBefore)
++                : backend.InvalidateMotion(entity, nowTick);
+             if (IsBackendFailure(invalidated.Outcome))
+             {
+                 RejectedSampleCount++;

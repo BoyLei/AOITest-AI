@@ -1,0 +1,10 @@
+set -eu
+ulimit -c 0
+mkdir "$1"
+for v in U "$2";do cp pair/bin/Release/net10.0/Pair.dll "$v/";done
+for i in 0 1 2 3;do
+ versions=U$2
+ if [ "$i" = 1 ] || [ "$i" = 2 ];then versions=$2"U";fi
+ dotnet driver/bin/Release/net10.0/Driver.dll "$versions" "$3" >"$1/$i.csv" 2>"$1/$i.err" &
+ pid=$!;echo "$versions $pid";wait $pid;echo "$versions exit 0"
+done

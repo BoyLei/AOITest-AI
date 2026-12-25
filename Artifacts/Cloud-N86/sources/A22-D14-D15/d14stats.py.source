@@ -1,0 +1,17 @@
+from pathlib import Path as P
+import csv,statistics as st,math
+out=csv.writer(open('d14.csv','w'))
+out.writerow('mode count arm n mean median p95 max cpuMean cpu95 switched migrated faults bytes pauses top7switched top7gapMean r1mean r2mean r3mean r4mean r1p95 r2p95 r3p95 r4p95'.split())
+def p95(t):return sorted(t)[math.ceil(.95*len(t))-1]
+for mode in ['plain','diag','batch']:
+ d=P('batch15' if mode=='batch' else 'tail14')
+ if not (d/'exit').exists():continue
+ assert (d/'exit').read_text().strip()=='0'
+ for n in ([17625,4406] if mode=='batch' else [17625]):
+  for v in 'AB':
+   groups=[[{k:float(x) for k,x in r.items()} for r in csv.DictReader(open(d/f'logs/{mode}-12-{v}{i}.csv')) if int(r['round'])>=16 and int(r['n'])==n] for i in '1234']
+   assert all(len(g)==32 for g in groups)
+   a=sum(groups,[]);w=[r['ms'] for r in a];c=[r['cpu_ms'] for r in a];tail=sorted(a,key=lambda r:-r['ms'])[:7]
+   sw=lambda t:sum(r['nvcsw']+r['nivcsw']>0 for r in t)
+   val=[st.mean(w),st.median(w),p95(w),max(w),st.mean(c),p95(c),sw(a),sum(r['cpu0']!=r['cpu1'] for r in a),sum(r['minflt']+r['majflt'] for r in a),sum(r['bytes'] for r in a),sum(r['pause_ms']>0 for r in a),sw(tail),st.mean(r['ms']-r['cpu_ms'] for r in tail) if mode!='plain' else 0,*[f([r['ms'] for r in g]) for f in (st.mean,p95) for g in groups]]
+   out.writerow([mode,n,v,len(a),*[round(x,5) for x in val]])

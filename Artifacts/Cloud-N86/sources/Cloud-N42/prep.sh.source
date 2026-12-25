@@ -1,0 +1,8 @@
+set -eu
+python3 scope.py
+for arm in LA LB; do bash build.sh $arm;done
+cp B.cs src/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Run.dll "${refs[@]}" Run.cs
+for arm in A B LA LB D;do (cd $arm/frames;sha256sum *.dll)>logs/$arm.sha;done

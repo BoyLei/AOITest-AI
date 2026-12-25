@@ -1,0 +1,93 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using AOITest.Research.Deadlines;
+using WorldSpatial.V1.Deadline;
+
+/// <summary>用稳定排序独立核对真实时间轮、远堆和就绪堆的交付及回滚。</summary>
+internal static class Check
+{
+    private static void Require(bool ok, string step)
+    {
+        if (!ok)
+        {
+            throw new InvalidOperationException(step);
+        }
+    }
+
+    private static void Transaction(FishMMODeadlineScheduler scheduler, string name)
+    {
+        typeof(FishMMODeadlineScheduler).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(scheduler, null);
+    }
+
+    /// <summary>限量领取并逐项比较所有者、原票、时刻及未取完标志。</summary>
+    private static void Read(FishMMODeadlineScheduler scheduler, int[] order, long[] due,
+        DeadlineTicket[] tickets, int start, int limit)
+    {
+        var output = new DeadlineDue[limit + 1];
+        int n = scheduler.DrainDue(output, 1, limit, out bool more);
+        Require(n == Math.Min(limit, order.Length - start) && more == (start + n < order.Length), "batch");
+        for (int j = 0; j < n; j++)
+        {
+            int id = order[start + j];
+            DeadlineDue item = output[j + 1];
+            Require(item.Owner == new DeadlineOwner(id, 1) && item.DueTick == due[id] &&
+                item.Ticket == tickets[id] && !scheduler.TryCancel(item.Ticket), "delivery");
+            Console.WriteLine($"{id},{item.DueTick},{more}");
+        }
+    }
+
+    private static void Run(long offset, bool same)
+    {
+        const int Count = 65;
+        using var scheduler = new FishMMODeadlineScheduler(Count, 0, 16);
+        var tickets = new DeadlineTicket[Count];
+        var due = new long[Count];
+        int[] ids = Enumerable.Range(0, Count).ToArray();
+        foreach (int id in ids)
+        {
+            due[id] = offset + (same ? 9 : 1 + (id * 37 % 13));
+            Require(scheduler.TrySchedule(new DeadlineOwner(id, 1), due[id], out tickets[id]), "schedule");
+        }
+        long end = offset + 20;
+        int[] original = ids.OrderBy(i => due[i]).ToArray();
+        Transaction(scheduler, "BeginTransaction");
+        scheduler.AdvanceTo(end);
+        Read(scheduler, original, due, tickets, 0, 17);
+        Transaction(scheduler, "RollbackTransaction");
+        Require(scheduler.NowTick == 0, "clock");
+
+        Transaction(scheduler, "BeginTransaction");
+        Require(scheduler.TryCancel(tickets[5]) && !scheduler.TryCancel(tickets[5]), "cancel");
+        due[0] = offset + 9;
+        DeadlineTicket old = tickets[0];
+        Require(scheduler.TryReschedule(old, due[0], out tickets[0]) && !scheduler.TryCancel(old), "rearm");
+        scheduler.AdvanceTo(end);
+        Transaction(scheduler, "CompleteTransaction");
+        int[] expected = ids.Where(i => i != 5 && i != 0).Append(0).OrderBy(i => due[i]).ToArray();
+        Read(scheduler, expected, due, tickets, 0, 3);
+        Transaction(scheduler, "BeginTransaction");
+        Require(scheduler.TryCancel(tickets[expected[3]]), "ready cancel");
+        Require(scheduler.TryReschedule(tickets[expected[8]], end + 1, out DeadlineTicket temp), "ready rearm");
+        int[] changed = expected.Skip(4).Where(i => i != expected[8]).ToArray();
+        Read(scheduler, changed, due, tickets, 0, 9);
+        Transaction(scheduler, "RollbackTransaction");
+        Require(scheduler.NowTick == end && !scheduler.TryCancel(temp), "ready rollback");
+        for (int start = 3; start < expected.Length; start += 7)
+        {
+            Read(scheduler, expected, due, tickets, start, 7);
+        }
+        Read(scheduler, expected, due, tickets, expected.Length, 1);
+        Console.WriteLine($"PASS offset={offset} same={same} delivered=90");
+    }
+
+    private static void Main()
+    {
+        foreach (long offset in new long[] { 0, (long)int.MaxValue + 1, long.MaxValue - 21 })
+        {
+            Run(offset, true);
+            Run(offset, false);
+        }
+    }
+}

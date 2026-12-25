@@ -1,0 +1,6 @@
+set -eu
+ulimit -c 0
+dotnet build tests -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/tests.build
+for v in U B MU MB;do cp tests/bin/Release/net10.0/Test* $v/;dotnet $v/Test.dll >logs/test.$v 2>logs/test.$v.err;done
+cmp logs/test.U logs/test.B
+cmp logs/test.MU logs/test.MB

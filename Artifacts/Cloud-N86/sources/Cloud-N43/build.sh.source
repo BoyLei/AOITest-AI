@@ -1,0 +1,12 @@
+set -eu
+p=src/Experiments/AOI/WorldSpatialV1/Prediction/Boundaries
+cp ../n40/$p/BoundaryPredictor.cs $p/
+sed -i '99,956s/BoundaryRequest request/in BoundaryRequest request/' $p/BoundaryPredictor.cs
+diff -u ../n40/$p/BoundaryPredictor.cs $p/BoundaryPredictor.cs >change.diff||true
+dotnet build "$p" -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >logs/build
+cp $p/bin/Release/net10.0/WorldSpatial.A09.dll B/frames/
+sed -e '1iusing System;using System.Collections.Generic;' -e 's/static void Run(/public static IEnumerable<int> Run(/' -e '/Check(w.ProcessedDueCount==/i\            yield return round;' diag/frames/Program.cs >Pair.cs
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll A/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+for t in Pair Run;do dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -target:$([ "$t" = Pair ]&& echo library || echo exe) -optimize+ -out:$t.dll "${refs[@]}" $t.cs;done
+for arm in A B;do cp Pair.dll $arm/frames/;sha256sum $arm/frames/WorldSpatial*.dll >logs/$arm.sha;done

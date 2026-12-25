@@ -1,0 +1,6 @@
+set -eu
+s=src/Experiments/AOI/WorldSpatialV1/Prediction/Safety
+dotnet build "$s" -m:1 -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >logs/B.build
+cp "$s"/bin/Release/net10.0/WorldSpatial.A10.dll B/frames/
+python3 preload.py B
+bash jit.sh B

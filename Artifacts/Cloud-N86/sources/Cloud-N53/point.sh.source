@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+refs=()
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll U/frames/WorldSpatial*.dll;do refs+=("-r:$r");done
+dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -out:Point.dll "${refs[@]}" Point.cs
+for a in U B;do cp Point.dll $a/frames/;done
+for id in U1 B1 B2 U2;do a=${id:0:1}
+DOTNET_STARTUP_HOOKS="$PWD/Hook.dll" dotnet exec --runtimeconfig U/frames/Frames.runtimeconfig.json $a/frames/Point.dll all >logs/$id.point 2>logs/$id.point.paths
+done

@@ -1,0 +1,19 @@
+from pathlib import Path
+def meter(path,count,ranges,sampled):
+ p=Path('src/Experiments/AOI/WorldSpatialV1')/path
+ with p.open('w') as out:
+  print('using Clock38=System.Diagnostics.Stopwatch;',file=out)
+  for i,line in enumerate((Path('../n37')/p).read_text().splitlines(),1):
+   if sampled and i==sampled[0]: print('bool sample38=(N38Meter.seq++ & 31)==0; if(sample38) N38Meter.Ticks[%d]++;'%sampled[1],file=out)
+   for j in reversed(range(len(ranges))):
+    a,b,t=ranges[j]
+    if j==6 and i==a: print('if(sample38){long t=Clock38.GetTimestamp();N38Meter.Ticks[6]+=Clock38.GetTimestamp()-t;}',file=out)
+    elif i==a: print(f'long start{j}='+('sample38?Clock38.GetTimestamp():0;' if t else 'Clock38.GetTimestamp();'),file=out)
+   print(line,file=out)
+   for j in reversed(range(len(ranges))):
+    a,b,t=ranges[j]
+    if i==b and j!=6: print(('if(sample38)' if t else '')+f'N38Meter.Ticks[{j}]+=Clock38.GetTimestamp()-start{j};',file=out)
+  print('internal static class N38Meter { public static long[] Ticks=new long[%d]; public static int seq=0;}'%count,file=out)
+meter('Deadline/Providers/FishMMODeadlineScheduler.cs',8,[(791,791,0),(792,807,0),(810,816,0),(723,723,1),(724,726,1),(727,727,1),(723,723,1)],(723,7))
+meter('Deadline/EntityDue/EntityDueBook.cs',7,[(852,852,0),(853,859,0),(867,867,0),(879,893,0),(1129,1144,1),(1146,1147,1)],(1129,6))
+meter('Integration/PublicFacade/PublicFacadeBatch.cs',2,[(863,866,0),(867,873,0)],None)

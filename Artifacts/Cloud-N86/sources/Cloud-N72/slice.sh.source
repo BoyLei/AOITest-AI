@@ -1,0 +1,11 @@
+source config
+mkdir -p L;cp U/*.{dll,json} L/
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+sed '661i\        Slice72(nowTick);' $w/Integration/PublicFacade/PublicAoiWorld.cs > SliceWorld.cs
+sed -e "s|^Facade.cs|$w/Integration/PublicFacade/PublicFacadeBatch.cs|" -e 's|^.*/PublicAoiWorld.cs|SliceWorld.cs|' -e '/Meter.cs/d' ../n71/24.rsp >L.rsp
+csc L 24 -target:library -out:L/WorldSpatial.A24.dll @L.rsp Slice.cs Clock.cs
+sed 's/f<=80/f<=2/' JRun.cs >Short.cs
+csc L none -out:L/Short.dll Short.cs Clock.cs
+for k in L1 L2;do
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll DOTNET_JitDisasm="ScanA ScanB" DOTNET_JitStdOutFile=$PWD/$k.txt dotnet exec --runtimeconfig L/Cross.runtimeconfig.json L/Short.dll >raw/$k.csv 2>logs/$k
+done

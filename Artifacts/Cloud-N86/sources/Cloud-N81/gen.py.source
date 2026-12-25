@@ -1,0 +1,14 @@
+from pathlib import Path as P
+w=P('../n56/4c443b67/Experiments/AOI/WorldSpatialV1')
+def gen(i,path,marks):
+ p=w/path; a=p.read_text().splitlines()
+ for k,v in sorted(marks.items(),reverse=True):
+  a.insert(k-1,('M81.n[%d]++;'%v) if type(v)==int else v)
+ dest='Facade.cs' if i=='24' else p.name
+ P(dest).write_text('\n'.join(a))
+ if i=='24':s=P('../n77/24.rsp').read_text()
+ else:s='\n'.join([dest if t==p else str(t) for t in p.parent.glob('*.cs')]+[str(p.parent/('obj/Release/net10.0/WorldSpatial.A'+i+'.AssemblyInfo.cs'))]+(['Meter.cs','Clock.cs'] if i=='13' else []))
+ P(i+'.rsp').write_text(s)
+gen('13','Observers/Subscriptions/ObserverSubscriptionRegistry.cs',{573:'M81.Cell();',579:2,584:'M81.Hit();M81.n[4]++;',591:5,1066:'M81.n[visible?6:7]++;',856:'M81.B(5);',857:'M81.E(5);M81.n[8]+=diff.Count;',869:9,1174:'M81.B(6);M81.n[10]+=before.Count;',1202:'M81.n[11]+=changes.Count;M81.E(6);',1224:'if(BatchCommitted==null)M81.n[12]+=changes.Length;',1307:'M81.n[13]+=readBuffer.Count;'})
+gen('14','Observers/Changes/ObserverChangeDispatcher.cs',{454:'M81.B(7);',458:'M81.E(7);M81.n[14]+=net.Count;',585:'M81.B(8);',598:'M81.E(8);',637:'M81.B(9);',638:'M81.E(9);',641:'M81.B(10);',642:'M81.E(10);M81.n[15]+=delta.Length;',645:'M81.B(11);',646:'M81.E(11);M81.n[16]+=mergedChanges.Length;',715:'M81.B(12);',722:'M81.E(12);',854:17,858:18,864:19,875:19,928:'M81.n[20]++;M81.n[21]+=readBuffer.Count;',1050:'M81.n[22]++;M81.n[23]+=existing.Count;',1056:24,1312:25,1329:26,1331:27,1343:'M81.n[28]+=changes.Length;',818:29,799:30,810:30})
+gen('24','Integration/PublicFacade/PublicFacadeBatch.cs',{327:'M81.Start(netChanges.Length,subscriptions.ObserverCount);',331:'M81.End(nowTick);',1113:'M81.B(1);',1117:'M81.E(1);M81.B(2);',1134:'M81.E(2);M81.B(3);',1137:'M81.E(3);M81.B(4);',1138:'M81.E(4);'})

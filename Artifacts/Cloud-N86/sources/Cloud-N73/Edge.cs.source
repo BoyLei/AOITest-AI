@@ -1,0 +1,35 @@
+using System;
+using System.Reflection;
+using System.Linq;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+class Edge{
+ static WorldSession w=new(17,3);
+ static EntityHandle H(int i,int g=1)=>new(w,i,g);
+ static EntityDueBook New(bool thin=true)=> (EntityDueBook)Activator.CreateInstance(typeof(EntityDueBook),BindingFlags.NonPublic|BindingFlags.Instance,null,new object[]{w,DeadlineProviderKind.FishMMO,16,0L,256,thin},null);
+ static object Call(EntityDueBook b,string n,params object[] args)=>typeof(EntityDueBook).GetMethod(n,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(b,args);
+ static bool Eat(EntityDueBook b,EntityDue x)=>(bool)Call(b,"TryConsumePendingDue",x);
+ static void Ok(bool v,string n){if(!v)throw new Exception(n);Console.WriteLine("pass "+n);}
+ static EntityDue poison=new(H(13),91,75,0);
+ static EntityDue[] Buf(int n)=>Enumerable.Repeat(poison,n).ToArray();
+ static bool Get(EntityDueBook b,EntityDue[] a,int n,bool expect=true){
+ object[] args={a,0};bool x=(bool)Call(b,"TryCollectPublicBatchIntoScratch",args);return x==expect&&(int)args[1]==n&&a.Skip(n).All(z=>z==poison);}
+ static int Main(){try{Run();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}} static void Run(){
+ using var b=New();using var c=New();var a=Buf(6);Ok(Get(b,a,0),"empty");
+ foreach(var t in new[]{(0,6),(1,2),(2,3),(3,2),(4,6),(5,1)})b.Arm(H(t.Item1),1,t.Item2);
+ b.AdvanceTo(7);b.Cancel(H(2));b.Arm(H(2,2),2,12);b.Arm(H(4),2,15);
+ Ok(Get(b,Buf(4),0,false),"fired6 valid4 fallback untouched");
+ Ok(Get(b,a,4)&&a.Take(4).Select(z=>z.Entity.Slot).SequenceEqual(new[]{5,1,3,0}),"mixed, ties, stale, rebirth, poison");
+ var copy=a.ToArray();c.Arm(H(1),1,4);c.AdvanceTo(4);var o=Buf(1);
+ Ok(Get(c,o,1)&&Eat(c,o[0])&&!Eat(c,o[0]),"other book full one");
+ for(int i=0;i<4;i++){Ok(Eat(b,a[i])&&!Eat(b,a[i]),"single consume "+i);b.Arm(a[i].Entity,3,i==0?7:14);}
+ Ok(copy.SequenceEqual(a)&&Get(b,Buf(5),0,false),"new immediate no overwrite");var tmp=Buf(8);
+ Ok(b.DrainDue(tmp).Written==1&&tmp[0].Entity==H(5)&&b.DrainDue(tmp).Written==0,"next drain only once");
+ b.AdvanceTo(15);var full=Buf(5);Ok(Get(b,full,5)&&full[0].Entity==H(2,2)&&full[4].Entity==H(4),"full future");
+ using var j=New();for(int i=0;i<3;i++)j.Arm(H(i),1,3);j.AdvanceTo(3);
+ var list=new List<EntityDue>();Ok(Get(j,Buf(2),0,false)&&(bool)Call(j,"TryCollectPublicBatch",list)&&list.Count==3,"original List fallback");
+ j.Arm(H(6),2,3);j.Arm(H(7),2,3);var s=Buf(1);Ok(j.DrainDue(s).Required==2&&s[0]==poison&&Get(j,Buf(4),0,false)&&j.DrainDue(tmp).Written==2,"ready retained");
+ using var k=New(false);k.Arm(H(1),1,6);Call(k,"BeginTransaction");k.AdvanceTo(6);Ok(Get(k,Buf(2),0,false)&&k.DrainDue(tmp).Written==1,"legacy");var first=tmp[0];Call(k,"RollbackTransaction");k.AdvanceTo(6);Ok(k.DrainDue(tmp).Written==1&&tmp[0]==first,"rollback retry same ticket");
+ }}

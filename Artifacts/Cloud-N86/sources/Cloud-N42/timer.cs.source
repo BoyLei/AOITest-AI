@@ -1,0 +1,16 @@
+internal static class Meter42
+{
+    static long[,] data=new long[256,21];
+    static int frame=-1;
+    static Meter42(){AppDomain.CurrentDomain.ProcessExit+=(_,__)=>Dump();}
+    public static long Stamp()=>System.Diagnostics.Stopwatch.GetTimestamp();
+    public static void Open(int n){frame++;data[frame,0]=n;}
+    public static void Set(int k,long x)=>data[frame,k]=x;
+    public static void Add(int k,long x=1)=>data[frame,k]+=x;
+    public static bool Sample(int i)=>(i+frame*19)%64==0;
+    static void Dump(){
+        using var w=new System.IO.StreamWriter(Environment.GetEnvironmentVariable("TIMES42"));
+        w.WriteLine("due,whole,loop,last,compare,eligible,explicit,rechecked,unproven,touched,samples,blank,consume,handle,snapshot,before,record,apply,invalidate,issue,finish");
+        for(int i=0;i<=frame;i++){for(int k=0;k<21;k++){if(k>0)w.Write(",");w.Write(data[i,k]);}w.WriteLine();}
+    }
+}

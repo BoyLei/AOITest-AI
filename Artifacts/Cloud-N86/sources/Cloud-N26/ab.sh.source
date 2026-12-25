@@ -1,0 +1,12 @@
+set -eu
+ulimit -c 0
+export LD_LIBRARY_PATH="$PWD"
+test "$(cat logs/build.exit)" = 0
+mkdir raw
+for mode in same cross mix;do
+ for arm in UB BU;do
+ LOAD=$mode dotnet driver/bin/Release/net10.0/Driver.dll $arm 36 >raw/$mode-$arm.csv 2>raw/$mode-$arm.err &
+ pid=$!;echo "$mode $arm $pid";wait $pid;echo "$mode $arm exit 0"
+ done
+done
+python3 stat.py

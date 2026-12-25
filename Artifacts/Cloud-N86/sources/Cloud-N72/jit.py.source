@@ -1,0 +1,6 @@
+from pathlib import Path as P
+s=P('Run.cs').read_text().replace('long c0=Clock.Now();','long c0=Clock.Now();long j0=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;').replace('long t1=Stopwatch','long j1=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;long t1=Stopwatch').replace('long c2=Clock.Now()', 'long j2=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;long c2=Clock.Now()').replace('pause,g0,g1,g2','pause,g0,g1,g2,ji,jt').replace('{g2}");','{g2},{j1-j0},{j2-j1}");')
+P('JRun.cs').write_text(s)
+s=P('Meter.cs').read_text().replace('data[n++]=tick;', 'data[n/5+24000]=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;data[n++]=tick;').replace('4096*5','30000').replace('{data[i+4]}','{data[i+4]},{data[i/5+24000]}')
+P('JMeter.cs').write_text(s)
+P('J.rsp').write_text(P('24.rsp').read_text().replace('Meter.cs','JMeter.cs'))

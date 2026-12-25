@@ -1,0 +1,104 @@
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.Reflection;
+var owner=new WorldSession(50,6);
+var fish=DeadlineProviderKind.FishMMO;
+ShapeConfig box=new(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position pos=new(4,0,4);
+MotionPlan plan(long t,long rev=1)=>new(new Position(1,0,0),t+1000,rev,MotionTrust.GuaranteedLinear);
+int count=0;
+void check(bool ok,string msg){count++; if(!ok)throw new Exception(msg);}
+void test(string name,Action body){try{body();Console.WriteLine($"PASS {name}");}catch(Exception e){Console.WriteLine($"FAIL {name} {e}");Environment.ExitCode=1;}}
+foreach(long t in new long[]{0,uint.MaxValue-40L,2L*uint.MaxValue+5})
+test("public simultaneous "+t,()=>{
+using var w=new PublicAoiWorld(owner,fish,new(){Capacity=1,StartTick=t,FishSpokes=8});
+var h=Enumerable.Range(1,99).Select(x=>w.Create(x,pos,box)).ToArray();
+foreach(var e in h)check(w.SetMotion(e,plan(t))==WriteStatus.Queued,"motion");
+w.Tick(t);
+check(w.TryGetAppointment(h[0],out var a)&&a.DueTick==t+200,"arm "+a);
+long d=a.DueTick;
+w.Tick(d-1);check(w.ProcessedDueCount==0,"early");
+check(w.SetMotion(h[0],plan(d,2))==WriteStatus.Queued,"rearm");
+check(w.Remove(h[1])==WriteStatus.Queued,"remove");
+check(w.InvalidateMotion(h[2])==WriteStatus.Queued,"invalidate");
+check(w.SetPosition(h[3],new Position(100,0,4))==WriteStatus.Queued,"pos");
+w.Tick(d);
+Console.WriteLine($"d={d} consumed={w.ProcessedDueCount} rejected={w.RejectedDue} rearm={w.TryGetAppointment(h[0],out var b)} {b.DueTick} pos={w.TryGetPublishedEntity(h[3],out var state)} {state?.X}");
+check(w.ProcessedDueCount==95&&w.RejectedDue==0&&w.AppointmentFailures==0,"count");
+check(b.MotionRevision==2&&b.DueTick>d&&state.X==100,"input wins");
+check(!w.TryGetAppointment(h[1],out _)&&!w.TryGetAppointment(h[2],out _),"cancel");
+var next=w.Create(995,pos,box);
+check(next.Slot==h[1].Slot&&next.Generation>h[1].Generation,"generation");
+check(w.SetMotion(h[1],plan(d,3))!=WriteStatus.Queued,"stale");
+check(w.SetMotion(next,plan(d))==WriteStatus.Queued,"next");
+w.Tick(d+1);
+check(w.TryGetAppointment(next,out var c)&&c.Entity==next&&c.DueTick==d+201,"next arm");
+check(h.Append(next).Count(x=>w.TryGetAppointment(x,out var q)&&q.DueTick<=d+201)==97,"97 valid next tickets incl. 95 renewals");
+w.Tick(d+201);check(w.ProcessedDueCount==192,"second count "+w.ProcessedDueCount);
+w.Tick(d+201);w.Tick(d+200);check(w.ProcessedDueCount==192&&w.NowTick==d+201,"replay");
+});
+foreach(long jump in new long[]{int.MaxValue,2147483648L,3L*uint.MaxValue+31})
+test("jump "+jump,()=>{
+long t=uint.MaxValue-8L;
+using var w=new PublicAoiWorld(owner,fish,new(){Capacity=1,StartTick=t});
+var e=w.Create(1,pos,box);w.SetMotion(e,plan(t));w.Tick(t);
+w.Tick(t+jump);check(w.ProcessedDueCount==1&&w.NowTick==t+jump,"jump");
+w.SetMotion(e,plan(t+jump+1,2));w.Tick(t+jump+1);
+w.Tick(t+jump+201);check(w.ProcessedDueCount==2,"after reset");
+});
+test("standalone host",()=>{
+using var host=new DeadlineAoiHost(owner,fish,new(){Capacity=1});
+var e=host.Add(7,pos,box);host.SetMotion(e,plan(0));
+check(host.TryGetAppointment(e,out var a),"appointment");
+check(host.Tick(a.DueTick-1).ProcessedDue==0&&host.Tick(a.DueTick).ProcessedDue==1,"due");
+host.SetMotion(e,plan(a.DueTick,2));host.Remove(e);check(host.Tick(500).ProcessedDue==0,"cancel");
+});
+foreach(bool thin in new[]{false,true}){
+if(thin&&args[0]=="Base")continue;
+test("buffer wheel="+thin,()=>{
+using var book=thin?(EntityDueBook)Activator.CreateInstance(typeof(EntityDueBook),BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{owner,fish,1,0L,8,true},null):new EntityDueBook(owner,fish,1);
+for(int i=0;i<77;i++)book.Arm(new EntityHandle(owner,i,1),1,20-i%4);
+book.AdvanceTo(22);
+var buf=new EntityDue[77];var r=book.DrainDue(buf.AsSpan(0,76));
+check(r.Required==77&&r.Written==0&&r.Remaining==77&&buf.All(x=>x==default),"short");
+book.Cancel(new EntityHandle(owner,0,1));
+r=book.DrainDue(buf);check(r.Written==76&&buf.Take(76).All(x=>x.Entity.Slot!=0),"retry "+r);
+check(buf.Take(76).SequenceEqual(buf.Take(76).OrderBy(x=>x.DueTick).ThenBy(x=>x.AppointmentRevision)),"order");
+check(book.DrainDue(buf).Written==0,"double");
+});
+}
+foreach(bool on in new[]{true,false})
+foreach(long limit in new[]{2147483647L,2147483648L})
+test($"horizon {limit} on={on}",()=>{
+var opt=new DeadlineHostOptions{PredictionEnabled=on,PredictionLimitTicks=limit,VisibleTicks=limit,PreloadTicks=limit,ExternalTicks=limit};
+using var h=new DeadlineAoiHost(owner,fish,opt);
+bool reject=false;
+try{using var w=new PublicAoiWorld(owner,fish,opt);var e=w.Create(1,pos,box);w.SetMotion(e,plan(0));w.Tick(0);check(w.TryGetPublishedEntity(e,out _),"publish");}catch(ArgumentOutOfRangeException ex){Console.WriteLine(ex.Message);reject=true;}
+check(reject==(args[0]=="Thin"&&limit>int.MaxValue),"unexpected compatibility");
+});
+Console.WriteLine("assertions "+count);
+foreach(bool on in new[]{false,true})
+foreach(int i in Enumerable.Range(0,4))
+test($"single low {i} on={on}",()=>{
+long L(int j)=>i==j?120:2147483648;
+var opt=new DeadlineHostOptions{PredictionEnabled=on,PredictionLimitTicks=L(0),VisibleTicks=L(1),PreloadTicks=L(2),ExternalTicks=L(3)};
+using var w=new PublicAoiWorld(owner,fish,opt);var e=w.Create(1,pos,box);w.SetMotion(e,plan(0));w.Tick(0);
+check(w.TryGetPublishedEntity(e,out _),"publish");
+check(w.TryGetAppointment(e,out var a)==on&&(!on||a.DueTick==120),"appointment "+a);
+w.Tick(120);check(w.ProcessedDueCount==(on?1:0),"due");
+});
+test("same slot replace after firing",()=>{
+bool thin=args[0]=="Thin";
+using var book=thin?(EntityDueBook)Activator.CreateInstance(typeof(EntityDueBook),BindingFlags.Instance|BindingFlags.NonPublic,null,new object[]{owner,fish,1,0L,8,true},null):new EntityDueBook(owner,fish,1);
+var old=new EntityHandle(owner,5,23);var live=new EntityHandle(owner,5,24);
+book.Arm(old,1,40);book.AdvanceTo(40);
+if(!thin) {var expired=new EntityDue[1];check(book.DrainDue(expired).Written==1,"old drain");}
+book.Cancel(old);book.Arm(live,1,44);book.Cancel(old);
+var buf=new EntityDue[2];check(book.DrainDue(buf).Written==0,"stale");
+book.AdvanceTo(44);check(book.DrainDue(buf).Written==1&&buf[0].Entity==live,"replacement");
+});
+Console.WriteLine("total assertions "+count+" exit "+Environment.ExitCode);

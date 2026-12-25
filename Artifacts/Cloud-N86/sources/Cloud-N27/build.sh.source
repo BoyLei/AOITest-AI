@@ -1,0 +1,15 @@
+set -eu
+w=Experiments/AOI/WorldSpatialV1
+for v in B MB;do
+ extra=''
+ if [ "$v" = B ];then cp -rT U B;else extra=-p:DefineConstants=C2_ATOMIC_TEST;cp -rT ../n26/MU MU;cp -rT MU MB;fi
+ dotnet build src/$w/Integration/PublicFacade -c Release -p:Optimize=true $extra -m:3 --configfile src/$w/Benchmarks/Cloud/NuGet.Config >logs/$v.build
+ cp src/$w/Integration/PublicFacade/bin/Release/net10.0/WorldSpatial.A{07,24}.dll $v/
+done
+for v in U B;do (cd $v;sha256sum *.dll)>logs/$v.sha;done
+bash jit.sh B
+for p in Membership/LayerRouter/SelfTest tests/Independent/A07;do
+ name=${p##*/}
+ dotnet build src/$w/$p -c Release -m:2 --configfile src/$w/Benchmarks/Cloud/NuGet.Config >logs/$name.build
+ cp -rT src/$w/$p/bin/Release/net10.0 "$name"
+done

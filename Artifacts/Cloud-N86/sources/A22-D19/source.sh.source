@@ -1,0 +1,22 @@
+set -eu
+base=f4c8e1edc01bb18d9d3f3ee09135e7d64460a413
+delta=a6a15ded7d6f031372d3b83b606ed126e9a820fd
+leaf=Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/EntityDueBook.cs
+git init -q repo
+git -C repo fetch --no-tags --depth=1 ../..//d18/local.git "$base"
+git -C repo switch -c perf/cloud-d12-pair-f4c8e1ed FETCH_HEAD
+git -C repo fetch --no-tags --depth=2 ../../duerank/d12 "$delta"
+git -C repo rev-parse HEAD HEAD^{tree} "$delta" "$delta^"
+test "$(git -C repo rev-parse HEAD)" = "$base"
+test "$(git -C repo rev-parse $delta^:$leaf)" = "$(git -C repo rev-parse HEAD:$leaf)"
+git -C repo diff --exit-code "$delta^" HEAD -- Experiments/AOI/WorldSpatialV1/Deadline
+git -C repo diff "$delta^" "$delta" >D12.patch
+git -C repo apply --check ../D12.patch
+git -C repo archive HEAD |tar -xf - -C A
+git -C repo cherry-pick -n "$delta"
+git -C repo diff --cached --check
+git -C repo diff --cached >applied.patch
+cmp D12.patch applied.patch
+git -C repo write-tree
+git -C repo status --short
+grep -n 'pendingDue\[\|pendingDue\.\|pendingDueJournal\|transactionStartedWithPending' repo/$leaf

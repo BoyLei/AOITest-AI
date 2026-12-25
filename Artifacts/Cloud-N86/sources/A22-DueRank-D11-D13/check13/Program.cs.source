@@ -1,0 +1,301 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+
+namespace Independent.Due
+{
+    /// <summary>只用真实到期簿与已有内部契约，检查新旧待决票在事务中的裁决及回滚。</summary>
+    internal static class Program
+    {
+        private delegate DueCollectResult Drain(EntityDueBook book, Span<EntityDue> output);
+        private static readonly Drain drain = Bind<Drain>("DrainDueForDecision");
+        private static readonly Action<EntityDueBook> begin = Bind<Action<EntityDueBook>>("BeginTransaction");
+        private static readonly Action<EntityDueBook> rollback = Bind<Action<EntityDueBook>>("RollbackTransaction");
+        private static readonly Action<EntityDueBook> complete = Bind<Action<EntityDueBook>>("CompleteTransaction");
+        private static readonly Func<EntityDueBook, EntityDue, bool> take = Bind<Func<EntityDueBook, EntityDue, bool>>("TryConsumePendingDue");
+        private static readonly Func<EntityDueBook, EntityAppointment, bool> current = Bind<Func<EntityDueBook, EntityAppointment, bool>>("HasCurrentProviderTicket");
+        private static readonly WorldSession world = new WorldSession(441, 27);
+        private static int checks;
+
+        private static T Bind<T>(string method) where T : Delegate
+        {
+            return typeof(EntityDueBook).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.CreateDelegate<T>();
+        }
+
+        private static void Check(bool ok, string label)
+        {
+            if (!ok)
+            {
+                Console.Error.WriteLine("FAIL " + label);
+                throw new InvalidOperationException(label);
+            }
+            checks++;
+        }
+
+        private static EntityHandle Handle(int slot, long generation = 1) => new EntityHandle(world, slot, generation);
+
+        private static EntityAppointment Arm(EntityDueBook book, EntityHandle entity, long motion, long tick)
+        {
+            DueUpdateResult result = book.Arm(entity, motion, tick);
+            Check(result.Status == DueUpdateStatus.Scheduled && result.Appointment.Entity == entity &&
+                result.Appointment.DueTick == tick && result.Appointment.MotionRevision == motion, "arm");
+            return result.Appointment;
+        }
+
+        private static EntityDue Token(EntityAppointment ticket) =>
+            new EntityDue(ticket.Entity, ticket.MotionRevision, ticket.AppointmentRevision, ticket.DueTick);
+
+        private static EntityDue[] Read(EntityDueBook book, int count)
+        {
+            var buffer = new EntityDue[count + 1];
+            DueCollectResult result = drain(book, buffer);
+            Check(result.Status == DueCollectStatus.Complete && result.Required == count && result.Written == count &&
+                result.Remaining == 0 && result.NowTick == book.NowTick && buffer[count] == default, "read");
+            return buffer[..count];
+        }
+
+        private static void Short(EntityDueBook book)
+        {
+            var sentinel = new EntityDue(Handle(99), 88, 77, 66);
+            EntityDue[] buffer = { sentinel };
+            DueCollectResult result = drain(book, buffer);
+            Check(result.Status == DueCollectStatus.InsufficientCapacity && result.Required == 2 &&
+                result.Remaining == 2 && result.Written == 0 && buffer[0] == sentinel, "short");
+        }
+
+        /// <summary>短缓冲保留两张真实物理票，验证失败后的时钟、票据、投递顺序与单次消费。</summary>
+        private static void PhysicalRetry()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 4);
+            EntityAppointment first = Arm(book, Handle(0), 1, 20);
+            EntityAppointment second = Arm(book, Handle(1), 1, 20);
+            begin(book);
+            book.AdvanceTo(20);
+            Short(book);
+            Short(book);
+            EntityDue[] items = Read(book, 2);
+            Check(items.Contains(Token(first)) && items.Contains(Token(second)), "physical tokens");
+            Check(take(book, items[0]) && !take(book, items[0]), "first consume");
+            Check(book.Cancel(items[1].Entity).Status == DueUpdateStatus.NotFound && !take(book, items[1]), "cancel pending");
+            rollback(book);
+            Check(book.NowTick == 0 && book.AppointmentCount == 2 && book.RejectedDue == 0, "rollback state");
+            foreach (EntityAppointment ticket in new[] { first, second })
+            {
+                Check(book.TryGetAppointment(ticket.Entity, out EntityAppointment restored) && restored == ticket &&
+                    current(book, ticket) && !take(book, Token(ticket)), "physical restore");
+            }
+            begin(book);
+            book.AdvanceTo(20);
+            Check(Read(book, 2).SequenceEqual(items), "retry order");
+            foreach (EntityDue item in items)
+            {
+                Check(take(book, item) && !take(book, item), "retry consume");
+            }
+            complete(book);
+            Read(book, 0);
+            Console.WriteLine($"physical retry order={items[0].Entity.Slot},{items[1].Entity.Slot} tick={book.NowTick}");
+        }
+
+        /// <summary>旧票已转交，待领列表为空；撤销、换代和新票消费后仍须可恢复旧票。</summary>
+        private static void HeldAcrossTransactions()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 4);
+            EntityHandle old = Handle(2);
+            EntityHandle next = Handle(2, 2);
+            begin(book);
+            EntityDue held = Token(Arm(book, old, 8, 0));
+            Check(Read(book, 1)[0] == held, "old pending");
+            complete(book);
+            begin(book);
+            Read(book, 0);
+            Check(!take(book, held with { MotionRevision = 9 }) && !take(book, held with { AppointmentRevision = 23 }) &&
+                !take(book, held with { Entity = next }) && !take(book, held with { Entity = old with { Owner = new WorldSession(441, 28) } }), "wrong token");
+            Check(take(book, held) && !take(book, held), "consume held");
+            rollback(book);
+            begin(book);
+            Check(book.Arm(old, 7, 4).Status == DueUpdateStatus.StaleMotion, "old pending guards motion");
+            Check(book.Cancel(old).Status == DueUpdateStatus.NotFound && !take(book, held), "invalidate old");
+            rollback(book);
+            begin(book);
+            EntityDue replacement = Token(Arm(book, next, 1, 0));
+            Check(!take(book, held) && book.Cancel(old).Status == DueUpdateStatus.StaleGeneration, "new generation");
+            Check(Read(book, 1)[0] == replacement && take(book, replacement), "consume new");
+            rollback(book);
+            begin(book);
+            Check(!take(book, replacement) && take(book, held) && !take(book, held), "restore old token");
+            complete(book);
+            begin(book);
+            Check(!take(book, held), "committed stale");
+            EntityDue retried = Token(Arm(book, next, 1, 0));
+            Check(retried == replacement && Read(book, 1)[0] == retried && take(book, retried), "retry generation");
+            complete(book);
+            Console.WriteLine($"old pending restored, replacement revision={retried.AppointmentRevision}");
+        }
+
+        /// <summary>复核带短缓冲进入事务的前缀压缩，回滚须恢复待领顺序及被撤票。</summary>
+        private static void ReadyPrefix()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 4);
+            EntityDue first = Token(Arm(book, Handle(0), 2, 0));
+            EntityDue second = Token(Arm(book, Handle(1), 2, 0));
+            Short(book);
+            begin(book);
+            Check(book.Park(first.Entity).Status == DueUpdateStatus.Parked && !take(book, first), "park");
+            Check(Read(book, 1)[0] == second && take(book, second), "compacted survivor");
+            rollback(book);
+            begin(book);
+            Short(book);
+            Check(Read(book, 2).SequenceEqual(new[] { first, second }), "ready prefix restored");
+            Check(take(book, first) && take(book, second), "restored prefix consumed");
+            complete(book);
+            Console.WriteLine("old ready prefix restored");
+        }
+
+        /// <summary>空起点同槽反复登记，含新票留待裁决时的回滚与重试。</summary>
+        private static void Rewrite()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 4);
+            EntityHandle entity = Handle(0);
+            EntityDue last = default;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                begin(book);
+                Check(!take(book, last), "no leaked token");
+                EntityDue first = Token(Arm(book, entity, 1, 0));
+                Check(Read(book, 1)[0] == first, "first round");
+                EntityDue next = Token(Arm(book, entity, 2, 0));
+                Check(!take(book, first) && Read(book, 1)[0] == next, "second round");
+                if (attempt == 0)
+                {
+                    last = next;
+                    rollback(book);
+                }
+                else
+                {
+                    Check(next == last && take(book, next) && !take(book, next), "repeat on same tick");
+                    complete(book);
+                }
+            }
+            Console.WriteLine("same slot replacement retry");
+        }
+
+        /// <summary>事务内精确容量领取立即票和跨两次物理投递的同刻预约，回滚后按相同顺序重试。</summary>
+        private static void MixedExact()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 40);
+            var expected = new EntityDue[34];
+            for (int i = 1; i <= 33; i++)
+            {
+                expected[i] = Token(Arm(book, Handle(i), 7, 20));
+            }
+            EntityAppointment future = Arm(book, Handle(34), 3, 40);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                begin(book);
+                DueCollectResult empty = drain(book, Span<EntityDue>.Empty);
+                Check(empty.Status == DueCollectStatus.Complete && empty.Required == 0 &&
+                    empty.Written == 0 && empty.Remaining == 0, "zero empty");
+                book.AdvanceTo(20);
+                expected[0] = Token(Arm(book, Handle(0), 3, 19));
+                var actual = new EntityDue[34];
+                DueCollectResult result = drain(book, actual);
+                Check(result.Status == DueCollectStatus.Complete && result.Required == actual.Length &&
+                    result.Written == actual.Length && result.Remaining == 0 && result.NowTick == 20 &&
+                    result.RejectedDue == 0 && actual.SequenceEqual(expected), "mixed exact");
+                Check(current(book, future) && book.AppointmentCount == 1, "future intact");
+                foreach (EntityDue token in actual)
+                {
+                    Check(take(book, token) && !take(book, token), "mixed once");
+                }
+                if (attempt == 0)
+                {
+                    rollback(book);
+                    Check(book.NowTick == 0 && book.AppointmentCount == 34 && current(book, future), "mixed restore");
+                }
+                else
+                {
+                    complete(book);
+                }
+            }
+            Console.WriteLine("mixed immediate and 33 physical, exact buffer retry");
+        }
+
+        /// <summary>短缓冲仅剩已撤旧票时待决表为空，待领表仍必须压缩；重签同槽不得交付旧修订。</summary>
+        private static void StaleReady()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 4);
+            EntityHandle entity = Handle(0);
+            EntityDue original = Token(Arm(book, entity, 1, 0));
+            begin(book);
+            DueCollectResult shortRead = drain(book, Span<EntityDue>.Empty);
+            Check(shortRead.Status == DueCollectStatus.InsufficientCapacity && shortRead.Required == 1 &&
+                shortRead.Written == 0 && shortRead.Remaining == 1, "zero short");
+            Check(book.Cancel(entity).Status == DueUpdateStatus.NotFound && !take(book, original), "old invalid");
+            complete(book);
+            begin(book);
+            EntityDue replacement = Token(Arm(book, entity, 2, 0));
+            Check(Read(book, 1)[0] == replacement && !take(book, original) && take(book, replacement), "filter stale ready");
+            rollback(book);
+            begin(book);
+            Read(book, 0);
+            Check(!take(book, original) && !take(book, replacement), "neither resurrects");
+            complete(book);
+            Console.WriteLine("short zero, canceled ready prefix, rearm and rollback");
+        }
+
+        /// <summary>旧待决票已离开待领表，混入本批新票后两者须独立处理；核实公开领取仍立即消费。</summary>
+        private static void HeldAndNew()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 4);
+            EntityDue old = Token(Arm(book, Handle(0), 3, 0));
+            Check(Read(book, 1)[0] == old, "outside transaction");
+            begin(book);
+            EntityDue fresh = Token(Arm(book, Handle(1), 4, 0));
+            Check(Read(book, 1)[0] == fresh, "only new returned");
+            Check(take(book, fresh) && take(book, old), "both consumable");
+            rollback(book);
+            begin(book);
+            Check(!take(book, fresh) && take(book, old), "held restored");
+            EntityDue direct = Token(Arm(book, Handle(2), 2, 0));
+            var one = new EntityDue[1];
+            Check(book.DrainDue(one).Written == 1 && one[0] == direct && !take(book, direct), "public drain");
+            complete(book);
+            Console.WriteLine("nontransactional held plus new, direct drain once");
+        }
+
+        /// <summary>物理票已就绪但尚未领取，撤销并同槽重签，拒绝旧代和旧修订。</summary>
+        private static void ReadySwap()
+        {
+            using var book = new EntityDueBook(world, DeadlineProviderKind.FishMMO, 4);
+            EntityAppointment physical = Arm(book, Handle(0), 4, 10);
+            begin(book);
+            book.AdvanceTo(10);
+            Check(book.Cancel(physical.Entity).Status == DueUpdateStatus.Canceled, "cancel ready");
+            EntityDue next = Token(Arm(book, Handle(0, 2), 1, 10));
+            Check(Read(book, 1)[0] == next && !take(book, Token(physical)) && take(book, next), "swap");
+            rollback(book);
+            Check(current(book, physical) && book.NowTick == 0, "physical restore after swap");
+            begin(book);
+            book.AdvanceTo(10);
+            Check(Read(book, 1)[0] == Token(physical) && take(book, Token(physical)) && !take(book, next), "swap retry");
+            complete(book);
+            Console.WriteLine("physical ready replaced by immediate generation, original retried");
+        }
+
+        private static void Main()
+        {
+            MixedExact();
+            StaleReady();
+            HeldAndNew();
+            ReadySwap();
+            PhysicalRetry();
+            HeldAcrossTransactions();
+            ReadyPrefix();
+            Rewrite();
+            Console.WriteLine($"PASS checks={checks}");
+        }
+    }
+}

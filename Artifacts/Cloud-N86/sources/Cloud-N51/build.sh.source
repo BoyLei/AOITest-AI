@@ -1,0 +1,10 @@
+set -eu
+python3 patch.py
+diff -u ../n44/src/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs src/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs >>change.diff || test $? = 1
+d=Experiments/AOI/WorldSpatialV1
+for t in Prediction/Safety/SafetyWindowBook.cs Integration/PublicFacade/PublicFacadeBatch.cs;do
+ diff -u ../n44/src/$d/$t src/$d/$t >>change.diff || test $? = 1
+ dotnet build src/$d/${t%/*} -m:1 -c Release -p:Optimize=true -p:BuildProjectReferences=false --no-restore >>logs/build || { tail logs/build;exit 1; }
+done
+cp src/$d/Prediction/Safety/bin/Release/net10.0/WorldSpatial.A10.dll src/$d/Integration/PublicFacade/bin/Release/net10.0/WorldSpatial.A24.dll B/frames/
+python3 preload.py B

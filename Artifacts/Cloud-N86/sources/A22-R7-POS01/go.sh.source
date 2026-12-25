@@ -1,0 +1,7 @@
+set -e
+while ! test -f B/binding.json; do sleep 2;done
+for f in arms fixtures plan; do cmp A/$f.log B/$f.log;done
+flock -n ../../a22.lock python3 -B run.py >timing.log 2>timing.err
+echo 0 >timing.exit
+flock -n ../../a22.lock bash memory.sh >memory.log 2>memory.err
+echo 0 >memory.exit

@@ -1,0 +1,33 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+static void Must(bool x,string reason){if(!x)throw new Exception(reason);}
+const int n=17625,all=17689;
+using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=17769,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var h=new EntityHandle[all];var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position P(int i,int k)=>new Position(4.5+8*(i%133)+(i%2==0?.05:-.04)*k/50,0,4.5+8*(i/133)+(i%3==0?.03:-.02)*k/50);
+for(int i=0;i<all;i++){h[i]=w.Create(i+1,P(i,0),shape);Must(h[i]!=default,"create");}
+Must(w.Tick(0)==TickStatus.Published,"start");
+for(int i=0;i<n;i++)Must(w.SetMotion(h[i],new MotionPlan(new Position(i%2==0?.05:-.04,0,i%3==0?.03:-.02),80,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"motion");
+Must(w.Tick(20)==TickStatus.Published&&w.Tick(80)==TickStatus.Published&&w.ProcessedDueCount==n,"expire");
+long re=w.RecheckCount,reg=w.RegistrationScalarCount,pred=w.BoundaryPredictionCount,version=w.PublishedVersion,build=w.RebuildCount;
+Console.WriteLine("round,entry,tick,total,bytes,pause,recheck,registration,version");
+int rounds=int.Parse(args[0]);
+for(int j=0;j<rounds;j++){
+ var t=100+20*j;
+ long p=GC.GetTotalPauseDuration().Ticks,b=GC.GetAllocatedBytesForCurrentThread(),s=Stopwatch.GetTimestamp();
+ for(int i=0;i<n;i++)Must(w.SetPosition(h[i],P(i,4+j))==WriteStatus.Queued,"position");
+ long a=Stopwatch.GetTimestamp();
+ var status=w.Tick(t);
+ long e=Stopwatch.GetTimestamp();b=GC.GetAllocatedBytesForCurrentThread()-b;p=GC.GetTotalPauseDuration().Ticks-p;
+ Must(status==TickStatus.Published&&w.RecheckCount==re+(j+1)*n&&w.PoseOnlySampleCount==0&&w.BoundaryPredictionCount==pred&&w.ProcessedDueCount==n&&w.RebuildCount==build&&w.RegistrationScalarCount==reg+(j+1)*n&&w.PublishedVersion==version+j+1,"path");
+ Console.WriteLine($"{j},{(a-s)/1e6},{(e-a)/1e6},{(e-s)/1e6},{b},{p},{w.RecheckCount},{w.RegistrationScalarCount},{w.PublishedVersion}");
+}
+for(int i=0;i<n;i++){
+ Must(w.TryGetPublishedEntity(h[i],out var x)&&!x.HasPlan&&!x.HasCertificate&&x.RegisteredCells.Length==1&&x.X==P(i,3+rounds).X&&x.Z==P(i,3+rounds).Z&&x.PoseVersion==rounds+1,"final");
+ if(i==0)Console.Error.WriteLine($"ver={x.PoseVersion} rev={x.ReservationRevision} tick={x.ReservationDueTick}");
+}
+Console.Error.WriteLine("pass");

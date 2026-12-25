@@ -1,0 +1,58 @@
+from pathlib import Path as P
+import csv,statistics as s,hashlib,uuid
+def read(p):return list(csv.DictReader(open(p)))
+ref=read('../n56/logs/4c443b67/Cross.csv')
+def business(r):return {k:v for k,v in r.items() if k not in 'input tick total alloc j g tin ttick tall ta ia'.split()}
+data={a:[] for a in 'UCDEF'}
+bind={}
+for k in 'D1 C1 U1 U2 C2 D2 E1 E2 F1 F2'.split():
+ a=k[0]; assert int(P('logs/'+k+'.exit').read_text())==0
+ cpu={};led=[{} for _ in range(7)];loads={}
+ for line in csv.reader(open('logs/'+k)):
+  if line[0]=='load':
+   _,ctx,name,mvid,sha,p=line
+   assert ctx=='Default' and uuid.UUID(mvid).int and name not in loads and P(p)==(P('.' if name=='Trace' else a)/(name+'.dll')).resolve() and hashlib.sha256(P(p).read_bytes()).hexdigest()==sha.lower()
+   loads[name]=sha
+  elif line[0]=='CPU':cpu[int(line[1])]=int(line[2])/1e6
+  elif line[0]=='LED':
+   i,j,n,t,b=map(int,line[1:]);assert min(n,t,b)>=0 and j not in led[i];led[i][j]=(n,t,b)
+ assert bind.setdefault(a,loads)==loads
+ rows=read('raw/'+k+'.csv');assert len(rows)==7
+ for i,r in enumerate(rows):
+  assert business(r)==business(ref[i]) and r['actual']==r['cell']==r['outside']=='17625'
+  if a!='U':
+   for col,b in [(1,'total'),(2,'alloc')]:assert sum(z[col] for z in led[i].values())==int(r[b]),(k,i,b)
+  if i>=3:data[a].append(([int(r[f])/1e6 for f in ['total','input','tick']]+[cpu[i],int(r['alloc']),int(r['g'])/10000],led[i]))
+for a in 'UCDEF':
+ print(a,len(bind[a]),[n for n in bind[a] if bind[a][n]!=bind['U'][n]])
+ print('mean/max total input tick cpu alloc pause',[(round(s.mean(x),3),round(max(x),3)) for x in zip(*(z[0] for z in data[a]))])
+def stats(a,ids):
+ rows=[[sum(l.get(i,(0,0,0))[j] for i in ids) for j in range(3)] for _,l in data[a]]
+ n,t,b=zip(*rows);return s.mean(n),s.mean(t)/1e6,max(t)/1e6,100*sum(t)/sum(r[0]*1e6 for r,l in data[a]),s.mean(b)
+labels=P('labels').read_text().splitlines()
+with open('detail.csv','w') as f:
+ w=csv.writer(f);w.writerow(['arm','id','label','count','mean','max','pct','bytes'])
+ for a in 'CD':
+  for i in range(1,13 if a=='C' else 63):w.writerow([a,i,labels[i],*stats(a,[i])])
+groups=['坐标受理','Tick入口、预检、容量及推进','遍历、身份和工作态','旧证书及运动判定、撤销','实际几何与旧区域','重建格与保存覆盖','后台重算时限','成员身份与定位','成员目标集与差量','反向桶、正表和水位','位姿与工作态写入','重签准备与保存','边界预测','预约','路由核查与选层','观察格读取、差量与暂存','静态及到期','净差发布','观察者同步与通知','提交与清理']
+sets=[[1],[2,3,4],[5,13,14,16,17],[15,18,19],[20,42,43,44,45],[46,47,48,49,51],[50],[57],[58,59],[60,61,62],[21,22,23],[24,25,27,28,29,30,31],[26,52,53,54],[32,33,34,35],[36,37,38,55,56],[39,40,41],[6],[7],[8,10,12],[9,11]]
+assert sorted(sum(sets,[]))==list(range(1,63))
+with open('table.md','w') as f:
+ print('|互斥区段|均值 ms|占比 %|平均 B|\n|---|---:|---:|---:|',file=f)
+ for g,ids in zip(groups,sets):
+  n,t,m,p,b=stats('D',ids);print(f'|{g}|{t:.3f}|{p:.2f}|{b:.0f}|',file=f)
+print('checks passed')
+for i in [[34,63,64,66,67,68],[34],[63],[64],[66],[67],[68],[35],[65],[40]]:
+ print(i,stats('E',i))
+for a in 'UCDEF':
+ for l in [data[a][:4],data[a][4:]]:
+  print(a,s.mean(r[0] for r,_ in l),s.mean(r[4] for r,_ in l),s.mean(t.get(66,(0,0,0))[1] for r,t in l)/1e6)
+for k in ['F1','F2']:
+ eq=[row for row in csv.reader(open('logs/'+k)) if row[0]=='EQ']
+ print(k,eq[-1]);assert len(eq)==7 and all(x[2:]==eq[0][2:] for x in eq)
+for i in [list(range(57,63)),list(range(69,75)),[58,59],[70,71],[58,59,70,71],[75],[37,38],[40]]:
+ print(i,stats('F',i))
+print('routing preparation and recomputation',stats('F',[37,38,70,71]))
+for a in 'UCDEF':
+ assert all(l[40][2]==4371000 for _,l in data[a] if 40 in l)
+print('sanity passed')

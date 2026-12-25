@@ -1,0 +1,12 @@
+from pathlib import Path
+import hashlib,sys
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest().upper()
+arm=sys.argv[1]
+for a in ['U',arm]:
+ for p in Path(a+'/frames').glob('WorldSpatial*.dll'):p.with_suffix('.dll.sha').write_text(sha(p))
+diff=[]
+for p in Path('U/frames').glob('WorldSpatial*.dll'):
+ assert p.stem=='WorldSpatial.A03' or sha(p)==sha(Path('../U/frames')/p.name)
+ if sha(p)!=sha(Path(arm+'/frames')/p.name):diff.append(p.stem)
+print('diff',sorted(diff))
+assert sorted(diff)==['WorldSpatial.A'+x for x in (['08','10','24'] if arm=='D' else ['10','24'])]

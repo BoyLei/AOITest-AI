@@ -1,0 +1,15 @@
+source config
+csc -r:U/WorldSpatial.A06.dll -out:Callback.dll Callback.cs
+csc -r:U/WorldSpatial.A06.dll -out:Fault.dll Fault.cs
+for a in U B;do
+ cp Callback.dll "$a/"
+ run ${a}cb Callback
+ mkdir -p "$a/atomic"
+ cp "$a"/*.{dll,json} "$a/atomic/"
+ cp Fault.dll "$a/atomic/"
+ csc -define:C2_ATOMIC_TEST -nullable:enable -target:library -out:$a/atomic/WorldSpatial.A06.dll $f/{CellDeltaStatus,CellDeltaResult,CellDeltaRules,CellReadStatus,CellReadResult,MembershipChangeStatus,MembershipUpdate}.cs $a.cs $f/obj/Release/net10.0/WorldSpatial.A06.AssemblyInfo.cs $w/Contracts/Public/X07StructureDiagnostics.cs
+ for op in ReuseCheck Fault;do
+  DOTNET_STARTUP_HOOKS="$PWD/Trace.dll" dotnet exec --runtimeconfig "$a/atomic/Cross.runtimeconfig.json" "$a/atomic/$op.dll" >raw/$a$op.csv 2>logs/$a$op
+ done
+done
+for op in ReuseCheck Fault cb;do cmp raw/U$op.csv raw/B$op.csv;done

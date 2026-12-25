@@ -1,0 +1,37 @@
+from pathlib import Path
+s=Path('U.cs').read_bytes()
+i=s.index(b'        if (!CellDeltaRules.TryCollectSet(targetCells')
+j=s.index(b'        int addedCount =',i)
+p="""        // 唯一旧格仍在合法的双格目标内时，只新增另一格；保留后续桶写入和版本处理。
+        if (!TryExpandSingle(oldCells, targetCells))
+        {
+            if (!CellDeltaRules.TryCollectSet(targetCells, scratchTarget))
+            {
+                return new MembershipUpdate(Version, MembershipChangeStatus.InvalidInput, 0, 0);
+            }
+            CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);
+        }
+"""
+h="""    private bool TryExpandSingle(HashSet<CellKey>? oldCells, ReadOnlySpan<CellKey> target)
+    {
+        if (target.Length != 2 || oldCells is not { Count: 1 }
+            || !CellDeltaRules.IsValidCell(target[0]) || !CellDeltaRules.IsValidCell(target[1])
+            || target[0] == target[1])
+        {
+            return false;
+        }
+        bool first = oldCells.Contains(target[0]);
+        if (!first && !oldCells.Contains(target[1]))
+        {
+            return false;
+        }
+        scratchRemoved.Clear();
+        scratchAdded.Clear();
+        scratchAdded.Add(target[first ? 1 : 0]);
+        return true;
+    }
+
+"""
+s=s[:i]+p.replace('\n','\r\n').encode()+s[j:]
+a=s.index(b'    private bool TryValidateGeneration')
+Path('B.cs').write_bytes(s[:a]+h.replace('\n','\r\n').encode()+s[a:])

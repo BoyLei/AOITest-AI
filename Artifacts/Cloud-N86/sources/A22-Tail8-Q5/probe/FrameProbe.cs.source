@@ -1,0 +1,35 @@
+using System;
+using System.IO;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+namespace WorldSpatial.V1.Benchmarks.Cloud;
+internal static class FrameProbe {
+ static readonly SafeFileHandle sched=File.OpenHandle("/proc/thread-self/schedstat",FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+ static readonly SafeFileHandle group=File.OpenHandle("/sys/fs/cgroup/cpu.stat",FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+ [DllImport("libc")] static extern int clock_gettime(int id,out Clock time);
+ [StructLayout(LayoutKind.Sequential)] struct Clock {public long sec,ns;}
+ static long Now(int id){if(clock_gettime(id,out Clock c)!=0)throw new IOException();return c.sec*1000000000+c.ns;}
+ static long Read(SafeFileHandle f,ReadOnlySpan<byte> key) {
+  Span<byte> buf=stackalloc byte[1024];var n=RandomAccess.Read(f,buf,0);
+  var k=buf[..n].IndexOf(key);if(k<0)throw new IOException();
+  k+=key.Length;long x=0;while(k<n && buf[k]>=48 && buf[k]<=57)x=x*10+buf[k++]-48;
+  return x;
+ }
+ internal struct Stamp {
+  public long wall,thread,process,pause,g0,g1,g2,runWait,throttle,usage,tid;
+ }
+ internal static Stamp Take(bool before) {
+  Stamp t=default;
+  if(!before){t.wall=Stopwatch.GetTimestamp();t.thread=Now(3);t.process=Now(2);}
+  t.pause=GC.GetTotalPauseDuration().Ticks;t.g0=GC.CollectionCount(0);t.g1=GC.CollectionCount(1);t.g2=GC.CollectionCount(2);
+  t.runWait=Read(sched," "u8); t.throttle=Read(group,"throttled_usec "u8); t.usage=Read(group,"usage_usec "u8);t.tid=Environment.CurrentManagedThreadId;
+  if(before){t.process=Now(2);t.thread=Now(3);t.wall=Stopwatch.GetTimestamp();}
+  return t;
+ }
+ internal static void Save(string path,Stamp[] data) {
+  using var w=new StreamWriter(Path.Combine(path,"cpu.csv"));
+  w.WriteLine("frame,side,wall,thread_ns,process_ns,pause100ns,g0,g1,g2,wait_ns,throttled_us,group_us,threadID");
+  for(int i=0;i<data.Length;i++){var t=data[i];w.WriteLine($"{i/2},{i%2},{t.wall},{t.thread},{t.process},{t.pause},{t.g0},{t.g1},{t.g2},{t.runWait},{t.throttle},{t.usage},{t.tid}");}
+ }
+}

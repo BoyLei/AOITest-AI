@@ -1,0 +1,17 @@
+using System;
+using System.Runtime.Loader;
+using System.IO;
+using System.Security.Cryptography;
+internal static class StartupHook {
+ public static void Initialize(){
+ Console.Error.WriteLine("start,"+Environment.ProcessId+","+DateTime.UtcNow.ToString("O"));
+ AppDomain.CurrentDomain.ProcessExit+=(_,e)=>{
+ Console.Error.WriteLine($"end,{Environment.ProcessId},{GC.CollectionCount(0)},{GC.CollectionCount(1)},{GC.CollectionCount(2)},{GC.GetTotalPauseDuration().TotalMilliseconds},{DateTime.UtcNow:O}");
+ foreach(var a in AppDomain.CurrentDomain.GetAssemblies()){
+ var n=a.GetName().Name;
+ if(!a.IsDynamic && !a.Location.StartsWith(Environment.GetEnvironmentVariable("DOTNET_ROOT")+"/shared/"))
+ Console.Error.WriteLine($"load,{AssemblyLoadContext.GetLoadContext(a).Name},{n},{a.ManifestModule.ModuleVersionId},{Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(a.Location)))},{a.Location}");
+ }
+ };
+ }
+}

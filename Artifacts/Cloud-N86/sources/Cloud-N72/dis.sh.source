@@ -1,0 +1,3 @@
+source config
+export DOTNET_JitDisasm="DeadlineAoiHost:ApplyEntityOperations DeadlineAoiHost:ValidateBatchGeometry" DOTNET_JitStdOutFile=$PWD/dis.txt
+DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig U/Cross.runtimeconfig.json U/JRun.dll >raw/Ucode.csv 2>logs/Ucode

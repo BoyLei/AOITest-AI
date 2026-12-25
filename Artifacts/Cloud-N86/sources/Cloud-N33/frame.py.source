@@ -1,0 +1,23 @@
+import csv,statistics as s,math
+def stats(x):return [round(k,6) for k in (s.mean(x),s.median(x),sorted(x)[math.ceil(len(x)*.95)-1],max(x))]
+o=csv.writer(open('summary.csv','w'))
+o.writerow('mode order arm pairs mean median p95 max cpuMean cpuMedian cpuP95 cpuMax bytes gcPausePairs wins cpuWins'.split())
+for mode in ['cross']:
+ allp=[]
+ for order in ['UB','BU','all']:
+  if order!='all':
+   p=[];f='logs/'+mode+order
+   hashes=[l for l in open(f+'.err') if l.startswith('pass ')]
+   assert len(hashes)==2 and hashes[0]==hashes[1]
+   rows=list(csv.DictReader(open(f+'.csv')));assert len(rows)==64
+   for i in range(32):
+    u,b=sorted(rows[2*i:2*i+2],key=lambda r:r['arm']!='U')
+    assert u['arm']=='U' and b['arm']=='B' and int(u['round'])==i and all(u[k]==b[k] for k in ['round','recheck','registration','version','rebuild','prediction','due'])
+    if i>=12:p.append((u,b))
+   allp+=p
+  else:p=allp
+  for k,arm in enumerate(['U','B','B-U']):
+   def vals(col,scale=1):return [(float(pair[k][col]) if k<2 else float(pair[1][col])-float(pair[0][col]))/scale for pair in p]
+   v=[mode,order,arm,len(p),*stats(vals('tick')),*stats(vals('cpu_ns',1e6)),s.mean(vals('bytes')),sum(int(x['pause'])+int(y['pause'])>0 for x,y in p),*[sum(float(y[key])<float(x[key]) for x,y in p) for key in ('tick','cpu_ns')]]
+   o.writerow(v)
+   if order=='all' or k==2:print(*v)

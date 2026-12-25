@@ -1,0 +1,43 @@
+using System;
+using System.Reflection;
+using System.Linq;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+class Edge{
+ static WorldSession w=new(17,3);
+ static EntityHandle H(int i,int g=1)=>new(w,i,g);
+ static EntityDueBook New(bool thin=true)=> (EntityDueBook)Activator.CreateInstance(typeof(EntityDueBook),BindingFlags.NonPublic|BindingFlags.Instance,null,new object[]{w,DeadlineProviderKind.FishMMO,16,0L,256,thin},null);
+ static object Call(EntityDueBook b,string n,params object[] args)=>typeof(EntityDueBook).GetMethod(n,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(b,args);
+ static bool Eat(EntityDueBook b,EntityDue x)=>(bool)Call(b,"TryConsumePendingDue",x);
+ static void Ok(bool v,string n){if(!v)throw new Exception(n);Console.WriteLine("pass "+n);}
+ static EntityDue poison=new(H(13),91,75,0);
+ static EntityDue[] Buf(int n)=>Enumerable.Repeat(poison,n).ToArray();
+ static bool Get(EntityDueBook b,EntityDue[] a,int n,bool expect=true){
+ object[] args={a,0};bool x=(bool)Call(b,"TryCollectPublicBatchIntoScratch",args);return x==expect&&(int)args[1]==n&&a.Skip(n).All(z=>z==poison);}
+ static void Main(){
+ using var book=New(false);
+ var field=typeof(EntityDueBook).GetField("scheduler",BindingFlags.NonPublic|BindingFlags.Instance);
+ var orig=field.GetValue(book);
+ var spy=DispatchProxy.Create(field.FieldType,typeof(Spy));
+ ((Spy)spy).target=orig;
+ book.Arm(H(2),1,4);book.AdvanceTo(4);
+ field.SetValue(book,spy);
+ try{
+ var dst=Buf(3);
+ Ok(Get(book,dst,0,false)&&!(bool)Call(book,"TryCollectPublicBatch",new List<EntityDue>())&&((Spy)spy).calls==0,"custom excluded before reads");
+ Ok(book.DrainDue(dst).Written==1&&dst[0].Entity==H(2)&&((Spy)spy).drains>0,"custom old drain");
+ } finally{field.SetValue(book,orig);}
+ using var b=New();
+ b.Arm(H(3),1,2);b.AdvanceTo(2);
+ var a=Buf(2);Ok(Get(b,a,1),"one valid");
+ b.Arm(H(3,2),2,3);
+ Ok(!Eat(b,a[0]),"pending invalidated by rebirth");
+ b.AdvanceTo(3);a=Buf(1);
+ Ok(Get(b,a,1)&&a[0].Entity==H(3,2)&&Eat(b,a[0]),"new generation only");
+ }}
+public class Spy:DispatchProxy{
+ public object target;public int calls,drains;
+ protected override object Invoke(MethodInfo method,object[] args){calls++;if(method.Name=="DrainDue")drains++;return method.Invoke(target,args);}
+}

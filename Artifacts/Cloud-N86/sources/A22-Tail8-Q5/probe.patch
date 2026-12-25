@@ -1,0 +1,34 @@
+--- /workspace/aoi-perf/runs/tail8/../r8abc/C/src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs	2026-12-25 03:49:25.000000000 +0000
++++ probe/BenchmarkWorldRunner.cs	2026-12-25 04:11:33.001460324 +0000
+@@ -71,6 +71,7 @@
+         };
+ 
+         FrameSample[] samples = new FrameSample[fixture.Frames.Length];
++        var telemetry=new FrameProbe.Stamp[samples.Length*2];
+         for (int i = 0; i < samples.Length; i++)
+         {
+             samples[i] = new FrameSample
+@@ -174,6 +175,7 @@
+                     int rejected = 0;
+                     ulong operationDigest = A22Canon.FnvStart();
+ 
++                    telemetry[2*f]=FrameProbe.Take(true);
+                     long start = Stopwatch.GetTimestamp();
+                     long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                     for (int i = 0; i < plan.Operations.Length; i++)
+@@ -333,6 +335,7 @@
+ 
+                     long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                     long end = Stopwatch.GetTimestamp();
++                    telemetry[2*f+1]=FrameProbe.Take(false);
+                     long durationTicks = end - start;
+ 
+                     sample.DurationTicks = durationTicks;
+@@ -498,6 +501,7 @@
+         receipt.FramesHash = A22Canon.Sha256(framesHashBuilder.ToString());
+         string tracePath = Path.Combine(runDirectory, receipt.TraceFile);
+         WriteTrace(tracePath, samples);
++        FrameProbe.Save(runDirectory,telemetry);
+         receipt.TraceSha256 = A22Canon.Sha256File(tracePath);
+         string receiptPath = Path.Combine(runDirectory, "receipt.json");
+         File.WriteAllText(receiptPath, receipt.ToJson() + "\n", new UTF8Encoding(false));

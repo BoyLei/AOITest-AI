@@ -1,0 +1,45 @@
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Prediction.Safety;
+using WorldSpatial.V1.Geometry;
+public static class Slice {public static IEnumerable<string> Run(int rounds){
+static void Must(bool x,string reason){if(!x)throw new Exception(reason);}
+var mode=Environment.GetEnvironmentVariable("LOAD");
+var arm=Path.GetFileName(Path.GetDirectoryName(typeof(Slice).Assembly.Location));
+var probe=typeof(SafetyWindowBook).Assembly.GetType("WorldSpatial.V1.Prediction.Safety.Cost")?.GetMethod("Dump");
+Must((probe!=null)==(arm=="D"),"probe");
+double shift=mode switch{"exact"=>0,"near"=>5e-7,"inside"=>.125,"outside"=>1.5,_=>throw new Exception()};
+bool pose=mode=="exact"||mode=="near";
+const int n=8;
+using var w=new PublicAoiWorld(new WorldSession(23,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=5000,CellWidth=8,SafetyMargin=0,TicksPerSecond=1000,PredictionLimitTicks=2000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var h=new EntityHandle[n];var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);var targets=new Position[n];
+for(int i=0;i<n;i++){h[i]=w.Create(i+1,new Position(3.5+8*(i%64),0,4+8*(i/64)),shape);Must(h[i]!=default,"create");}
+Must(w.Tick(0)==TickStatus.Published,"start");
+
+for(int j=0;j<rounds;j++){
+ int t=25+j*10;
+ for(int i=0;i<n;i++)Must(w.SetMotion(h[i],new MotionPlan(new Position(.125,0,0),5000,j+1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"motion");
+ Must(w.Tick(t-5)==TickStatus.Published,"plan");
+
+ probe?.Invoke(null,new object[]{-1});
+ for(int i=0;i<n;i++){
+ Must(w.TryGetPublishedEntity(h[i],out var x)&&x.HasCertificate&&x.Certificate.ExpiresTick>t,"current");
+ var cert=x.Certificate;
+ var p=new Position(cert.StartPosition.X+cert.VelocityPerSecond.X*((t-cert.IssuedTick)/1000.0),x.Y+5e-7,x.Z);
+ Must(!x.FatBounds.Contains(ShapeGeometry.ComputeBounds(shape,p,x.Orientation)),"outside");
+ Must(w.SetPosition(h[i],p)==WriteStatus.Queued,"queue");targets[i]=p;
+ }
+ long re=w.RecheckCount,po=w.PoseOnlySampleCount;
+ var status=w.Tick(t);
+ probe?.Invoke(null,new object[]{j});
+ Must(status==TickStatus.Published&&w.RecheckCount-re==n&&w.PoseOnlySampleCount==po,"recheck");
+ for(int i=0;i<n;i++){
+ Must(w.TryGetPublishedEntity(h[i],out var x)&&x.Y==targets[i].Y,"post");
+ Console.Error.WriteLine($"edge {arm} {i} {x.HasPlan} {x.HasCertificate} {x.ReservationRevision} {x.Y}");
+ }
+ yield return "edge-untimed";
+}
+}}

@@ -1,0 +1,5 @@
+set -eu
+ulimit -c 0
+dotnet build pair -c Release -p:Dir="$PWD/U" --no-restore >logs/pair2
+for v in U D X;do cp pair/bin/Release/net10.0/Pair.dll "$v/";done
+LOAD=mix dotnet driver/bin/Release/net10.0/Driver.dll U 4 >logs/mix3 2>logs/mix3.err

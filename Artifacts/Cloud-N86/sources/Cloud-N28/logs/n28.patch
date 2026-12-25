@@ -1,0 +1,18 @@
+--- ../n24/src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs	2026-12-25 04:59:58.000000000 +0000
++++ src/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs	2026-12-25 07:16:46.099710673 +0000
+@@ -143,7 +143,14 @@
+     private readonly OnDemandGeometry geometry;
+     private readonly FatRegionSettings settings;
+     private readonly Dictionary<EntityHandle, EntityRegion> regions = new();
+-    private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new();
++    private sealed class JournalKeyComparer : IEqualityComparer<EntityHandle>
++    {
++        internal static readonly JournalKeyComparer Instance = new();
++        public bool Equals(EntityHandle x, EntityHandle y) => x.Equals(y);
++        public int GetHashCode(EntityHandle key) => unchecked((int)((uint)key.Slot + (uint)key.Generation * 2654435761u));
++    }
++
++    private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new(JournalKeyComparer.Instance);
+     private bool regionTransactionActive;
+     private bool spatialTransactionActive;
+     private (long Registration, long Recheck, long Rebuild, long Expansion, long Truncation, long Invalidation, long Removed) previousCounts;

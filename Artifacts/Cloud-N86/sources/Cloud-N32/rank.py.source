@@ -1,0 +1,18 @@
+from statistics import median,mean
+import csv,sys
+for f in sys.argv[1:]:
+ lines=open('logs/'+f+'.err').readlines()
+ t=[[] for i in range(15)];c=[]
+ for l in lines:
+  if l.startswith(('C,','T,')):
+   j,*r=map(int,l.strip().split(',')[1:])
+   if j<8:continue
+   if l[0]=='C':c.append(r)
+   else:t[r[0]].append(r[1])
+ print(f,len(c),c[-1])
+ for i in range(11):
+  if t[i]:print(i,len(t[i]),median(t[i]),round(median(t[i])*mean(r[i] for r in c)/1e6,4))
+ rows=list(csv.DictReader(open('logs/'+f+'.csv')))
+ if len(c)==12:
+  for v in 'UD':print(v,median(float(r['tick']) for r in rows if r['arm']==v and int(r['round'])>=8))
+  assert len(set(l for l in lines if l.startswith('pass ')))==1

@@ -1,0 +1,47 @@
+import json,csv,math,statistics as st,collections
+from pathlib import Path as P
+out=csv.writer(open('frames.csv','w'))
+out.writerow('session round frame tick segment count ms bytes pred issued'.split())
+data=collections.defaultdict(list)
+def record(v,name,seg,t,b,p=0):
+ data[seg,v].append((t,b,p,name))
+checked=0;refs={};hashes={}
+for d in sorted(P('raw').iterdir()):
+ if not (d/'exit').exists():continue
+ assert (d/'exit').read_text()=='0'
+ v=d.name[0]
+ for rr in ['warmup-0-F1']+[f'round-{i}-F1' for i in range(5)]:
+  sub=d/'out'/rr;rec=json.load(open(sub/'receipt.json'))
+  assert rec['seed']==20261224 and rec['actualProviderKind']=='FishMMO' and rec['arm']=='F1' and rec['entityCount']==17689 and rec['exitCode']==0 and rec['stopwatchFrequency']==10**9
+  assert hashes.setdefault(v,rec['sourceTreeSha256'])==rec['sourceTreeSha256']
+  assert refs.setdefault(d.name[2:],(rec['fixtureHash'],rec['scriptSha256']))==(rec['fixtureHash'],rec['scriptSha256'])
+  frames=list(map(json.loads,open(sub/'trace.jsonl')));assert len(frames)==11
+  for f in frames:
+   key=d.name[2:],rr,f['frameIndex']
+   biz={k:x for k,x in f.items() if k not in ('durationTicks','allocatedBytes')}
+   ref=refs.setdefault(key,biz)
+   assert ref==biz,(key,[k for k in biz if biz[k]!=ref[k]])
+   checked+=1
+   seg=f['segment'];t=f['durationTicks']/1e6;b=f['allocatedBytes']
+   out.writerow([d.name,rr,f['frameIndex'],f['tick'],seg,f['processedDueDelta'],t,b,f['boundaryPredictionsDelta'],f['issuedCertificatesDelta']])
+   if seg not in ('First','Peak','Due'):continue
+   if seg=='First':seg+='-'+d.name[2:]
+   else:
+    n=17625 if seg=='Peak' else {80:2204,140:2204,160:8812,180:6609}[f['tick']]
+    assert f['processedDueDelta']==f['boundaryPredictionsDelta']==n and f['issuedCertificatesDelta']==f['rejectedDueDelta']==0
+   if rr.startswith('warm'):record(v,d.name,'cold-'+seg,t,b);continue
+   record(v,d.name,seg,t,b)
+   if seg in ('Due','Peak'):record(v,d.name,seg+str(f['tick']),t,b)
+print('frames',checked,hashes)
+for d in sorted(P('local').glob('*')):
+ if not (d/'exit').exists():continue
+ assert (d/'exit').read_text()=='0'
+ r=list(csv.DictReader(open(d/'stdout')));assert len(r)==144
+ for x in r:
+  if int(x['round'])>=16:record(d.name[0],d.name,'consume'+x['n'],float(x['ms']),int(x['bytes']),float(x['pause_ms']))
+stats=csv.writer(open('stats.csv','w'));stats.writerow('segment arm process n mean median p95 max mean_bytes gt3 gt4 gt5 pause_hits'.split())
+for (seg,v),rows in sorted(data.items()):
+ for nm in ['all',*sorted(set(q[3] for q in rows))]:
+  r=[q for q in rows if nm=='all' or q[3]==nm]
+  z=sorted(q[0] for q in r)
+  stats.writerow([seg,v,nm,len(z),*[round(s,6) for s in [st.mean(z),st.median(z),z[math.ceil(len(z)*.95)-1],max(z),st.mean(q[1] for q in r)]],*[sum(x>limit for x in z) for limit in (3,4,5)],sum(q[2]>0 for q in r)])

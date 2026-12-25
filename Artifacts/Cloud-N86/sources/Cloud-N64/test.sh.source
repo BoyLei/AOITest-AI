@@ -1,0 +1,3 @@
+source config
+csc -nullable:enable -r:U/WorldSpatial.A06.dll -out:ReuseCheck.dll ReuseCheck.cs
+for a in U B;do cp ReuseCheck.dll "$a/";run ${a}reuse ReuseCheck "$a";done

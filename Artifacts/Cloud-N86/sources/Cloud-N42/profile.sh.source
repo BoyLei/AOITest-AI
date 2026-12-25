@@ -1,0 +1,4 @@
+set -eu
+for arm in A D; do
+ TIMES42="$PWD/raw/$arm.trace" dotnet $arm/frames/Frames.dll sync 8 4 $arm >raw/$arm.csv 2>logs/$arm.run
+done

@@ -1,0 +1,30 @@
+set -eu
+w=Experiments/AOI/WorldSpatialV1
+a=$w/DynamicBackend/FatRegion
+b=$w/Prediction/Safety
+build(){ dotnet build "$@" -c Release -p:Optimize=true -m:2 --configfile s21/$w/Benchmarks/Cloud/NuGet.Config; }
+build s21/$b >logs/C.build
+cp -r U C
+cp s21/$b/bin/Release/net10.0/WorldSpatial.A{08,10}.dll C/
+(cd C;sha256sum WorldSpatial*.dll BenchmarkRunner.dll Recompute.dll|sort -k2)>logs/C.sha
+diff logs/U.sha logs/C.sha >logs/C.diff || test $? = 1
+for p in $a/SelfTest $w/tests/Independent/A08 $b/SelfTest $w/tests/Independent/A10 $w/tests/Independent/T04P01;do
+ name=$(basename $(dirname $p))-${p##*/}
+ build s21/$p >logs/C.$name.build
+ d=s21/$p/bin/Release/net10.0
+ exe=$(basename "$(find "$d" -name '*.runtimeconfig.json'|head -1)" .runtimeconfig.json)
+ args=''
+ if [[ $p = *T04P01 ]];then args=all;fi
+ for v in U C;do
+  for file in WorldSpatial.A{08,10}.dll;do if test -f "$d/$file";then cp "$v/$file" "$d/";fi;done
+  dotnet "$d/$exe.dll" $args >logs/C.$name.$v 2>&1
+ done
+ cmp logs/C.$name.U logs/C.$name.C
+done
+cp s21/$a/FatRegionBackend.cs macro/$a/
+cp s21/$b/SafetyWindowBook.cs macro/$b/
+build macro/$b -p:DefineConstants=C2_ATOMIC_TEST >logs/macroC.build
+cp -r macro/U macro/C
+cp macro/$b/bin/Release/net10.0/WorldSpatial.A{08,10}.dll macro/C/
+dotnet macro/C/WorldSpatial.T04.FinalDensePose.dll >logs/rollback.C 2>&1
+cmp logs/rollback.U logs/rollback.C

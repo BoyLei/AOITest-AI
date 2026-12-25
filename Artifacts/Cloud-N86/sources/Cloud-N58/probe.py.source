@@ -1,0 +1,31 @@
+from pathlib import Path
+s=Path('U.cs').read_text()
+s=s.replace('    private readonly WorldSession owner;', '''    public static long[] M = new long[13];
+    private static long T()=> System.Diagnostics.Stopwatch.GetTimestamp();
+    private readonly WorldSession owner;''')
+def mark(anchor,t):
+ global s
+ i=s.index(anchor,s.index('public LayerDecision ApplyCoverage'))
+ s=s[:i]+t+'\n        '+s[i:]
+mark('if (!IsOwned(entity))','M[0]++; if(coverage.Length==2)M[1]++; if(coverage.Length==1)M[2]++;')
+mark('scratchFine.Clear();','long t0=T();')
+mark('scratchCoarse.Clear();','long t1=T();')
+mark('int fineCount = scratchFine.Count;', 'long t2=T();')
+mark('return CommitCoverage(entity, new RouteEntry(route,','long t3=T(); M[3]+=t1-t0; M[4]+=t2-t1; M[5]+=t3-t2; if(route==DynamicRoute.Fine)M[6]++; M[7]+=fineCount;M[8]+=coarseCount;')
+mark('MembershipUpdate update = membership.SetMembership', 'long start=T();')
+mark('LayerRouteStatus status = MapStatus', 'long middle=T();')
+mark('return new LayerDecision(\n            update.Version,','M[9]+=middle-start;M[10]+=T()-middle;M[11]+=update.AddedCount;M[12]+=update.RemovedCount;')
+Path('D.cs').write_text(s)
+p=Path('../n56/Tools/WinInt59/Cross/Cross.cs').read_text()
+p=p.replace('class Turn {','''class Turn {
+ [System.Runtime.InteropServices.DllImport("libc")] static extern int clock_gettime(int id,out TS t);
+ struct TS {public long sec,nano;}
+ static long Cpu(){Check(clock_gettime(3,out var t)==0);return t.sec*1000000000+t.nano;}
+''').replace('al=GC.GetAllocatedBytesForCurrentThread(); t=Stopwatch.GetTimestamp();\n  for(int i=0;i<count;i++)Check(w.SetPosition(handles[i],Pos(i,speed*.04+', '''var counters=typeof(WorldSpatial.V1.Membership.LayerRouter.DynamicLayerRouter).GetField("M");
+  long[] m=(long[])counters?.GetValue(null);
+  if(m!=null)Array.Clear(m);
+  long cpu0=Cpu();
+  al=GC.GetAllocatedBytesForCurrentThread(); t=Stopwatch.GetTimestamp();
+  for(int i=0;i<count;i++)Check(w.SetPosition(handles[i],Pos(i,speed*.04+''').replace('status=w.Tick(160);end=Stopwatch.GetTimestamp();','status=w.Tick(160);end=Stopwatch.GetTimestamp();long cpu=Cpu()-cpu0;').replace('long mid=w.ProcessedDueCount','Console.Error.WriteLine($"CPU,{round},{cpu},"+(m==null?"":string.Join(",",m)));long mid=w.ProcessedDueCount')
+assert 'long cpu0=' in p
+Path('Meter.cs').write_text(p)

@@ -1,0 +1,13 @@
+from pathlib import Path
+s=Path('../n24/pair/Program.cs').read_text()
+s=s.replace('bool mix=mode=="mix";','''bool mix=false;
+int stride=mode=="full"?1:10;
+int moved=mode=="idle"?0:mode=="full"?17625:1763;''')
+s=s.replace(' for(int i=0;i<n;i++)Must(w.SetPosition',' for(int i=0;i<moved*stride;i+=stride)Must(w.SetPosition')
+s=s.replace('n+(mix?882:0)','moved').replace('(mode!="same"||w.RebuildCount==build&&w.RegistrationScalarCount==reg+(j+1)*n)','(w.RebuildCount==build&&w.RegistrationScalarCount==reg+(j+1)*moved&&w.BoundaryPredictionCount==pred)')
+s=s.replace('long hash=0;for(int i=0;i<n;i++){','''long hash=0;for(int i=0;i<n;i++){
+ bool touched=moved!=0&&i%stride==0;
+ int k=touched?3+rounds:0;''').replace('P(i,3+rounds)','P(i,k)').replace('x.PoseVersion==rounds+1','x.PoseVersion==(touched?rounds+1:1)').replace('x.RegisteredCells.Length>=1','x.RegisteredCells.Length==1&&!x.HasCertificate')
+Path('pair/Program.cs').write_text(s)
+s=s.replace('status==TickStatus.Published','status==(moved==0?TickStatus.Unchanged:TickStatus.Published)').replace('w.PublishedVersion==version+j+1','w.PublishedVersion==version+(moved==0?0:j+1)')
+Path('pair/Program.cs').write_text(s)

@@ -1,0 +1,29 @@
+from pathlib import Path
+import statistics as s,csv,math
+def fmt(x):return '/'.join(f'{v:.3f}' for v in (s.mean(x),s.median(x),sorted(x)[math.ceil(len(x)*.95)-1],max(x)))
+names='empty consume identity_read before pose_check region_lookup bounds geometry_eq select write_reschedule result invalidate issue_entry snapshot revoke_pending borrow proof cells request predict_clear accept_entry accept_valid store unused issue_return finish_entry renew_checks renew_prepare arm expired_branch finish'.split()
+logs=Path('raw/DAB.log').read_text().splitlines()
+D={}
+for row in logs:
+ if row.startswith('M,'):
+  _,arm,m,r,k,t,*a=row.split(',');D[m,int(r),int(k)]=list(map(int,a))
+a=list(csv.DictReader(open('raw/DAB.csv')))
+assert len(a)==120 and len(D)==60
+for m in ['sync','spread','renew']:
+ print(m)
+ u,v=[sorted([r for r in a if r['mode']==m and r['arm']==b],key=lambda r:(int(r['round']),int(r['bucket']))) for b in ['U','D']]
+ for x,y in zip(u,v):
+  for k in list(x)[1:6]+list(x)[13:]:assert x[k]==y[k]
+  n=int(x['expected']);z=D[m,int(x['round']),int(x['bucket'])]
+  assert z[100:109]==[n,n,0,0,0,1,0,n,n]
+  assert z[109:114]==([0,n,0,n,0] if m=='renew' else [n,0,n,0,n])
+  for j in range(1,31):
+   if j==23:continue
+   assert z[40+j]==(0 if (j in [21,22,26,27,28] and m!='renew') or (j==29 and m=='renew') else n),(j,z[40+j])
+ for rs in [u,v]:
+  print(rs[0]['arm'],fmt([float(x['ms']) for x in rs if int(x['round'])>=0]),'cpu',fmt([float(x['cpu_ms']) for x in rs if int(x['round'])>=0]))
+ data=[z for (mode,j,k),z in D.items() if j>=0 and mode==m]
+ print('samples',sum(z[40] for z in data),'hits',sum(z[100] for z in data))
+ for i in range(90,94): print(i,fmt([z[i]/1e6 for z in data]))
+ for j,x in enumerate(names):
+  if data[0][j+40]:print(x,fmt([z[j]/z[40] for z in data]))

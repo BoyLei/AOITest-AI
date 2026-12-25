@@ -1,0 +1,10 @@
+from pathlib import Path
+import hashlib,zipfile
+for n in (42,43):
+ path=Path('../../Cloud-N%d.zip'%n)
+ print(n,hashlib.sha256(path.read_bytes()).hexdigest())
+ z=zipfile.ZipFile(path)
+ for p in z.namelist():
+  if p in ['Run.cs','measure.sh'] or (p.startswith('logs/') and p.endswith('.sha')) or (p.startswith('raw/') and p.endswith('.csv')):
+   assert z.read(p)==(Path('../n%d'%n)/p).read_bytes(),p
+   print(p, 'matches')

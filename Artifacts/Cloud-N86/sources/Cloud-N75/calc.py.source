@@ -1,0 +1,13 @@
+exec(open('analysis.py').read().split("for s in '03':")[0])
+for t in ['Independent08','Self08','Independent10','Self10','a','b']:
+ u,b=[load(a+t) for a in 'UB']
+ delta={n for n in u if u[n]!=b[n]}
+ print(t,delta)
+ assert set(u)==set(b) and delta==({'WorldSpatial.A08'} if t.endswith('08') else {'WorldSpatial.A08','WorldSpatial.A10'})
+data={k:[list(map(int,r)) for r in csv.reader(open('raw/'+k+'.csv'))] for k in ['Ua','Ba','Bb','Ub']}
+for k,v in data.items():
+ assert len(v)==19 and [r[6:] for r in v]==[r[6:] for r in data['Ua']]
+ for cut in [0,3]:print(k,cut,stats([r[1]/1e6 for r in v[cut:]]),stats([r[2]/1e6 for r in v[cut:]]),max(r[3] for r in v[cut:])/1e4,max(r[4] for r in v[cut:])/1e4,max(r[5] for r in v[cut:]))
+for a in 'UB':
+ v=data[a+'a'][3:]+data[a+'b'][3:]
+ print(a,stats([r[1]/1e6 for r in v]),stats([r[2]/1e6 for r in v]))

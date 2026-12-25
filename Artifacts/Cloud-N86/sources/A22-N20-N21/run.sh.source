@@ -1,0 +1,10 @@
+set -eu
+ulimit -c 0
+dir=$PWD/$1
+mkdir "$dir"
+for ((i=0;i<${#2};i++));do
+ v=${2:i:1}
+ mkdir "$dir/$v$i"
+ (cd "$dir/$v$i";exec dotnet "../../$v/Hot.dll" "$3") >"$dir/$v$i/hot.csv" 2>"$dir/$v$i/err" &
+ pid=$!;echo "$v$i $pid";wait $pid;echo "$v$i exit 0"
+done

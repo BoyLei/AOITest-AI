@@ -1,0 +1,29 @@
+import csv
+import math
+from pathlib import Path
+from statistics import mean, median
+files = sorted(Path("vu").glob("[AB][DU][12].csv"))
+assert len(files) == 8
+fields = "phase pendingN pendingCap posN posCap motionN motionCap calls changes version".split()
+reference = None
+for path in files:
+    rows = list(csv.DictReader(path.open()))
+    assert len(rows) == 23
+    actual = [tuple(row[key] for key in fields) for row in rows]
+    if reference is None:
+        reference = actual
+    assert reference == actual
+    assert actual[-1][-3:] == ("3", "9704", "6")
+    assert all(row["pendingN"] == "0" and row["calls"] == "0" and row["changes"] == "0" and row["version"] == "5" for row in rows if row["phase"].startswith("abort"))
+print("8 files, 23 rows x 10 phase and state fields identical, each commit callbacks=3 changes=9704 version=6")
+summary = list(csv.DictReader(open("vu/stats.csv")))
+assert len(summary) == 10
+for row in summary:
+    prefix = row["version"] + row["mode"]
+    part = row["part"]
+    data = [r for p in files if p.stem.startswith(prefix) for r in csv.DictReader(p.open()) if r["phase"] in {f"enqueue{i}" for i in range(2, 9)}]
+    assert len(data) == int(row["n"]) == 14
+    t = sorted(float(r["admitMs" if part == "total" else part + "_ms"]) for r in data)
+    b = [int(r["threadBytes" if part == "total" else part + "_B"]) for r in data]
+    assert all(math.isclose(float(row[key]), expected, rel_tol=1e-12) for key,expected in zip(list(row)[4:], [mean(t), median(t), t[13], max(t), mean(b), min(b), max(b)]))
+    print(prefix, part, mean(t), median(t), max(t), mean(b))

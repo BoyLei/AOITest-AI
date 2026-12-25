@@ -1,0 +1,10 @@
+import statistics as s,csv
+r=[x for x in csv.DictReader(open('frames.csv')) if x['run'].startswith('round')]
+for k in ['F0','F1','Both']:
+ a=[x for x in r if x['session'][0]=='D' and (x['arm']==k or k=='Both') and x['frame']=='5']
+ for b in (True,False):
+  t=[float(x['ms']) for x in a if (float(x['pause_ms'])>0)==b]
+  print(k,b,len(t),s.mean(t),s.median(t),max(t))
+for x in r:
+ if x['session'][0]=='D' and x['arm']=='F1' and x['stage']=='Normal':
+  print(x['session'],x['run'],x['frame'],x['ms'],x['pause_ms'],x['wait_ms'])

@@ -1,0 +1,8 @@
+source config
+python3 gen.py
+build D
+for a in U D;do
+ csc -r:$a/WorldSpatial.A06.dll -out:$a/Probe.dll ${a}Run.cs
+done
+for k in U1 D1 D2 U2;do run $k Probe 6;done
+for k in D3 U3 U4 D4;do run $k Probe 6 extra;done

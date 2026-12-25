@@ -1,0 +1,88 @@
+from pathlib import Path as P
+import csv,json,statistics as st,math
+labels='''入口与列表 A24:901-916
+待决票消费 A24:917-921
+可写句柄 A24:922-925
+最新快照与计划 A24:926-933
+首触去重分支 A24:934
+首触旧格与列表 A24:937-946
+转实际位姿 A24:947
+实际校验与区域查找 A08:452-465
+区域回滚前像 A08:466
+紧包围盒与到期判断 A08:467-487
+覆盖内选界 A08:488
+实际区域写入 A08:490-504
+重排预约 A08:505
+构造结果与接受检查 A08:506-514+A24:949
+重建 A08:516-551
+显式覆盖失效 A24:953
+签证入口与实际快照 A10:215-232
+旧证及同槽清理 A10:233-234
+待处理冲突 A10:235-239
+借区域与核几何 A10:240-254
+格集及预测请求 A10:256-298
+真实预测 A10:299
+清理及接受预测 A10:301-305
+预约收尾与路由 A23:997-1007
+计数与循环 A24:959-961
+最终读格与比较 A24:962-976
+追加格差 A24:974
+结尾判断 A24:977-981
+发布成员差 A24:979
+预留 -
+状态判断及发布 A24:354-360
+同步观察者 A24:361-365
+身份安装及事务完成 A24:367-369
+保留路径 A08:474-483
+HashSet.Add A24:934
+首触数 A24:968
+状态变动 A24:357
+版本变动 A24:362
+过期计划命中 A10:273'''.splitlines()
+frames=[];checked=0
+for d in sorted(P('raw').iterdir()):
+ if d.name+' exit 0' not in P('run.log').read_text():continue
+ m=d.name[0];marks={}
+ if m!='U':
+  for r in csv.DictReader(open(d/'mark.csv')):
+   marks.setdefault(int(r['id']),{})[int(r['key'])]={k:int(v) for k,v in r.items()}
+ pos=0
+ for stage in ['warmup-0-F1','round-0-F1','round-1-F1']:
+  x=d/'out'/stage
+  rec=json.load(open(x/'receipt.json'))
+  assert rec['exitCode']==0 and rec['actualProviderKind']=='FishMMO' and rec['entityCount']==17689 and rec['stopwatchFrequency']==10**9 and rec['seed']==20261224
+  ref=P('raw')/('U0'+d.name[2:])/'out'/stage
+  other=json.load(open(ref/'receipt.json'))
+  for k in ['fixtureHash','scriptSha256','sourceTreeSha256','arm','seed']:assert rec[k]==other[k]
+  for f,g in zip(map(json.loads,open(x/'trace.jsonl')),map(json.loads,open(ref/'trace.jsonl')),strict=True):
+   diff=[k for k in f if f[k]!=g[k] and k not in ('durationTicks','allocatedBytes')]
+   assert not diff,(d,stage,f['tick'],diff)
+   checked+=1
+   if f['segment'] not in ('Due','Peak'):continue
+   n=f['processedDueDelta'];assert f['issuedCertificatesDelta']==0 and f['boundaryPredictionsDelta']==n and f['recheckCountDelta']==n+({160:2204,180:11016}.get(f['tick'],0) if f['segment']=='Due' else 0)
+   a=marks.get(pos,{});pos+=1
+   if m!='U':assert a[0]['tick']==f['tick'] and a[0]['due']==n and a[0]['empty']==1
+   if m=='D':
+    for j in [*range(1,14),*range(15,25),35,38]:assert a[j]['count']==n,(d,j,a[j],n)
+    assert not {14,26,28,33,34}.intersection(a)
+   if stage.startswith('warm'):continue
+   w=[a.get(i,{}).get('ns',0)/1e6 for i in range(39)]
+   c=[a.get(i,{}).get('count',0) for i in range(39)];c[25]=c[35]
+   frames.append([d.name,stage,f['segment'],f['tick'],n,f['durationTicks']/1e6,f['allocatedBytes'],sum(w[:29])+w[33],*w,*c])
+ if m!='U':assert len(marks)==pos
+print('checked',checked)
+csv.writer(open('frames.csv','w')).writerows([['session','round','segment','tick','tickets','wall','bytes','process',*['ms'+str(i) for i in range(39)],*['n'+str(i) for i in range(39)]],*frames])
+out=csv.writer(open('rank.csv','w'));out.writerow('segment tick key name source nframes calls_per_frame mean_ms median_ms p95_ms max_ms'.split())
+def stats(v):return [round(x,6) for x in [st.mean(v),st.median(v),sorted(v)[math.ceil(.95*len(v))-1],max(v)]]
+for seg in ['Due','Peak']:
+ for tick in [0]+sorted(set(r[3] for r in frames if r[2]==seg)):
+  for m in 'UTD':
+   rr=[r for r in frames if r[2]==seg and (not tick or r[3]==tick) and r[0][0]==m]
+   if not rr:continue
+   for idx,title in [(5,'wall'),(7,'process'),(6,'bytes')]:
+    if idx==7 and m=='U':continue
+    out.writerow([seg,tick,m,title,'-',len(rr),1,*stats([r[idx] for r in rr])])
+   if m!='D':continue
+   for i in sorted(range(39),key=lambda j:-sum(r[8+j] for r in rr)):
+    if i==29:continue
+    out.writerow([seg,tick,i,*labels[i].split(),len(rr),st.mean(r[47+i] for r in rr),*stats([r[8+i] for r in rr])])

@@ -1,0 +1,10 @@
+set -eu
+refs=()
+for f in binding/WorldSpatial*.dll;do cmp "$f" "../n44/Thin/frames/$(basename "$f")";done
+for r in "$DOTNET_ROOT"/packs/Microsoft.NETCore.App.Ref/10.0.0/ref/net10.0/*.dll binding/WorldSpatial*.dll;do refs+=("-r:$r");done
+for n in Types Scalar Block Main;do
+ kind=library; if [ "$n" = Main ];then kind=exe;fi
+ dotnet "$DOTNET_ROOT/sdk/10.0.100/Roslyn/bincore/csc.dll" -nologo -optimize+ -target:$kind -out:binding/$n.dll "${refs[@]}" $n.cs
+ if [ "$n" = Types ];then refs+=("-r:binding/Types.dll");fi
+done
+sha256sum binding/*.dll >logs/modules.sha

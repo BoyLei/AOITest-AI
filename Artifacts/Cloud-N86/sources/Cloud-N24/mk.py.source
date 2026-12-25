@@ -1,0 +1,14 @@
+from pathlib import Path as P
+s=P('../n20/mk.py').read_text()
+data={'FatRegionBackend.cs':[(454,467,0),(467,488,1),(488,(490,516),2),(516,519,3),(520,535,4),(557,580,5),(505,506,6)],'CellMembershipIndex.cs':[(192,202,7),(207,214,8),(219,239,9),(239,275,10)],'SafetyWindowBook.cs':[(526,585,11),(585,595,12),(940,941,13),(705,706,14),(711,718,15),(718,719,16),(299,300,17),(950,951,18)]}
+marks={}
+data["CellMembershipIndex.cs"].append((202,(204,207),19))
+for f,spans in data.items():
+ marks[f]={}
+ for a,b,i in spans:
+  marks[f][a]=marks[f].get(a,'')+f'Rank.Begin({i});'
+  for n in b if type(b)==tuple else [b]:marks[f][n]=f'Rank.End({i});'+marks[f].get(n,'')
+s=s[:s.index('marks=')]+'marks='+repr(marks)+"""
+for m,sub in [('06','Membership/Delta'),('08','DynamicBackend/FatRegion'),('10','Prediction/Safety')]:
+"""+s[s.index(' proj='):]
+exec(s.replace("if m=='08':","if m=='06':").replace("if dep.stem not in","if (m!='06' or dep.stem=='WorldSpatial.Contracts') and dep.stem not in"))

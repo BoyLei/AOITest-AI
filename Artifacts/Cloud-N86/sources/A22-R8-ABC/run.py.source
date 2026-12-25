@@ -1,0 +1,24 @@
+from bench import *
+import datetime
+d=Path.cwd()
+m=read(d/'machine.json')
+specs=['100-obs1-sparse-simultaneous','100-obs3-dense-dispersed','10-obs1-sparse-dispersed','0-obs1-sparse-dispersed']
+for i in range(3):
+ for j,s in enumerate(specs if i<2 else specs[:2]):
+  for v in (['ABC','BCA','CAB'] if j%2==0 else ['CBA','ACB','BAC'])[i]:
+   assert machine()==m
+   sid='p01-move'+s
+   x=d/'raw'/str(i)/sid/v
+   x.mkdir(parents=True)
+   w=(d.parent/'round7/after' if v=='A' else d/v)/'src'/W
+   dll=w/C/'BenchmarkRunner/bin/Release/net10.0/BenchmarkRunner.dll'
+   assert sha(dll)==read(d/v/'binding.json')['runner']
+   args=['dotnet',str(dll),'--session','--scenario',sid,'--arms','F0,F1','--rounds','3','--warmup','1','--seed','20261224','--source-root',str(w),'--out',str(x/'out')]
+   write(x/'args.json',args)
+   with open(x/'stdout','w') as out,open(x/'stderr','w') as err:
+    p=sp.Popen(args,cwd=x,stdout=out,stderr=err)
+    print(i,sid,v,p.pid,datetime.datetime.now(datetime.timezone.utc).isoformat(),flush=True)
+    rc=p.wait()
+    write(x/'exit.json',dict(pid=p.pid,exit=rc,end=datetime.datetime.now(datetime.timezone.utc).isoformat()))
+   assert rc==0 and len(list(x.glob('out/*/receipt.json')))==8
+assert machine()==m

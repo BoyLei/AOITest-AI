@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Membership.Delta;
+using S = WorldSpatial.V1.Membership.Delta.MembershipChangeStatus;
+
+internal static class ReuseCheck
+{
+    static readonly WorldSession Owner = new(7064, 12);
+    static EntityHandle H(int slot, long generation = 1) => new(Owner, slot, generation);
+    static CellKey F(int x) => new(IndexLayer.Fine, x, -2);
+    static readonly FieldInfo Buckets = typeof(CellMembershipIndex).GetField(
+        "buckets", BindingFlags.NonPublic | BindingFlags.Instance)
+        ?? throw new MissingFieldException("buckets");
+    static Dictionary<CellKey, HashSet<EntityHandle>> Map(CellMembershipIndex i) =>
+        (Dictionary<CellKey, HashSet<EntityHandle>>)Buckets.GetValue(i)!;
+    static bool candidate;
+    static int checks;
+    static void Need(bool ok, string label)
+    {
+        if (!ok) throw new InvalidOperationException($"check {checks}: {label}");
+        checks++;
+    }
+    static void Set(CellMembershipIndex i, EntityHandle h, int plus, int minus, params CellKey[] target)
+    {
+        long add = i.BucketAdds, remove = i.BucketRemoves, version = i.Version;
+        var r = i.SetMembership(h, target);
+        bool change = plus + minus > 0;
+        Need(r.Status == (change ? S.Applied : S.Unchanged) &&
+             r.AddedCount == plus && r.RemovedCount == minus &&
+             i.BucketAdds == add + plus && i.BucketRemoves == remove + minus &&
+             r.Version == version + (change ? 1 : 0) && i.Version == r.Version, $"set {h} {r}");
+        var refs = new HashSet<HashSet<EntityHandle>>(ReferenceEqualityComparer.Instance);
+        foreach (var bucket in Map(i).Values)
+            Need(bucket.Count > 0 && refs.Add(bucket), "empty or aliased live bucket");
+    }
+    static void Expect(CellMembershipIndex i, CellKey key, params EntityHandle[] ordered)
+    {
+        long visits = i.BucketVisits;
+        var dst = new EntityHandle[ordered.Length + 1];
+        var sentinel = H(98765);
+        Array.Fill(dst, sentinel);
+        var read = i.ReadCell(key, dst);
+        Need(read.Status == CellReadStatus.Complete && read.Version == i.Version &&
+             read.Required == ordered.Length && read.Written == ordered.Length &&
+             i.BucketVisits == visits + 1 && dst[^1] == sentinel, $"read {key}");
+        for (int j = 0; j < ordered.Length; j++)
+            Need(dst[j] == ordered[j], $"wrong handle or enumeration order {key} at {j}");
+    }
+    static void Transaction(CellMembershipIndex i, string verb)
+    {
+        var method = typeof(CellMembershipIndex).GetMethod(verb + "MembershipTransaction",
+            BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new MissingMethodException(verb);
+        method.Invoke(i, null);
+    }
+    static void SmallBucket()
+    {
+        var i = new CellMembershipIndex(Owner);
+        var old = F(1); var next = F(2);
+        // The last removed member started in slot 2 of a three-slot bucket.
+        // Reusing its free-list without resetting it would change the read order.
+        for (int n = 0; n < 3; n++) Set(i, H(n), 1, 0, old);
+        Set(i, H(0), 0, 1);
+        Set(i, H(1), 0, 1);
+        var original = Map(i)[old];
+        Need(original.Count == 1 && original.Capacity == 3, "small bucket precondition");
+        Set(i, H(2), 1, 1, next);
+        Need(ReferenceEquals(Map(i)[next], original) == candidate, "same-call transfer");
+        Need(!Map(i).ContainsKey(old), "old dictionary entry retained");
+        Expect(i, old);
+        Set(i, H(3), 1, 0, next);
+        Set(i, H(4), 1, 0, next);
+        Expect(i, next, H(2), H(3), H(4));
+        var shortDst = new[] { H(81), H(82) };
+        var shortRead = i.ReadCell(next, shortDst);
+        Need(shortRead.Status == CellReadStatus.InsufficientCapacity && shortRead.Written == 0 &&
+             shortRead.Required == 3 && shortRead.Version == i.Version &&
+             shortDst[0] == H(81) && shortDst[1] == H(82), "short output mutated");
+        var current = Map(i)[next];
+        Set(i, H(2), 1, 1, old);
+        Need(ReferenceEquals(Map(i)[next], current) && !ReferenceEquals(Map(i)[old], current),
+             "nonempty bucket moved");
+        Expect(i, next, H(3), H(4)); Expect(i, old, H(2));
+    }
+    static void MultipleTargets()
+    {
+        var i = new CellMembershipIndex(Owner);
+        Set(i, H(0), 1, 0, F(0));
+        var source = Map(i)[F(0)];
+        Set(i, H(0), 3, 1, F(1), F(2), F(3));
+        int transfers = 0;
+        foreach (var b in Map(i).Values) if (ReferenceEquals(source, b)) transfers++;
+        Need(transfers == (candidate ? 1 : 0), "expected one consumption of the emptied bucket");
+        Set(i, H(1), 1, 0, F(2));
+        Expect(i, F(0)); Expect(i, F(1), H(0)); Expect(i, F(2), H(0), H(1)); Expect(i, F(3), H(0));
+        Set(i, H(0), 0, 2, F(3));
+        Expect(i, F(1)); Expect(i, F(2), H(1)); Expect(i, F(3), H(0));
+    }
+    static void Exclusions()
+    {
+        var i = new CellMembershipIndex(Owner);
+        var a = F(0); var b = F(1); var c = new CellKey(IndexLayer.Coarse, a.X, a.Z);
+        Set(i, H(0), 1, 0, a);
+        var src = Map(i)[a];
+        Set(i, H(0), 1, 1, c);
+        Need(!ReferenceEquals(src, Map(i)[c]), "reused across layers");
+        Expect(i, a); Expect(i, c, H(0));
+        Set(i, H(0), 1, 1, a);
+        Set(i, H(1), 1, 0, b);
+        src = Map(i)[a]; var dest = Map(i)[b];
+        Set(i, H(0), 1, 1, b);
+        Need(ReferenceEquals(dest, Map(i)[b]) && !ReferenceEquals(src, dest), "replaced existing bucket");
+        Expect(i, b, H(1), H(0));
+        Set(i, H(2), 1, 0, a);
+        Need(!ReferenceEquals(src, Map(i)[a]), "leftover reused in next call");
+        src = Map(i)[a];
+        Set(i, H(2), 0, 1);
+        Set(i, H(2), 1, 0, F(7));
+        Need(!ReferenceEquals(src, Map(i)[F(7)]), "empty target leaked between calls");
+        src = Map(i)[F(7)];
+        Transaction(i, "Begin");
+        Set(i, H(2), 1, 1, a);
+        Need(!ReferenceEquals(src, Map(i)[a]), "active transaction used empty bucket");
+        Transaction(i, "Complete");
+        Expect(i, a, H(2)); Expect(i, F(7));
+        var grown = new CellMembershipIndex(Owner);
+        for (int j = 0; j < 10; j++) Set(grown, H(j), 1, 0, a);
+        for (int j = 0; j < 9; j++) Set(grown, H(j), 0, 1);
+        src = Map(grown)[a];
+        Need(src.Count == 1 && src.Capacity > 3, "expanded bucket precondition");
+        Set(grown, H(9), 1, 1, b);
+        Need(!ReferenceEquals(src, Map(grown)[b]) && Map(grown)[b].Capacity == 3, "reused expanded bucket");
+        Expect(grown, a); Expect(grown, b, H(9));
+    }
+    static void Identity()
+    {
+        var i = new CellMembershipIndex(Owner);
+        var old = H(int.MaxValue, 42); var next = H(int.MaxValue, 43);
+        Set(i, old, 1, 0, F(-1));
+        Set(i, old, 1, 1, F(-2));
+        var bucket = Map(i)[F(-2)];
+        long version = i.Version;
+        Need(i.SetMembership(next, new[] { F(0) }).Status == S.Conflict, "premature reuse");
+        Need(i.SetMembership(old, new[] { F(0), F(0) }).Status == S.InvalidInput, "duplicate key");
+        Need(i.Version == version && ReferenceEquals(bucket, Map(i)[F(-2)]), "rejection mutated mapping");
+        Expect(i, F(-2), old);
+        Need(i.ClearMembership(old).Status == S.Applied, "old clear");
+        Set(i, next, 1, 0, F(0));
+        Need(!ReferenceEquals(bucket, Map(i)[F(0)]), "cross-generation reuse across calls");
+        Need(i.SetMembership(old, new[] { F(1) }).Status == S.StaleGeneration &&
+             i.ClearMembership(old).Status == S.StaleGeneration, "stale generation");
+        Expect(i, F(-2)); Expect(i, F(0), next); Expect(i, F(1));
+    }
+    static void Main(string[] args)
+    {
+        candidate = args.Length == 1 && args[0] == "B";
+        if (args.Length != 0 && !candidate && !(args.Length == 1 && args[0] == "U"))
+            throw new ArgumentException("ReuseCheck [U|B]");
+        SmallBucket();
+        MultipleTargets();
+        Exclusions();
+        Identity();
+        Console.WriteLine($"ReuseCheck passed {checks}");
+    }
+}

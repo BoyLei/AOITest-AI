@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+dotnet build extra -c Release -p:Dir="$PWD/U" --configfile src/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/NuGet.Config >logs/extras.build
+for v in U B MU MB;do cp extra/bin/Release/net10.0/Test* $v/;dotnet $v/Test.dll >logs/extra.$v 2>logs/extra.$v.err;done
+cmp logs/extra.U logs/extra.B
+cmp logs/extra.MU logs/extra.MB
+for v in MU MB;do
+ if dotnet $v/Witness.dll w3 atomic >logs/legacy.$v 2>&1; then echo 0 >logs/legacy.$v.exit;else echo $? >logs/legacy.$v.exit;fi
+done

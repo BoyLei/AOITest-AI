@@ -1,0 +1,103 @@
+using System;
+using System.Linq;
+using System.IO;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+using H=WorldSpatial.V1.Contracts.EntityHandle;
+using S=WorldSpatial.V1.MovementInput.EntitySnapshot;
+using Dict=System.Collections.Generic.Dictionary<WorldSpatial.V1.Contracts.EntityHandle,WorldSpatial.V1.MovementInput.EntitySnapshot>;
+record struct Cold(Rotation O,ShapeConfig Shape,bool Has,MotionPlan Plan,long V);
+sealed class Bank{
+ int[] map; H[] ids; double[] x,y,z;long[] ver; Cold[] cold;int count;
+ public Bank(int rows,int slots){map=new int[slots];ids=new H[rows];x=new double[rows];y=new double[rows];z=new double[rows];ver=new long[rows];cold=new Cold[rows];}
+ public int Find(H h){if((uint)h.Slot>=map.Length)return -1;int i=map[h.Slot]-1;return i>=0&&ids[i]==h?i:-1;}
+ public void Add(H h,in S s){if(map[h.Slot]!=0)throw new Exception();int i=count++;map[h.Slot]=i+1;ids[i]=h;Set(i,s);}
+ public void Set(int i,in S s){Put(i,s.Position,s.PoseVersion);cold[i]=new(s.Orientation,s.Shape,s.HasMotionPlan,s.MotionPlan,s.ShapeVersion);}
+ void Put(int i,Position p,long v){x[i]=p.X;y[i]=p.Y;z[i]=p.Z;ver[i]=v;}
+ public void Remove(H h){int i=Find(h);if(i<0)throw new Exception();map[h.Slot]=0;int j=--count;if(i!=j){ids[i]=ids[j];map[ids[i].Slot]=i+1;x[i]=x[j];y[i]=y[j];z[i]=z[j];ver[i]=ver[j];cold[i]=cold[j];}ids[j]=default;cold[j]=default;}
+ public bool Get(H h,out S s){int i=Find(h);if(i<0){s=default;return false;}ref var c=ref cold[i];s=new(new(x[i],y[i],z[i]),c.O,c.Shape,c.Has,c.Plan,ver[i],c.V);return true;}
+ public bool Admit(H h,out Position p,out ShapeConfig shape,out Rotation o,out long? rev){int i=Find(h);if(i<0){p=default;shape=default;o=Rotation.Identity;rev=null;return false;}ref var c=ref cold[i];p=new(x[i],y[i],z[i]);shape=c.Shape;o=c.O;rev=c.Has?c.Plan.Revision:null;return true;}
+ public WriteStatus Write(Bank pub,H h,Position p,int n,bool keep){
+ int i=Find(h);if(i<0)return WriteStatus.InvalidHandle;
+ if(n<=0||!double.IsFinite(p.X)||!double.IsFinite(p.Y)||!double.IsFinite(p.Z))return WriteStatus.InvalidInput;
+ Put(i,p,ver[i]+n);if(!keep){cold[i].Has=false;cold[i].Plan=default;}
+ int j=pub.Find(h);if(j<0)throw new Exception("outside eligible closed path");
+ pub.Put(j,p,ver[i]);pub.cold[j]=cold[i];return WriteStatus.Queued;}
+}
+class Replay {
+ delegate bool Read(H h,out S s);
+ delegate bool Adm(H h,out Position p,out ShapeConfig sh,out Rotation o,out long? rev);
+ delegate WriteStatus Write(H h,Position p,int n,bool keep,bool has);
+ Read latest,published;Adm admit;Write write;Dict st,pub;Bank b,d;
+ static T Field<T>(object a,string n)=>(T)a.GetType().GetField(n,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(a);
+ static T Method<T>(object a,string n) where T:Delegate=>a.GetType().GetMethod(n,BindingFlags.NonPublic|BindingFlags.Instance).CreateDelegate<T>(a);
+ static Event[] s,p,e;static H[] order;static int slots,rows;
+ static void Check(bool ok){if(!ok)throw new Exception("mismatch");}
+ Replay(char arm){
+ var m=new MovementInputStore(s[0].H.Owner);m.BeginTransaction();
+ var pending=Field<List<PendingMaintenance>>(m,"pending");var index=Field<Dictionary<H,int>>(m,"pendingIndex");pending.Capacity=4;index.EnsureCapacity(4);
+ if(arm=='A'){
+ st=Field<Dict>(m,"stagedStates");pub=Field<Dict>(m,"publishedStates");
+ st.EnsureCapacity(s[0].N);pub.EnsureCapacity(p[0].N);
+ foreach(ref var t in s.AsSpan())st.Add(t.H,t.S);foreach(ref var t in p.AsSpan())pub.Add(t.H,t.S);
+ latest=m.TryGetLatest;published=m.TryGetPublished;admit=Method<Adm>(m,"TryReadAdmissionTransform");write=Method<Write>(m,"WriteAndCommitSample");
+ }else{
+ b=new(rows,slots);d=new(rows,slots);
+ foreach(ref var t in s.AsSpan())b.Add(t.H,t.S);foreach(ref var t in p.AsSpan())d.Add(t.H,t.S);
+ latest=b.Get;published=d.Get;admit=d.Admit;
+ write=(h,pos,n,k,has)=>has&&m!=null&&pending.Count==0&&index.Count==0&&pending.Capacity>0&&index.EnsureCapacity(0)>0?b.Write(d,h,pos,n,k):throw new Exception();}
+ }
+ static S sink;static (Position,ShapeConfig,Rotation,long?) transform;
+ [MethodImpl(MethodImplOptions.NoInlining)]static void Consume(in S v)=>sink=v;
+ [MethodImpl(MethodImplOptions.NoInlining)]static void Accept(Position pos,ShapeConfig shape,Rotation rot,long? rev)=>transform=(pos,shape,rot,rev);
+ void Run(bool verify){
+ for(int i=0;i<order.Length;i++){Check(admit(order[i],out var pos,out var sh,out var o,out var r));Accept(pos,sh,o,r);if(verify){var a=e[i*2].S;Check(transform==(a.Position,a.Shape,a.Orientation,a.HasMotionPlan?(long?)a.MotionPlan.Revision:null));}}
+ for(int i=0;i<order.Length;i++){Check(published(order[i],out var v));Consume(v);if(verify)Check(v==e[2*i].S);}
+ for(int i=0;i<e.Length;i+=2){ref var a=ref e[i];ref var w=ref e[i+1];Check(latest(a.H,out var v));Consume(v);if(verify)Check(v==a.S);Check(write(w.H,w.S.Position,w.N,w.C==0,true)==WriteStatus.Queued);}
+ }
+ void Both(H h,S x){Check(latest(h,out var a)&&a==x&&published(h,out var z)&&z==x);}
+ void Verify(){foreach(ref var t in s.AsSpan()){Both(t.H,expect[t.H]);}}
+ static Dictionary<H,S> expect;
+ void Barrier(){
+ var h=order[0];var a=expect[h];var h2=h with{Generation=h.Generation+1};var f=h with{Owner=new(123456,999)};
+ Check(write(h,a.Position,0,true,true)==WriteStatus.InvalidInput&&write(h,new(double.NaN,0,0),1,true,true)==WriteStatus.InvalidInput);
+ Both(h,a);var changed=a with{ShapeVersion=a.ShapeVersion+1,Shape=s[^1].S.Shape,Orientation=new(0,1,0,0)};
+ if(b!=null)b.Set(b.Find(h),changed);else st[h]=changed;
+ Check(published(h,out var old)&&old==a&&latest(h,out var work)&&work==changed);
+ Check(write(h,a.Position,3,true,true)==WriteStatus.Queued);Both(h,changed with{PoseVersion=a.PoseVersion+3});
+ if(b!=null){b.Remove(h);d.Remove(h);b.Add(h2,a);d.Add(h2,a);}else{st.Remove(h);pub.Remove(h);st.Add(h2,a);pub.Add(h2,a);}
+ foreach(var bad in new[]{h,f,h with{Slot=-1},h with{Slot=slots}})Check(!latest(bad,out _)&&!published(bad,out _)&&!admit(bad,out _,out _,out _,out _)&&write(bad,a.Position,1,true,true)==WriteStatus.InvalidHandle);
+ Check(write(h2,a.Position,2,false,true)==WriteStatus.Queued);Both(h2,a with{PoseVersion=a.PoseVersion+2,HasMotionPlan=false,MotionPlan=default});Both(s[^1].H,expect[s[^1].H]);}
+ static T[] Load<T>(string file) where T:struct=>MemoryMarshal.Cast<byte,T>(File.ReadAllBytes("raw/"+file)).ToArray();
+ static void Input(int t,int stride){
+ s=Load<Event>(t+".st");p=Load<Event>(t+".pub");e=Load<Event>(t+".events");order=Load<H>(t+".adm");Check(order.SequenceEqual(Load<H>(t+".pre").TakeLast(order.Length)));
+ foreach(var a in new[]{s,p,e})for(int i=0;i<a.Length;i++)a[i].H=a[i].H with{Slot=a[i].H.Slot*stride};
+ for(int i=0;i<order.Length;i++)order[i]=order[i] with{Slot=order[i].Slot*stride};
+ expect=s.ToDictionary(x=>x.H,x=>x.S);Check(p.All(x=>expect[x.H]==x.S));Check(e.Length==order.Length*2&&order.Distinct().Count()==17625);
+ for(int i=0;i<e.Length;i+=2){ref var a=ref e[i];ref var w=ref e[i+1];Check(a.H==order[i/2]&&a.H==w.H&&a.S==expect[a.H]&&a.N==0&&w.N==1&&w.C==(t==200?1:0));expect[a.H]=w.S;}
+ rows=(int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)s.Length);slots=(int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(1+s.Max(x=>x.H.Slot)));
+ Console.WriteLine($"input,{t},{stride},{s.Length},{s[0].N},{rows},{slots},{order.Length},{order.Count(h=>h.Generation>1)},{e.Count(x=>x.N==1&&x.C==1)},{Unsafe.SizeOf<S>()},{Unsafe.SizeOf<Cold>()}");}
+ [MethodImpl(MethodImplOptions.NoInlining)] static void Trial(char arm,int t,int stride,int rep){
+ long mem=GC.GetTotalMemory(true),al=GC.GetAllocatedBytesForCurrentThread(),start=Stopwatch.GetTimestamp();
+ var r=new Replay(arm);long built=Stopwatch.GetTimestamp();long cost=GC.GetAllocatedBytesForCurrentThread()-al;
+ long live=GC.GetTotalMemory(true)-mem;
+ long pause=GC.GetTotalPauseDuration().Ticks;long j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;
+ long bytes=GC.GetAllocatedBytesForCurrentThread();long cpu=Clock.Now();long tick=Stopwatch.GetTimestamp();
+ r.Run(false);
+ long end=Stopwatch.GetTimestamp();cpu=Clock.Now()-cpu;bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+ pause=GC.GetTotalPauseDuration().Ticks-pause;j=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j;
+ r.Verify();long a=Stopwatch.GetTimestamp();r.Barrier();long z=Stopwatch.GetTimestamp();
+ Console.WriteLine($"time,{t},{stride},{rep},{arm},{(built-start)/1e6},{(end-tick)/1e6},{cpu/1e6},{bytes},{cost},{live},{pause},{j},{(z-a)/1e6}");GC.KeepAlive(r);}
+ public static void Main(){
+ Check(Stopwatch.Frequency==1000000000);
+ foreach(var (t,stride) in new[]{(40,1),(120,1),(200,1),(200,128)}){
+ Input(t,stride);
+ foreach(char c in "AB"){var r=new Replay(c);r.Run(true);r.Verify();r.Barrier();Console.WriteLine("pass,"+c);}
+ int i=0;foreach(char c in "ABBABAABABBABAABABBABAAB")Trial(c,t,stride,i++);}
+ }
+}

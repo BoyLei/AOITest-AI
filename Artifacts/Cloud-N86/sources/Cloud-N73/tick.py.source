@@ -1,0 +1,8 @@
+exec(open('ab.py').read().split("for s in '03':\n for order")[0])
+for s in '03':
+ for a in 'UB':
+  for order in 'ab':
+   k=a+s+order
+   _,f=trace(k)
+   for (r,t),(meta,ms,b) in f.items():
+    if t==180 and r.startswith('round'):print(k,r,round(ms,4),b,{p:v for p,v in meta[-1].items() if 'due' in p.lower()})

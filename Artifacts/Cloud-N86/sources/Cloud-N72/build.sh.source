@@ -1,0 +1,16 @@
+source config
+w=../n56/4c443b67/Experiments/AOI/WorldSpatialV1
+mkdir -p B;cp U/*.{dll,json} B/
+python3 candidate.py
+diff -u Original.cs Candidate.cs >change.diff || test $? = 1
+csc B 24 -target:library -out:B/WorldSpatial.A24.dll @B.rsp
+for s in Self Independent;do
+ if [[ $s == Self ]];then dir=$w/Integration/PublicFacade/SelfTest;else dir=$w/tests/Independent/A24;fi
+ csc U none -out:U/$s.dll $dir/*.cs
+ cp U/$s.dll B/
+ for a in U B;do
+  k=$a$s
+  code=0;DOTNET_STARTUP_HOOKS=$PWD/Trace.dll dotnet exec --runtimeconfig $a/Cross.runtimeconfig.json $a/$s.dll >raw/$k 2>logs/$k || code=$?
+  echo "$k $code";echo $code >logs/$k.exit;tail -1 raw/$k|cut -c1-120
+ done
+done
