@@ -2,6 +2,10 @@
 
 本文件记录 A24 对外接口与关键定案；实现位于同目录 `PublicAoiWorld.cs`、`PublicFacadeTypes.cs`、`PublicFacadeHostExtensions.cs`、`PublicFacadeBatch.cs` 与 `WorldSpatial.A24.csproj`。
 
+### FishMMO 单次预约时域
+
+公开世界启用预测时，每次证明的有效时域最多为 2,147,483,647 tick（默认每秒 1,000 tick，约 24.86 天）。配置与运动计划可以更长。单次有效期限还受各区期限、计划余期、触边和现有预约约束。短预约按实际期限触发，长计划可能在计划结束前按证明期限复查并重新预约。宿主推进到预约刻或越过该刻才处理有效票，不把绝对时刻直接截断为短期限。关闭预测不受此上限约束。独立 DeadlineAoiHost 的原调度方式不变。
+
 ## 1. 复用 A23 活世界与工程边界
 
 - `WorldSpatial.A24.csproj` 以源链接（Link）方式编译同一份 `../Deadline/DeadlineHostTypes.cs`、`DeadlineAoiHost.cs`、`DeadlineLayerPrecision.cs`，并加入 A24 专属 `PublicFacadeBatch.cs`；因此公共外观与 A23 是同一个 `DeadlineAoiHost` 活世界、同一真实 A03/A08/A10/A11/A12/A13/A14/A15/A18 流水线与同一真实 FishMMO provider 接线，不另建简化门面、影子真值或绕过内部桶。
