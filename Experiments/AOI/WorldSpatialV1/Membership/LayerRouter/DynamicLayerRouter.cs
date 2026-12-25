@@ -178,6 +178,27 @@ public sealed class DynamicLayerRouter
             && membership.HasCurrentSingleMember(entity, new CellKey(IndexLayer.Fine, x, z));
     }
 
+    /// <summary>仅复用当前策略下仍属于 Fine 且成员与查询范围完全一致的有序覆盖。</summary>
+    internal bool HasCurrentMultiFine(EntityHandle entity, ReadOnlySpan<CellKey> cells, IndexLayer sourceLayer)
+    {
+        if (cells.Length < 2 || cells.Length > policy.FineCellLimit || !IsOwned(entity)
+            || !routes.TryGetValue(entity, out RouteEntry entry) || entry.Route != DynamicRoute.Fine
+            || entry.MinX != cells[0].X || entry.MaxX != cells[^1].X)
+        {
+            return false;
+        }
+        // 成员核验同时证明 X、Z 字典序。Z 范围必须跨所有列计算。
+        int minZ = cells[0].Z;
+        int maxZ = minZ;
+        for (int i = 1; i < cells.Length; i++)
+        {
+            minZ = Math.Min(minZ, cells[i].Z);
+            maxZ = Math.Max(maxZ, cells[i].Z);
+        }
+        return entry.MinZ == minZ && entry.MaxZ == maxZ
+            && membership.HasCurrentOrderedFineMembers(entity, cells, sourceLayer);
+    }
+
     /// <summary>
     /// 按完整实际细格覆盖与当前阈值选择唯一正式路径并原子更新成员：
     /// 先用完整覆盖计数，Fine 超限时用同一覆盖映射完整粗格尝试 Coarse，仍超限则走 Large 并保存保守外包证明；

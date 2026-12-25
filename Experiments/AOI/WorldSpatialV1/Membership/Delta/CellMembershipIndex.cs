@@ -178,6 +178,30 @@ public sealed class CellMembershipIndex
             && IsSameSingleCell(cells, cell);
     }
 
+    /// <summary>全柄和水位必须相符。严格有序排除重复后，等长且逐项属于原集合即为同一集合。</summary>
+    internal bool HasCurrentOrderedFineMembers(EntityHandle entity, ReadOnlySpan<CellKey> target, IndexLayer sourceLayer)
+    {
+        if (!IsOwned(entity) || !generationWatermarks.TryGetValue(entity.Slot, out long generation)
+            || generation != entity.Generation || !memberships.TryGetValue(entity, out HashSet<CellKey>? cells)
+            || cells == null || cells.Count != target.Length || target.IsEmpty)
+        {
+            return false;
+        }
+        for (int i = 0; i < target.Length; i++)
+        {
+            CellKey key = target[i];
+            if (key.Layer != sourceLayer || !cells.Contains(new CellKey(IndexLayer.Fine, key.X, key.Z)))
+            {
+                return false;
+            }
+            if (i > 0 && (key.X < target[i - 1].X || (key.X == target[i - 1].X && key.Z <= target[i - 1].Z)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static bool IsSameSingleCell(HashSet<CellKey>? cells, CellKey cell)
     {
         return cells is { Count: 1 } && CellDeltaRules.IsValidCell(cell) && cells.Contains(cell);
