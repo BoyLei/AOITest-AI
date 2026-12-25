@@ -938,6 +938,9 @@ namespace WorldSpatial.V1.Deadline
             // 事务起点就绪堆为空时没有旧堆位，槽前像已在转入 Ready 前记录。
             bool needsJournal = transactionActive &&
                 (transactionStart.ReadyCount != 0 || !ReferenceEquals(heap, readyHeap));
+            // 下沉过程中只改堆位及反向索引，待落槽的比较键不变。
+            long due = entries[slot].Due;
+            long revision = entries[slot].Revision;
             while (true)
             {
 #if C2_ATOMIC_TEST
@@ -953,17 +956,19 @@ namespace WorldSpatial.V1.Deadline
                 {
                     best = left + 1;
                 }
-                if (!Less(heap[best], slot))
+                int child = heap[best];
+                ref readonly Entry entry = ref entries[child];
+                if (entry.Due > due || (entry.Due == due && entry.Revision >= revision))
                 {
                     break;
                 }
                 if (needsJournal)
                 {
                     RememberHeap(heap, index);
-                    RememberEntry(heap[best]);
+                    RememberEntry(child);
                 }
-                heap[index] = heap[best];
-                entries[heap[index]].HeapIndex = index;
+                heap[index] = child;
+                entries[child].HeapIndex = index;
                 index = best;
             }
             if (needsJournal)
