@@ -276,6 +276,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     /// <summary>创建真实装配的 A23 宿主；配置校验失败、字段非法或依赖构造失败立即抛出参数异常。</summary>
     public DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options = null)
+        : this(owner, provider, options, false) { }
+
+    internal DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options, bool publicWheel)
     {
         if (owner.WorldId <= 0 || owner.SessionId <= 0)
         {
@@ -296,6 +299,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
         // 历史版本保留长度只取初始提示，必须在任何大容器分配前验证四倍算术。
         int journalCapacity = Math.Max(64, checked(this.options.Capacity * 4));
         regions = new RegionLimits(this.options.VisibleTicks, this.options.PreloadTicks, this.options.ExternalTicks);
+        // A public certificate cannot outlive the stricter of these two bounds.
+        // Reject unsupported horizons before accepting input, never during a closed write.
+        if (publicWheel && Math.Min(this.options.PredictionLimitTicks, regions.StrictestTicks) > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(options), "Wheel horizon exceeds the signed tick window.");
         membership = new CellMembershipIndex(owner);
         geometry = new OnDemandGeometry();
         settings = new FatRegionSettings(this.options.Layer, this.options.CellWidth, this.options.SafetyMargin,
@@ -304,7 +311,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         movement = new MovementInputStore(owner, this.options.Capacity);
         denseRows = new DenseHandleRows(movement.Handles, this.options.Capacity);
         var safetyWindows = new SafetyWindowBook(owner, movement, backend, regions);
-        dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes);
+        dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes, publicWheel);
         safety = new SafetyGate(dueBook, movement, backend, safetyWindows, this.options.PredictionEnabled);
         publication = SpatialPublication.Create(owner, journalCapacity);
         memberSource = new PublicationMemberSource(publication);

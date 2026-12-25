@@ -70,7 +70,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         int staticMaxBucketCells = 32)
     {
         DeadlineHostOptions effective = hostOptions ?? new DeadlineHostOptions();
-        host = new DeadlineAoiHost(owner, provider, effective);
+        host = new DeadlineAoiHost(owner, provider, effective, publicWheel: true);
         try
         {
             staticIndex = new StaticSpatialIndex(owner, staticMaxBucketCells);

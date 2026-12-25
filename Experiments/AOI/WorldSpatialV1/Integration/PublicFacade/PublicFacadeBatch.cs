@@ -294,8 +294,6 @@ public sealed partial class DeadlineAoiHost
         subscriptions.OpenNotices();
         dispatcher.OpenNotices();
         {
-            DrainDueInto(dueItems);
-            bool firstDrainEmpty = dueItems.Count == 0;
             if (nowTick > oldTick)
             {
                 dueBook.AdvanceTo(nowTick);
@@ -314,7 +312,7 @@ public sealed partial class DeadlineAoiHost
                 staticChanged = staticStatus == StaticCommitStatus.Changed;
             }
             DrainDueInto(dueItems);
-            if (!ProcessDueItems(dueItems, nowTick, firstDrainEmpty, ref processedDue))
+            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -829,6 +827,8 @@ public sealed partial class DeadlineAoiHost
 
     private void DrainDueInto(List<EntityDue> destination)
     {
+        if (dueBook.TryCollectPublicBatch(destination))
+            return;
         for (int guard = 0; guard < 1024; guard++)
         {
 #if C2_ATOMIC_TEST
@@ -856,16 +856,14 @@ public sealed partial class DeadlineAoiHost
         }
     }
 
-    private bool ProcessDueItems(List<EntityDue> dueItems, long tick, bool firstDrainEmpty, ref int processedDue)
+    private bool ProcessDueItems(List<EntityDue> dueItems, long tick, ref int processedDue)
     {
         if (dueItems.Count == 0)
         {
             return true;
         }
 
-        // 首轮为空时只处理第二轮。每槽仅有一张当前待决票，消费即移除，循环内不再领取。
-        // 首轮有票时仍按完整句柄去重，保留跨轮首触顺序。
-        HashSet<EntityHandle> seen = firstDrainEmpty ? null : new HashSet<EntityHandle>();
+        // 单次领取，每槽仅有一个有效待决项。
         List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();
         for (int i = 0; i < dueItems.Count; i++)
         {
@@ -889,7 +887,6 @@ public sealed partial class DeadlineAoiHost
             {
                 continue;
             }
-            if (seen == null || seen.Add(due.Entity))
             {
                 // 保存首触时的数组版本。显式覆盖与 A08 登记格均整组替换，不随后续重核改变。
                 ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
