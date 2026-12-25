@@ -128,7 +128,13 @@ namespace WorldSpatial.V1.MovementInput
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.MovementInputStore.118", 1);
 #endif
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                // 安装期间暂存表封闭，引用只用于复制到独立发布表，写后钩子不再使用它。
+                ref EntitySnapshot current = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
+                if (!Unsafe.IsNullRef(ref current))
+#else
                 if (stagedStates.TryGetValue(handle, out EntitySnapshot current))
+#endif
                 {
                     publishedStates[handle] = current;
 #if C2_ATOMIC_TEST
