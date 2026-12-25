@@ -404,8 +404,8 @@ public sealed class SafetyWindowBook
         long planRemaining = snapshot.MotionPlan.ValidUntilTick - nowTick;
         long strictestDuration = Math.Min(settings.PredictionLimitTicks, regions.StrictestTicks);
         if (planRemaining <= 0 || strictestDuration <= 0 ||
-            prediction.NextCheckTick > nowTick + planRemaining ||
-            prediction.NextCheckTick > nowTick + strictestDuration ||
+            prediction.EffectiveHorizonTicks > planRemaining ||
+            prediction.EffectiveHorizonTicks > strictestDuration ||
             prediction.NextCheckTick > region.Reservation.DueTick)
         {
             return new SafetyIssueResult(SafetyIssueStatus.Unproven, default);
