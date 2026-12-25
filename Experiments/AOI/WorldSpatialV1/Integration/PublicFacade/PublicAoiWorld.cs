@@ -28,7 +28,14 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly List<PublicPositionWrite> positionOperations = new();
     private int mergedPositionWriteCount;
     private readonly List<PublicMotionWrite> motionOperations = new();
-    private readonly Dictionary<EntityHandle, PendingTransform> validationTransforms = new();
+    // 槽页只记当前批的索引。位置首写借用已有命令，不为稀疏高槽分配整排变换。
+    private const int SlotPageSize = 256;
+    private const int TransformPageSize = 64;
+    private ValidationSlot[][] validationPages = Array.Empty<ValidationSlot[]>();
+    private ValidationRow[][] transformPages = Array.Empty<ValidationRow[]>();
+    private int validationBatch = 1;
+    private int validationCount;
+    private int transformCount;
     private readonly List<ObserverHandle> reservedObservers = new();
     private readonly HashSet<ObserverHandle> pendingObservers = new();
     private readonly HashSet<ObserverHandle> pendingRemovedObservers = new();
@@ -48,6 +55,21 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private bool disposeRequested;
     private bool hasTicked;
     private event NetZoneBatch changed;
+
+    /// <summary>批号为负表示显式覆盖已关闭位置段，但末坐标仍供后继命令校验。</summary>
+    private struct ValidationSlot
+    {
+        public int Batch;
+        // 非负数为位置命令下标，负数为完整行下标的按位取反。
+        public int Index;
+    }
+
+    /// <summary>新建、混写或重复位置写才需要缓存完整变换，按实际使用行数分页。</summary>
+    private struct ValidationRow
+    {
+        public EntityHandle Entity;
+        public PendingTransform Transform;
+    }
 
     /// <summary>受理批内用于输入校验的临时位姿/体型工作副本；不作为已发布或第二套权威状态。</summary>
     private struct PendingTransform
@@ -289,6 +311,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return default(EntityHandle);
         }
+        ReserveTransformRow();
         pending.Add(new PublicBatchOperation
         {
             Kind = PublicBatchKind.Create,
@@ -297,12 +320,12 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             Position = initialPosition,
             Shape = shape
         });
-        validationTransforms[handle] = new PendingTransform
+        StoreTransform(handle, new PendingTransform
         {
             Position = initialPosition,
             Shape = shape,
             Orientation = Rotation.Identity
-        };
+        });
         return handle;
     }
 
@@ -324,7 +347,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             return WriteStatus.InvalidHandle;
         }
         pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.Remove, Entity = handle });
-        validationTransforms.Remove(handle);
+        RemoveTransform(handle);
         return WriteStatus.Queued;
     }
 
@@ -345,28 +368,47 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidInput;
         }
-#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
-        // 命中时仅写回坐标和段下标。校验和入队不改变变换表的结构，也不执行外部回调。
-        ref PendingTransform current = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(validationTransforms, handle);
-        if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref current))
+        ref ValidationSlot slot = ref GetValidationSlot(handle.Slot);
+        if (slot.Batch == validationBatch && slot.Index < 0)
         {
-            if (!host.PublicCanPlace(position, current.Shape, current.Orientation))
+            ref ValidationRow row = ref GetTransformRow(~slot.Index);
+            if (row.Entity != handle)
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            if (!host.PublicCanPlace(position, row.Transform.Shape, row.Transform.Orientation))
             {
                 return WriteStatus.InvalidInput;
             }
-            QueueValidatedPosition(handle, position, ref current);
+            QueueValidatedPosition(handle, position, ref row.Transform);
             return WriteStatus.Queued;
         }
+
+        // 已发布态在受理批内不变。首写只保存位置下标；再次写入时再缓存完整校验值。
         if (!TryLoadPublishedTransform(handle, out PendingTransform transform) ||
-#else
-        if (!TryGetValidationTransform(handle, out PendingTransform transform) ||
-#endif
             !host.PublicCanPlace(position, transform.Shape, transform.Orientation))
         {
             return WriteStatus.InvalidInput;
         }
+        if (slot.Batch != validationBatch && slot.Batch != -validationBatch)
+        {
+            int index = QueuePositionOperation(handle, position);
+            slot.Index = index;
+            slot.Batch = validationBatch;
+            validationCount++;
+            return WriteStatus.Queued;
+        }
+        if (positionOperations[slot.Index].Entity != handle)
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        if (slot.Batch == validationBatch)
+        {
+            transform.PositionIndex = slot.Index;
+        }
+        ReserveTransformRow();
         QueueValidatedPosition(handle, position, ref transform);
-        validationTransforms[handle] = transform;
+        StoreTransform(handle, transform);
         return WriteStatus.Queued;
     }
 
@@ -415,7 +457,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         updated.Orientation = orientation;
         updated.MotionRevision = null;
         updated.PositionIndex = null;
-        validationTransforms[handle] = updated;
+        StoreTransform(handle, updated);
         return WriteStatus.Queued;
     }
 
@@ -447,7 +489,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         updated.Shape = shape;
         updated.MotionRevision = null;
         updated.PositionIndex = null;
-        validationTransforms[handle] = updated;
+        StoreTransform(handle, updated);
         return WriteStatus.Queued;
     }
 
@@ -472,7 +514,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         QueueMotionOperation(handle, plan);
         transform.MotionRevision = plan.Revision;
         transform.PositionIndex = null;
-        validationTransforms[handle] = transform;
+        StoreTransform(handle, transform);
         return WriteStatus.Queued;
     }
 
@@ -496,7 +538,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.InvalidateMotion, Entity = handle });
         transform.MotionRevision = null;
         transform.PositionIndex = null;
-        validationTransforms[handle] = transform;
+        StoreTransform(handle, transform);
         return WriteStatus.Queued;
     }
 
@@ -636,7 +678,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         try
         {
             staticObservers.Begin();
-            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationTransforms.Count, pendingRectangles);
+            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationCount, pendingRectangles);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();
@@ -658,7 +700,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pending.Clear();
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
-        validationTransforms.Clear();
+        ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
         pendingObservers.Clear();
@@ -918,38 +960,159 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
     }
 
-    /// <summary>成功的显式覆盖操作关闭当前同柄坐标段，不为无待合并坐标的柄新增临时项。</summary>
-    private void ClosePositionRun(EntityHandle entity)
+    /// <summary>只对已确认可写的槽按需分配小页。扩容只搬页引用，不移动已借用的行。</summary>
+    private ref ValidationSlot GetValidationSlot(int slot)
     {
-        if (validationTransforms.TryGetValue(entity, out PendingTransform transform) &&
-            transform.PositionIndex != null)
+        int page = slot / SlotPageSize;
+        if (page >= validationPages.Length)
         {
-            transform.PositionIndex = null;
-            validationTransforms[entity] = transform;
+            Array.Resize(ref validationPages, Math.Max(page + 1, validationPages.Length * 2));
+        }
+        validationPages[page] ??= new ValidationSlot[SlotPageSize];
+        return ref validationPages[page][slot % SlotPageSize];
+    }
+
+    private ref ValidationRow GetTransformRow(int index)
+    {
+        return ref transformPages[index / TransformPageSize][index % TransformPageSize];
+    }
+
+    private void ReserveTransformRow()
+    {
+        int page = transformCount / TransformPageSize;
+        if (page >= transformPages.Length)
+        {
+            Array.Resize(ref transformPages, Math.Max(page + 1, transformPages.Length * 2));
+        }
+        transformPages[page] ??= new ValidationRow[TransformPageSize];
+    }
+
+    /// <summary>新增行在入队前已预留；已有位置段升级为完整行时不重复计数。</summary>
+    private void StoreTransform(EntityHandle handle, in PendingTransform transform)
+    {
+        ref ValidationSlot slot = ref GetValidationSlot(handle.Slot);
+        if (slot.Batch != validationBatch || slot.Index >= 0)
+        {
+            if (slot.Batch != validationBatch && slot.Batch != -validationBatch)
+            {
+                validationCount++;
+            }
+            slot.Batch = validationBatch;
+            slot.Index = ~transformCount;
+            transformCount++;
+        }
+        ref ValidationRow row = ref GetTransformRow(~slot.Index);
+        row.Entity = handle;
+        row.Transform = transform;
+    }
+
+    /// <summary>只有当前完整身份才能注销本批校验项。同槽新代会取得新的行。</summary>
+    private void RemoveTransform(EntityHandle handle)
+    {
+        int page = handle.Slot / SlotPageSize;
+        if (page >= validationPages.Length || validationPages[page] == null)
+        {
+            return;
+        }
+        ref ValidationSlot slot = ref validationPages[page][handle.Slot % SlotPageSize];
+        if (slot.Batch != validationBatch && slot.Batch != -validationBatch)
+        {
+            return;
+        }
+        EntityHandle stored = slot.Index < 0
+            ? GetTransformRow(~slot.Index).Entity
+            : positionOperations[slot.Index].Entity;
+        if (stored == handle)
+        {
+            slot = default;
+            validationCount--;
         }
     }
 
+    /// <summary>只关闭已有位置段；显式覆盖不改变待校验的坐标、朝向、体型和运动修订。</summary>
+    private void ClosePositionRun(EntityHandle entity)
+    {
+        int page = entity.Slot / SlotPageSize;
+        if (page >= validationPages.Length || validationPages[page] == null)
+        {
+            return;
+        }
+        ref ValidationSlot slot = ref validationPages[page][entity.Slot % SlotPageSize];
+        if (slot.Batch != validationBatch)
+        {
+            return;
+        }
+        if (slot.Index < 0)
+        {
+            ref ValidationRow row = ref GetTransformRow(~slot.Index);
+            if (row.Entity == entity)
+            {
+                row.Transform.PositionIndex = null;
+            }
+        }
+        else if (positionOperations[slot.Index].Entity == entity)
+        {
+            slot.Batch = -validationBatch;
+        }
+    }
+
+    /// <summary>首个纯位置段只改变末坐标。首次混写前补读同一批的已发布形状、朝向和计划修订。</summary>
     private bool TryGetValidationTransform(EntityHandle handle, out PendingTransform transform)
     {
-        if (validationTransforms.TryGetValue(handle, out transform))
+        ref ValidationSlot slot = ref GetValidationSlot(handle.Slot);
+        bool present = slot.Batch == validationBatch || slot.Batch == -validationBatch;
+        if (present && slot.Index < 0)
         {
-            return true;
+            ref ValidationRow row = ref GetTransformRow(~slot.Index);
+            transform = row.Transform;
+            return row.Entity == handle;
         }
-        return TryLoadPublishedTransform(handle, out transform);
+        if (!TryLoadPublishedTransform(handle, out transform))
+        {
+            return false;
+        }
+        if (present)
+        {
+            PublicPositionWrite sample = positionOperations[slot.Index];
+            if (sample.Entity != handle)
+            {
+                return false;
+            }
+            transform.Position = sample.Position;
+            if (slot.Batch == validationBatch)
+            {
+                transform.PositionIndex = slot.Index;
+            }
+        }
+        ReserveTransformRow();
+        return true;
     }
 
     private bool TryLoadPublishedTransform(EntityHandle handle, out PendingTransform transform)
     {
         transform.PositionIndex = null;
-        if (host.PublicTryGetPublishedTransform(handle, out transform.Position, out transform.Shape,
-            out transform.Orientation, out transform.MotionRevision))
+        return host.PublicTryGetPublishedTransform(handle, out transform.Position, out transform.Shape,
+            out transform.Orientation, out transform.MotionRevision);
+    }
+
+    /// <summary>正常清批仅推进批号。回绕前清除所有已分配页的旧标记，包括关闭的段。</summary>
+    private void ClearTransforms()
+    {
+        validationCount = 0;
+        transformCount = 0;
+        if (validationBatch < int.MaxValue)
         {
-            // 在命令入队前预留新键，校验通过后由受理入口只写一次末态。
-            validationTransforms.EnsureCapacity(checked(validationTransforms.Count + 1));
-            return true;
+            validationBatch++;
+            return;
         }
-        transform = default(PendingTransform);
-        return false;
+        foreach (ValidationSlot[] page in validationPages)
+        {
+            if (page != null)
+            {
+                Array.Clear(page, 0, page.Length);
+            }
+        }
+        validationBatch = 1;
     }
 
     /// <summary>真实外部视域分类仅受理读取；异常或拒绝都退出普通写守卫。</summary>
@@ -996,7 +1159,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pending.Clear();
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
-        validationTransforms.Clear();
+        ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
         pendingObservers.Clear();
@@ -1213,7 +1376,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         pending.Clear();
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
-        validationTransforms.Clear();
+        ClearTransforms();
+        validationPages = Array.Empty<ValidationSlot[]>();
+        transformPages = Array.Empty<ValidationRow[]>();
         positionOperations.Clear();
         positionOperations.TrimExcess();
         motionOperations.Clear();
