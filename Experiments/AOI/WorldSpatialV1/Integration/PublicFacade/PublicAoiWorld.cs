@@ -27,7 +27,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly List<PublicBatchSlot> pending = new();
     private readonly List<PublicPositionWrite> positionOperations = new();
     private int mergedPositionWriteCount;
-    private readonly List<PublicMotionWrite> motionOperations = new();
+    private readonly List<PublicMotionWrite> motionOperations = new(AoiRuntimeDefaults.MotionCommandInitialCapacity);
     // 槽页只记当前批的索引。位置首写借用已有命令，不为稀疏高槽分配整排变换。
     private const int SlotPageSize = 256;
     private const int TransformPageSize = 64;

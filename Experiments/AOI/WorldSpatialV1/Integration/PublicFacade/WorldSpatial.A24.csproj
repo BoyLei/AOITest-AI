@@ -15,6 +15,7 @@
     <Compile Include="PublicFacadeTypes.cs" />
     <Compile Include="PublicFacadeHostExtensions.cs" />
     <Compile Include="PublicFacadeBatch.cs" />
+    <Compile Include="AoiRuntimeDefaults.cs" />
     <Compile Include="PublicAoiWorld.cs" />
     <Compile Include="PublicFacadeStatic.cs" />
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
