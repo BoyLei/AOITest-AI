@@ -230,8 +230,7 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
         }
 
-        RemoveCertificate(entity);
-        RemoveCertificatesForSlot(entity.Slot, entity);
+        RevokeBeforeIssue(entity);
         if (movement.TryGetPending(entity, out _))
         {
             return new SafetyIssueResult(SafetyIssueStatus.Conflict, default);
@@ -328,8 +327,7 @@ public sealed class SafetyWindowBook
             return new SafetyIssueResult(SafetyIssueStatus.NotRegistered, default);
         }
 
-        RemoveCertificate(entity);
-        RemoveCertificatesForSlot(entity.Slot, entity);
+        RevokeBeforeIssue(entity);
         if (prediction.NowTick != nowTick)
         {
             return new SafetyIssueResult(SafetyIssueStatus.ClockMismatch, default);
@@ -1090,6 +1088,25 @@ public sealed class SafetyWindowBook
         return false;
     }
 
+    /// <summary>发证前已确认当前实体快照有效，同槽无论本代或旧代均须撤销。</summary>
+    private void RevokeBeforeIssue(EntityHandle entity)
+    {
+#if C2_ATOMIC_TEST
+        // 撤销钩子可重入写入同槽，保留原有复查顺序和诊断计数。
+        if (AfterCertificateWrite is not null)
+        {
+            RemoveCertificate(entity);
+            RemoveCertificatesForSlot(entity.Slot, entity);
+            return;
+        }
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.Entity.SafetyWindowBook.SlotLookup", 1);
+#endif
+        if (certificates.TryGetValue(entity.Slot, out CertificateEntry previous))
+        {
+            RemoveKnownCertificate(previous);
+        }
+    }
+
     private bool RemoveCertificate(EntityHandle entity)
     {
         if (!TryGetCurrentEntry(entity, out CertificateEntry previous))
@@ -1097,6 +1114,13 @@ public sealed class SafetyWindowBook
             return false;
         }
 
+        return RemoveKnownCertificate(previous);
+    }
+
+    /// <summary>调用方已校验证书归属，直接复用当前条目保存事务前像并撤销。</summary>
+    private bool RemoveKnownCertificate(in CertificateEntry previous)
+    {
+        EntityHandle entity = previous.Certificate.Entity;
         if (certificateTransactionActive && !certificateBefore.ContainsKey(entity.Slot))
         {
             AddCertificateBefore(entity.Slot, true, previous);
