@@ -65,15 +65,48 @@ internal readonly struct PublicBatchSlot
 /// <summary>同一完整句柄的一段位置写。按值存放，扩容时不保留元素引用。</summary>
 internal readonly struct PublicPositionWrite
 {
-    public EntityHandle Entity { get; init; }
-    public Position Position { get; init; }
+    private readonly EntityHandle entity;
+    private readonly Position position;
     public int PositionWriteCount { get; }
+    private readonly int admissionBatch;
+
+    public EntityHandle Entity
+    {
+        get => entity;
+        init
+        {
+            entity = value;
+            admissionBatch = 0;
+        }
+    }
+
+    public Position Position
+    {
+        get => position;
+        init
+        {
+            position = value;
+            admissionBatch = 0;
+        }
+    }
+
+    internal int AdmissionBatch => admissionBatch;
 
     internal PublicPositionWrite(EntityHandle entity, Position position, int count)
     {
-        Entity = entity;
-        Position = position;
+        this.entity = entity;
+        this.position = position;
         PositionWriteCount = count;
+        admissionBatch = 0;
+    }
+
+    /// <summary>仅供按发布态校验通过的首写。重新设置任一公开属性即失效。</summary>
+    internal PublicPositionWrite(int batch, EntityHandle entity, Position position)
+    {
+        this.entity = entity;
+        this.position = position;
+        PositionWriteCount = 1;
+        admissionBatch = batch;
     }
 }
 
@@ -142,6 +175,10 @@ public sealed partial class DeadlineAoiHost
     {
         return movement.Handles.TryResolveWritable(entity, out _);
     }
+
+    internal (long Version, long Width, long Margin, IndexLayer Layer) AdmissionGeometry =>
+        (PublishedVersion, BitConverter.DoubleToInt64Bits(options.CellWidth),
+            BitConverter.DoubleToInt64Bits(options.SafetyMargin), options.Layer);
 
     // 严格单位朝向、零局部中心时，各轴原界在 ±2L 内，扩张后仍在 ±4L 内。
     // 4L 正是 ValidateCellsForBox 的 2^14 格快判界。只证明可表示，不生成或替代真实登记盒。
@@ -269,7 +306,7 @@ public sealed partial class DeadlineAoiHost
     internal bool ClosedWrite;
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
-        StaticObserverTransaction staticObservers, int transformCapacityHint,
+        StaticObserverTransaction staticObservers, int transformCapacityHint, PublicAoiWorld admission,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
     {
         ThrowIfDisposed();
@@ -277,7 +314,7 @@ public sealed partial class DeadlineAoiHost
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint, admission, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -347,12 +384,18 @@ public sealed partial class DeadlineAoiHost
     }
 
     private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
-        int transformCapacityHint,
+        int transformCapacityHint, PublicAoiWorld admission,
         out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
     {
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
+#if !C2_ATOMIC_TEST && !W1_PLACEMENT_TEST
+        if (admission != null && admission.CanReusePositionGeometry(this, operations, positions))
+        {
+            return true;
+        }
+#endif
         // 这三类命令不改变实体身份、体型或朝向。若含其他操作，整批仍从第一项开始模拟。
         static bool CanUsePublishedGeometry(PublicBatchKind kind)
         {

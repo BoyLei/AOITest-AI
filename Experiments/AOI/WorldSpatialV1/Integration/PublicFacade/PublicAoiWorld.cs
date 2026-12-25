@@ -34,6 +34,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private ValidationSlot[][] validationPages = Array.Empty<ValidationSlot[]>();
     private ValidationRow[][] transformPages = Array.Empty<ValidationRow[]>();
     private int validationBatch = 1;
+    private bool admissionWrapped;
+    private (long Version, long Width, long Margin, IndexLayer Layer) admissionGeometry;
     private int validationCount;
     private int transformCount;
     private readonly List<ObserverHandle> reservedObservers = new();
@@ -392,7 +394,20 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         if (slot.Batch != validationBatch && slot.Batch != -validationBatch)
         {
-            int index = QueuePositionOperation(handle, position);
+            int batch = 0;
+            if (!admissionWrapped && pending.Count == positionOperations.Count && mergedPositionWriteCount == 0)
+            {
+                if (pending.Count == 0)
+                {
+                    admissionGeometry = host.AdmissionGeometry;
+                    batch = validationBatch;
+                }
+                else if (admissionGeometry == host.AdmissionGeometry)
+                {
+                    batch = validationBatch;
+                }
+            }
+            int index = QueuePositionOperation(handle, position, batch);
             slot.Index = index;
             slot.Batch = validationBatch;
             validationCount++;
@@ -678,7 +693,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         try
         {
             staticObservers.Begin();
-            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationCount, pendingRectangles);
+            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationCount, this, pendingRectangles);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();
@@ -918,11 +933,50 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         return host.PublicTryGetDenseHandle(denseIndex, out handle);
     }
 
+    /// <summary>只复用当前宿主原序纯首写的位置校验。任一凭据不符即从头执行原预检。</summary>
+    internal bool CanReusePositionGeometry(DeadlineAoiHost source, IReadOnlyList<PublicBatchSlot> operations,
+        List<PublicPositionWrite> positions)
+    {
+        if (!ReferenceEquals(source, host) || !ReferenceEquals(operations, pending)
+            || !ReferenceEquals(positions, positionOperations) || admissionWrapped || validationBatch <= 0
+            || pending.Count == 0 || pending.Count != positions.Count || validationCount != positions.Count
+            || mergedPositionWriteCount != 0 || transformCount != 0 || motionOperations.Count != 0
+            || admissionGeometry != host.AdmissionGeometry)
+        {
+            return false;
+        }
+        for (int i = 0; i < positions.Count; i++)
+        {
+            PublicBatchSlot physical = pending[i];
+            PublicPositionWrite sample = positions[i];
+            EntityHandle handle = sample.Entity;
+            if (physical.PositionIndex != i || physical.Command != null || sample.PositionWriteCount != 1
+                || sample.AdmissionBatch != validationBatch || handle.Owner != Owner || handle.Slot < 0
+                || handle.Slot / SlotPageSize >= validationPages.Length)
+            {
+                return false;
+            }
+            ValidationSlot[] page = validationPages[handle.Slot / SlotPageSize];
+            if (page == null)
+            {
+                return false;
+            }
+            ValidationSlot slot = page[handle.Slot % SlotPageSize];
+            if (slot.Batch != validationBatch || slot.Index != i || !host.PublicIsWritableEntity(handle))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>每段只占一个物理槽和一个缓冲下标。槽追加失败时不遗留未受理的位置段。</summary>
-    private int QueuePositionOperation(EntityHandle handle, Position position)
+    private int QueuePositionOperation(EntityHandle handle, Position position, int batch = 0)
     {
         int index = positionOperations.Count;
-        positionOperations.Add(new PublicPositionWrite(handle, position, 1));
+        positionOperations.Add(batch > 0
+            ? new PublicPositionWrite(batch, handle, position)
+            : new PublicPositionWrite(handle, position, 1));
         try
         {
             pending.Add(new PublicBatchSlot(index));
@@ -1112,6 +1166,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
                 Array.Clear(page, 0, page.Length);
             }
         }
+        // 历史完整命令可能仍携带相同批号。回绕后永久使用原预检。
+        admissionWrapped = true;
         validationBatch = 1;
     }
 
