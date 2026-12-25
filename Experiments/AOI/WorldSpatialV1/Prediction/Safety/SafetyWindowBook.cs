@@ -1085,7 +1085,7 @@ public sealed class SafetyWindowBook
     internal bool TryTurnWithinWindow(EntityHandle entity, in EntitySnapshot state, MotionPlan plan, long now)
     {
         if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
-            || !TryGetCurrentEntry(entity, out var entry) || entry.CheckActual
+            || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && !IsApproximationCovered(in entry, state.Position))
             || movement.TryGetPending(entity, out _)) return false;
         var prior = entry.Certificate;
         if (now <= prior.IssuedTick || now >= prior.ExpiresTick || prior.ExpiresTick != plan.ValidUntilTick
