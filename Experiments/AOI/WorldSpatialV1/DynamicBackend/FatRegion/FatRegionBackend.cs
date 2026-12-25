@@ -289,13 +289,30 @@ public sealed class FatRegionBackend
 
     private void RememberRegion(EntityHandle entity, EntityRegion? region)
     {
-        if (regionTransactionActive && !regionBefore.ContainsKey(entity))
+        if (!regionTransactionActive)
         {
-            regionBefore.Add(entity, new RegionBefore(region));
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Region", 1);
-#endif
+            return;
         }
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+        {
+            // 前像构造仅复制自动属性，借用槽位期间不修改字典结构、不调用外部代码。
+            ref RegionBefore before = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(regionBefore, entity, out bool exists);
+            if (exists)
+            {
+                return;
+            }
+            before = new RegionBefore(region);
+        }
+#else
+        if (regionBefore.ContainsKey(entity))
+        {
+            return;
+        }
+        regionBefore.Add(entity, new RegionBefore(region));
+#endif
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Spatial.Journal.Region", 1);
+#endif
     }
 
     /// <summary>本后端唯一接受的世界会话归属。</summary>
