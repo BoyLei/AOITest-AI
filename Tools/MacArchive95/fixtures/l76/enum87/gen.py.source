@@ -1,0 +1,32 @@
+from pathlib import Path
+s=Path('wide/base.txt').read_text().replace('class Turn {','''using WorldSpatial.V1.Ports;
+class Turn {''').replace('720010+round+20*mode','720010+20*mode')
+i=s.index('  var handles=')
+s=s[:i]+'''  var obs=new ObserverHandle[3];
+  for(int o=0;o<3;o++){
+    int x=96+240*o,z=96+160*o;
+    obs[o]=w.RegisterObserver(new ViewSpec(new ViewRect(x-32,z-32,x+32,z+32),new ViewRect(x-128,z-128,x+128,z+128)));Check(obs[o]!=default);
+  }
+'''+s[i:]
+i=s.index('  long al=');s=s[:i]+'''  var seen=new HashSet<(ObserverHandle,ZoneChange)>();int batches=0;
+  w.Changed+=(ObserverHandle who,long ver,ReadOnlySpan<ZoneChange> changes)=>{batches++;foreach(var c in changes)Check(seen.Add((who,c)));};
+'''+s[i:]
+i=s.index('  long mid=')
+s=s[:i]+'''  var actualKeys=new List<string>();int lines=0;
+  for(int o=0;o<3;o++){
+    int cx=12+30*o,cz=12+20*o; var entries=new List<string>();
+    for(int i=0;i<N;i++){
+      int x=i%133,z=i/133;
+      bool Has(int d,int a)=>Math.Abs(a-cx)<=d&&Math.Abs(z-cz)<=d;
+      Zone prev=Has(4,x)?Zone.Visible:Has(16,x)?Zone.Preload:Zone.Hidden;
+      Zone after=Has(4,x)||Has(4,x-1)?Zone.Visible:Has(16,x)||Has(16,x-1)?Zone.Preload:Zone.Hidden;
+      Check(w.GetState(obs[o],handles[i])==after);
+      if(prev!=after)Check(seen.Remove((obs[o],new ZoneChange(handles[i],prev,after))));
+      if(!Has(16,x-1))continue;
+      var h=handles[i];Check(w.TryGetPublishedEntity(h,out var st)&&st.RegisteredCells.Length==2&&st.RegisteredCells.Contains(new CellKey(IndexLayer.Coarse,x-1,z))&&st.RegisteredCells.Contains(new CellKey(IndexLayer.Coarse,x,z)));
+      entries.Add($"2,{x-1},{z},{h.Owner.WorldId},{h.Owner.SessionId},{h.Slot},{h.Generation},{(Has(4,x-1)?0:1)},1");
+    }
+    actualKeys.Add("@"+entries.Count);actualKeys.AddRange(entries);lines+=entries.Count;
+  }
+  Check(w.CallbackFailures.Count==0&&seen.Count==0&&batches==3&&lines==3048&&actualKeys.SequenceEqual(File.ReadLines("Wide.rows.txt")));
+'''+s[i:];Path('wide/Program.cs').write_text(s)

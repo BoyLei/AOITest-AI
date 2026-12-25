@@ -1,0 +1,111 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+index 501d5266f16a690ed15b55c3ee5e476ea7f1d3df..73a12b08fdb4054283e14feee74c4eddd4d7dc1b 100644
+--- a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+@@ -13,9 +13,87 @@ namespace WorldSpatial.V1.MovementInput
+     /// <summary>单写者、单世界的实际值写入暂存与批内合并；维护唯一待维护身份、优先原因和最新真实值，不计算格登记或预测。</summary>
+     public sealed class MovementInputStore
+     {
++        // 工作行只按活体数量增长。槽号只是首选位置，不能替代完整身份或外部行映射。
++        private sealed class WorkingRows
++        {
++            private struct Row
++            {
++                public EntityHandle Entity;
++                public EntitySnapshot State;
++            }
++
++            private Row[] rows = Array.Empty<Row>();
++            private readonly Dictionary<EntityHandle, int> displaced = new();
++            private int count;
++
++            private int Find(EntityHandle entity)
++            {
++                int index = entity.Slot;
++                if ((uint)index < (uint)count && rows[index].Entity == entity)
++                    return index;
++                return displaced.TryGetValue(entity, out index) && (uint)index < (uint)count
++                    && rows[index].Entity == entity ? index : -1;
++            }
++
++            public bool ContainsKey(EntityHandle entity) => Find(entity) >= 0;
++
++            public bool TryGetValue(EntityHandle entity, out EntitySnapshot state)
++            {
++                int index = Find(entity);
++                state = index < 0 ? default : rows[index].State;
++                return index >= 0;
++            }
++
++#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++            // 只供无回调的单次坐标写使用，借用期内不改变行集合。
++            public ref EntitySnapshot FindState(EntityHandle entity)
++            {
++                int index = Find(entity);
++                if (index < 0) return ref Unsafe.NullRef<EntitySnapshot>();
++                return ref rows[index].State;
++            }
++#endif
++
++            public EntitySnapshot this[EntityHandle entity]
++            {
++                get => TryGetValue(entity, out EntitySnapshot value) ? value : throw new KeyNotFoundException();
++                set
++                {
++                    int index = Find(entity);
++                    if (index < 0)
++                    {
++                        index = count;
++                        if (index == rows.Length)
++                            Array.Resize(ref rows, index == 0 ? 4 : checked(index * 2));
++                        if (entity.Slot != index) displaced.Add(entity, index);
++                        rows[index].Entity = entity;
++                        count++;
++                    }
++                    rows[index].State = value;
++                }
++            }
++
++            public void Remove(EntityHandle entity)
++            {
++                int index = Find(entity);
++                if (index < 0) return;
++                int last = count - 1;
++                if (index != last)
++                {
++                    EntityHandle tail = rows[last].Entity;
++                    if (tail.Slot == index) displaced.Remove(tail);
++                    else displaced[tail] = index;
++                    rows[index] = rows[last];
++                }
++                if (entity.Slot != index) displaced.Remove(entity);
++                rows[last] = default;
++                count = last;
++            }
++        }
++
+         private readonly EntityHandleStore handles;
+         private readonly Dictionary<EntityHandle, EntitySnapshot> publishedStates;
+-        private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;
++        private readonly WorkingRows stagedStates;
+         private readonly Dictionary<EntityHandle, int> pendingIndex;
+         private readonly List<PendingMaintenance> pending;
+         private bool transactionMode;
+@@ -31,7 +109,7 @@ namespace WorldSpatial.V1.MovementInput
+             ArgumentNullException.ThrowIfNull(handles);
+             this.handles = handles;
+             publishedStates = new Dictionary<EntityHandle, EntitySnapshot>();
+-            stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();
++            stagedStates = new WorkingRows();
+             pendingIndex = new Dictionary<EntityHandle, int>();
+             pending = new List<PendingMaintenance>();
+         }
+@@ -380,7 +458,7 @@ namespace WorldSpatial.V1.MovementInput
+             EntitySnapshot state;
+             {
+ #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+-                ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
++                ref EntitySnapshot previous = ref stagedStates.FindState(handle);
+                 if (Unsafe.IsNullRef(ref previous))
+ #else
+                 if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))

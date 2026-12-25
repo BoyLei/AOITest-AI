@@ -1,0 +1,11 @@
+set -eu
+for v in A E; do
+ mkdir -p d79/run$v
+ cp d79/bin/Release/net10.0/Read.{dll,runtimeconfig.json,deps.json} d79/run$v/
+ cp Build/$v/bin/BenchmarkRunner/release/*.dll d79/run$v/
+ shasum -a 256 d79/run$v/*.dll >d79/$v.sha
+done
+for g in 1A 2E 3E 4A;do
+ uptime >>d79/host
+ dotnet d79/run${g: -1}/Read.dll >d79/$g.csv 2>d79/$g.err
+done

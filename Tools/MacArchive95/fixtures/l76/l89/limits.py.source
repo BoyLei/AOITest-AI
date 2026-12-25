@@ -1,0 +1,12 @@
+import json
+r=[json.loads(x)for x in open('rows.jsonl')]
+c=[x for x in r if x['cold']]
+assert len(c)==22
+print('static cold snapshots',len(c),'proposed later',sum(x['proposed']>x['DueTick'] for x in c),'allowed later',sum(x['candidate']>x['DueTick']for x in c))
+a=next(x for x in c if x['scene']=='late'and x['tick']==0)
+assert a['until']==1000 and a['DueTick']==200 and a['B']['MaxX']+1<8
+for reg,world in [(200,200),(500,200),(500,500)]:
+ t=0;ticks=[]
+ while t<1000:
+  t=min(1000,t+reg,t+world);ticks.append(t)
+ print('simulation only region/world',reg,world,'due',ticks,'count',len(ticks))

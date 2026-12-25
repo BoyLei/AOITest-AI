@@ -1,0 +1,26 @@
+from pathlib import Path
+import csv,hashlib,statistics as st,json
+def check(tag):
+ v=tag[-1]
+ f=Path('logs/l90'+tag+'.bind').read_text()
+ for m in ('A08','A24','A10'):
+  p='WorldSpatial.'+m+'.dll'
+  h=hashlib.sha256(Path('Build/'+v+'/bin/BenchmarkRunner/release/'+p).read_bytes()).hexdigest().upper()
+  assert any(h in l and l.endswith('/'+p)for l in f.splitlines())
+check('diagQ')
+def biz(pattern):
+ return [{k:v for k,v in json.loads(l).items() if k not in ('durationTicks','allocatedBytes')}for p in sorted(Path('raw/'+pattern).glob('*/round-*/trace.jsonl'))for l in p.read_text().splitlines()]
+a=biz('l90diagQ')
+assert len(a)==44 and a==biz('l86simultaneous1A')
+print('Q diagnostic fields match frozen 44 frames')
+rows=[]
+for t in ['1A','2R','3R','4A']:
+ check('local'+t)
+ r=list(csv.reader(open('logs/l90local'+t+'.csv')))
+ assert len(r)==16 and all(x[1:3]==['Published','17625']for x in r)
+ print(t,'all max',max(float(x[3]) for x in r),'gc0',sum(int(x[5]) for x in r))
+ rows.append(r)
+for start in (0,4,8):
+ for z in [rows[0]+[] if False else [rows[0],rows[3]],rows[1:3]]:
+  q=[float(x[3])for r in z for x in r[start:]]
+  print(start,st.mean(q),max(q),set(x[4] for r in z for x in r[start:]))

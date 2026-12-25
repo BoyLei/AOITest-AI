@@ -1,0 +1,18 @@
+set -eu
+ulimit -c 0
+for v in A B;do
+ sourceDir=../Build/$v/bin/BenchmarkRunner/release
+ cp "$sourceDir"/WorldSpatial.*.dll "$v/"
+done
+if cmp -s A/WorldSpatial.A03.dll B/WorldSpatial.A03.dll;then echo identical;exit 1;fi
+for p in ${SUITES:-Views Rows Matrix Small Mixed};do
+ if test -d "$p";then
+ dotnet build "$p"/Consumer.csproj -c Release -p:ProbeName="$p" -p:NuGetAudit=false --configfile NuGet.Config >$p.build || { head $p.build;exit 1; }
+ for v in A B;do cp "$p"/bin/Release/net10.0/$p.* "$v/";done
+ fi
+ for v in A B;do
+ code=0;dotnet "$v/$p.dll" "$v" > data/$p.$v.log 2>data/$p.$v.err||code=$?
+ echo "$code" >data/$p.$v.exit;tail -1 data/$p.$v.log|tail -c 90;head -c 220 data/$p.$v.err
+ shasum -a256 "$v"/*.dll >data/$v.sha
+ done
+done

@@ -1,0 +1,7 @@
+import json
+print('mode tick version processed rechecks X pose shape cells regRev regDue apRev due zone events')
+for l in open('data/raw.jsonl'):
+ d=json.loads(l)
+ if 'phase' not in d or d['mode']!='none' and d['phase']!='due':continue
+ s=d['s'];a=d['ap']
+ print(d['mode'],d['NowTick'],d['PublishedVersion'],d['ProcessedDueCount'],d['RecheckCount'],s['X'],s['PoseVersion'],s['ShapeVersion'],len(s['RegisteredCells']),s['ReservationRevision'],s['ReservationDueTick'],a['AppointmentRevision'],a['DueTick'],d['zone'],d['events'])

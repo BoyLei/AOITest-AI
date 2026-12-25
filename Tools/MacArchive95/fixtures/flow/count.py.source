@@ -1,0 +1,23 @@
+from pathlib import Path
+import shutil
+shutil.copytree('D/Experiments/AOI','H/Experiments/AOI')
+d=Path('H/Experiments/AOI/WorldSpatialV1')
+p=d/'MovementInput/MovementInputStore.cs'
+s=p.read_text().replace('private sealed class WorkingRows','public static readonly long[] Hits = new long[6];\n        private sealed class WorkingRows')
+s=s.replace('                    return index;\n                return displaced.TryGetValue','''                {
+                    Hits[0]++;
+                    return index;
+                }
+                Hits[1]++;
+                return displaced.TryGetValue''')
+s=s.replace('int index = Find(entity);\n                state =', 'Hits[2]++; int index = Find(entity);\n                state =')
+s=s.replace('int index = Find(entity);\n                if (index < 0) return ref', 'Hits[3]++; int index = Find(entity);\n                if (index < 0) return ref')
+s=s.replace('previous = state;', 'Hits[4]++; previous = state;').replace('if (transactionMode) publishedStates[handle] = state;', 'if (transactionMode) { Hits[5]++; publishedStates[handle] = state; }')
+assert all(('Hits['+str(i)+']') in s for i in range(6))
+p.write_text(s)
+p=d/'Benchmarks/Cloud/BenchmarkWorldRunner.cs'
+s=p.read_text().replace('long start = Stopwatch.GetTimestamp();','''var counts64=WorldSpatial.V1.MovementInput.MovementInputStore.Hits;
+                    Array.Clear(counts64);
+                    long start = Stopwatch.GetTimestamp();''').replace('sample.DurationTicks = durationTicks;', '''Console.Error.WriteLine($"L64,{plan.Tick},{string.Join(",",counts64)}");
+                    sample.DurationTicks = durationTicks;''')
+p.write_text(s)

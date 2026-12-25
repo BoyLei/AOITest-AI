@@ -1,0 +1,23 @@
+import shutil
+from pathlib import Path
+shutil.copytree('A/Experiments/AOI','K/Experiments/AOI')
+p=Path('K/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs')
+s=p.read_text().replace('sample.DurationTicks = durationTicks;', '''if(plan.Tick==0 || plan.Tick==20 || plan.Tick==40 || plan.Tick==120){
+                    string path68=System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("L68")!,plan.Tick+".bin");
+                    if(!System.IO.File.Exists(path68)){
+                     using var fs68=System.IO.File.Create(path68);
+                     foreach(var op68 in plan.Operations){
+                      if(op68.Kind==ScriptOpKind.CreateEntity || op68.Kind==ScriptOpKind.SetMotion || op68.Kind==ScriptOpKind.SetPosition){
+                       Put68(fs68,handles[op68.Index]);
+                       if(op68.Kind==ScriptOpKind.CreateEntity){Put68(fs68,op68.Position);Put68(fs68,op68.Shape);}
+                       else if(op68.Kind==ScriptOpKind.SetMotion) Put68(fs68,op68.Plan);
+                       else Put68(fs68,op68.Position);
+                      }
+                     }
+                    }
+                    }
+                    static void Put68<T>(System.IO.Stream file,T x) where T:unmanaged {
+                      file.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref x,1)));
+                    }
+                    sample.DurationTicks = durationTicks;''')
+p.write_text(s)

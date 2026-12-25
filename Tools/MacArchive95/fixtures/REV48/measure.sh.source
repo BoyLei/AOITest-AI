@@ -1,0 +1,14 @@
+set -eu
+ulimit -c 0
+dotnet build watch/Trace.csproj -c Release --configfile NuGet.Config --disable-build-servers -m:1 -p:UseSharedCompilation=false -p:NuGetAudit=false >watch/build.log
+for dir in continuous watch;do
+ mkdir -p $dir/arms
+ for v in A B D;do
+  cp -R arms/$v $dir/arms/$v
+  if [ "$dir" = watch ];then cp watch/bin/Release/net10.0/Trace.* $dir/arms/$v/;else cp ../AOITest-MacREV46/continuous/arms/A/Trace.* $dir/arms/$v/;fi
+ done
+done
+bash bench.sh 1A 2B 3D 4D 5B 6A
+(cd continuous;bash ../bench.sh 1B 2D 3A 4A 5D 6B)
+(cd watch;bash ../bench.sh 1D 2A 3B)
+bash bench.sh 7DD

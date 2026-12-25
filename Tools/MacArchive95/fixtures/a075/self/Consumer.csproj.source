@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>disable</ImplicitUsings><AssemblyName>$(ProbeName)</AssemblyName></PropertyGroup>
+<ItemGroup><Reference Include="../Build/A/bin/BenchmarkRunner/release/WorldSpatial.*.dll"/></ItemGroup>
+</Project>

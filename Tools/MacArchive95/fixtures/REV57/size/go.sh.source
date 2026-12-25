@@ -1,0 +1,5 @@
+set -eu
+for v in A B C;do
+ dotnet build -c Release -t:Rebuild -p:Arm=$v -p:UseSharedCompilation=false >$v.build
+ dotnet bin/Release/net10.0/Size.dll |tee $v.txt
+done

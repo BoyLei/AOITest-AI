@@ -1,0 +1,10 @@
+import json,statistics as st,math,csv
+w=csv.writer(open('entry.csv','w'));w.writerow("mode arm n avg median p95 max alloc abortAvg abortP95 firstAlloc memBefore memAfter wins".split())
+for m in ['different','same','sparse','mixed']:
+ for v in 'ABC':
+  rows=[r for k in (['1A','6A'] if v=='A' else ['2B','5B'] if v=='B' else ['3C','4C'])for r in map(json.loads,open('entry/'+k+'.jsonl'))if r['mode']==m]
+  assert len(rows)==96
+  z=[r for r in rows if r['round']>=0];t=[r['ms'] for r in z];a=[r['clear'] for r in z]
+  if v=='A':base=t
+  p=[m,v,len(t)]+[round(f,5)for f in [st.mean(t),st.median(t),sorted(t)[60],max(t),st.mean(r['bytes']for r in z),st.mean(a),sorted(a)[60],rows[0]['bytes'],rows[0]['old'],rows[-1]['mem'],sum(q<b for q,b in zip(t,base))]]
+  print(*p);w.writerow(p)

@@ -1,0 +1,45 @@
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Text.Json;
+void Assert(bool c,string s){if(!c)throw new Exception(s);}
+ViewSpec View(double x)=>new(new ViewRect(x-2,2,x+2,6),new ViewRect(x-12,-8,x+12,16));
+int idx=0;
+foreach(string scene in new[]{"none","far","near","move","join","preload","edge","limited","skip","late","unproved","cross","reverse","stop"}){
+ using var w=new PublicAoiWorld(new WorldSession(89100+idx++,17),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=64,CellWidth=8,PredictionEnabled=true});
+ double x=scene=="edge"?7:4;
+ var h=w.Create(42,new Position(x,0,4),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ if(scene!="unproved")Assert(w.SetMotion(h,new MotionPlan(new Position(scene=="edge"?4:1,0,0),scene=="limited"?110:1000,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"plan");
+ var obs=new List<ObserverHandle>();
+ if(scene!="none"&&scene!="join"){obs.Add(w.RegisterObserver(View(scene=="near"?4:scene=="preload"?15:804)));obs.Add(w.RegisterObserver(View(-804)));}
+ int notices=0;w.Changed+=(ObserverHandle o,long v,ReadOnlySpan<ZoneChange> cs)=>notices+=cs.Length;
+ HostEntitySnapshot last=null;long lastDue=0;
+ foreach(int tick in (scene=="skip"?new[]{0,500}:scene=="edge"?new[]{0,125,200}:new[]{0,100,110,199,200,201,400,500})){
+  if(tick==100){
+   if(scene=="join")obs.Add(w.RegisterObserver(View(4)));
+   if(scene=="move")Assert(w.UpdateObserver(obs[0],View(4))==WriteStatus.Queued,"move");
+   if(scene!="late")Assert(w.SetPosition(h,new Position(scene=="cross"?28:4.1,0,4))==WriteStatus.Queued,"pos");
+   if(scene=="reverse")Assert(w.SetMotion(h,new MotionPlan(new Position(-2,0,0),1000,2,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"motion");
+   if(scene=="stop")Assert(w.SetShape(h,new ShapeConfig(ShapeKind.Box,default,new Position(2,1,1),0,0))==WriteStatus.Queued,"shape");
+  }
+  long prev=w.PublishedVersion,dc=w.ProcessedDueCount,rc=w.RecheckCount,po=w.PoseOnlySampleCount,pr=w.BoundaryPredictionCount;
+  int nc=notices;var status=w.Tick(tick);
+  Assert(w.TryGetPublishedEntity(h,out var s),"snapshot");
+  bool has=w.TryGetAppointment(h,out var ap);
+  foreach(var key in s.RegisteredCells){var buf=new EntityHandle[2];Assert(w.ReadPublishedCell(key,buf).Written==1&&buf[0]==h,"cell");}
+  bool near=obs.Any(o=>w.GetState(o,h)!=Zone.Hidden);
+  // Static views only. A moving/new observer or any command invalidates the prospective interval.
+  bool tested=scene is "none" or "far" or "late" or "skip";
+  bool insideCell=s.HasPlan&&s.X-.5>0&&s.X+.5+.5<8&&s.Z==4&&s.Plan.ValidUntilTick>=500;
+  bool cold=tested&&!near&&tick<500&&insideCell&&s.HasCertificate&&has;
+  long candidate=cold?Math.Min(500,Math.Min(ap.DueTick,Math.Min(s.Certificate.ExpiresTick,s.ReservationDueTick))):0;
+  bool diverges=last!=null&&lastDue>0&&tick>=lastDue&&(s.ReservationRevision!=last.ReservationRevision||s.Certificate!=last.Certificate||prev!=w.PublishedVersion||ap.DueTick!=lastDue);
+  if(tick==100&&scene is "join" or "move" or "near")Assert(w.GetState(obs[0],h)==Zone.Visible,"join");
+  if(tick==100&&scene=="preload")Assert(w.GetState(obs[0],h)==Zone.Preload,"preload");
+  if(tick==200&&tested)Assert(diverges&&w.ProcessedDueCount>dc,"due exposure");
+  Console.WriteLine(JsonSerializer.Serialize(new{scene,tick,status=status.ToString(),v=w.PublishedVersion,delta=w.PublishedVersion-prev,obs=obs.Count,near,cold,candidate,diverges,s.X,s.PoseVersion,s.ShapeVersion,s.HasPlan,plan=s.Plan.Revision,until=s.Plan.ValidUntilTick,s.ReservationRevision,s.ReservationDueTick,cert=s.HasCertificate,issued=s.Certificate.IssuedTick,expires=s.Certificate.ExpiresTick,ap.DueTick,ap.AppointmentRevision,ap.HasProviderTicket,consumed=w.ProcessedDueCount-dc,rechecks=w.RecheckCount-rc,pose=w.PoseOnlySampleCount-po,pred=w.BoundaryPredictionCount-pr,notices=notices-nc,keys=s.RegisteredCells,A=s.FatBounds,B=s.TightBounds,P=s.Certificate.Sweep}));
+  last=s;lastDue=has?ap.DueTick:0;
+ }
+}

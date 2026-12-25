@@ -1,0 +1,48 @@
+using System;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Boundaries;
+int checks=0;
+void Need(bool yes,string note){if(!yes)throw new Exception(note); checks++;}
+void Q(WriteStatus s)=>Need(s==WriteStatus.Queued,"queue "+s);
+foreach(var origin in new[]{4.0,7.46,-8.0})
+foreach(bool leave in new[]{false,true}){
+using var w=new PublicAoiWorld(new WorldSession(860,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position X(double x)=>new Position(x,0,4);
+MotionPlan Plan(double v,long r)=>new MotionPlan(new Position(v,0,0),200,r,MotionTrust.GuaranteedLinear);
+void Tick(int t)=>Need(w.Tick(t)==TickStatus.Published,"tick "+t);
+var h=w.Create(1,X(origin),shape);var k=w.Create(2,X(64),shape);
+Q(w.SetMotion(h,Plan(1,1)));Tick(0);
+Need(w.TryGetCertificate(h,out var old)&&old.ExpiresTick==200,"seed cert");
+Need(w.TryGetAppointment(h,out var ticket)&&ticket.HasProviderTicket&&ticket.DueTick==200,"seed ticket");
+var issues=w.IssuedCertificateCount;
+double v=1;double x=origin;int rev=1;
+foreach(int t in new[]{50,100,150}){
+ x+=v*.05;v=-v;
+ var plan=Plan(v,++rev);
+ Q(w.SetPosition(h,X(x)));Q(w.SetPosition(k,X(64+t)));Q(w.SetMotion(h,plan));
+ Need(w.TryGetCertificate(h,out var before)&&before==old,"old");
+ Tick(t);
+ Need(w.TryGetCertificate(h,out var c),"cert");
+ Need(w.TryGetPublishedEntity(h,out var s)&&s.X==x&&s.Certificate==c,"published");
+ Need(w.TryGetAppointment(h,out var ap)&&ap.Ticket==ticket.Ticket&&ap.AppointmentRevision==ticket.AppointmentRevision&&ap.MotionRevision==rev&&ap.HasProviderTicket,"receipt "+origin+" "+t);
+ double end=x+v*((200-t)/1000d);
+ var expected=old with{IssuedTick=t,EffectiveHorizonTicks=200-t,Plan=plan,StartPosition=X(x),PoseVersion=s.PoseVersion,Sweep=new SweepBounds(x-.5+Math.Min(0,v*((200-t)/1000d)),-.5,3.5,x+.5+Math.Max(0,v*((200-t)/1000d)),.5,4.5)};
+ Console.WriteLine(JsonSerializer.Serialize(new{origin,leave,t,c,expected,ap,w.IssuedCertificateCount,w.PoseOnlySampleCount,w.RebuildCount}));
+ Need(c==expected&&w.IssuedCertificateCount==issues,"all fields "+origin+" "+t);
+ old=c;
+}
+if(leave){
+ Q(w.SetPosition(h,X(36)));Tick(160);
+ Need(!w.TryGetCertificate(h,out _)&&!w.TryGetAppointment(h,out _)&&w.TryGetPublishedEntity(h,out var s)&&s.X==36,"exit");
+}
+Need(w.Tick(200)==(leave?TickStatus.Unchanged:TickStatus.Published),"final tick");
+Need(w.ProcessedDueCount==(leave?0:1)&&!w.TryGetAppointment(h,out _)&&!w.TryGetCertificate(h,out _),"expiry");
+Console.WriteLine(JsonSerializer.Serialize(new{origin,leave,w.ProcessedDueCount,w.RebuildCount,w.PublishedVersion}));
+}
+Console.WriteLine("PASS "+checks);

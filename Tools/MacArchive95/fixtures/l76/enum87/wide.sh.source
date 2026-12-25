@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+dotnet build wide -c Release --configfile ../NuGet.Config >wide.log
+for v in A B;do cp wide/bin/Release/net10.0/Wide.{dll,deps.json,runtimeconfig.json} public/$v/;done
+export DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll"
+for g in 1A 2B 3B 4A;do
+ v=${g: -1}; f=frames/Wide$g
+ BIND72="$PWD/$f.bind" dotnet public/$v/Wide.dll 15 >$f.csv 2>$f.err
+done

@@ -1,0 +1,24 @@
+import csv,statistics as st,math
+from pathlib import Path
+def stats(r):
+ a=sorted(x['ticks']/1e6 for x in r)
+ return [round(f,6)for f in (st.mean(a),a[math.ceil(len(a)*.95)-1],a[-1])]
+def read(t,g):
+ a=g[0];p=Path('evidence/'+t+'_'+g);l=p.with_suffix('.bind').read_text().splitlines()
+ assert l[1].split()[1]=='1000000000'
+ for line in Path('evidence/'+a+'.sha256').read_text().splitlines():
+  h,d=line.split()
+  if d=='WorldSpatial.A13.dll' and not any(y.endswith('/'+d) for y in l):continue
+  assert any(h.upper() in y and y.endswith('/'+d) for y in l)
+ assert 'boundary checks 243' in p.with_suffix('.stderr').read_text()
+ r=[{k:int(v)for k,v in x.items()}for x in csv.DictReader(p.with_suffix('.csv').open())]
+ assert len(r)==168 and all(x['frame']==i for i,x in enumerate(r))
+ print(g,stats(r[120:]),'maxframe',max(r[120:],key=lambda x:x['ticks'])['frame'], 'alloc',set(x['alloc']for x in r),'GC',*[sum(x[k]for x in r[120:])for k in ('g0','g1','g2')])
+ return r
+for t in ['X71','Wide']:
+ print(t)
+ r=[read(t,k)for k in ['A_1','B_1','B_2','A_2']]
+ assert len({(x['rows'],x['digest'])for a in r for x in a})==1
+ for i in (0,120):
+  a,b=[stats(r[u][i:]+r[v][i:])for u,v in [(0,3),(1,2)]]
+  print(i,a,b,[round((y/x-1)*100,2)for x,y in zip(a,b)])

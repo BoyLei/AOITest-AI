@@ -1,0 +1,16 @@
+set -eu
+ulimit -c 0
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 MSBUILDDISABLENODEREUSE=1
+mkdir -p raw
+for v in A B C;do
+ dotnet build Test.csproj -c Release --disable-build-servers -m:1 -p:Arm=$v -p:UseSharedCompilation=false -p:NuGetAudit=false -o out/$v >$v.log || { tail -10 $v.log;exit 1; }
+ shasum -a 256 "$v.cs" "out/$v/Test.dll" >> hashes.txt
+done
+for r in 1A 2B 3C 4C 5B 6A;do
+ v=${r:1:1}
+ { date -u;uptime;pmset -g therm || true; } >raw/$r.env
+ dotnet out/$v/Test.dll 10 >raw/$r.jsonl
+ wc -l raw/$r.jsonl
+done
+for v in A B C;do dotnet out/$v/Test.dll size 2>raw/$v.mem;done
+date

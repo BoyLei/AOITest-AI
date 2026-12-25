@@ -1,0 +1,28 @@
+from pathlib import Path
+root=Path('R/Experiments/AOI/WorldSpatialV1')
+def patch(path,a,b):
+ p=root/path
+ s=p.read_bytes()
+ assert s.count(a.encode())==1
+ p.write_bytes(s.replace(a.encode(),b.replace('\n','\r\n').encode()))
+patch('DynamicBackend/FatRegion/FatRegionBackend.cs','public FatRegionResult ApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)\r\n    {','''public FatRegionResult ApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)
+        => ApplyActualWithBefore(entity, pose, shape, nowTick, out _);
+
+    // 同一完整句柄的首触格与重核共用一次定位。重建只替换数组，保留原有只读视图。
+    internal FatRegionResult ApplyActualWithBefore(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick,
+        out ReadOnlyMemory<CellKey> before)
+    {
+        before = default;''')
+a='WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);'
+patch('DynamicBackend/FatRegion/FatRegionBackend.cs',a+'\r\n        bool geometryChanged','before = region.OrderedCells;\n        '+a+'\n        bool geometryChanged')
+patch('Integration/PublicFacade/PublicFacadeBatch.cs','''ReadOnlyMemory<CellKey> before = hadExplicitCoverage
+                ? coverage.ObserverCells
+                : backend.BorrowRegisteredCells(due.Entity);
+            RealPose actual = ToRealPose(due.Entity, state);
+            FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);'''.replace('\n','\r\n'),'''RealPose actual = ToRealPose(due.Entity, state);
+            FatRegionResult rechecked = backend.ApplyActualWithBefore(due.Entity, actual, state.Shape, tick,
+                out ReadOnlyMemory<CellKey> before);
+            if (hadExplicitCoverage)
+            {
+                before = coverage.ObserverCells;
+            }''')

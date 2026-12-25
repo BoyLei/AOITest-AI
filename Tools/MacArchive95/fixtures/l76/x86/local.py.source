@@ -1,0 +1,23 @@
+import csv,statistics as st,math,hashlib
+from pathlib import Path
+names=['1A','2M','3M','4A']
+def stats(a):
+ z=sorted(a);return [round(v,5)for v in (st.mean(a),z[math.ceil(.95*len(z))-1],max(z))]
+def check(n):
+ b=Path(n+'.bind').read_text()
+ for m in ['A24','A07','A08']:
+  p='WorldSpatial.'+m+'.dll'
+  h=hashlib.sha256((Path('../Build')/n[-1]/'bin/BenchmarkRunner/release'/p).read_bytes()).hexdigest().upper()
+  assert any(h in l and l.endswith('/'+p)for l in b.splitlines())
+def rows(n):
+ check(n);return [{k:int(v)for k,v in x.items()}for x in csv.DictReader(open(n+'.csv'))]
+if __name__=='__main__':
+ a,b,c,d=map(rows,names)
+ for n in (1,2,3,4):
+  for x,y,z,w in zip(a,b,c,d):
+   assert len({(t['digest'],t['round'],t['cells']) for t in [x,y,z,w]})==1
+   assert all(t["hitbytes"]==0 for t in [x,y,z,w])
+   if x["cells"]==2:assert x['bytes']==w['bytes']==y['bytes']+40*x['n']*(x['cells']==2)==z['bytes']+40*x['n']*(x['cells']==2) and all(t['hitbytes']==0 for t in [x,y,z,w])
+  for g in [a+d,b+c]:
+   r=[x for x in g if x['cells']==n and x['round']>=0]
+   print(n,stats([x['ticks']/1e6 for x in r]),set(x['bytes']/x['n'] for x in r),stats([x['hitticks']/1e6 for x in r]))

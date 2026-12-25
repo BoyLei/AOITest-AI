@@ -1,0 +1,42 @@
+import csv,json,bisect,hashlib
+from pathlib import Path as P
+from collections import Counter
+def mix(p):
+ return [json.loads(l) for f in sorted(p.glob('**/round-*/trace.jsonl')) for l in f.read_text().splitlines()]
+def noT(x):return [{k:v for k,v in y.items() if k not in ['allocatedBytes','durationTicks']} for y in x]
+ref=mix(P('../raw/l85dispersed1A'))
+for n in ['1A','2J','3J','4A']:
+ x=mix(P('../raw/l85dispersed'+n));assert len(x)==44 and noT(x)==noT(ref)
+ print(n,[(round(z['durationTicks']/1e6,3),z['allocatedBytes'],z['poseOnlyDelta'],z['recheckSamplesDelta'])for z in x if z['tick']==100])
+for n in ['revA','revJ','mixA','mixJ']:
+ d=P(n);r=n.startswith('rev')
+ for m in ['A10','A24']:
+  dll='WorldSpatial.'+m+'.dll'
+  h=hashlib.sha256((P('../Build')/n[-1]/'bin/BenchmarkRunner/release'/dll).read_bytes()).hexdigest().upper()
+  assert any(h in l and l.endswith('/'+dll)for l in (d/'load.txt').read_text().splitlines())
+  print(n,m,h)
+ rows=[list(map(int,l.split(',')))for l in (d/'frame.csv').read_text().splitlines()if ',' in l]
+ if r:
+  def biz(p):return [[v[k]for k in ('mode','frame','digest','version','reuse')]for v in csv.DictReader(open(p))]
+  assert biz(d/'data.csv')==biz('../l85/direct/1A.csv')
+  rows=rows[80:];assert len(rows)==80 and all(x[12]==17625*x[0] and x[13]==17625 and x[14]==0 for x in rows)
+ else:
+  assert noT(mix(d/'raw'))==noT(ref)
+  rows=[x for x in rows if x[0]==100][4:];assert len(rows)==4
+ events=[l.split('|')for l in (d/'jit.csv').read_text().splitlines()]
+ tid=events[0][1]
+ meth={int(x[5]):(int(x[6]),x[10])for x in events if 'LoadVerbose' in x[2]}
+ keys=sorted(meth)
+ def name(x):
+  a=int(x,16);k=keys[bisect.bisect_right(keys,a)-1]
+  return meth[k][1]if k<=a<k+meth[k][0]else '?'
+ pc=[l.split(',')for l in (d/'pc.csv').read_text().splitlines()]
+ top=Counter()
+ for i,x in enumerate(rows):
+  e=[z for z in events if x[11]<=int(z[0])<=x[11]+(x[10]-x[9])//100 and 'JittingStarted' in z[2]]
+  stack=[z for z in pc if x[9]<=int(z[0])<=x[10]]
+  top.update((name(z[1]),name(z[2])if len(z)>3 else '-')for z in stack)
+  if not r or i<10 or x==max(rows,key=lambda y:y[1]):
+   print(n,i+1,'wall cpu pause',*[round(y/1e6,3)for y in x[1:4]],'gc',x[4:7],'jit fg/bg',len([z for z in e if z[1]==tid]),len([z for z in e if z[1]!=tid]),'frames',len(stack),[z[8]for z in e if z[1]==tid][:4])
+ print(n,'top',top.most_common(12))
+ print(n,'setposition',[(x[6],x[8],round((int(x[0])-rows[0][11])/10000,3)) for x in events if 'LoadVerbose' in x[2]and x[10]=='SetPositionCore'])

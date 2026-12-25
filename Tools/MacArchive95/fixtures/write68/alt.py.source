@@ -1,0 +1,9 @@
+from pathlib import Path
+p=Path("alt/MovementInputStore.cs")
+s=p.read_text()
+i=s.index("state = previous with",s.index("private WriteStatus WritePositionSnapshot"))
+j=s.index("};",i)+2
+s=s[:i]+'''state = new EntitySnapshot(position, previous.Orientation, previous.Shape,
+                    !clearMotion && previous.HasMotionPlan, clearMotion ? default : previous.MotionPlan,
+                    previous.PoseVersion + acceptedWriteCount, previous.ShapeVersion);'''+s[j:]
+p.write_bytes(s.replace('\n','\r\n').encode())

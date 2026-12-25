@@ -1,0 +1,5 @@
+from pathlib import Path
+f=Path('Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs')
+s=(Path('A')/f).read_text()
+s=s.replace('        private readonly EntityHandleStore handles;',Path('flow/rows.txt').read_text()+'        private readonly EntityHandleStore handles;').replace('readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;', 'readonly WorkingRows stagedStates;').replace('stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();','stagedStates = new WorkingRows();').replace('System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle)','stagedStates.FindState(handle)')
+(Path('D')/f).write_bytes(s.replace('\n','\r\n').encode())

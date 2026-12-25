@@ -1,0 +1,23 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+var owner=new WorldSession(84,1);
+var h=new EntityHandle(owner,1,1);
+var other=new EntityHandle(new WorldSession(85,1),1,1);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+RealPose P(EntityHandle key,double x,long rev)=>new RealPose(key,new Position(x,0,x),Rotation.Identity,rev,1);
+foreach(var layer in new[]{IndexLayer.Fine,IndexLayer.Coarse})foreach(double x in new[]{-12.0,-16.0}){
+ var b=new FatRegionBackend(owner,new CellMembershipIndex(owner),new OnDemandGeometry(),new FatRegionSettings(layer,8,.25,1000,200));
+ b.Register(h,P(h,4,1),box,new MotionPlan(new Position(.25,0,0),200,1,MotionTrust.GuaranteedLinear),0);
+ var r=b.ApplyActual(h,P(h,x,2),box,10);
+ if(r.Outcome!=FatRegionOutcome.Rebuilt||r.Reservation.DueTick!=200)throw new Exception("rebuild");
+ var keys=b.ReadRegisteredCells(h).ToArray();
+ var bad=b.ApplyActual(other,P(other,20,3),box,11);
+ var safe=b.ApplyActual(h,P(h,x+.001,3),box,12);
+ if(bad.Outcome!=FatRegionOutcome.InvalidHandle||safe.Outcome!=FatRegionOutcome.Retained||b.RebuildCount!=1||safe.Reservation!=r.Reservation||!b.ReadRegisteredCells(h).SequenceEqual(keys))throw new Exception("guard");
+ Console.WriteLine($"{layer} {keys.Length} {bad.Outcome} {safe.Outcome} {safe.Reservation}");
+}

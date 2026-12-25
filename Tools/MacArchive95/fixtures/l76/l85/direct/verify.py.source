@@ -1,0 +1,17 @@
+from pathlib import Path
+import hashlib,csv
+for k in ['1A','2J','3J','4A']:
+ v=k[-1] if len(k)==2 else ('A' if k in 'mn' else 'Z')
+ b=Path(k+'.bind' if len(k)==2 else k+'/load.txt').read_text()
+ dll='WorldSpatial.A24.dll'
+ h=hashlib.sha256(Path('../../Build/'+v+'/bin/BenchmarkRunner/release/'+dll).read_bytes()).hexdigest().upper()
+ assert any(h in x and x.endswith('/'+dll) for x in b.splitlines())
+ data=list(csv.DictReader(open(k+'.csv' if len(k)==2 else k+'/data.csv')))
+ assert all(int(x['reuse'])==17625 for x in data if int(x['mode'])==0)
+ if len(k)==1:
+  frames=[list(map(int,z.split(','))) for z in Path(k+'/frame.csv').read_text().splitlines() if ',' in z]
+  assert len(frames)==80 and all(f[12]==17625*f[0] and f[13]==17625 and f[14]==0 for f in frames)
+ for mode in [0,1]if len(k)==2 else [0]:
+  for start in [1,21]:
+   z=max((x for x in data if int(x['mode'])==mode and int(x['frame'])>=start),key=lambda x:int(x['total']))
+   print(k,mode,start,z['frame'],z['tick'],z['total'],z['alloc'],z['reuse'],h[:10])

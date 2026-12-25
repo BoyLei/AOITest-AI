@@ -1,0 +1,8 @@
+from pathlib import Path
+p=Path('d78')
+s=(p/'Steady.cs').read_text().replace('class Turn {','''class Turn {
+ [System.Runtime.InteropServices.DllImport("libSystem.dylib", EntryPoint="clock_gettime_nsec_np")]static extern ulong Clock(int id);
+''').replace('long al=','''int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2);long pause=GC.GetTotalPauseDuration().Ticks;ulong cpu=Clock(16);long al=''').replace('var status=w.Tick(f);','ulong cpuTick=Clock(16);var status=w.Tick(f);').replace('Check(err==0','''ulong cpuEnd=Clock(16); long dp=GC.GetTotalPauseDuration().Ticks-pause; int c0=GC.CollectionCount(0)-g0,c1=GC.CollectionCount(1)-g1,c2=GC.CollectionCount(2)-g2; long post=GC.GetAllocatedBytesForCurrentThread();
+   Check(err==0''').replace('Console.WriteLine($"{f}', 'long checking=GC.GetAllocatedBytesForCurrentThread()-post; Console.Error.WriteLine($"{f},{end-t1},{cpuEnd-cpuTick},{dp*100},{c0},{c1},{c2},{checking},{reuse}");Console.WriteLine($"{f}').replace('Run(1,1,17625);','')
+(p/'probe/Turn.cs').write_text(s)
+(p/'probe/Probe.csproj').write_text('''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Reference Include="../A/WorldSpatial.*.dll"/></ItemGroup></Project>''')

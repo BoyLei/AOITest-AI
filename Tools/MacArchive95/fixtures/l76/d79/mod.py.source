@@ -1,0 +1,40 @@
+from pathlib import Path
+d=Path('E/Experiments/AOI/WorldSpatialV1')
+def save(p,s):
+ p.write_bytes(s.replace('\n','\r\n').encode() if b'\r\n' in p.read_bytes() else s.encode())
+p=d/'DynamicBackend/FatRegion/FatRegionBackend.cs'
+s=p.read_text()
+k='    /// <summary>读取指定实体的只读快照'
+assert s.count(k)==1
+save(p,s.replace(k,'''    // 宿主只取两盒、登记格和预约。初建和重建均按层、X、Z 排好，返回独立数组。
+    internal bool TryCopyHostRegion(EntityHandle entity, out WorldBounds fat, out WorldBounds tight,
+        out CellKey[] cells, out FatReservation reservation)
+    {
+        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
+        {
+            fat = tight = default;
+            cells = Array.Empty<CellKey>();
+            reservation = default;
+            return false;
+        }
+        fat = region.FatBounds;
+        tight = region.TightBounds;
+        cells = (CellKey[])region.OrderedCells.Clone();
+#if C2_ATOMIC_TEST
+        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.RegionCell", cells.Length);
+#endif
+        reservation = MakeReservation(entity, region);
+        return true;
+    }
+
+'''+k))
+p=d/'Integration/Deadline/DeadlineAoiHost.cs'
+s=p.read_text()
+i=s.index('!backend.TryGetSnapshot',s.index('public bool TryGetPublishedEntity('))
+j=s.index('bool hasCertificate =',i)
+e=s.index('return true;',j)
+save(p,s[:i]+'''!backend.TryCopyHostRegion(entity, out var fat, out var tight, out var cells, out var reservation))
+        {
+            return false;
+        }
+        '''+s[j:e].replace('region.FatBounds','fat').replace('region.TightBounds','tight').replace('region.Reservation.','reservation.')+s[e:])

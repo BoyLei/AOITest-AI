@@ -1,0 +1,15 @@
+import csv,json,statistics as st
+r={k:list(map(json.loads,open('raw/'+k+'.jsonl')))for k in ['1A','2B','3B','4A']}
+assert all(len(x)==32 for x in r.values())
+w=csv.writer(open('metrics.csv','w'));w.writerow('n tick arm m0 mc p0 pc meanMs maxMs alloc meanHeapGrowth sampledHeapMax liveBefore liveQueued liveAfterTick sampledRssMax peakProcess gc0 gc1 gc2'.split())
+for arm in 'AB':
+ a=[x for k,x in r.items()if k.endswith(arm)]
+ print(arm,[x[0] for x in a])
+ for rows in a:
+  assert all(v['mc']==0 for v in rows if v['phase']=='disposed')
+ for i,row in enumerate(a[0]):
+  if row['phase']!='motion' or row['n']==32:continue
+  z=[x[i] for x in a];assert all(x['bytes']==row['bytes'] and x['mc']==row['mc'] and x['pc']==row['pc'] for x in z)
+  mean=lambda f:round(st.mean(f(x) for x in z),6)
+  line=[row['count'],row['tick'] if row['chain'] else 0,arm,*[row[k]for k in ['m0','mc','p0','pc']],mean(lambda x:x['ms']),max(x['ms'] for x in z),row['bytes'],mean(lambda x:x['raw1']-x['raw']),max(max(x['raw'],x['raw1'],x['afterSample']) for x in z),*[mean(lambda x:x[k]) for k in ['h','queued','after']],max(max(x['rss'],x['rss1'],x['rss2'])for x in z),max(x['pk2']for x in z),*[sum(x[k]for x in z)for k in ['g0','g1','g2']]]
+  print(*line[:11]);w.writerow(line)

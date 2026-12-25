@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# usage: bash run-local.sh /absolute/baseline/A14/output /absolute/candidate/A14/output
+# Each source A14 ordinary Release .NET10, frozen 4c vs exact 3-line patch. baseline directory includes A13 and Contracts. Same fixture compile once against baseline.
+root="$(cd "$(dirname "$0")" && pwd)";base="$1";candidate="$2";cd "$root"
+dotnet build LocalSort.csproj -c Release -m:1 /nodeReuse:false /p:UseSharedCompilation=false "-p:AoIRefDir=$base"
+mkdir -p runtime/A runtime/B evidence
+cp bin/Release/net10.0/* runtime/A/;cp bin/Release/net10.0/* runtime/B/
+cp "$candidate/WorldSpatial.A14.dll" runtime/B/
+for a in A B;do (cd runtime/$a; for f in *.dll;do shasum -a 256 "$f";done)>evidence/$a.sha256;done
+for n in X71 Wide;do size=595;if [[ "$n" == Wide ]];then size=3048;fi;for a in A B B A;do i=1;if [[ -e "evidence/${n}_${a}_1.csv" ]];then i=2;fi;out="evidence/${n}_${a}_$i";test ! -e "$out.csv";BIND72="$PWD/$out.bind" DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll" dotnet "runtime/$a/LocalSort.dll" "$n.rows.txt" "$size" > "$out.csv" 2> "$out.stderr";done;done
+# LocalSort outputs 168 frames each, exclude first120. Stopwatch.Frequency normally 1e9; confirm on target runtime via tiny separate tool (not timing process).
+# Retain all P95/max, GC and alloc; each row validated against independent complete-key sort. Add actual loading receipt via standard endpoint binding tool if available.

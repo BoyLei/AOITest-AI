@@ -1,0 +1,19 @@
+set -eu
+ulimit -c 0
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=1 MSBUILDDISABLENODEREUSE=1
+build(){
+ dotnet build "$1" --configuration Release --configfile "$PWD/NuGet.Config" --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false -p:NuGetAudit=false >"$2.build" || { tail -10 "$2.build";exit 1; }
+}
+build app/Trace.csproj driver
+for arm in A B;do
+ mkdir -p "$arm"
+ cp Build/A/bin/BenchmarkRunner/release/WorldSpatial.*.dll "$arm/"
+ cp app/bin/Release/net10.0/Trace.* "$arm/"
+ if [ "$arm" = B ];then cp DB/Experiments/AOI/WorldSpatialV1/Storage/Handles/bin/Release/net10.0/WorldSpatial.Handles.dll "$arm/";fi
+ shasum -a 256 "$arm"/*.dll >"$arm".sha
+ { date -u;uptime;pmset -g therm || true; } >"$arm".env
+ code=0;dotnet "$arm"/Trace.dll >"$arm".jsonl 2>"$arm".err || code=$?
+ echo "$code" >"$arm".exit
+ wc -l "$arm".jsonl
+ if [ "$code" != 0 ];then tail -6 "$arm".err;exit 1;fi
+done

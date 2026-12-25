@@ -1,0 +1,12 @@
+import statistics as s,json,glob,csv
+r=[]
+for k in ['1A','2B','3B','4A','5B','6A','7A','8B']:
+ for f in sorted(glob.glob(f'raw/{k}/*/round-*/trace.jsonl')):
+  for x in map(json.loads,open(f)):
+   r.append([k,f.split('/')[-2],x['tick'],x['durationTicks']/1e6,x['allocatedBytes'],x['processedDueDelta'],x['poseOnlyDelta'],x['recheckSamplesDelta'],x['frameDigest']])
+with open('follow/original.csv','w') as f:csv.writer(f).writerows(r)
+for t in [40,120,160,180,200]:
+ for v in 'AB':
+  g=[x for x in r if x[0][-1]==v and x[2]==t]
+  ms=[x[3] for x in g]
+  print(t,v,'mean median max',*(round(a,4)for a in [s.mean(ms),s.median(ms),max(ms)]),'alloc',sorted(set(x[4] for x in g)),'>20',sum(x>20 for x in ms),'digest',len(set(x[-1]for x in g)))

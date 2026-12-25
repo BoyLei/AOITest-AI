@@ -1,0 +1,14 @@
+import json,statistics as st,csv
+arms='1A 2B 3C 4C 5B 6A ACount BCount CCount'.split()
+r={a:list(map(json.loads,open('raw/'+a+'.jsonl')))for a in arms}
+assert all(len(rows)==(42 if a.endswith('Count')else 280)for a,rows in r.items())
+def key(x):return x['mode'],x['count'],x['digest'],x['live']
+w=csv.writer(open('metrics.csv','w'));w.writerow('mode ops scans46 scans55 scans57 forward57 back57 recovery57 avg46 avg55 avg57 max46 max55 max57 median46 median55 median57 alloc46 alloc55 alloc57'.split())
+for m in dict.fromkeys(x['mode']for x in r['1A']):
+ q=[x for rows in r.values()for x in rows if x['mode']==m]
+ assert len(set(map(key,q)))==1,m
+ d=[[x for x in r[a+'Count'] if x['mode']==m][-1] for a in 'ABC']
+ g=[[x for a in arms[:6] if a.endswith(v) for x in r[a] if x['mode']==m and x['round']>=10]for v in 'ABC']
+ t=[[x['ms'] for x in rows]for rows in g]
+ row=[m,q[0]['count'],*[x['visits']for x in d],*[d[2][k] for k in ['forward','back','recovery']],*[round(st.mean(x),6)for x in t],*map(max,t),*map(st.median,t),*[st.mean(x['bytes']for x in rows)for rows in g]]
+ print(*row[:14]);w.writerow(row)

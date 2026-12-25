@@ -1,0 +1,5 @@
+exec(open('firstread/check.py').read().split("for code,order")[0])
+for k in ('Normal','Due',160,180,200):
+ for c in 'AN':
+  z=[x['durationTicks']/1e6 for code,order in [('d','ANNA'),('v','NAAN')] for i,v in enumerate(order,1) if v==c for x in rows(f'L63{code}{i}{v}') if x['tick']==k or x['segment']==k]
+  print(k,c,len(z),st.mean(z),sorted(z)[int(.95*len(z)-1e-9)],max(z))

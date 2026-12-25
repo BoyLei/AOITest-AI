@@ -1,0 +1,21 @@
+from pathlib import Path
+from collections import Counter
+import re
+a=Path('a.asm').read_text().splitlines()
+loc={}
+for line,s in enumerate(a,1):
+ if ';; offset=' in s:
+  start=int(s.split('offset=')[-1],16)
+  if 765<line<950:assert pc==start,(hex(pc),hex(start))
+  pc=start
+ if s.startswith('            ')and s.strip() and not s.strip().startswith(';'):
+  loc[line]=pc;pc+=4
+e=[x.split('|')for x in Path('jit.csv').read_text().splitlines()]
+base,=[int(x[5])for x in e if 'MethodLoadVerbose'in x[2]and x[10]=='TryTurnWithinWindow' and int(x[6])==8756]
+frames=[list(map(int,x.split(',')))for x in Path('frame.csv').read_text().splitlines()if ','in x][100:]
+pc=[int(q[1],16)-base for q in (x.split(',')for x in Path('pc.csv').read_text().splitlines()) if any(f[9]<=int(q[0])<=f[10] for f in frames)]
+print('sample total',len(pc),'method self',sum(0<=x<8756 for x in pc))
+for i,j in [(786,854),(854,928),(786,928),(928,940)]:
+ print(i,j,hex(loc[i]),hex(loc[j]),'PC',sum(loc[i]<=x<loc[j]for x in pc),'masks',sum('0x7ff0000000000000'in x for x in a[i-1:j-1]),'fcmp',sum('fcmp 'in x for x in a[i-1:j-1]))
+print('packed double op lines',len([x for x in a if re.search(r'\.2d\b',x,re.I)]))
+print('batch bytes',[(i,17625*i)for i in [16,24,32,48,64,80,200,240]])

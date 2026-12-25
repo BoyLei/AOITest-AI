@@ -1,0 +1,12 @@
+set -eu
+for p in Probe Direct Mixed Small;do
+ cmp data/$p.A.log data/$p.N.log
+ for v in A N;do grep -qx 0 data/$p.$v.exit;test ! -s data/$p.$v.err;done
+done
+for v in A N;do
+ for f in "$v"/WorldSpatial.*.dll;do cmp "$f" "../../Build/$v/bin/BenchmarkRunner/release/${f##*/}";done
+done
+shasum -a256 data/* >SHA256SUMS
+zip -q L63-ind-data.zip data/* SHA256SUMS
+unzip -tq L63-ind-data.zip
+shasum -a256 L63-ind-data.zip

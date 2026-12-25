@@ -1,0 +1,5 @@
+set -eu
+for r in 1B 2A 3A 4B;do
+ v=${r:1:1};{ date;uptime; } >raw/$r.env
+ dotnet ../out/$v/Test.dll 18 >raw/$r.jsonl 2>raw/$r.err
+done

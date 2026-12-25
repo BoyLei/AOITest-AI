@@ -1,0 +1,54 @@
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Storage.Handles;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Runtime.CompilerServices;
+static class Stats{public static long n,same,full;}
+class Test{
+ static readonly WorldSession owner=new(5,2);
+ static int N=10000;
+ static long Heap(){GC.Collect(2,GCCollectionMode.Forced,true,true);var i=GC.GetGCMemoryInfo();return i.HeapSizeBytes-i.FragmentedBytes;}
+ static EntityHandleStore[]? stores;
+ [MethodImpl(MethodImplOptions.NoInlining)]static void Size(){
+ stores=new EntityHandleStore[2048];long a=GC.GetAllocatedBytesForCurrentThread();
+ for(int i=0;i<stores.Length;i++)stores[i]=new(owner,0);
+ long b=GC.GetAllocatedBytesForCurrentThread();Console.Error.WriteLine($"emptyStoreBytes={(b-a)/stores.Length}");stores=null;}
+ static void Run(string mode,int round){
+ var w=new EntityHandleStore(owner,N+512);var h=new EntityHandle[N+512];
+ for(int i=0;i<N;i++)h[i]=w.StageCreate(i+1,i);
+ if(mode!="sameBatch")w.Commit();
+ if(mode=="frontier"){w.StageRemove(h[9999]);w.Commit();}
+ var holes=mode switch{"pair"=>new[]{1,5000},"pairRev"=>new[]{5000,1},"spread"=>Enumerable.Range(0,128).Select(i=>i*78+1).ToArray(),"tail"=>Enumerable.Range(N-128,128).ToArray(),"sameId"=>new[]{1,5000},"frontier"=>new[]{1},"single" or "sameBatch" or "separate"=>new[]{1},_=>Array.Empty<int>()};
+ foreach(int k in holes)if(!w.StageRemove(h[k]))throw new Exception();
+ if(mode=="separate")w.Commit();
+ int count=mode=="cycle"?128:mode=="append"?128:holes.Length+1;
+ long id=1000000;long digest=1;
+ Stats.n=Stats.same=Stats.full=0;
+ long a=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ for(int j=0;j<count;j++){
+  if(mode=="cycle"&&!w.StageRemove(h[1]))throw new Exception();
+  var q=w.StageCreate(mode=="sameId"&&j==0?5001:id++,j);
+  int expected=mode switch{"append"=>N+j,"cycle"=>1,"sameId"=>j==0?5000:j==1?1:N,"frontier"=>j==0?1:9999,"pairRev"=>j==0?1:j==1?5000:N,_=>j<holes.Length?holes[j]:N};
+  if(q.Slot!=expected||q.Generation==0)throw new Exception($"{mode} {q.Slot} vs {expected}");
+  h[q.Slot]=q;digest=unchecked(digest*31+q.Slot+q.Generation);
+ }
+ if(mode=="cycle"){var q=w.StageCreate(id++,N);if(q.Slot!=N)throw new Exception();}
+ long e=Stopwatch.GetTimestamp(),b=GC.GetAllocatedBytesForCurrentThread();
+ w.Commit();
+ Console.WriteLine(JsonSerializer.Serialize(new{mode,round,count=count+(mode=="cycle"?1:0),digest,visits=Stats.n,same=Stats.same,full=Stats.full,ms=Stopwatch.GetElapsedTime(t,e).TotalMilliseconds,bytes=b-a,live=w.Count}));
+ }
+ static void Churn(int round){
+ var w=new EntityHandleStore(owner,N+512);EntityHandle low=default;
+ for(int i=0;i<N;i++){var x=w.StageCreate(i+1,i);if(i==1)low=x;}w.Commit();
+ long digest=1;Stats.n=Stats.same=Stats.full=0;long a=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ for(int j=0;j<32;j++){
+  if(!w.StageRemove(low))throw new Exception();
+  low=w.StageCreate(1000000+j,1);var next=w.StageCreate(2000000+j,N+j);
+  if(low.Slot!=1||next.Slot!=N+j||low.Generation!=j+2)throw new Exception();w.Commit();
+  digest=unchecked(digest*31+low.Generation+next.Slot);
+ }
+ long e=Stopwatch.GetTimestamp(),b=GC.GetAllocatedBytesForCurrentThread();
+ Console.WriteLine(JsonSerializer.Serialize(new{mode="churn",round,count=64,digest,visits=Stats.n,same=Stats.same,full=Stats.full,ms=Stopwatch.GetElapsedTime(t,e).TotalMilliseconds,bytes=b-a,live=w.Count}));
+ }
+ static void Main(string[]args){_=new EntityHandleStore(owner,0);Size();foreach(int i in Enumerable.Range(-2,int.Parse(args[0])+2)){Churn(i);foreach(var s in "single sameBatch separate pair pairRev sameId frontier append tail spread cycle".Split())Run(s,i);}}
+}

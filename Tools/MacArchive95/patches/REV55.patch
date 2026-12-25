@@ -1,0 +1,84 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs b/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
+index 71dc65492c4370397c8e2beee011581c0f9ef037..58462ef2f2cec13e13f2309f32c270f9da46a2bf 100644
+--- a/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
+@@ -64,7 +64,12 @@ public sealed class EntityHandleStore
+     private int allocated;
+     // 下界之前的槽均已占用或耗尽。撤销只恢复已提交下界，发号水位仍然单调递增。
+     private int firstPossibleFree;
++    // 高游标以下只可能有被释放的低洞。撤销时耗尽的代次可使洞数偏大，只会多扫。
++    private int highCursor;
++    private int lowHoles;
+     private int committedFirstPossibleFree;
++    private int committedHighCursor;
++    private int committedLowHoles;
+ 
+     /// <summary>创建世界私有的槽表；代次上限是包含边界，耗尽后退休不回绕。</summary>
+     public EntityHandleStore(WorldSession owner, int initialCapacity = 16, long generationLimit = long.MaxValue)
+@@ -128,6 +133,20 @@ public sealed class EntityHandleStore
+         touchedSlots.Add(slot);
+         workingById[entityId] = slot;
+         recordedRows[handle] = row;
++        if (slot < highCursor)
++        {
++            // 同 ID 也可能优先填回非最低洞。只有低洞用尽才能跳回高游标。
++            if (--lowHoles == 0)
++            {
++                nextFirstPossibleFree = highCursor;
++            }
++        }
++        else if (nextFirstPossibleFree > highCursor)
++        {
++            // 顺序扫描已越过低区；同 ID 跨洞命中时下界不动，不会进入此分支。
++            highCursor = nextFirstPossibleFree;
++            lowHoles = 0;
++        }
+         firstPossibleFree = nextFirstPossibleFree;
+         return handle;
+     }
+@@ -141,7 +160,11 @@ public sealed class EntityHandleStore
+         }
+         int slot = handle.Slot;
+         recordedRows[handle] = row;
+-        firstPossibleFree = Math.Min(firstPossibleFree, slot);
++        if (slot < highCursor && slots[slot].LastIssued < generationLimit)
++        {
++            firstPossibleFree = Math.Min(firstPossibleFree, slot);
++            lowHoles++;
++        }
+         if (working.TryGetValue(slot, out WorkingBinding current))
+         {
+             if (workingById.TryGetValue(current.Key, out int indexedSlot) && indexedSlot == slot &&
+@@ -288,10 +311,12 @@ public sealed class EntityHandleStore
+             installing = true;
+             InstallCommit();
+             committedFirstPossibleFree = firstPossibleFree;
++            committedHighCursor = highCursor;
++            committedLowHoles = lowHoles;
+         }
+         catch
+         {
+-            firstPossibleFree = committedFirstPossibleFree;
++            RestoreCursors();
+             if (installing)
+             {
+                 RestoreCommit();
+@@ -500,10 +525,17 @@ public sealed class EntityHandleStore
+     /// <summary>丢弃本批工作层改动；已对调用方发出的待提交世代永不回绕复用。</summary>
+     public void AbortPending()
+     {
+-        firstPossibleFree = committedFirstPossibleFree;
++        RestoreCursors();
+         ClearWorking();
+     }
+ 
++    private void RestoreCursors()
++    {
++        firstPossibleFree = committedFirstPossibleFree;
++        highCursor = committedHighCursor;
++        lowHoles = committedLowHoles;
++    }
++
+     private void ClearWorking()
+     {
+         working.Clear();

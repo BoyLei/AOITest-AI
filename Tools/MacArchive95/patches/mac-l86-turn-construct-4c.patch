@@ -1,0 +1,19 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+index 470ec2182974901f1d363291f545a4a5083ea36e..87604309ab5be22830d21259cbcc7acdbe8afa07 100644
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -1095,9 +1095,11 @@ public sealed class SafetyWindowBook
+             || !backend.TryTurnInside(entity, new RealPose(entity,state.Position,state.Orientation,state.PoseVersion,state.ShapeVersion),
+                 state.Shape,prior.Plan,plan,now,prior.ReservationRevision,entry.CoveredFatBounds,out var sweep))
+             return false;
+-        var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
+-            StartPosition = state.Position, PoseVersion = state.PoseVersion,
+-            Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
++        // 方向变更只替换运动及当前姿态证据，沿用原证书的空间、身份与预约绑定。
++        var updated = new SafetyCertificate(
++            prior.Entity, now, prior.ExpiresTick, prior.ExpiresTick - now, plan, state.PoseVersion,
++            prior.ShapeVersion, prior.ReservationRevision, state.Position, prior.Orientation, prior.Shape,
++            new SweepBounds(sweep.MinX, sweep.MinY, sweep.MinZ, sweep.MaxX, sweep.MaxY, sweep.MaxZ));
+         certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);
+         return true;
+     }

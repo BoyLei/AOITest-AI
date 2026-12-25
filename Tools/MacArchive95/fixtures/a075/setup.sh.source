@@ -1,0 +1,9 @@
+set -eu
+mkdir -p replay
+cp ../write68/{*.bin,Program.cs,Bench.csproj} replay/
+for v in A B;do
+ mkdir -p replay/$v
+ cp Build/$v/bin/BenchmarkRunner/release/WorldSpatial.{Contracts,Handles,A03}.dll replay/$v/
+done
+dotnet build replay/Bench.csproj -c Release --configfile NuGet.Config -m:1 --disable-build-servers -p:NuGetAudit=false -p:UseSharedCompilation=false >replay/build.log
+for v in A B;do cp replay/bin/Release/net10.0/Bench.* replay/$v/;done

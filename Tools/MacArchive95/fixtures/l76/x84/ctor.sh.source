@@ -1,0 +1,4 @@
+set -e
+export DOTNET_JitDisasm='*:UnionWith *:ApplyActual *:GetEnumerator *:.ctor'
+export DOTNET_JitStdOutFile="$PWD/ctor.txt"
+bash pair.sh ctorA

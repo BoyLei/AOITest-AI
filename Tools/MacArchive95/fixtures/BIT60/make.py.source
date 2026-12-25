@@ -1,0 +1,113 @@
+from pathlib import Path
+s=Path('A.cs').read_text()
+i=s.index('    // 下界之前');j=s.index('    /// <summary>创建世界',i)
+s=s[:i]+'FIELDS\n'+s[j:]
+s=s.replace('slots = new Slot[initialCapacity];','slots = new Slot[initialCapacity];\n        ResizeFree(initialCapacity);')
+s=s.replace('SelectCreateSlot(entityId, out int nextFirstPossibleFree)','SelectCreateSlot(entityId)').replace('        firstPossibleFree = nextFirstPossibleFree;', '''        if (freeCount != 0)
+        {
+            Mark(slot, false);
+        }''').replace('        firstPossibleFree = Math.Min(firstPossibleFree, slot);','''        if (slots[slot].LastIssued < generationLimit)
+        {
+            Mark(slot, true);
+        }''')
+s=s.replace('            committedFirstPossibleFree = firstPossibleFree;\n','').replace('            firstPossibleFree = committedFirstPossibleFree;\n','').replace('                RestoreCommit();\n            }','                RestoreCommit();\n            }\n            RepairFree();').replace('firstPossibleFree = committedFirstPossibleFree;','RepairFree();')
+s=s.replace('    private int SelectCreateSlot(long entityId, out int nextFirstPossibleFree)','''    // 提交失败时映射已恢复，撤销不回拨代次水位。包括本批新增又撤销的槽。
+    private void RepairFree()
+    {
+        foreach (int slot in touchedSlots)
+        {
+            Mark(slot, slots[slot].Committed.Generation == 0 && slots[slot].LastIssued < generationLimit);
+        }
+    }
+
+METHODS
+
+    private int SelectCreateSlot(long entityId)''')
+i=s.index('            // 同业务标识先取');j=s.index('        int next = checked(allocated + 1);',i)
+s=s[:i]+'''            return oldSlot;
+        }
+        if (freeCount != 0)
+        {
+            return FirstFree();
+        }
+'''+s[j:]
+s=s.replace('            Array.Resize(ref slots, length);','            ResizeFree(length);\n            Array.Resize(ref slots, length);').replace('        nextFirstPossibleFree = next;\n','')
+assert 'PossibleFree' not in s
+s=s.replace('FIELDS','''    // 仅已分配且可再次发号的空槽置位；未分配的预留容量均为零。
+    private int freeCount;
+FIELDS''')
+b=s.replace('FIELDS','''    private ulong[] free = Array.Empty<ulong>();
+    private int firstWord = int.MaxValue;''').replace('METHODS','''    private void ResizeFree(int length)
+    {
+        Array.Resize(ref free, (int)((length + 63L) >> 6));
+    }
+
+    private void Mark(int slot, bool available)
+    {
+        int word = slot >> 6;
+        ulong mask = 1UL << (slot & 63);
+        ref ulong bits = ref free[word];
+        if (((bits & mask) != 0) == available) return;
+        bits ^= mask;
+        if (available)
+        {
+            freeCount++;
+            firstWord = Math.Min(firstWord, word);
+        }
+        else if (--freeCount == 0)
+        {
+            firstWord = int.MaxValue;
+        }
+    }
+
+    private int FirstFree()
+    {
+        int word = firstWord;
+        while (free[word] == 0) word++;
+        firstWord = word;
+        return (word << 6) + System.Numerics.BitOperations.TrailingZeroCount(free[word]);
+    }''')
+c=s.replace('FIELDS','''    private ulong[][] free = Array.Empty<ulong[]>();''').replace('METHODS','''    private void ResizeFree(int length)
+    {
+        if (length == 0) return;
+        int levels = 1;
+        int words = (int)((length + 63L) >> 6);
+        for (int size = words; size > 1; size = (size + 63) >> 6) levels++;
+        var next = new ulong[levels][];
+        next[0] = new ulong[words];
+        if (free.Length > 0) free[0].CopyTo(next[0], 0);
+        for (int i = 1; i < levels; i++)
+        {
+            ulong[] lower = next[i - 1];
+            next[i] = new ulong[(lower.Length + 63) >> 6];
+            for (int j = 0; j < lower.Length; j++)
+                if (lower[j] != 0) next[i][j >> 6] |= 1UL << (j & 63);
+        }
+        free = next;
+    }
+
+    private void Mark(int slot, bool available)
+    {
+        int index = slot;
+        for (int level = 0; level < free.Length; level++)
+        {
+            ref ulong bits = ref free[level][index >> 6];
+            ulong mask = 1UL << (index & 63);
+            if (((bits & mask) != 0) == available) return;
+            if (level == 0) freeCount += available ? 1 : -1;
+            bool empty = bits == 0;
+            bits ^= mask;
+            if (empty == (bits == 0)) return;
+            index >>= 6;
+        }
+    }
+
+    private int FirstFree()
+    {
+        int index = 0;
+        for (int level = free.Length - 1; level >= 0; level--)
+            index = (index << 6) + System.Numerics.BitOperations.TrailingZeroCount(free[level][index]);
+        return index;
+    }''')
+Path('B.cs').write_text(b)
+Path('C.cs').write_text(c)

@@ -1,0 +1,15 @@
+set -eu
+ulimit -c 0
+mkdir -p self data
+cp A/Experiments/AOI/WorldSpatialV1/MovementInput/SelfTest/Program.cs self/
+sed 's/..\/A\/WorldSpatial/..\/Build\/A\/bin\/BenchmarkRunner\/release\/WorldSpatial/' ../flow/ind/Late/Consumer.csproj >self/Consumer.csproj
+dotnet build self/Consumer.csproj -p:ProbeName=Self -c Release --configfile NuGet.Config -p:UseSharedCompilation=false -p:NuGetAudit=false -m:1 --disable-build-servers >self.log || { head -12 self.log; exit 1; }
+for v in A B;do
+ d=checks/$v;mkdir -p "$d";cp Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll "$d/"
+ cp self/bin/Release/net10.0/Self.* ../flow/ind/A/{Late,Probe,Mixed}.* "$d/"
+ for p in Self Late Probe Mixed;do
+  e=0;dotnet "$d/$p.dll" "$v" >data/$p.$v.log 2>data/$p.$v.err || e=$?
+  echo $e >data/$p.$v.exit; echo "$p $v $e";tail -1 data/$p.$v.log |cut -c1-120;head -c140 data/$p.$v.err
+ done
+done
+for p in Self Late Probe Mixed;do cmp data/$p.{A,B}.log;done

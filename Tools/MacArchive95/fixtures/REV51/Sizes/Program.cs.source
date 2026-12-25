@@ -1,0 +1,13 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+var root=AppContext.BaseDirectory;
+var all=Directory.GetFiles(root,"WorldSpatial.*.dll").Select(Assembly.LoadFrom).SelectMany(a=>a.GetTypes()).ToArray();
+int Size(Type t)=>t.IsValueType?(int)typeof(Unsafe).GetMethod("SizeOf")!.MakeGenericMethod(t).Invoke(null,null)!:IntPtr.Size;
+string[] names="PendingMaintenance EntityRegion EntitySnapshot CertificateEntry SafetyCertificate SlotAppointment EntityAppointment FatReservation EntityHandle DeadlineTicket WorldBounds SweepBounds RealPose ShapeConfig MotionPlan ColdRecord CellKey PublicPositionWrite Slot WorkingBinding MotionPlan? EntityDue".Split(' ');
+foreach(var t in all.Where(t=>names.Contains(t.Name))){
+Console.WriteLine(t.FullName+" "+Size(t)+" "+string.Join(",", t.GetFields(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).Select(f=>f.Name.Replace("k__BackingField","")+"="+Size(f.FieldType))));
+}

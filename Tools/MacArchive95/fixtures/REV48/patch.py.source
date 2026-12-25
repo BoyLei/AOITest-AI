@@ -1,0 +1,25 @@
+from pathlib import Path
+p=Path('D/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs')
+s=Path('../AOITest-MacREV46/frozen.cs').read_text()
+s=s.replace('private int firstPossibleFree;', '''// 无空槽时追加不会改变下界，避免每次创建都写入。
+    private int firstPossibleFree = int.MaxValue;''')
+s=s.replace('        firstPossibleFree = nextFirstPossibleFree;', '''        if (firstPossibleFree != nextFirstPossibleFree)
+        {
+            firstPossibleFree = nextFirstPossibleFree;
+        }''').replace('        firstPossibleFree = Math.Min(firstPossibleFree, slot);','''        if (slot < firstPossibleFree)
+        {
+            firstPossibleFree = slot;
+        }''').replace('            committedFirstPossibleFree = firstPossibleFree;', '''            // 已分配长度不会随撤销回退，必须让下批撤销时能找到新追加的空槽。
+            int bound = Math.Min(firstPossibleFree, allocated);
+            if (committedFirstPossibleFree != bound)
+            {
+                committedFirstPossibleFree = bound;
+            }''')
+s=s.replace('        firstPossibleFree = committedFirstPossibleFree;\n        ClearWorking();','''        if (touchedSlots.Count != 0)
+        {
+            firstPossibleFree = committedFirstPossibleFree;
+        }
+        ClearWorking();''')
+s=s.replace('        int scanStart = workingById.Count == allocated ? allocated : firstPossibleFree;', '''        int scanStart = firstPossibleFree >= allocated || workingById.Count == allocated ? allocated : firstPossibleFree;''').replace('        nextFirstPossibleFree = next;', '        nextFirstPossibleFree = int.MaxValue;')
+p.write_text(s)
+Path('frozen.cs').write_text(s)

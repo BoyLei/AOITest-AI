@@ -1,0 +1,72 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index adcd029c02daa0ded92d27ef14b88069db190c8d..baf89c7c60426de0f10fe7f9b19b864bde0f4879 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -644,6 +644,27 @@ public sealed class FatRegionBackend
+         return true;
+     }
+ 
++    // 宿主只取两盒、登记格和预约。初建和重建均按层、X、Z 排好，返回独立数组。
++    internal bool TryCopyHostRegion(EntityHandle entity, out WorldBounds fat, out WorldBounds tight,
++        out CellKey[] cells, out FatReservation reservation)
++    {
++        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
++        {
++            fat = tight = default;
++            cells = Array.Empty<CellKey>();
++            reservation = default;
++            return false;
++        }
++        fat = region.FatBounds;
++        tight = region.TightBounds;
++        cells = (CellKey[])region.OrderedCells.Clone();
++#if C2_ATOMIC_TEST
++        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.RegionCell", cells.Length);
++#endif
++        reservation = MakeReservation(entity, region);
++        return true;
++    }
++
+     /// <summary>读取指定实体的只读快照；句柄不属于本世界或未登记返回 false。</summary>
+     public bool TryGetSnapshot(EntityHandle entity, out FatRegionSnapshot snapshot)
+     {
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+index f0b0ebb35707ef2c9ffcfb267fff9b01aea66d9d..3df34169e02a26f7825c8f563b6cee0fad378971 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+@@ -786,18 +786,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
+         ThrowIfDisposed();
+         snapshot = null;
+         if (!movement.TryGetPublished(entity, out EntitySnapshot state) ||
+-            !backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
++            !backend.TryCopyHostRegion(entity, out var fat, out var tight, out var cells, out var reservation))
+         {
+             return false;
+         }
+-        CellKey[] cells = new CellKey[region.RegisteredCells.Count];
+-        for (int i = 0; i < cells.Length; i++)
+-        {
+-#if C2_ATOMIC_TEST
+-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.DeadlineAoiHost.659", 1);
+-#endif
+-            cells[i] = region.RegisteredCells[i];
+-        }
+         bool hasCertificate = safety.TryGetCertificate(entity, out SafetyCertificate certificate);
+         snapshot = new HostEntitySnapshot(
+             entity,
+@@ -810,11 +802,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
+             state.ShapeVersion,
+             state.HasMotionPlan,
+             state.MotionPlan,
+-            region.FatBounds,
+-            region.TightBounds,
++            fat,
++            tight,
+             cells,
+-            region.Reservation.Revision,
+-            region.Reservation.DueTick,
++            reservation.Revision,
++            reservation.DueTick,
+             hasCertificate,
+             certificate);
+         return true;

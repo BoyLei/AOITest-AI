@@ -1,0 +1,10 @@
+from pathlib import Path
+d=Path('P/Experiments/AOI/WorldSpatialV1')
+p=next(d.rglob('PublicAoiWorld.cs'))
+s='using Z76=WorldSpatial.V1.MovementInput.MovementInputStore;\n'+Path('A',*p.parts[1:]).read_text()
+a=s.index('public WriteStatus SetPosition(');b=s.index('private void QueueValidatedPosition',a)
+t=s[a:b]
+for i,x,y in [(7,'if (!host.PublicIsWritableEntity(handle))','CheckPendingWriteCapacity();'),(8,'if (!TryLoadPublishedTransform(handle, out PendingTransform transform)','if (slot.Batch != validationBatch'),(9,'int index = QueuePositionOperation(handle, position);','return WriteStatus.Queued;')]:
+ a1=t.index(x);b1=t.index(y,a1)
+ t=t[:a1]+f'long a{i}=Z76.T(),b{i}=Z76.T(); '+t[a1:b1]+f'Z76.M({i},a{i},b{i},Z76.T()); '+t[b1:]
+p.write_text(s[:a]+t+s[b:])

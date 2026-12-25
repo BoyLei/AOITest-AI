@@ -1,0 +1,6 @@
+import csv,glob
+for n in sorted(glob.glob('frames/*.csv')):
+ r=list(csv.DictReader(open(n)))
+ for i in [0,3]:
+  x=max(r[i:],key=lambda x:int(x['total']))
+  print(n,i,x['round'],int(x['total'])/1e6,'pause ms',int(x.get('g',x.get('pause100ns')))/1e4,'thread JIT ms',int(x.get('j','-10000'))/1e4 if 'j'in x else 'n/a')

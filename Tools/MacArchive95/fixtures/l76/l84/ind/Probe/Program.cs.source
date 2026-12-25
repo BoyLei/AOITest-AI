@@ -1,0 +1,138 @@
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+T Get<T>(object o,string k)=>(T)o.GetType().GetField(k,flags).GetValue(o);
+int checks=0,preflight=0;
+void Check(bool b,string msg){checks++;if(!b)throw new Exception(msg);}
+void Q(WriteStatus s)=>Check(s==WriteStatus.Queued,"queue "+s);
+using var world=new PublicAoiWorld(new WorldSession(841,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var host=Get<DeadlineAoiHost>(world,"host");
+var validate=typeof(DeadlineAoiHost).GetMethod("ValidateBatchGeometry",flags).CreateDelegate<Validate>(host);
+var ops=Get<List<PublicBatchSlot>>(world,"pending");
+var pos=Get<List<PublicPositionWrite>>(world,"positionOperations");
+var motions=Get<List<PublicMotionWrite>>(world,"motionOperations");
+var targets=Enumerable.Range(0,8).Select(i=>new Position(4+8*i,0,4)).ToArray();
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+var near=new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9));
+var far=new ViewSpec(new ViewRect(16,0,23.9,7.9),new ViewRect(8,0,31.9,7.9));
+var obs=world.RegisterObserver(near);var events=new List<ZoneChange>();
+world.Changed+=(o,v,list)=>{events.AddRange(list.ToArray());Console.WriteLine(JsonSerializer.Serialize(new{v,events}));};
+var h=targets.Select((p,i)=>world.Create(i+1,p,box)).ToArray();
+MotionPlan M(int r)=>new MotionPlan(new Position(.25,0,0),200,r,MotionTrust.GuaranteedLinear);
+void Actual(bool expected,int creates,bool layer,bool observer){
+ bool result=validate(ops,pos,motions,8,out var c,out var l,out var o);
+ Check(result==expected&&c==creates&&l==layer&&o==observer,"flags "+preflight);
+ Console.WriteLine(JsonSerializer.Serialize(new{preflight,result,c,l,o,ops.Count}));preflight++;
+}
+Actual(true,8,false,true);Check(world.Tick(0)==TickStatus.Published,"init");events.Clear();
+Actual(true,0,false,false);
+var mp=new List<PublicMotionWrite>{new(h[0],M(1))};
+bool Test(IReadOnlyList<PublicBatchSlot> list,List<PublicPositionWrite> values,bool observer=false){
+ bool ok=validate(list,values,mp,values.Count,out int c,out bool l,out bool o);
+ Console.WriteLine(JsonSerializer.Serialize(new{preflight,ok,c,l,o}));preflight++;
+ return ok&&c==0&&!l&&o==observer;
+}
+Q(world.SetPosition(h[0],targets[0]));
+var p=new List<PublicPositionWrite>{pos[0]};
+var one=new List<PublicBatchSlot>{ops[0]};
+Check(world.SetPosition(h[0],new Position(double.NaN,0,0))==WriteStatus.InvalidInput,"NaN");
+Check(world.SetPosition(default,default)==WriteStatus.InvalidHandle,"missing");
+foreach(double bad in new[]{double.NaN,double.PositiveInfinity,double.MaxValue})
+{
+    p[0]=new PublicPositionWrite(h[0],new Position(bad,0,0),1);
+    Check(!Test(one,p),"invalid position");
+}
+p[0]=new PublicPositionWrite(default,default,1);
+Check(!Test(one,p),"unknown slot");
+p[0]=pos[0];
+PublicBatchSlot remove = new PublicBatchOperation {Kind=PublicBatchKind.Remove,Entity=h[0]};
+PublicBatchSlot rotate = new PublicBatchOperation {Kind=PublicBatchKind.SetOrientation,Entity=h[0],Orientation=Rotation.Identity};
+PublicBatchSlot observer = new PublicBatchOperation {Kind=PublicBatchKind.UpdateObserver};
+PublicBatchSlot motion = PublicBatchSlot.ForMotion(0);
+Check(Test(new List<PublicBatchSlot>{one[0],rotate,one[0]},p),"mixed valid");
+Check(!Test(new List<PublicBatchSlot>{one[0],remove,one[0]},p),"removed");
+Check(Test(new List<PublicBatchSlot>{observer,motion,one[0]},p,true),"published");
+var derived = new Derived {one[0]};
+Check(Test(derived,p,true) && derived.Reads>0,"reimplemented");
+world.AbortPending();
+ShapeConfig changed = new(ShapeKind.Box, default, new Position(2,1,2),0,0);
+int checksDone = 0;
+var large = new ShapeConfig(ShapeKind.Box,default,new Position(40,1,1),0,0);
+PublicBatchSlot Shape(EntityHandle id) => new PublicBatchOperation {Kind=PublicBatchKind.SetShape,Entity=id,Shape=large};
+PublicBatchSlot Turn(EntityHandle id) => new PublicBatchOperation {Kind=PublicBatchKind.SetOrientation,Entity=id,Orientation=new Rotation(0,Math.Sqrt(.5),0,Math.Sqrt(.5))};
+var edge = new Position(((double)int.MaxValue+1)*8-5,0,4);
+var stale = new EntityHandle(h[1].Owner,h[1].Slot,h[1].Generation+1);
+var writes = new List<PublicPositionWrite>{
+    new(h[1],edge,1),new(h[1],targets[1],1),new(h[2],targets[2],1),
+    new(stale,targets[1],1),new(h[2],new Position(double.MaxValue,0,4),1)};
+PublicBatchSlot Edge=new(0), Safe=new(1), Other=new(2), Stale=new(3), Huge=new(4);
+void Expect(bool expected,params PublicBatchSlot[] slots)
+{
+    Check(Test(new List<PublicBatchSlot>(slots),writes)==expected,"mixed list "+checksDone);
+    Check(Test(slots,writes)==expected,"mixed interface "+checksDone);
+    checksDone++;
+}
+Expect(true,Edge);
+Expect(false,Edge,Shape(h[1]));
+Expect(false,Shape(h[1]),Edge);
+Expect(true,Edge,Safe,Shape(h[1]),Other,Safe);
+Expect(true,Safe,Shape(h[1]),Turn(h[1]),Edge);
+Expect(false,Shape(h[1]),Other,Huge);
+Expect(true,Shape(h[1]),motion,Other);
+Expect(false,Shape(h[1]),motion,Edge);
+Expect(false,Shape(h[1]),Other,Huge,Other);
+Expect(false,Other,Shape(h[1]),Stale);
+Expect(false,Shape(stale),Other);
+Expect(true,Shape(h[1]),Safe,Shape(h[2]),Other);
+Expect(false,Shape(h[1]),Shape(h[2]),Edge);
+Expect(false,Shape(h[1]),new PublicBatchOperation {Kind=PublicBatchKind.Remove,Entity=h[2]},Other);
+Expect(false,Shape(h[1]),new PublicBatchOperation {Kind=PublicBatchKind.SetOrientation,Entity=h[1],Orientation=default});
+Expect(true,Other,Turn(h[1]),Safe,Shape(h[1]),Edge);
+var sub=new Derived {Shape(h[1])};
+Check(Test(sub,writes,true) && sub.Reads>0,"mixed subclass");
+Console.WriteLine($"edge checks {checksDone} list + array, derived ok");
+foreach(var kind in new[]{"pure","observer","mixed","stale","motion","motionRemoved"}){
+ Q(world.SetPosition(h[0],targets[1]));
+ if(kind=="mixed")Q(world.SetShape(h[1],large));
+ if(kind=="observer"||kind=="mixed")Q(world.UpdateObserver(obs,far));
+ if(kind=="motionRemoved"){
+  Q(world.Remove(h[2]));motions.Add(new PublicMotionWrite(h[2],M(1)));ops.Add(PublicBatchSlot.ForMotion(motions.Count-1));
+ }else if(kind=="motion"){
+  Q(world.SetMotion(h[1],M(1)));motions[^1]=new PublicMotionWrite(stale,M(1));
+ }else{
+  Q(world.SetPosition(h[2],targets[3]));
+  pos[^1]=kind=="stale"?new PublicPositionWrite(stale,targets[3],1):new PublicPositionWrite(h[2],new Position(double.MaxValue,0,4),1);
+ }
+ Actual(false,0,false,kind=="observer"||kind=="mixed");
+ Check(world.Tick(10)==TickStatus.Unchanged&&world.NowTick==0&&world.PendingStagedCount==0&&world.GetState(obs,h[0])==Zone.Visible&&events.Count==0,"rejected "+kind);
+ Check(world.TryGetPublishedEntity(h[0],out var state)&&state.X==4&&!world.TryGetAppointment(h[1],out _),"no write");
+}
+Q(world.UpdateObserver(obs,far));Q(world.SetMotion(h[0],M(1)));Q(world.SetPosition(h[0],targets[1]));Q(world.UpdateObserver(obs,near));Q(world.UpdateObserver(obs,far));
+Actual(true,0,false,true);Check(world.Tick(10)==TickStatus.Published&&world.GetState(obs,h[2])==Zone.Visible&&events.Count>0,"observer hot");
+Q(world.UpdateObserver(obs,near));Actual(true,0,false,true);Check(world.Tick(20)==TickStatus.Published&&world.GetState(obs,h[1])==Zone.Preload,"observer only");
+var prior=h[1];Q(world.Remove(prior));h[1]=world.Create(2,targets[0],box);Check(prior.Generation<h[1].Generation&&world.SetMotion(prior,M(1))==WriteStatus.InvalidHandle,"generation");
+Q(world.SetMotion(h[1],M(1)));Q(world.UpdateObserver(obs,far));Q(world.StageLayerCoverage(h[3],new[]{new BakedCell(4,0)}));
+Actual(true,1,true,true);Check(world.Tick(30)==TickStatus.Published&&!world.TryGetPublishedEntity(prior,out _)&&world.TryGetPublishedEntity(h[1],out _),"replacement");
+Q(world.RemoveObserver(obs));Check(world.UpdateObserver(obs,near)==WriteStatus.InvalidHandle,"removed observer");Actual(true,0,false,true);
+Check(world.Tick(40)==TickStatus.Published&&world.ObserverCount==0&&world.CallbackFailures.Count==0,"observer gone");
+Console.WriteLine(JsonSerializer.Serialize(new{checks,preflight,pass=true}));
+internal delegate bool Validate(IReadOnlyList<PublicBatchSlot> list,List<PublicPositionWrite> positions,List<PublicMotionWrite> motions,int capacity,
+    out int creates,out bool coverage,out bool observers);
+
+internal sealed class Derived : List<PublicBatchSlot>, IReadOnlyList<PublicBatchSlot>
+{
+    public int Reads {get;private set;}
+    PublicBatchSlot IReadOnlyList<PublicBatchSlot>.this[int i]
+    {
+        get
+        {
+            Reads++;
+            return new PublicBatchOperation { Kind=PublicBatchKind.UpdateObserver };
+        }
+    }
+}

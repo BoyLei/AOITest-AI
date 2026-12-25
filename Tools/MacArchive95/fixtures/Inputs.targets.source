@@ -1,0 +1,10 @@
+<Project>
+  <Target Name="CaptureHostInputs" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(EvidenceRoot)/$(MSBuildProjectName).inputs" Overwrite="true"
+                      Lines="$(MSBuildProjectFullPath);$(TargetPath);@(Compile->'%(FullPath)')" />
+    <WriteLinesToFile File="$(EvidenceRoot)/$(MSBuildProjectName).defines" Overwrite="true"
+                      Lines="$(DefineConstants)" />
+    <WriteLinesToFile File="$(EvidenceRoot)/$(MSBuildProjectName).refs" Overwrite="true"
+                      Lines="@(ReferencePathWithRefAssemblies->'%(FullPath)')" />
+  </Target>
+</Project>

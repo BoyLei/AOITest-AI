@@ -1,0 +1,21 @@
+import json,statistics as st,csv,glob
+from pathlib import Path
+w=csv.writer(open('compare.csv','w'));w.writerow(['N','start','metric','A','B','changePct'])
+rows=list(map(lambda f:json.load(open(f)),glob.glob('raw/*json')))
+assert len(rows)==len({r['pid']for r in rows})==80 and not any(r['alive'] for r in rows)
+def data(v,n,k,i,t):
+ r=json.load(open(f'raw/{i}-{v}-{n}-{k}-{t}.json'))
+ assert r['pool']==(v=='A') and r['n']==n and r['warm']==(k=='warm') and r['blank']==(t=='empty')
+ x={'first':r['rows'][0]['bytes'],'repeat':r['repeatBytes']/32,'firstMs':r['rows'][0]['ms'],'firstAddUs':r['edges'][0]['ticks']/1000,'lastGrowthUs':r['edges'][-1]['ticks']/1000,'lastGrowthB':r['edges'][-1]['bytes'],'firstAddB':r['edges'][0]['bytes'],'heapPeak':r['maxHeap']-r['h0'],'rssEnd':r['rss3']-r['rss0'],'peakGrowth':r['peak2']-r['peak0'],'peakAbsolute':r['peak2'],'rssAbsolute':r['rss3']}
+ for j in range(1,5):
+  x['live'+str(j)]=r['live'][j]-r['live'][0];x['total'+str(j)]=r['h'+str(j)]-r['h0']
+ for g in ('g0','g1','g2'):x[g]=r[g];x['first'+g]=r['rows'][0][g]
+ return x
+for n in (1763,17625):
+ for k in ('cold','warm'):
+  d={}
+  for v in 'AB':
+   pairs=[(data(v,n,k,i,'real'),data(v,n,k,i,'empty')) for i in range(1,6)]
+   d[v]={key:st.median(a[key]-(0 if key.endswith('Absolute') else b[key])for a,b in pairs) for key in pairs[0][0]}
+  for key,a in d['A'].items():
+   b=d['B'][key];w.writerow([n,k,key,round(a,4),round(b,4),round(100*(b/a-1),3)if a>0 and b>=0 else 'NA'])

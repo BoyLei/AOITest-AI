@@ -1,0 +1,12 @@
+from pathlib import Path
+import json
+d=Path('data')
+results={}
+for k in ['Probe','Holes','Growth','Independent','ReplayOnly','Mixed']:
+ for v in 'AB':
+  assert int((d/f'{k}.{v}.exit').read_text())==0 and not (d/f'{k}.{v}.err').read_bytes()
+ x=(d/f'{k}.A.log').read_bytes()
+ assert x and x==(d/f'{k}.B.log').read_bytes()
+ results[k]={'lines':len(x.splitlines()),'last':x.splitlines()[-1].decode()}
+print(results)
+(d/'results.json').write_text(json.dumps(results,indent=2))

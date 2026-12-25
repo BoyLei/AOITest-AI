@@ -1,0 +1,5 @@
+static class Clock85 {
+ [System.Runtime.InteropServices.DllImport("local84")] public static extern void start84();
+ [System.Runtime.InteropServices.DllImport("local84")] public static extern void stop84();
+ [System.Runtime.InteropServices.DllImport("libSystem.dylib", EntryPoint="clock_gettime_nsec_np")] public static extern ulong Clock(int id);
+}

@@ -1,0 +1,14 @@
+from pathlib import Path
+import json,csv,statistics as st
+z=[[int(a) for a in line.split(',')[4:]] for line in Path('logs/layoutV.stderr').read_text().splitlines() if line.startswith('L61,')]
+assert len(z)==88
+def rows(k):
+ return [{a:b for a,b in json.loads(l).items() if a not in ('durationTicks','allocatedBytes')} for f in sorted(Path('raw/'+k).glob('*/round-*/trace.jsonl')) for l in f.open()]
+r=rows('layoutV')
+assert len(r)==44 and r==rows('1A')
+with open('follow/layout.csv','w')as f:
+ w=csv.writer(f);w.writerow(['tick']+[f'{p}{m}' for p in ['general','dueFirst','dueIssue']for m in ['Ns','ClockNs','Reads','Adjacent']]+['growthNs','allocated','growths','capacity'])
+ for x,y in zip(r,z[44:]):w.writerow([x['tick']]+y[16:])
+for tick in [40,120,160,180,200]:
+ g=[y for x,y in zip(r,z[44:]) if x['tick']==tick]
+ print(tick,[round(st.mean(a),2) for a in zip(*[y[16:]for y in g])])

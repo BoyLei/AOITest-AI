@@ -1,0 +1,134 @@
+from pathlib import Path
+f=Path("Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs")
+s=(Path("A")/f).read_text()
+i=s.index('        private readonly Dictionary<EntityHandle, EntitySnapshot>')
+j=s.index('        private readonly Dictionary<EntityHandle, int>',i)
+s=s[:i]+'''        /// <summary>同一完整身份下的两份独立快照，空侧不能透出另一侧的值。</summary>
+        private struct SnapshotPair
+        {
+            internal EntitySnapshot Working;
+            internal EntitySnapshot Published;
+            internal bool HasWorking;
+            internal bool HasPublished;
+        }
+
+        private readonly Dictionary<EntityHandle, SnapshotPair> states = new Dictionary<EntityHandle, SnapshotPair>();
+'''+s[j:]
+i=s.index('            publishedStates = new')
+s=s[:i]+s[s.index('            pendingIndex =',i):]
+i=s.index('            if (latest)')
+j=s.index('        /// <summary>读取最后',i)
+s=s[:i]+'''#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
+            return !Unsafe.IsNullRef(ref pair) && (latest ? pair.HasWorking : pair.HasPublished);
+#else
+            return states.TryGetValue(handle, out SnapshotPair pair) && (latest ? pair.HasWorking : pair.HasPublished);
+#endif
+        }
+
+        /// <summary>按存在位读取对应版本，不返回字典引用。</summary>
+        private bool ReadState(EntityHandle handle, bool latest, out EntitySnapshot state)
+        {
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
+            if (!Unsafe.IsNullRef(ref pair) && (latest ? pair.HasWorking : pair.HasPublished))
+#else
+            if (states.TryGetValue(handle, out SnapshotPair pair) && (latest ? pair.HasWorking : pair.HasPublished))
+#endif
+            {
+                state = latest ? pair.Working : pair.Published;
+                return true;
+            }
+            state = default;
+            return false;
+        }
+
+        /// <summary>保留独立调用的发布侧，封闭写入时以完整工作值替换发布值。</summary>
+        private void StoreWorking(EntityHandle handle, in EntitySnapshot state)
+        {
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(states, handle, out _);
+#else
+            states.TryGetValue(handle, out SnapshotPair pair);
+#endif
+            pair.Working = state;
+            pair.HasWorking = true;
+            if (transactionMode)
+            {
+                pair.Published = state;
+                pair.HasPublished = true;
+            }
+#if !NET6_0_OR_GREATER || UNITY_5_3_OR_NEWER
+            states[handle] = pair;
+#endif
+        }
+
+        /// <summary>仅在独立提交或撤销时按待办方向同步，源侧为空时删除整个键。</summary>
+        private void SynchronizeState(EntityHandle handle, bool publish)
+        {
+            if (!states.TryGetValue(handle, out SnapshotPair pair))
+            {
+                return;
+            }
+            if (publish ? !pair.HasWorking : !pair.HasPublished)
+            {
+                states.Remove(handle);
+                return;
+            }
+            if (publish)
+            {
+                pair.Published = pair.Working;
+                pair.HasPublished = true;
+            }
+            else
+            {
+                pair.Working = pair.Published;
+                pair.HasWorking = true;
+            }
+            states[handle] = pair;
+        }
+
+'''+s[j:]
+s=s.replace('stagedStates.ContainsKey(handle)','ContainsEntity(handle, true)').replace('publishedStates.TryGetValue(handle, out state)','ReadState(handle, false, out state)').replace('stagedStates.TryGetValue(handle, out state)','ReadState(handle, true, out state)')
+s=s.replace('ref EntitySnapshot published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);','ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);').replace('if (!Unsafe.IsNullRef(ref published))\n                {','if (!Unsafe.IsNullRef(ref pair) && pair.HasPublished)\n                {\n                    ref EntitySnapshot published = ref pair.Published;')
+s=s.replace('stagedStates[handle] = state;\n            if (transactionMode) publishedStates[handle] = state;', 'StoreWorking(handle, in state);')
+s=s.replace('EntitySnapshot state = stagedStates[handle];\n            stagedStates.Remove(handle);\n            if (transactionMode) publishedStates.Remove(handle);','''SnapshotPair pair = states[handle];
+            EntitySnapshot state = pair.Working;
+            if (transactionMode || !pair.HasPublished)
+            {
+                states.Remove(handle);
+            }
+            else
+            {
+                pair.HasWorking = false;
+                pair.Working = default;
+                states[handle] = pair;
+            }''')
+s=s.replace('EntitySnapshot previous = stagedStates[handle];','EntitySnapshot previous = states[handle].Working;').replace('stagedStates.TryGetValue(handle, out EntitySnapshot previous)','TryGetLatest(handle, out EntitySnapshot previous)')
+s=s.replace('ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);\n                if (Unsafe.IsNullRef(ref previous))','ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);\n                if (Unsafe.IsNullRef(ref pair) || !pair.HasWorking)')
+i=s.index('                state = previous with',s.index('private WriteStatus WritePositionSnapshot'))
+s=s[:i]+'''#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                ref EntitySnapshot previous = ref pair.Working;
+#endif
+'''+s[i:]
+s=s.replace('''                previous = state;
+#else
+                stagedStates[handle] = state;
+#endif
+            }
+            if (transactionMode) publishedStates[handle] = state;''','''                previous = state;
+                if (transactionMode)
+                {
+                    pair.Published = state;
+                    pair.HasPublished = true;
+                }
+#else
+                StoreWorking(handle, in state);
+#endif
+            }''')
+for source,publish in [('stagedStates','true'),('publishedStates','false')]:
+ i=s.index('                    if ('+source+'.TryGetValue(item.Entity')
+ j=s.index('                }',i)
+ s=s[:i]+f'                    SynchronizeState(item.Entity, {publish});\n'+s[j:]
+assert 'stagedStates' not in s and 'publishedStates' not in s
+(Path("B")/f).write_bytes(s.replace('\n','\r\n').encode())

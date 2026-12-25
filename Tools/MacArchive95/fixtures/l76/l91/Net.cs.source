@@ -1,0 +1,6 @@
+using System.Numerics;
+class Net {
+ static Vector<double> Pair(double a,double b,double w) => Vector.Floor(new Vector<double>(a,b)/new Vector<double>(w));
+ static Vector<double> Div(Vector<double> a,double w)=>a/new Vector<double>(w);
+ static Vector<double> Round(Vector<double> a)=>Vector.Floor(a);
+}

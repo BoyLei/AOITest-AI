@@ -1,0 +1,7 @@
+set -eu
+export DYLD_LIBRARY_PATH="$PWD"
+export DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll"
+for n in "$@";do
+ mkdir "$n"
+ (cd "$n"; uptime >host; BIND72="$PWD/load.txt" dotnet ../bin/Release/net10.0/Trace.dll >data.csv 2>frame.csv; uptime >>host)
+done

@@ -1,0 +1,74 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using P=WorldSpatial.C08.Host.Independent.Probe;
+using WorldSpatial.V1.MovementInput;
+using System.Reflection;
+int checks=0;
+void Need(bool b,string why){checks++;if(!b)throw new Exception(why);}
+var opt=new JsonSerializerOptions{IncludeFields=true};
+void Print(object x)=>Console.WriteLine(JsonSerializer.Serialize(x,opt));
+string Call(Func<object> fn){try{return fn().ToString();}catch(Exception e){return e.GetType().Name+" "+e.Message;}}
+foreach(bool inject in new[]{true,false}){
+ using var w=new PublicAoiWorld(new WorldSession(617,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var host=P.Field<DeadlineAoiHost>(w,"host");
+ var m=P.Field<MovementInputStore>(host,"movement");var handles=m.Handles;
+ var book=P.Book(host);
+ var live=book.GetType().GetMethod("HasCurrentProviderTicket",BindingFlags.Instance|BindingFlags.NonPublic);
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ Position X(double x)=>new Position(x,0,4);
+ MotionPlan Plan(int r)=>new MotionPlan(new Position(r*.25,0,0),200,r,MotionTrust.GuaranteedLinear);
+ void Q(WriteStatus s)=>Need(s==WriteStatus.Queued,"queue "+s);
+ var notices=new List<ZoneChange>();
+ w.Changed+=(o,v,c)=>notices.AddRange(c.ToArray());
+ var observer=w.RegisterObserver(new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9)));
+ var old=w.Create(1,X(4),shape);var keep=w.Create(2,X(5),shape);Q(w.SetMotion(old,Plan(1)));Q(w.SetMotion(keep,Plan(1)));
+ Need(w.Tick(0)==TickStatus.Published,"init");notices.Clear();
+ var fi=handles.GetType().GetField("committedById",BindingFlags.NonPublic|BindingFlags.Instance);
+ var cmp=new Once();var map=new Dictionary<long,int>((Dictionary<long,int>)fi.GetValue(handles),cmp);cmp.Map=map;fi.SetValue(handles,map);
+ Q(w.Remove(old));var fresh=w.Create(3,X(20),shape);Need(fresh.Slot==old.Slot&&fresh.Generation>old.Generation,"generation");
+ Q(w.SetPosition(keep,X(12)));Q(w.SetMotion(keep,Plan(2)));Q(w.SetMotion(fresh,Plan(1)));
+ object Row(EntityHandle h){
+  bool latest=m.TryGetLatest(h,out var staged),pub=m.TryGetPublished(h,out var published);
+  bool wr=handles.TryResolveWritable(h,out int workingRow),read=handles.TryResolveCommitted(h,out int committedRow);
+  bool ticket=host.TryGetAppointment(h,out var ap),physical=ticket&&(bool)live.Invoke(book,new object[]{ap});
+  bool state=host.TryGetPublishedEntity(h,out var snap);
+  return new{h,wr,workingRow,read,committedRow,latest,staged,pub,published,ticket,ap,physical,state,snap};
+ }
+ void Observe(string phase){
+  Print(new{inject,phase,cmp.Fired,cmp.during,disposed=P.Field<bool>(w,"disposed"),closed=P.Field<bool>(host,"ClosedWrite"),transaction=P.Field<bool>(m,"transactionMode"),
+   host.NowTick,host.PublishedVersion,m.PendingCount,handles.Count,ids=map.OrderBy(x=>x.Key).ToArray(),old=Row(old),keep=Row(keep),fresh=Row(fresh),
+   query=Call(()=>w.TryGetPublishedEntity(keep,out _)),appointment=Call(()=>w.TryGetAppointment(keep,out _)),find=Call(()=>w.TryFindById(1,out _)),notices});
+ }
+ Observe("prepared");cmp.Armed=inject;
+ var status=Call(()=>w.Tick(50));Print(new{inject,status});Observe("after");
+ Need(cmp.Fired==inject,"hook");
+ Need(handles.TryFindById(2,out var same)&&same==keep,"kept");
+ Need(handles.TryFindById(1,out var o)==inject&&(!inject||o==old)&&handles.TryFindById(3,out var n)!=inject&&(inject||n==fresh),"identity restoration");
+ var retry=Call(()=>w.Tick(50));Print(new{inject,retry});Observe("retry");
+ if(inject){
+  Need(status.StartsWith("Injected")&&retry.StartsWith("InvalidOperationException"),"expected failure");
+  var abort=Call(()=>{w.AbortPending();return "ok";});Print(new{inject,abort});Observe("abort");
+ }else{
+  Need(status=="Published"&&retry=="Unchanged","clean control");
+  Need(w.Tick(200)==TickStatus.Published&&w.ProcessedDueCount==2,"delivery");Observe("due");
+ }
+}
+Print(new{checks,controlsPassed=true});
+class Injected:Exception{}
+class Once:IEqualityComparer<long>{
+ public Dictionary<long,int> Map;public bool Armed,Fired;public int during=-1;
+ public bool Equals(long x,long y)=>x==y;
+ public int GetHashCode(long key){
+  if(Armed&&!Fired&&key==3&&!Map.ContainsKey(1)){during=Map.Count;Fired=true;throw new Injected();}
+  return key.GetHashCode();
+ }
+}

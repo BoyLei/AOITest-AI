@@ -1,0 +1,55 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Ports;
+int checks=0;
+void Check(bool ok,string reason){checks++;if(!ok)throw new Exception(reason);}
+var opts=new JsonSerializerOptions{IncludeFields=true};
+string Dump(object value)=>JsonSerializer.Serialize(value,opts);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+foreach(int mode in new[]{0,1,2,3,4,5,6,7}) {
+ long start=mode==6?(long)uint.MaxValue-100:0;
+ using var w=new PublicAoiWorld(new WorldSession(8120+mode,17),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=128,CellWidth=8,PredictionEnabled=true,StartTick=start});
+ void Q(WriteStatus r)=>Check(r==WriteStatus.Queued,"status "+r);
+ void T(int t)=>Check(w.Tick(start+t)==TickStatus.Published,"tick "+t);
+ MotionPlan Plan(double x,double z,long end,long rev)=>new MotionPlan(new Position(x,0,z),start+end,rev,MotionTrust.GuaranteedLinear);
+ double x=mode==7?2:.125;
+ var h=w.Create(1,new Position(x,0,4),box);
+ var h2=w.Create(2,new Position(42,0,4),box);
+ Q(w.SetMotion(h,Plan(1,0,200,1)));T(0);
+ Check(w.TryGetAppointment(h,out var old)&&old.DueTick==start+200&&old.HasProviderTicket,"initial ticket");
+ Check(w.TryGetCertificate(h,out var c),"initial cert");
+ var issued=w.IssuedCertificateCount;var pred=w.BoundaryPredictionCount;
+ Q(w.SetPosition(h,new Position(mode==2?x+18:x+.05,0,4)));
+ if(mode==3) Q(w.SetShape(h,box with{Size=new Position(4,1,1)}));
+ if(mode==4){Q(w.SetPosition(h2,new Position(43,0,4)));Q(w.SetShape(h2,box with{Size=new Position(3,2,2)}));}
+ Q(w.SetMotion(h,Plan(mode==1?0:-1,mode==1?1:0,mode==5?220:200,2)));
+ Check(w.TryGetAppointment(h,out var pre)&&pre==old,"pre");
+ T(50);
+ bool has=w.TryGetAppointment(h,out var a);bool cert=w.TryGetCertificate(h,out var b);
+ Check(w.TryGetPublishedEntity(h,out var s)&&s.Plan.Revision==2,"plan");
+ bool reuse=has&&old.AppointmentRevision==a.AppointmentRevision&&old.Ticket==a.Ticket&&old.DueTick==a.DueTick;
+ Console.WriteLine(Dump(new{mode,reuse,has,a,cert,b,s,w.IssuedCertificateCount,w.BoundaryPredictionCount}));
+ if(mode is 0 or 4 or 6 or 7){
+ Check(reuse&&a.MotionRevision==2&&old.MotionRevision==1,"real retag "+mode);
+ Check(cert&&b.Plan.Revision==2&&b.IssuedTick==start+50&&b.ExpiresTick==start+200&&b.ReservationRevision==c.ReservationRevision,"certificate");
+ if(mode!=4)Check(w.IssuedCertificateCount==issued&&w.BoundaryPredictionCount==pred,"no resign");
+ if(mode==7){
+ Q(w.SetPosition(h,new Position(x+19,0,4)));T(60);
+ Check(w.TryGetPublishedEntity(h,out var moved)&&moved.FatBounds!=s.FatBounds,"out");
+ Check(!w.TryGetAppointment(h,out var outAp)||outAp.Ticket!=old.Ticket||outAp.AppointmentRevision!=old.AppointmentRevision,"out replacement");
+ Console.WriteLine(Dump(new{moved,outAp}));continue;}
+ var before=w.ProcessedDueCount; T(200);
+ Check(w.ProcessedDueCount==before+1&&!w.TryGetAppointment(h,out _),"consumed");}
+ else Check(!reuse,"negative "+mode);
+ Q(w.Remove(h));var fresh=w.Create(1,new Position(x,0,4),box);T(230);
+ Check(fresh.Slot==h.Slot&&fresh.Generation!=h.Generation&&!w.TryGetAppointment(h,out _)&&w.SetPosition(h,default)==WriteStatus.InvalidHandle,"stale");
+}
+Console.WriteLine("PASS "+checks);

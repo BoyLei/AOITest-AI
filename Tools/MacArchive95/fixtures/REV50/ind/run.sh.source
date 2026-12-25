@@ -1,0 +1,24 @@
+set -eu
+ulimit -c 0
+for v in A B;do
+ mkdir -p "$v";cp ../Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll "$v/"
+ cp Frozen/* "$v/"
+done
+dotnet build Boundary/Consumer.csproj -c Release -p:ProbeName=Boundary -p:NuGetAudit=false --configfile NuGet.Config >Boundary.build || { head -6 Boundary.build;exit 1; }
+for v in A B;do
+ cp Boundary/bin/Release/net10.0/Boundary.* "$v/"
+ shasum -a 256 "$v"/*.dll >data/$v.sha256
+ for p in ${SUITES:-Boundary Route Long Mixed Check Fault};do
+  code=0;dotnet "$v/$p.dll" B >data/$p.$v.log 2>data/$p.$v.err||code=$?
+  echo "$code" >data/$p.$v.exit;tail -1 data/$p.$v.log|cut -c1-125
+ done
+done
+for v in A B;do
+ shasum -a 256 -c data/$v.sha256 >/dev/null
+ for f in "$v"/WorldSpatial.*.dll;do cmp "$f" "../Build/$v/bin/BenchmarkRunner/release/${f##*/}";done
+done
+python3 verify.py
+shasum -a 256 data/* >SHA256SUMS
+zip -q REV50-ind-data.zip SHA256SUMS data/*.log data/*.err data/*.exit data/*.sha256 data/summary.json
+unzip -tq REV50-ind-data.zip
+shasum -a 256 REV50-ind-data.zip

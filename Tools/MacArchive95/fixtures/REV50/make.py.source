@@ -1,0 +1,25 @@
+from pathlib import Path
+s=Path("inst.py").read_text()
+s=s[:s.index("files=")]+"""files={'PublicAoiWorld':'SetPosition SetMotion Tick','PublicFacadeBatch':'ValidateBatchGeometry ApplyEntityOperations','PublicFacadeHostExtensions':'PublicSetMotion','DeadlineAoiHost':'SetPositionCore TryTurn','SafetyWindowBook':'ApplyOrdinarySampleCore TryTurnWithinWindow','FatRegionBackend':'TryTurnInside','MovementInputStore':'SetMotion Commit WriteAndCommitSample','EntityDueBook':'TryRetagFuture HasCurrentProviderTicket','FatCoverageRules':'AreCellsCovered'}
+"""+s[s.index("names=[]"):]
+s=s[:s.index(" static long[]")]+""" static long[] calls=new long[64],ticks=new long[64];
+ static bool active; static int cur; static long begin,last;
+ public static void Reset(){Array.Clear(calls);Array.Clear(ticks);cur=63;active=true;begin=last=Stopwatch.GetTimestamp();}
+ public static void Mark(int id){if(!active)return;long t=Stopwatch.GetTimestamp();ticks[cur]+=t-last;last=t;cur=id;calls[id]++;}
+ public readonly struct Scope : IDisposable {
+ readonly int parent;
+ public Scope(int id){parent=cur;Mark(id);}
+ public void Dispose(){if(!active)return;long t=Stopwatch.GetTimestamp();ticks[cur]+=t-last;last=t;cur=parent;}
+ }
+ public static void Dump(){long t=Stopwatch.GetTimestamp();ticks[cur]+=t-last;active=false;if(cur!=63)throw new Exception();
+ Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{labels,calls,ticks,elapsed=t-begin,hz=Stopwatch.Frequency}));}
+}
+'''.replace('LABELS',' '.join(names+['ShapeSweep','OrderedCheck','RegionUpdate'])))
+"""
+s=s.replace("if f in ['EntityDueBook','FishMMODeadlineScheduler']","if False")
+s=s.replace('names.append(method)','names.append(f+"."+method)')
+exec(s)
+p=next(d.rglob("FatRegionBackend.cs"));s=p.read_text();a=s.index('internal bool TryTurnInside')
+for i,key in enumerate(['WorldBounds tight =','if (region.OrderedCells.Length == 1)','region.LastPose = pose;']):
+ j=s.index(key,a);s=s[:j]+"global::WorldSpatial.V1.Contracts.Rev33.Mark("+str(len(names)+i)+");\n        "+s[j:]
+p.write_text(s)

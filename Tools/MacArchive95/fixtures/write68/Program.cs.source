@@ -1,0 +1,68 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+static T Read<T>(Stream file) where T:unmanaged { T x=default;file.ReadExactly(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref x,1)));return x;}
+const int n=17689;
+string mode=args[0];
+var inputs=new[]{40,120}.Select(t=>MemoryMarshal.Cast<byte,Input>(File.ReadAllBytes(t+".bin")).ToArray()).ToArray();
+var store=new MovementInputStore(inputs[0][0].H.Owner);store.BeginTransaction();
+var pos=new Position[n];var pub=new Position[n];var a=new Row[n];var b=new Row[n];
+var x=new Dictionary<EntityHandle,Wide>();var y=new Dictionary<EntityHandle,Wide>();
+var keys=new EntityHandle[n];
+using(var f=File.OpenRead("0.bin")){
+ for(int i=0;i<n;i++){var h=Read<EntityHandle>(f);keys[i]=h; var p=Read<Position>(f);var shape=Read<ShapeConfig>(f);
+ if(store.CreateReserved(h,p,shape)!=WriteStatus.Queued)throw new Exception("create");}
+ if(f.Position!=f.Length)throw new Exception();
+}
+store.Commit();
+using(var f=File.OpenRead("20.bin")){
+ for(int i=0;i<n;i++)if(store.SetMotion(Read<EntityHandle>(f),Read<MotionPlan>(f))!=WriteStatus.Queued)throw new Exception("motion");}
+store.Commit();
+foreach(var h in keys){
+ if(!store.TryGetLatest(h,out var s)||!store.TryGetPublished(h,out var p)||s!=p)throw new Exception();
+ a[h.Slot]=b[h.Slot]=new Row(s.Position,s.PoseVersion);
+ x.Add(h,new Wide(s));y.Add(h,new Wide(s));
+}
+foreach(var items in inputs) if(items.Length!=17625||items.Select(o=>o.H).Distinct().Count()!=17625||items.Any(o=>!x.ContainsKey(o.H)))throw new Exception("input");
+var write=typeof(MovementInputStore).GetMethod("WriteAndCommitSample",BindingFlags.Instance|BindingFlags.NonPublic)!.CreateDelegate<Func<EntityHandle,Position,int,bool,bool,WriteStatus>>(store);
+Console.WriteLine($"# {mode} {Unsafe.SizeOf<Position>()} {Unsafe.SizeOf<Row>()} {Unsafe.SizeOf<EntitySnapshot>()} {Unsafe.SizeOf<Wide>()} {Stopwatch.Frequency}");
+var samples=new (long ticks,long alloc)[64];long digest=0;long version=0;
+for(int t=-24;t<64;t++){
+ var data=inputs[t&1];
+ long m=GC.GetAllocatedBytesForCurrentThread(), t0=Stopwatch.GetTimestamp();
+ switch(mode){
+ case "P":foreach(ref readonly var op in data.AsSpan()){int i=op.H.Slot;pos[i]=pub[i]=op.P;}break;
+ case "V":foreach(ref readonly var op in data.AsSpan()){int i=op.H.Slot;a[i]=b[i]=new Row(op.P,a[i].Version+1);}break;
+ case "W":foreach(ref readonly var op in data.AsSpan()){if(write(op.H,op.P,1,true,true)!=WriteStatus.Queued)throw new Exception();}break;
+ case "F":case "N":
+   foreach(ref readonly var op in data.AsSpan()){
+    ref var s=ref CollectionsMarshal.GetValueRefOrNullRef(x,op.H);
+    ref var p=ref CollectionsMarshal.GetValueRefOrNullRef(y,op.H);
+    if(Unsafe.IsNullRef(ref s)||Unsafe.IsNullRef(ref p)||!double.IsFinite(op.P.X)||!double.IsFinite(op.P.Y)||!double.IsFinite(op.P.Z))throw new Exception();
+    if(mode=="F"){var v=s;v.P=op.P;v.Pose++;s=v;p=v;}
+    else{s.P=p.P=op.P;p.Pose=++s.Pose;}
+   }break;
+ default:throw new Exception();
+ }
+ long elapsed=Stopwatch.GetTimestamp()-t0;long allocated=GC.GetAllocatedBytesForCurrentThread()-m;
+ if(t>=0)samples[t]=(elapsed,allocated);
+ foreach(ref readonly var op in data.AsSpan()){
+  int i=op.H.Slot;Position r;long v=0;
+  if(mode=="P"){r=pos[i];if(r!=pub[i])throw new Exception();}
+  else if(mode=="V"){r=a[i].P;v=a[i].Version;if(a[i]!=b[i])throw new Exception();}
+  else if(mode=="W"){if(!store.TryGetLatest(op.H,out var w)||!store.TryGetPublished(op.H,out var z)||w!=z||w.MotionPlan!=x[op.H].Plan||w.Shape!=x[op.H].Shape)throw new Exception();r=w.Position;v=w.PoseVersion;}
+  else {var w=x[op.H];var z=y[op.H];r=w.P;v=w.Pose;if(w.P!=z.P||v!=z.Pose||w.Shape!=z.Shape||w.Plan!=z.Plan)throw new Exception();}
+  if(r!=op.P||(mode!="P"&&v!=t+26))throw new Exception("mismatch");
+  digest+=BitConverter.DoubleToInt64Bits(r.X)^BitConverter.DoubleToInt64Bits(r.Y)^BitConverter.DoubleToInt64Bits(r.Z);version+=v;
+ }
+}
+Console.WriteLine($"# {digest} {version}");
+foreach(var o in samples)Console.WriteLine($"{o.ticks} {o.alloc}");
+readonly record struct Input(EntityHandle H, Position P);
+readonly record struct Row(Position P,long Version);
+struct Wide(EntitySnapshot s){
+ public Position P=s.Position; public Rotation R=s.Orientation;public ShapeConfig Shape=s.Shape;public bool Has=s.HasMotionPlan;public MotionPlan Plan=s.MotionPlan;public long Pose=s.PoseVersion;public long ShapeVersion=s.ShapeVersion;
+}

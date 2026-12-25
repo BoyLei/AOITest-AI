@@ -1,0 +1,12 @@
+set -eu
+for p in Rows Probe Late Direct Small Mixed;do
+ cmp data/$p.A.log data/$p.D.log
+ for v in A D;do grep -qx 0 data/$p.$v.exit;test ! -s data/$p.$v.err;done
+done
+for v in A D;do
+ for f in "$v"/WorldSpatial.*.dll;do cmp "$f" "../../Build/$v/bin/BenchmarkRunner/release/${f##*/}";done
+done
+shasum -a256 data/* >SHA256SUMS
+zip -q flow-ind-data.zip data/* SHA256SUMS
+unzip -tq flow-ind-data.zip
+shasum -a256 flow-ind-data.zip

@@ -1,0 +1,26 @@
+from pathlib import Path
+import json,statistics as st,hashlib,csv
+for n in ['dispersed','simultaneous']:
+ z=[]
+ for a in ['1A','4A']:
+  p='l86'+n+a
+  bind=Path('../logs/'+p+'.bind').read_text()
+  for m in ['A24','A10','A08','A09','A13','A14']:
+   fn='WorldSpatial.'+m+'.dll'
+   h=hashlib.sha256((Path('../Build/A/bin/BenchmarkRunner/release')/fn).read_bytes()).hexdigest().upper()
+   assert any(h in l and l.endswith('/'+fn) for l in bind.splitlines())
+  for f in sorted(Path('../raw/'+p).glob('*/round-*/trace.jsonl')):
+   z.extend(map(json.loads,f.read_text().splitlines()))
+ assert len(z)==88
+ print(n,'tick segment mean peak SetPos SetMotion updObs PoseOnly recheckedSamples duePredicted dueProcessed boundaryPredictions A08Rechecks rebuilds callbacks')
+ for i in range(11):
+  r=z[i::11];t=[x['durationTicks']/1e6 for x in r]
+  fields='inputSetPosition inputSetMotion inputObserverUpdate poseOnlyDelta recheckSamplesDelta expectedDue processedDueDelta boundaryPredictionsDelta recheckCountDelta rebuildCountDelta callbackChanges'.split()
+  assert len({tuple(x[k]for k in fields)for x in r})==1
+  print(r[0]['tick'],r[0]['segment'],round(st.mean(t),3),round(max(t),3),*[r[0][k] for k in fields])
+rows=[json.loads(l)for l in open('rows.jsonl')]
+cold=[x for x in rows if x['cold']]
+print('shadow eligible snapshots',len(cold),'extendable',sum(x['candidate']>x['DueTick'] for x in cold))
+for x in rows:
+ if x['scene'] in ('none','late','skip','far','edge') and x['tick'] in (0,100,125,200,400,500):
+  print(*(x[k]for k in ('scene','tick','v','X','ReservationRevision','AppointmentRevision','DueTick','consumed','pose','rechecks','pred','candidate','notices')))

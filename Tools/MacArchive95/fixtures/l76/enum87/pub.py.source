@@ -1,0 +1,35 @@
+from pathlib import Path
+import json,csv,statistics as st,math
+groups=['1A','2B','3B','4A']
+def read(n,g):
+ p=Path("frames/"+n+g)
+ sha=Path('frames/'+g[-1]+'.sha').read_text().splitlines()
+ b=p.with_suffix('.bind').read_text()
+ for line in sha:
+  h,name=line.split()
+  if name in ['WorldSpatial.A14.dll','WorldSpatial.A24.dll','WorldSpatial.A13.dll','WorldSpatial.Contracts.dll']:
+   assert any(h.upper() in l and l.endswith('/'+name)for l in b.splitlines())
+ print(n,g,b.splitlines()[0])
+ if n in ['Wide','Cross71']:
+  r=[{k:int(v)for k,v in row.items()}for row in csv.DictReader(p.with_suffix('.csv').open())]
+  assert len(r)==15
+  return r
+ r=[json.loads(l)for f in sorted(p.with_suffix('.raw').glob('round-*/trace.jsonl'))for l in f.read_text().splitlines()]
+ assert len(r)==44
+ return r
+def stats(a):
+ return [round(x,5)for x in [st.mean(a),sorted(a)[math.ceil(len(a)*.95)-1],max(a)]]
+def comp(k,data,field='total',alloc='alloc'):
+ vals=[[x[field]/1e6 for x in z]for z in data]
+ a,b=stats(vals[0]+vals[3]),stats(vals[1]+vals[2])
+ print(k,a,b,[round(100*(v/u-1),2)for u,v in zip(a,b)],'alloc',*[round(st.mean(x[alloc]for i in group for x in data[i]),2)for group in [(0,3),(1,2)]],'mean,max',*[(round(st.mean(v),3),round(max(v),3))for v in vals])
+for n in ['Cross71','dispersed','simultaneous','Wide']:
+ r=[read(n,g) for g in groups]
+ skip={'total','tick','input','alloc','j','g','tin','ttick','tall','ta','ia','pause100ns','g0','g1','g2'}if n in ('Cross71','Wide')else {'durationTicks','allocatedBytes'}
+ rows=[[{k:v for k,v in x.items()if k not in skip}for x in z]for z in r]
+ assert all(z==rows[0]for z in rows)
+ if n in ('Cross71','Wide'):
+  for lo,hi in [(0,15),(0,3),(3,15)]:comp(n+str((lo,hi)),[z[lo:hi]for z in r])
+ else:
+  for label,test in [('safe',lambda x:x['segment']=='Normal'and x['poseOnlyDelta']==17625),('recheck',lambda x:x['tick']==200),('mixed',lambda x:x['tick']==100),('due',lambda x:x['segment']in ('Peak','Due'))]:
+   comp(n+label,[[x for x in z if test(x)]for z in r],'durationTicks','allocatedBytes')

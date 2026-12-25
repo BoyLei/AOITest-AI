@@ -1,0 +1,17 @@
+import json,glob,statistics as st,math
+rows=[v['rows'] for v in map(json.loads,open('prior-edge.log')) if 'rows' in v]
+print('frames, live min/max, slot max, holes max, generation max',len(rows),min(map(len,rows)),max(map(len,rows)),max(r['Key']['Slot'] for f in rows for r in f),max(max(r['Key']['Slot'] for r in f)+1-len(f) for f in rows),max(r['Key']['Generation'] for f in rows for r in f))
+for m in ('dense','shuffle','sparse','retired'):
+ dig=set();results=[]
+ for arm in 'DS':
+  t=[];means=[]
+  for file in sorted(glob.glob(m+'-?'+arm+'.txt')):
+   h,l=open(file).readlines()
+   info={k:int(v) for k,v in (s.split('=') for s in h.split()[3:])}
+   d,f,*values=map(int,l.split());dig.add(d)
+   times=[v*1000/f for v in values];means.append(st.mean(times));t+=times
+  assert len(t)==64
+  results.append(st.mean(t))
+  print(m,arm,'mean/p95/max ms',*[round(v,7) for v in [st.mean(t),sorted(t)[60],max(t)]],'process means',*[round(v,7) for v in means], 'retained/sampled/allocated',*[info[k] for k in ('kept','sampled','allocated')])
+ assert len(dig)==1
+ print('digest',dig,'time reduction %',round(100*(1-results[1]/results[0]),2))

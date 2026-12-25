@@ -1,0 +1,100 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.MovementInput;
+using System.Reflection;
+int checks=0;
+void Need(bool b,string why){checks++;if(!b)throw new Exception(why);}
+var owner=new WorldSession(641,1);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,2,3),0,0);
+Position Pos(int n)=>new Position(n,.25,-n);
+void Q(WriteStatus r)=>Need(r==WriteStatus.Queued,"queue");
+var t=typeof(MovementInputStore);
+var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+var contains=t.GetMethod("ContainsEntity",flags);
+var admission=t.GetMethod("TryReadAdmissionTransform",flags);
+var sample=t.GetMethod("WriteAndCommitSample",flags);
+EntitySnapshot Base(int i)=>new EntitySnapshot(Pos(i),Rotation.Identity,box,false,default,1,1);
+MotionPlan Plan(long rev)=>new MotionPlan(new Position(1,0,0),200,rev,MotionTrust.GuaranteedLinear);
+void Verify(MovementInputStore m,string phase,EntityHandle h,EntitySnapshot? published,EntitySnapshot? working){
+ if(args[0]=="B"){
+  var dict=(System.Collections.IDictionary)t.GetField("states",flags).GetValue(m);
+  Need(dict.Contains(h)==(published.HasValue||working.HasValue),"key lifetime "+phase);
+  if(dict.Contains(h)){
+   var pair=dict[h];
+   object Read(string key)=>pair.GetType().GetField(key,flags|BindingFlags.Public).GetValue(pair);
+   Need((bool)Read("HasPublished")==published.HasValue&&(bool)Read("HasWorking")==working.HasValue&&(EntitySnapshot)Read("Published")==published.GetValueOrDefault()&&(EntitySnapshot)Read("Working")==working.GetValueOrDefault(),"pair "+phase);
+  }
+ }
+ bool pub=m.TryGetPublished(h,out var a);bool work=m.TryGetLatest(h,out var b);
+ Need(pub==published.HasValue&&a==published.GetValueOrDefault(),phase+" pub");
+ Need(work==working.HasValue&&b==working.GetValueOrDefault(),phase+" work");
+ Need((bool)contains.Invoke(m,new object[]{h,false})==pub&&(bool)contains.Invoke(m,new object[]{h,true})==work,phase+" exists");
+ object[] input={h,Pos(100),box,new Rotation(1,0,0,0),999L};
+ Need((bool)admission.Invoke(m,input)==pub&&(Position)input[1]==a.Position&&(ShapeConfig)input[2]==a.Shape&&(Rotation)input[3]==(pub?a.Orientation:Rotation.Identity)&&(long?)input[4]==(a.HasMotionPlan?a.MotionPlan.Revision:(long?)null),phase+" admission");
+ Console.WriteLine(JsonSerializer.Serialize(new{phase,h,pub,work,a,b,m.PendingCount}));
+}
+foreach(bool abort in new[]{false,true}){
+ var m=new MovementInputStore(owner,0);
+ var h=m.Create(11,Pos(1),box);
+ Verify(m,"created",h,null,Base(1));
+ m.Commit();
+ Q(m.SetPosition(h,Pos(2)));Q(m.SetPosition(h,Pos(3)));Q(m.SetMotion(h,Plan(1L<<35)));
+ var changed=Base(1) with{Position=Pos(3),PoseVersion=3,HasMotionPlan=true,MotionPlan=Plan(1L<<35)};
+ Verify(m,"repeated",h,Base(1),changed);
+ Need(m.PendingCount==1&&m.GetPending(0)==new PendingMaintenance(h,MaintenanceReason.Motion,true,changed),"coalesce");
+ Q(m.Remove(h));Verify(m,"deleted",h,Base(1),null);
+ Need(m.SetPosition(h,Pos(5))==WriteStatus.InvalidHandle,"deleted invalid");
+ var g=m.Create(11,Pos(4),box);Q(m.Remove(g));Verify(m,"ephemeral",g,null,null);
+ var j=m.Create(11,Pos(5),box);
+ Need(j.Slot==h.Slot&&g.Slot==h.Slot&&j.Generation>g.Generation&&g.Generation>h.Generation,"same slot");
+ Verify(m,"next",j,null,Base(5));Verify(m,"prior",h,Base(1),null);
+ Need(m.PendingCount==3&&!m.GetPending(0).Alive&&!m.GetPending(1).Alive&&m.GetPending(2).Alive,"pending sequence");
+ if(abort)m.AbortPending();else m.Commit();
+ EntitySnapshot? old=abort?Base(1):null,next=abort?null:Base(5);
+ Verify(m,"survivor old",h,old,old);Verify(m,"burned",g,null,null);Verify(m,"survivor new",j,next,next);
+ Need(m.TryFindById(11,out var current)&&current==(abort?h:j),"id");
+ Q(m.Remove(current));if(abort)m.AbortPending();else m.Commit();
+ EntitySnapshot? final=abort?Base(1):null;Verify(m,"single removal",current,final,final);
+ var e=m.Create(13,Pos(8),box);Q(m.Remove(e));if(abort)m.AbortPending();else m.Commit();Verify(m,"created deleted",e,null,null);
+}
+foreach(bool keep in new[]{true,false}){
+ var m=new MovementInputStore(owner);var h=m.Create(31,Pos(7),box);var other=m.Create(32,Pos(8),box);
+ Q(m.SetMotion(h,Plan(4)));m.Commit();
+ var old=Base(7) with{HasMotionPlan=true,MotionPlan=Plan(4)};
+ var shape=box with{Size=new Position(8,2,3)};Q(m.SetShape(h,shape));
+ var staged=old with{Shape=shape,ShapeVersion=2};
+ m.BeginTransaction();Q(m.SetPosition(other,Pos(3)));m.Commit();
+ Need(m.PendingCount==0,"warm empty");
+ Verify(m,"split",h,old,staged);
+ WriteStatus Write(EntityHandle x,Position p,int n)=>(WriteStatus)sample.Invoke(m,new object[]{x,p,n,keep,true});
+ Need(Write(h,Pos(9),0)==WriteStatus.InvalidInput&&Write(h,new Position(double.NaN,0,0),1)==WriteStatus.InvalidInput&&Write(h with{Generation=45},Pos(2),0)==WriteStatus.InvalidHandle,"invalid order");
+ Verify(m,"unchanged",h,old,staged);
+ Q(Write(h,Pos(9),3));
+ var fixedState=staged with{Position=Pos(9),PoseVersion=4,HasMotionPlan=keep,MotionPlan=keep?Plan(4):default};
+ Verify(m,"repair",h,fixedState,fixedState);
+ m.AbortPending();m.EndTransaction();Verify(m,"transaction abort",h,fixedState,fixedState);
+ Q(m.SetPosition(h,Pos(99)));m.AbortPending();Verify(m,"independent abort",h,fixedState,fixedState);
+}
+foreach(bool abort in new[]{true,false}){
+ var m=new MovementInputStore(owner);
+ var h=m.Create(1,Pos(8),box);m.Commit();Q(m.Remove(h));
+ m.BeginTransaction();
+ Need(m.SetMotion(h,Plan(1))==WriteStatus.InvalidHandle&&m.SetPosition(h,Pos(1))==WriteStatus.InvalidHandle,"published only rejected");
+ m.EndTransaction();
+ Q(m.CreateReserved(h,Pos(13),box));
+ Need(m.CreateReserved(h,Pos(13),box)==WriteStatus.Conflict,"duplicate");
+ Verify(m,"reserved former",h,Base(8),Base(13));
+ if(abort)m.AbortPending();else m.Commit();
+ var value=Base(abort?8:13);
+ Verify(m,"reserved final",h,value,value);
+}
+Console.WriteLine("PASS");System.IO.File.WriteAllText("data/Views."+args[0]+".json",JsonSerializer.Serialize(new{checks}));

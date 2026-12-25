@@ -1,0 +1,15 @@
+using System;
+using System.Diagnostics.Tracing;
+using System.Collections.Concurrent;
+using System.IO;
+sealed class Runtime84:EventListener{
+ static readonly ConcurrentQueue<string> lines=new();
+ protected override void OnEventSourceCreated(EventSource e){
+ if(e.Name=="Microsoft-Windows-DotNETRuntime") EnableEvents(e,EventLevel.Verbose,(EventKeywords)0x21010);
+ }
+ protected override void OnEventWritten(EventWrittenEventArgs e){
+ if(e.EventName?.Contains("MethodLoadVerbose")==true||e.EventName?.Contains("JittingStarted")==true||e.EventName?.Contains("TieredCompilation")==true)
+ lines.Enqueue($"{e.TimeStamp.ToUniversalTime().Ticks}|{e.OSThreadId}|{e.EventName}|{string.Join("|",e.Payload)}");
+ }
+ public void Save()=>File.WriteAllLines("jit.csv",lines);
+}

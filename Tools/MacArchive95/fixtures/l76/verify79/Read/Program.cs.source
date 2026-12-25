@@ -1,0 +1,67 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Ports;
+int checks=0;
+void Check(bool ok,string reason){checks++;if(!ok)throw new Exception(reason);}
+var opts=new JsonSerializerOptions{IncludeFields=true};
+string Dump(object value)=>JsonSerializer.Serialize(value,opts);
+using var w=new PublicAoiWorld(new WorldSession(791,17),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+object Field(object o,string k)=>o.GetType().GetField(k,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(o);
+var host=(DeadlineAoiHost)Field(w,"host");
+var backend=(FatRegionBackend)Field(host,"backend");
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position X(double x,double z=4)=>new Position(x,0,z);
+MotionPlan Plan(int rev,long end)=>new MotionPlan(new Position(.25,0,0),end,rev,MotionTrust.GuaranteedLinear);
+void Q(WriteStatus r)=>Check(r==WriteStatus.Queued,"write "+r);
+void Tick(long t)=>Check(w.Tick(t)==TickStatus.Published,"tick "+t);
+void Missing(EntityHandle h){
+ Check(!w.TryGetPublishedEntity(h,out var a)&&a==null,"old read");
+ Check(!host.TryGetPublishedEntity(h,out var b)&&b==null,"old host");
+ Check(!w.TryGetAppointment(h,out _),"old ticket");
+}
+HostEntitySnapshot Read(EntityHandle h,string phase){
+ Check(w.TryGetPublishedEntity(h,out var a),"public "+phase);
+ Check(backend.TryGetSnapshot(h,out var region),"oracle");
+ Check(backend.TryGetReservation(h,out var r),"reservation");
+ Check(a.Entity==h&&a.FatBounds==region.FatBounds&&a.TightBounds==region.TightBounds&&a.ReservationRevision==r.Revision&&a.ReservationDueTick==r.DueTick,"bounds/time");
+ var cells=a.RegisteredCells;
+ Check(cells.Length>0&&cells.SequenceEqual(region.RegisteredCells)&&cells.Distinct().Count()==cells.Length,"old sort");
+ Check(cells.SequenceEqual(cells.OrderBy(c=>(byte)c.Layer).ThenBy(c=>c.X).ThenBy(c=>c.Z)),"order");
+ Check(backend.ReadRegisteredCells(h).SequenceEqual(cells),"internal");
+ var original=Dump(a);
+ Array.Fill(cells,new CellKey(IndexLayer.Fine,123456,-7));
+ Check(host.TryGetPublishedEntity(h,out var b)&&!ReferenceEquals(cells,b.RegisteredCells)&&Dump(b)==original,"isolation host");
+ Check(w.TryGetPublishedEntity(h,out var c)&&!ReferenceEquals(b.RegisteredCells,c.RegisteredCells)&&Dump(c)==original,"isolation public");
+ Check(backend.ReadRegisteredCells(h).SequenceEqual(c.RegisteredCells),"internal after mutation");
+ bool ticket=w.TryGetAppointment(h,out var ap);
+ Check(w.TryGetCertificate(h,out var cert)==c.HasCertificate&&(!c.HasCertificate||cert==c.Certificate),"cert");
+ Check(!ticket||ap.Entity==h&&ap.DueTick>w.NowTick&&ap.HasProviderTicket,"appointment");
+ Console.WriteLine(Dump(new{phase,w.PublishedVersion,c,ticket,ap}));
+ return c;
+}
+var h=w.Create(1,X(4),box);var many=w.Create(2,X(-8,-8),box);Q(w.SetMotion(h,Plan(1,200)));Missing(h);Tick(0);
+Check(w.TryGetAppointment(h,out var ap0)&&ap0.DueTick==200,"first appointment");
+var old=Read(h,"initial");var frozen=Dump(old);
+Check(old.RegisteredCells.Length==1&&Read(many,"negative").RegisteredCells.Length==4,"cell sizes");
+Missing(h with{Generation=h.Generation+1});Missing(new EntityHandle(new WorldSession(791,18),h.Slot,h.Generation));Missing(default);
+Q(w.SetPosition(h,X(16,8)));Q(w.SetShape(h,box with{Size=new Position(18,1,4)}));Q(w.SetMotion(h,Plan(2,210)));
+Check(Dump(Read(h,"staged"))==frozen&&w.TryGetAppointment(h,out var held)&&held==ap0,"old before");
+w.AbortPending();Check(Dump(Read(h,"abort"))==frozen,"abort");
+Q(w.SetPosition(h,X(16,8)));Q(w.SetShape(h,box with{Size=new Position(18,1,4)}));Q(w.SetMotion(h,Plan(2,210)));Tick(10);
+var wide=Read(h,"wide");
+Check(wide.RegisteredCells.Length>4&&wide.ShapeVersion>old.ShapeVersion&&wide.Shape.Size.X==18&&wide.Plan.Revision==2,"changed");
+Check(w.TryGetAppointment(h,out var ap1)&&ap1.MotionRevision==2&&ap1!=ap0,"changed ticket");
+Q(w.Remove(h));var next=w.Create(1,X(-4),box);Check(next.Slot==h.Slot&&next.Generation>h.Generation,"generation");
+Q(w.SetMotion(next,Plan(1,220)));Missing(next);Check(Dump(Read(h,"pending-remove"))==Dump(wide),"old generation");Tick(20);
+Missing(h);Read(next,"reborn");Check(w.TryGetAppointment(next,out var ap2)&&ap2.DueTick==220,"new ticket");
+Tick(220);Missing(h);Read(next,"due");Check(w.ProcessedDueCount==1&&!w.TryGetAppointment(next,out _),"expired");
+Check(Dump(old)==frozen,"immutable across publications");
+Console.WriteLine(Dump(new{checks,pass=true}));

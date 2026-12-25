@@ -1,0 +1,58 @@
+from pathlib import Path
+import json,hashlib,csv,statistics as st,math,collections
+done=Path('done.txt').read_text().split()
+runs=['1A','2B','3B','4A']
+def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest().upper()
+def bind(tag):
+ lines=Path('logs/'+tag+'.bind').read_text().splitlines()
+ for mod in ['A14','A24']:
+  target='WorldSpatial.'+mod+'.dll'
+  found=[x for x in lines if x.endswith('/'+target)]
+  assert found,(tag,mod)
+  for x in found:
+   ctx,mvid,digest,path=x.split()
+   assert ctx=='Default' and '/Build/'+tag[-1]+'/bin/' in path and digest==sha(path)==sha('Build/'+tag[-1]+'/bin/BenchmarkRunner/release/'+target),(tag,x)
+ assert len(set(x.split()[1] for x in lines if len(x.split())==3))==1
+ return int(lines[0].split()[1])
+def stats(rows):
+ v=sorted(x[0] for x in rows)
+ return [len(v),st.mean(v),v[math.ceil(.95*len(v))-1],max(v),st.mean(x[1] for x in rows),sum(x[0]>=3 for x in rows)]
+def out(a,b):
+ return ' '.join(f'{x:.4f}>{y:.4f}({(100*y/x-100 if x else 0):+.2f}%)' for x,y in zip(a[1:4],b[1:4]))+f' B={a[4]:.0f}>{b[4]:.0f} >=3={a[5]}/{b[5]} n={a[0]}'
+rows=collections.defaultdict(lambda:collections.defaultdict(list))
+for scenario in ['Cross71','dispersed','simultaneous','Steady','Life59']:
+ if not all(scenario+r in done for r in runs):continue
+ for r in runs:
+  tag=scenario+r;hz=bind(tag); signatures=[]
+  def record(key,t,alloc):rows[scenario+'-'+key][r].append((int(t)*1000/hz,int(alloc)))
+  if scenario in ['dispersed','simultaneous']:
+   folder=next(Path('raw',tag).iterdir())
+   s=json.loads((folder/'session.json').read_text())
+   assert s['status']=='CompletedLocal'
+   for p in sorted(folder.glob('*/trace.jsonl')):
+    for line in p.read_text().splitlines():
+     x=json.loads(line)
+     signatures.append((p.parent.name,{k:v for k,v in x.items() if k not in ['durationTicks','allocatedBytes']}))
+     if not p.parent.name.startswith('round'):continue
+     k=x['segment']
+     if k=='Normal':k='safe' if x['poseOnlyDelta']==17625 else 'recheck'
+     if k=='Command':k+='-'+str(x['tick'])
+     record(k,x['durationTicks'],x['allocatedBytes'])
+   assert len(signatures)==88
+  else:
+   for x in csv.DictReader(open('logs/'+tag+'.csv')):
+    signatures.append({k:v for k,v in x.items() if k not in 'input tick total alloc pause100ns g0 g1 g2 gc0 gc1 gc2'.split()})
+    if scenario=='Cross71':
+     assert int(x['batches'])==3 and int(x['changes'])==266
+     k='start' if int(x['round'])<3 else 'steady'
+     record('all',x['total'],x['alloc'])
+    elif scenario=='Steady': k=x['mode']+('-start' if int(x['frame'])<=20 else '-steady')
+    else:k=x['phase']
+    record(k,x['total'],x['alloc'])
+   assert len(signatures)==dict(Cross71=15,Steady=160,Life59=49)[scenario]
+  if r=='1A':ref=signatures
+  assert signatures==ref,(scenario,r,next((i for i,z in enumerate(zip(ref,signatures)) if z[0]!=z[1]),None))
+ print('MATCH',scenario,len(ref))
+for name,m in rows.items():
+ for key,aa,bb in [('AB',['1A'],['2B']),('BA',['4A'],['3B']),('both',['1A','4A'],['2B','3B'])]:
+  print(name,key,out(stats(sum([m[k] for k in aa],[])),stats(sum([m[k] for k in bb],[]))))

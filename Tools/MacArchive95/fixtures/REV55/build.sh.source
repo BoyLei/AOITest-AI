@@ -1,0 +1,14 @@
+set -eu
+v=$1
+cp "$v/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs" "$v.cs"
+sed '/if (CurrentHandle(i) == default/i\
+            global::Stats.n++;
+/return oldSlot;/i\
+            global::Stats.same++;
+/int scanStart =/i\
+        if(workingById.Count==allocated)global::Stats.full++;
+' "$v.cs" >"${v}Count.cs"
+grep Stats "${v}Count.cs"
+for mode in Count '';do
+dotnet build Test.csproj -c Release -p:Arm=$v -p:Mode=$mode -p:UseSharedCompilation=false -o out/$v$mode >$v$mode.log || { tail -9 $v$mode.log;exit 1; }
+done

@@ -1,0 +1,58 @@
+import shutil
+from pathlib import Path
+shutil.copytree('A/Experiments/AOI','G/Experiments/AOI')
+d=Path('G/Experiments/AOI/WorldSpatialV1')
+p=d/'Contracts/Public/Values.cs'
+p.write_text(p.read_text()+'''
+public static class G66 {
+ public static long[] c=new long[40];
+ public static long Now()=>System.Diagnostics.Stopwatch.GetTimestamp();
+ public static void End(int k,long a,long b,long e){c[k*3]++;c[k*3+1]+=b-a;c[k*3+2]+=e-b;}
+}
+''')
+def start(i):return f'long g{i}a=G66.Now(),g{i}b=G66.Now(); '
+def end(i):return f' G66.End({i},g{i}a,g{i}b,G66.Now());'
+def line(i,x):
+ global s
+ assert s.count(x)==1,x
+ s=s.replace(x,start(i)+x+end(i))
+def cond(i,x):
+ global s
+ assert s.count('if ('+x+')')==1,x
+ s=s.replace('if ('+x+')',start(i)+f'bool flag{i}='+x+';'+end(i)+f' if(flag{i})')
+p=d/'Integration/PublicFacade/PublicFacadeBatch.cs'
+s=p.read_text();cond(0,'CanProveSimplePlacement(in position, in shape, in orientation)')
+s=s.replace('WorldBounds bounds = ShapeGeometry.ComputeBounds','G66.c[30]++; WorldBounds bounds = ShapeGeometry.ComputeBounds')
+p.write_text(s)
+p=d/'DynamicBackend/FatRegion/FatRegionBackend.cs'
+s=p.read_text()
+x='WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);'
+i=s.index(x,s.index('public FatRegionResult ApplyActual'))
+s=s[:i]+start(1)+x+end(1)+'''
+        if(pose.Orientation==Rotation.Identity && shape.LocalCenter==default)G66.c[31]++;
+        if(shape.Kind==ShapeKind.Box)G66.c[32]++;
+        if(shape.Kind==ShapeKind.Sphere)G66.c[33]++;
+        var ob=region.TightBounds;
+        var dx=pose.Position.X-region.LastPose.Position.X;
+        var dz=pose.Position.Z-region.LastPose.Position.Z;
+        if(ob.MinX+dx!=tightBounds.MinX||ob.MaxX+dx!=tightBounds.MaxX||ob.MinZ+dz!=tightBounds.MinZ||ob.MaxZ+dz!=tightBounds.MaxZ)G66.c[34]++;
+        '''+s[i+len(x):]
+s=s.replace('bool isDue = nowTick >= region.NextCheckTick;', 'if(geometryChanged)G66.c[35]++; bool isDue = nowTick >= region.NextCheckTick;')
+cond(2,'!geometryChanged && !isDue && region.FatBounds.Contains(tightBounds)')
+cond(3,'TrySelectFatBoundsWithinCoverage(region, pose, tightBounds, out WorldBounds selected)')
+line(4,'WorldBounds sweep = SweepBounds(region.TightBounds, plan.VelocityPerSecond, horizonSeconds);')
+cond(5,'region.FatBounds.Contains(sweep)')
+s=s.replace('RegistrationExtent rebuiltExtent =','G66.c[36]++; RegistrationExtent rebuiltExtent =')
+p.write_text(s)
+p=d/'Prediction/Boundaries/BoundaryPredictor.cs'
+s=p.read_text();cond(6,'!TryComputeShapeBounds(request, out SweepBounds shapeBounds, out BoundaryFailure geometryFailure)')
+line(7,'SweepBounds sweep = ExtendSweep(shapeBounds, request.Plan.VelocityPerSecond, seconds);')
+cond(8,'!TryComputeEdgeTicks(request, shapeBounds, capTicks, out long edgeTickLimit, out BoundaryFailure edgeFailure)')
+p.write_text(s)
+p=d/'Prediction/Safety/SafetyWindowBook.cs'
+s=p.read_text();line(9,'WorldBounds bounds = ShapeGeometry.ComputeBounds(certificate.Shape, position, certificate.Orientation);')
+p.write_text(s)
+p=d/'Benchmarks/Cloud/BenchmarkWorldRunner.cs'
+s=p.read_text().replace('long start = Stopwatch.GetTimestamp();','Array.Clear(G66.c);long start = Stopwatch.GetTimestamp();').replace('sample.DurationTicks = durationTicks;', '''Console.Error.WriteLine($"G66,{plan.Tick},{Stopwatch.Frequency},{string.Join(",",G66.c)}");
+                    sample.DurationTicks = durationTicks;''')
+p.write_text(s)

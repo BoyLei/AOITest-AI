@@ -1,0 +1,13 @@
+import json,glob,csv,statistics as st
+w=csv.writer(open('five.csv','w'));w.writerow('N mode writeMs consumeMs clearMs meanMs p95Ms maxMs firstAlloc repeatAlloc heapPeakDelta retained peakRssAbsolute peakRssGrowth g0 g1 g2 checksum'.split())
+for n in [500,2000,5000,10000,20000]:
+ hashes=set()
+ for v in 'ABR':
+  g=[json.load(open(f))for f in glob.glob(f'data/*-{n}-{v}.json')]
+  assert len(g)==3
+  r=[y for x in g for y in x['rows'] if y['round']>=10];assert len(r)==90
+  hashes.update(y['digest']for x in g for y in x['rows'])
+  assert hashes=={g[0]['expected']}
+  t=[sum(y[k]for k in ['write','consume','clear'])/1e6 for y in r]
+  row=[n,v,*[round(st.mean(y[k] for y in r)/1e6,6)for k in ['write','consume','clear']],round(st.mean(t),6),sorted(t)[85],max(t),st.median(x['rows'][0]['alloc']for x in g),st.mean(y['alloc']for y in r),max(x['sample']-x['b0']for x in g),st.median(x['l2']-x['l0']for x in g),max(x['pk']for x in g),max(x['pk']-x['pk0']for x in g),*[sum(y[k]for y in r)for k in ('g0','g1','g2')],g[0]['expected']]
+  print(*row[:-1]);w.writerow(row)

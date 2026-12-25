@@ -1,0 +1,12 @@
+set -eu
+ulimit -c 0
+mkdir -p runs
+for r in "$@";do
+ v=${r:1}
+ shasum -a 256 arms/$v/*.dll >runs/$v.sha
+ { date -u;uptime;pmset -g therm||true; } >runs/$r.env
+ code=0;dotnet arms/$v/Trace.dll >runs/$r.jsonl 2>runs/$r.err || code=$?
+ echo $code >runs/$r.exit
+ if [ $code != 0 ];then tail -5 runs/$r.err;exit 1;fi
+ wc -l runs/$r.jsonl
+done

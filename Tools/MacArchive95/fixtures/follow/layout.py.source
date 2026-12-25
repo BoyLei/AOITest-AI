@@ -1,0 +1,33 @@
+from pathlib import Path
+from shutil import copytree
+d=Path('V/Experiments/AOI/WorldSpatialV1')
+copytree('P/Experiments', 'V/Experiments')
+p=d/'MovementInput/MovementInputStore.cs'
+s=p.read_text().replace('long[16];','long[32];\n        public static int Phase;\n        static int LastSlot;')
+s=s.replace('Samples[2] += GetTimestamp() - t;', '''long elapsed=GetTimestamp()-t;
+            long overhead=GetTimestamp();
+            long empty=GetTimestamp()-overhead;
+            int i=16+Phase*4;
+            Samples[i]+=elapsed;
+            Samples[i+1]+=empty;
+            Samples[i+2]++;
+            if (handle.Slot==LastSlot+1) Samples[i+3]++;
+            LastSlot=handle.Slot;
+            Samples[2]+=elapsed;''')
+p.write_text(s)
+p=d/'Integration/PublicFacade/PublicFacadeBatch.cs'
+s=p.read_text()
+for marker,ph in [('if (!movement.TryGetLatest(due.Entity',1),('if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)',0),('SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);',2),('if (!FinishDueAppointment(due.Entity, issued))',0)]:
+ assert s.count(marker)==1
+ s=s.replace(marker,'MovementInputStore.Phase='+str(ph)+';\n            '+marker)
+p.write_text(s)
+p=d/'Integration/PublicFacade/PublicAoiWorld.cs'
+s=p.read_text().replace('positionOperations.Add(new PublicPositionWrite(handle, position, 1));','''if(index==positionOperations.Capacity)
+        {
+            long a=GC.GetAllocatedBytesForCurrentThread(),t=System.Diagnostics.Stopwatch.GetTimestamp();
+            positionOperations.Add(new PublicPositionWrite(handle, position, 1));
+            long e=System.Diagnostics.Stopwatch.GetTimestamp(),b=GC.GetAllocatedBytesForCurrentThread();
+            var stats=WorldSpatial.V1.MovementInput.MovementInputStore.Samples;
+            stats[28]+=e-t; stats[29]+=b-a; stats[30]++;stats[31]=positionOperations.Capacity;
+        }else positionOperations.Add(new PublicPositionWrite(handle, position, 1));''')
+p.write_text(s)

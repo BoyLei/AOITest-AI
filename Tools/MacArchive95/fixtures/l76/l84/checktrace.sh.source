@@ -1,0 +1,7 @@
+set -eu
+mkdir -p runs/dH
+cp bin/Release/net10.0/Trace.{dll,runtimeconfig.json,deps.json} runs/dH/
+cp ../Build/H/bin/BenchmarkRunner/release/WorldSpatial.*.dll runs/dH/
+sed 's@../bin/Release/net10.0/Trace.dll@../runs/dH/Trace.dll@' run.sh >runH.sh
+bash runH.sh c d
+python3 map.py a b c d >summary.txt

@@ -1,0 +1,13 @@
+set -eu
+dotnet build mem/Mem.csproj -c Release --configfile NuGet.Config -m:1 --disable-build-servers -p:NuGetAudit=false -p:UseSharedCompilation=false >mem/build.log
+cd replay
+export DOTNET_TieredCompilation=0
+for v in A B;do cp ../mem/bin/Release/net10.0/Mem.* "$v/";shasum -a256 "$v"/*.dll >$v.sha;done
+for r in 1A 2B 3B 4A;do
+ v=${r: -1}
+ dotnet "$v/Bench.dll" W >$r.out
+done
+for r in 1A 2B 3B 4A;do
+ v=${r: -1}
+ for m in dense sparse;do dotnet "$v/Mem.dll" "$m" >"$r.$m.mem";done
+done

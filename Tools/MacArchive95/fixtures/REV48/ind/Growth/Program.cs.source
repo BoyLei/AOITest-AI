@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Storage.Handles;
+int checks=0;
+void Need(bool b,string reason){checks++;if(!b)throw new Exception(reason);}
+var owner=new WorldSession(481,1);
+foreach(int initial in new[]{0,1,4,17}){
+ var s=new EntityHandleStore(owner,initial);
+ var handles=new List<EntityHandle>();
+ var issued=new Dictionary<int,int>();
+ int next=100;
+ EntityHandle Append(int key,int row,int expected){
+  var h=s.StageCreate(key,row);int generation=issued.GetValueOrDefault(expected)+1;
+  Need(h==new EntityHandle(owner,expected,generation),"append "+expected+" got "+h);
+  issued[expected]=generation;
+  Need(s.TryResolveWritable(h,out var mapped)&&mapped==row,"current");
+  Need(!s.TryResolveCommitted(h,out _),"unpublished");
+  return h;
+ }
+ foreach(int add in new[]{1,3,7,17,35,69,129,257}){
+  int start=handles.Count;
+  for(int repeat=0;repeat<3;repeat++){
+   var temp=Enumerable.Range(0,add).Select(i=>Append(next+i,start+i,start+i)).ToArray();
+   Need(s.Count==start,"pre count");
+   s.AbortPending();
+   Need(s.Count==start,"abort count");
+   for(int i=0;i<add;i++)Need(!s.TryResolveWritable(temp[i],out _)&&!s.TryFindById(next+i,out _)&&!s.TryResolveRecordedRow(temp[i],out _),"burned");
+   for(int i=0;i<start;i++)Need(s.TryResolveWritable(handles[i],out int row)&&row==i,"prefix");
+  }
+  for(int i=0;i<add;i++)handles.Add(Append(next+i,start+i,start+i));
+  s.Commit();next+=add;
+  Need(s.Count==handles.Count&&handles.All(h=>s.TryResolveCommitted(h,out var row)&&row==h.Slot),"commit");
+  Console.WriteLine(JsonSerializer.Serialize(new{initial,add,start,s.Count,last=handles[^1]}));
+ }
+ int hi=handles.Count-1;
+ Need(s.StageRemove(handles[1])&&s.StageRemove(handles[6]),"old holes");s.Commit();
+ Need(s.StageRemove(handles[hi]),"remove high");var same=Append(100+hi,hi,hi);var small=Append(8001,1,1);
+ Need(s.TryFindById(100+hi,out var previous)&&previous==handles[hi],"old committed");
+ s.AbortPending();Need(!s.TryResolveWritable(same,out _)&&!s.TryResolveWritable(small,out _),"abort high");
+ Need(s.StageRemove(handles[hi]),"remove high again");same=Append(100+hi,hi,hi);small=Append(8001,1,1);
+ var middle=Append(8002,6,6);s.Commit();
+ var extra=Append(9001,hi+1,hi+1);s.AbortPending();var again=Append(9001,hi+1,hi+1);s.Commit();
+ Need(again.Generation==extra.Generation+1&&s.TryResolveWritable(again,out var a)&&a==hi+1,"tail reuse");
+ Console.WriteLine(JsonSerializer.Serialize(new{initial,same,small,middle,extra,again}));
+}
+foreach(int limit in new[]{1,2,3}){
+ var s=new EntityHandleStore(owner,1,limit);
+ var first=s.StageCreate(10,0);s.Commit();
+ for(int tail=1;tail<21;tail++){
+  for(int g=1;g<=limit;g++){
+   var h=s.StageCreate(11,1);
+   Need(h.Slot==tail&&h.Generation==g,"retire "+tail+" "+g);
+   if(g==limit&&tail%2==0){
+    s.Commit();Need(s.StageRemove(h),"last remove");s.Commit();
+   }else s.AbortPending();
+   Need(!s.TryResolveWritable(h,out _)&&!s.TryFindById(11,out _)&&s.Count==1,"retired alias");
+  }
+ }
+ var fresh=s.StageCreate(11,1);Need(fresh.Slot==21&&fresh.Generation==1,"skip retired");
+ s.Commit();Need(s.StageRemove(first),"prefix removal");s.Commit();
+ var selected=s.StageCreate(12,0);Need(selected.Slot==(limit==1?22:0),"skip retired prefix");s.Commit();
+ Console.WriteLine(JsonSerializer.Serialize(new{limit,fresh,selected}));
+}
+Console.WriteLine(JsonSerializer.Serialize(new{pass=true,checks}));

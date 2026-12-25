@@ -1,0 +1,7 @@
+from pathlib import Path
+s=Path('../d78/probe/Turn.cs').read_text()
+s=s.replace('class Turn {','''class Turn {
+ [System.Runtime.InteropServices.DllImport("local84")] static extern void start84();
+ [System.Runtime.InteropServices.DllImport("local84")] static extern void stop84();
+''').replace('ulong cpuTick=Clock(16);','ulong mono=Clock(4);long stamp=DateTime.UtcNow.Ticks;ulong cpuTick=Clock(16);').replace('var status=w.Tick(f);','var status=w.Tick(f);').replace('ulong cpuEnd=Clock(16);','ulong cpuEnd=Clock(16);ulong finish=Clock(4);').replace('{checking},{reuse}', '{checking},{reuse},{mono},{finish},{stamp},{w.PoseOnlySampleCount},{w.RecheckCount},{w.ProcessedDueCount}').replace('Run(0,0,17625);','''using var events=new Runtime84();start84();Run(0,0,17625);stop84();System.Threading.Thread.Sleep(200);events.Save();''')
+Path('Turn.cs').write_text(s)

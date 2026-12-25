@@ -1,0 +1,220 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs b/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
+index 71dc65492c4370397c8e2beee011581c0f9ef037..703e7fff837d27238d99bd73e770a3a8045dcc84 100644
+--- a/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
+@@ -62,9 +62,11 @@ public sealed class EntityHandleStore
+     private readonly HashSet<int> touchedSlots;
+     private Slot[] slots;
+     private int allocated;
+-    // 下界之前的槽均已占用或耗尽。撤销只恢复已提交下界，发号水位仍然单调递增。
+-    private int firstPossibleFree;
+-    private int committedFirstPossibleFree;
++    // 两端均为可再次发号的真实空槽，-1 表示没有空洞。未分配容量不算空洞。
++    private int small = -1;
++    private int large = -1;
++    private int committedSmall = -1;
++    private int committedLarge = -1;
+ 
+     /// <summary>创建世界私有的槽表；代次上限是包含边界，耗尽后退休不回绕。</summary>
+     public EntityHandleStore(WorldSession owner, int initialCapacity = 16, long generationLimit = long.MaxValue)
+@@ -112,7 +114,7 @@ public sealed class EntityHandleStore
+                 return default;
+             }
+         }
+-        int slot = SelectCreateSlot(entityId, out int nextFirstPossibleFree);
++        int slot = SelectCreateSlot(entityId);
+         if (slot < 0)
+         {
+             return default;
+@@ -128,7 +130,10 @@ public sealed class EntityHandleStore
+         touchedSlots.Add(slot);
+         workingById[entityId] = slot;
+         recordedRows[handle] = row;
+-        firstPossibleFree = nextFirstPossibleFree;
++        if (slot == small || slot == large)
++        {
++            ConsumeEndpoint(slot);
++        }
+         return handle;
+     }
+ 
+@@ -141,7 +146,10 @@ public sealed class EntityHandleStore
+         }
+         int slot = handle.Slot;
+         recordedRows[handle] = row;
+-        firstPossibleFree = Math.Min(firstPossibleFree, slot);
++        if (slots[slot].LastIssued < generationLimit)
++        {
++            IncludeHole(slot);
++        }
+         if (working.TryGetValue(slot, out WorkingBinding current))
+         {
+             if (workingById.TryGetValue(current.Key, out int indexedSlot) && indexedSlot == slot &&
+@@ -282,16 +290,18 @@ public sealed class EntityHandleStore
+             return;
+         }
+         bool installing = false;
++        bool installed = false;
+         try
+         {
+             PrepareCommit();
+             installing = true;
+             InstallCommit();
+-            committedFirstPossibleFree = firstPossibleFree;
++            committedSmall = small;
++            committedLarge = large;
++            installed = true;
+         }
+         catch
+         {
+-            firstPossibleFree = committedFirstPossibleFree;
+             if (installing)
+             {
+                 RestoreCommit();
+@@ -300,7 +310,7 @@ public sealed class EntityHandleStore
+         }
+         finally
+         {
+-            ClearWorking();
++            ClearWorking(restoreHoles: !installed);
+             commitBindings.Clear();
+             commitMappings.Clear();
+         }
+@@ -500,42 +510,111 @@ public sealed class EntityHandleStore
+     /// <summary>丢弃本批工作层改动；已对调用方发出的待提交世代永不回绕复用。</summary>
+     public void AbortPending()
+     {
+-        firstPossibleFree = committedFirstPossibleFree;
+-        ClearWorking();
++        ClearWorking(restoreHoles: true);
+     }
+ 
+-    private void ClearWorking()
++    private void ClearWorking(bool restoreHoles = false)
+     {
+         working.Clear();
+         workingById.Clear();
+         recordedRows.Clear();
++        if (restoreHoles && touchedSlots.Count != 0)
++        {
++            RestoreHoles();
++        }
+         touchedSlots.Clear();
+     }
+ 
+-    private int SelectCreateSlot(long entityId, out int nextFirstPossibleFree)
++    private void IncludeHole(int slot)
++    {
++        if (small < 0 || slot < small)
++        {
++            small = slot;
++        }
++        if (slot > large)
++        {
++            large = slot;
++        }
++    }
++
++    private bool IsFreeSlot(int slot)
++    {
++#if C2_ATOMIC_TEST
++        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.CreateSlot.A01", 1);
++#endif
++        return slots[slot].LastIssued < generationLimit && CurrentHandle(slot) == default;
++    }
++
++    private void ConsumeEndpoint(int slot)
++    {
++        if (small == large)
++        {
++            small = large = -1;
++        }
++        else if (slot == small)
++        {
++            small++;
++            while (small < large && !IsFreeSlot(small))
++            {
++                small++;
++            }
++        }
++        else
++        {
++            // 同 ID 优先回填最大洞时，最小洞仍有效。
++            large--;
++            while (large > small && !IsFreeSlot(large))
++            {
++                large--;
++            }
++        }
++    }
++
++    // 已清除工作绑定，安装失败时也已恢复旧映射。代次水位与已分配长度不能回拨。
++    private void RestoreHoles()
++    {
++        small = committedSmall;
++        large = committedLarge;
++        if (small >= 0)
++        {
++            // 旧洞可能因本批最后一次发号而退休。只在旧区间内向内修剪。
++            while (small <= large && !IsFreeSlot(small))
++            {
++                small++;
++            }
++            while (large >= small && !IsFreeSlot(large))
++            {
++                large--;
++            }
++            if (small > large)
++            {
++                small = large = -1;
++            }
++        }
++        // 新追加后被撤销的槽不在快照里；只遍历本批触碰过的槽。
++        foreach (int slot in touchedSlots)
++        {
++            if (slots[slot].Committed.Generation == 0 && slots[slot].LastIssued < generationLimit)
++            {
++                IncludeHole(slot);
++            }
++        }
++        committedSmall = small;
++        committedLarge = large;
++    }
++
++    private int SelectCreateSlot(long entityId)
+     {
+         if (committedById.TryGetValue(entityId, out int oldSlot) &&
+             CurrentHandle(oldSlot) == default &&
+             (!working.ContainsKey(oldSlot) || working[oldSlot].Handle == default) &&
+             slots[oldSlot].LastIssued < generationLimit && slots[oldSlot].LastIssued < long.MaxValue)
+         {
+-            // 同业务标识先取原槽；若跨过更低的空槽，不得抬高下界。
+-            nextFirstPossibleFree = oldSlot == firstPossibleFree ? oldSlot + 1 : firstPossibleFree;
+             return oldSlot;
+         }
+-        // 本批每个活跃业务 ID 独占一个槽，数量等于已分配槽数时没有空槽可复用。
+-        int scanStart = workingById.Count == allocated ? allocated : firstPossibleFree;
+-        for (int i = scanStart; i < allocated; i++)
++        if (small >= 0)
+         {
+-#if C2_ATOMIC_TEST
+-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.CreateSlot.A01", 1);
+-#endif
+-            if (CurrentHandle(i) == default && slots[i].LastIssued < generationLimit &&
+-                slots[i].LastIssued < long.MaxValue)
+-            {
+-                nextFirstPossibleFree = i + 1;
+-                return i;
+-            }
++            return small;
+         }
+         int next = checked(allocated + 1);
+         if (next > slots.Length)
+@@ -549,7 +628,6 @@ public sealed class EntityHandleStore
+             committedById.EnsureCapacity(length);
+             workingById.EnsureCapacity(length);
+         }
+-        nextFirstPossibleFree = next;
+         int slot = allocated++;
+         slots[slot].Committed = default;
+         slots[slot].LastIssued = 0;

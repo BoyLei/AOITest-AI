@@ -1,0 +1,71 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+index 8436d904d1d235a8214d75154c5bc4c588debc2b..029ecdc326cd975f9e80fed174c910c548b515df 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -879,11 +879,12 @@ public sealed partial class DeadlineAoiHost
+             {
+                 continue;
+             }
+-            if (!movement.TryGetLatest(due.Entity, out EntitySnapshot state))
++            if (!movement.TryReadDuePose(due.Entity, due.MotionRevision, out bool matches,
++                out RealPose actual, out ShapeConfig shape))
+             {
+                 return false;
+             }
+-            if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)
++            if (!matches)
+             {
+                 continue;
+             }
+@@ -892,8 +893,7 @@ public sealed partial class DeadlineAoiHost
+             ReadOnlyMemory<CellKey> before = hadExplicitCoverage
+                 ? coverage.ObserverCells
+                 : backend.BorrowRegisteredCells(due.Entity);
+-            RealPose actual = ToRealPose(due.Entity, state);
+-            FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
++            FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, shape, tick);
+             if (!IsActualAccepted(rechecked.Outcome))
+             {
+                 return false;
+diff --git a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+index 501d5266f16a690ed15b55c3ee5e476ea7f1d3df..a9fedb592e28529b5aca7b518b41d430bc62d36a 100644
+--- a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+@@ -2,6 +2,7 @@ using System;
+ using System.Collections.Generic;
+ using System.Runtime.CompilerServices;
+ using WorldSpatial.V1.Contracts;
++using WorldSpatial.V1.Ports;
+ using WorldSpatial.V1.Storage.Handles;
+ 
+ [assembly: InternalsVisibleTo("WorldSpatial.A10")]
+@@ -199,6 +200,29 @@ namespace WorldSpatial.V1.MovementInput
+             return stagedStates.TryGetValue(handle, out state);
+         }
+ 
++        // 到期首读只取当前实际几何。缺失返回 false，计划失配由调用方跳过。
++        // 字典引用仅在此方法内读取，后端写入及回调之后仍由签证路径重新取值。
++        internal bool TryReadDuePose(EntityHandle handle, long revision, out bool matches,
++            out RealPose pose, out ShapeConfig shape)
++        {
++#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++            ref EntitySnapshot state = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
++            bool found = !Unsafe.IsNullRef(ref state);
++#else
++            bool found = TryGetLatest(handle, out EntitySnapshot state);
++#endif
++            matches = found && state.HasMotionPlan && state.MotionPlan.Revision == revision;
++            if (!matches)
++            {
++                pose = default;
++                shape = default;
++                return found;
++            }
++            pose = new RealPose(handle, state.Position, state.Orientation, state.PoseVersion, state.ShapeVersion);
++            shape = state.Shape;
++            return true;
++        }
++
+         /// <summary>暂存创建；非法位置、非法体型、重复活体业务 ID 或无效行返回默认 Handle，不产生待维护项。</summary>
+         public EntityHandle Create(long entityId, Position initialPosition, ShapeConfig shape)
+         {

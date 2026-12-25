@@ -1,0 +1,18 @@
+exec(open('analyze.py').read().split("with open('cost.csv'")[0])
+def rows(f):return [x for x in map(json.loads,open(f))if x['round']>=0 and x['mode']!='check']
+raw=rows('warm/A.jsonl')
+assert [biz(x)for x in raw if x['mode']!='store']==[biz(x)for x in rows('A.jsonl')if x['mode']!='store']
+w=csv.writer(open('combined.csv','w'))
+w.writerow('mode phase n mean median p95 max'.split())
+for (m,p),g in groups.items():
+ a1=[x['ms']for x,y in g]
+ a2=[x['ms']for x in raw if x['mode']==m and x['phase']==p]
+ if m=='store':a1=[]
+ vals=[m,p,len(a1+a2),*calc(a1+a2)]
+ w.writerow(vals)
+ if p=='create' or m in ('store','move','sparseMove','holesDrop','initial','holes'):print(*vals)
+for m in ('move','sparseMove'):
+ x=rows('A.jsonl')+raw
+ vals=[a['ms']+b['ms'] for a,b in zip(x,x[1:]) if a['mode']==m and a['phase']=='position']
+ w.writerow([m,'entry+Tick',len(vals),*calc(vals)])
+ print(m,'total',len(vals),calc(vals))

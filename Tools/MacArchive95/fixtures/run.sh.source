@@ -1,0 +1,12 @@
+set -eu
+mkdir -p logs raw
+unset A22_ENVIRONMENT_CLASS DOTNET_HOST_TRACE DOTNET_HOST_TRACEFILE COREHOST_TRACE COREHOST_TRACEFILE
+for r in "$@";do
+ v=${r: -1}
+ id=p01-move100-obs2-dense-dispersed
+ log=logs/$r
+ test ! -e "$log.stdout"
+ date -u >> "$log.env"; uptime >> "$log.env"; pmset -g therm >> "$log.env" || true
+ /usr/local/share/dotnet/dotnet Build/$v/bin/BenchmarkRunner/release/BenchmarkRunner.dll --session --scenario "$id" --arms F1 --warmup 4 --rounds 4 --seed 20261224 --out "$PWD/raw/$r/$id" --source-root "$PWD/$v/Experiments/AOI/WorldSpatialV1" >"$log.stdout" 2>"$log.stderr"
+ date -u >> "$log.env"
+done

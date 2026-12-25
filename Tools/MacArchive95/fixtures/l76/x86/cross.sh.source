@@ -1,0 +1,8 @@
+set -eu
+ulimit -c 0
+export DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll"
+for g in 1A 2M 3M 4A;do
+ v=${g: -1}
+ { date -u;uptime;pmset -g therm || true; } >cross$g.host
+ BIND72="$PWD/cross$g.bind" dotnet $v/Cross71.dll 15 >cross$g.csv 2>cross$g.err
+done

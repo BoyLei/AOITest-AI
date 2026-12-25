@@ -1,0 +1,72 @@
+using System.Collections;
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Security.Cryptography;
+class Driver{
+static readonly Type T=typeof(PublicAoiWorld);
+static FieldInfo F(string s)=>T.GetField(s,BindingFlags.NonPublic|BindingFlags.Instance);
+static readonly FieldInfo M=F("motionOperations"),P=F("pending"),U=F("usedMotionOperations");
+static readonly MethodInfo Q=T.GetMethod("QueueMotionOperation",BindingFlags.NonPublic|BindingFlags.Instance);
+static readonly Process proc=Process.GetCurrentProcess();
+static Action<EntityHandle,MotionPlan> add;
+static object world;static IList m,p;
+static bool blank;
+static void Empty(EntityHandle h,MotionPlan plan){}
+[MethodImpl(MethodImplOptions.NoInlining)] static void Init(){
+ world=RuntimeHelpers.GetUninitializedObject(T);
+ M.SetValue(world,m=(IList)Activator.CreateInstance(M.FieldType));P.SetValue(world,p=(IList)Activator.CreateInstance(P.FieldType));
+ add=blank?Empty:Q.CreateDelegate<Action<EntityHandle,MotionPlan>>(world);
+}
+static void Clear(){p.Clear();if(U==null)m.Clear();else U.SetValue(world,zero);}
+static readonly object zero=0;
+[MethodImpl(MethodImplOptions.NoInlining)] static void Release(){world=null;m=null;p=null;add=null;}
+static int Cap(IList x)=>(int)x.GetType().GetProperty("Capacity").GetValue(x);
+static long Rss(){proc.Refresh();return proc.WorkingSet64;}
+[System.Runtime.InteropServices.DllImport("libSystem.B.dylib")] static extern int getrusage(int who,IntPtr r);
+static IntPtr buf=System.Runtime.InteropServices.Marshal.AllocHGlobal(1024);
+static long Peak(){if(getrusage(0,buf)!=0)throw new Exception();return System.Runtime.InteropServices.Marshal.ReadInt64(buf,32);}
+static long[] live=new long[5];static int li;
+static WeakReference weak; [MethodImpl(MethodImplOptions.NoInlining)] static void Track(){weak=new WeakReference(world);}
+static long Heap(){GC.Collect(2,GCCollectionMode.Forced,true,true);GC.WaitForPendingFinalizers();long x=GC.GetTotalMemory(true);var info=GC.GetGCMemoryInfo();live[li++]=info.HeapSizeBytes-info.FragmentedBytes;return x;}
+static (long,int,int,int) C()=>(GC.GetAllocatedBytesForCurrentThread(),GC.CollectionCount(0),GC.CollectionCount(1),GC.CollectionCount(2));
+static void Fill(int n,int j,bool trace=false){
+ var plan=new MotionPlan(new Position(j%2==0?1:-1,0,0),200,j+1,MotionTrust.GuaranteedLinear);
+ for(int i=0;i<n;i++){
+ bool edge=trace && (i==0||i>=4&&(i&(i-1))==0);
+ long b=edge?GC.GetAllocatedBytesForCurrentThread():0,t=edge?Stopwatch.GetTimestamp():0;
+ add(new EntityHandle(new WorldSession(33,1),i,1),plan);
+ if(edge)edges[ei++]=new(i+1,Stopwatch.GetTimestamp()-t,GC.GetAllocatedBytesForCurrentThread()-b);
+ }}
+record struct Edge(int index,long ticks,long bytes);
+static Edge[] edges=new Edge[18];static int ei;
+record struct Row(long bytes,int g0,int g1,int g2,double ms);
+static Row[] rows=new Row[33];
+static long maxHeap;
+static void Frame(int n,int j){
+ var a=C();long t=Stopwatch.GetTimestamp();Fill(n,j,j==0);long e=Stopwatch.GetTimestamp();var b=C();
+ rows[j]=new(b.Item1-a.Item1,b.Item2-a.Item2,b.Item3-a.Item3,b.Item4-a.Item4,Stopwatch.GetElapsedTime(t,e).TotalMilliseconds);
+ maxHeap=Math.Max(maxHeap,GC.GetTotalMemory(false));
+ if(p.Count!=(blank?0:n)||m.Count!=(blank?0:U==null?n:Math.Min(n,4096)))throw new Exception();
+}
+[MethodImpl(MethodImplOptions.NoInlining)]
+static int MC()=>m.Count;
+[MethodImpl(MethodImplOptions.NoInlining)]
+static int Capacity(bool motion)=>Cap(motion?m:p);
+static void Main(string[] args){
+ int n=int.Parse(args[0]);bool warm=args[1]=="warm";string file=T.Assembly.Location;
+ string hash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));if(hash!=args[3])throw new Exception("wrong build");
+ _=rows.Length;_=edges.Length;_=C();_=Rss();_=Peak();_=Stopwatch.GetTimestamp();_=zero;
+ Init();_=Cap(m);_=Cap(p);if(warm){for(int j=0;j<4;j++){Fill(17625,j);Clear();}}Release();
+ blank=args[2]=="empty"; Init();Track();long h0=Heap(),rss0=Rss(),peak0=Peak();Frame(n,0);
+ long beforeGC=GC.GetTotalMemory(false),rss1=Rss(),peak1=Peak(),h1=Heap();int mc=Capacity(true),pc=Capacity(false),objects=MC();
+ Clear();long h2=Heap();int retained=MC(),mc2=Capacity(true),pc2=Capacity(false);
+ var start=C();
+ for(int j=1;j<=32;j++){Frame(n,j);Clear();}
+ var end=C();long beforeEndGC=GC.GetTotalMemory(false),rss2=Rss(),peak2=Peak(),h3=Heap(),rss3=Rss();
+ Release();long h4=Heap();
+ Console.WriteLine(JsonSerializer.Serialize(new{live,alive=weak.IsAlive,n,warm,blank,pid=Environment.ProcessId,file,hash,mvid=T.Module.ModuleVersionId,pool=U!=null,list=M.FieldType.GetGenericArguments()[0].Name,h0,h1,h2,h3,h4,beforeGC,beforeEndGC,maxHeap,rss0,rss1,rss2,rss3,peak0,peak1,peak2,mc,pc,objects,retained,mc2,pc2,rows,edges=edges.Take(ei),hz=Stopwatch.Frequency,repeatBytes=end.Item1-start.Item1,g0=end.Item2-start.Item2,g1=end.Item3-start.Item3,g2=end.Item4-start.Item4}));
+}}

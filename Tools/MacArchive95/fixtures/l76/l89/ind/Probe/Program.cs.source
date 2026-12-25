@@ -1,0 +1,62 @@
+using System;
+using System.Linq;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+int checks=0;
+foreach(var mode in new[]{"none","far","register","move","shape","jump","generation","expiry","late","sample","entryjump","enter199"}){
+ void Check(bool b,string msg){checks++;if(!b)throw new Exception(mode+" "+msg);}
+ void Q(WriteStatus s)=>Check(s==WriteStatus.Queued,"write "+s);
+ using var w=new PublicAoiWorld(new WorldSession(890,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ Position X(double x)=>new Position(x,0,4);
+ var far=new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9));
+ var near=new ViewSpec(new ViewRect(8000,0,8007.9,7.9),new ViewRect(8000,0,8015.9,7.9));
+ var obs=mode is "far" or "move" or "entryjump" or "enter199"?w.RegisterObserver(far):default;
+ int events=0;
+ var h=w.Create(19,X(8004),shape);var old=h;
+ w.Changed+=(o,v,changes)=>{events+=changes.Length;var got=w.TryGetAppointment(h,out var ap);w.TryGetPublishedEntity(h,out var s);Console.WriteLine(JsonSerializer.Serialize(new{mode,callback=v,changes=changes.ToArray(),got,ap,s.X,s.PoseVersion}));};
+ Q(w.SetMotion(h,new MotionPlan(X(1) with{Z=0},mode=="expiry"?200:1000,1,MotionTrust.GuaranteedLinear)));
+ HostEntitySnapshot Read(string phase){
+ Check(w.TryGetPublishedEntity(h,out var s),"entity");
+ var got=w.TryGetAppointment(h,out var ap);var live=w.TryGetCertificate(h,out var cert);
+ Check(live==s.HasCertificate&&(!live||cert==s.Certificate),"certificate");
+ Check(!got||ap.Entity==h&&ap.HasProviderTicket&&ap.DueTick>w.NowTick&&live&&ap.DueTick==cert.ExpiresTick,"ticket");
+ var buf=new EntityHandle[4];
+ foreach(var key in s.RegisteredCells){var r=w.ReadPublishedCell(key,buf);Check(buf.Take(r.Written).Contains(h),"member");}
+ var status=w.TryGetObserverZone(obs,h,out var zone);
+ Console.WriteLine(JsonSerializer.Serialize(new{mode,phase,w.NowTick,w.ObserverCount,w.PublishedVersion,w.ProcessedDueCount,w.RecheckCount,w.RebuildCount,w.PoseOnlySampleCount,w.IssuedCertificateCount,s,got,ap,status,zone,events}));
+ return s;
+ }
+ Check(w.Tick(0)==TickStatus.Published,"init");var initial=Read("start");
+ Check(w.TryGetAppointment(h,out var first)&&first.DueTick==200,"first");
+ if(mode=="sample")Q(w.SetPosition(h,X(8004.199)));
+ if(mode=="enter199")Q(w.UpdateObserver(obs,near));
+ w.Tick(199);var pre=Read("before");
+ Check(w.TryGetAppointment(h,out var held)&&held==first&&w.ProcessedDueCount==0,"held");
+ switch(mode){
+ case "register":obs=w.RegisterObserver(near);break;
+ case "move":Q(w.UpdateObserver(obs,near));break;
+ case "shape":Q(w.SetShape(h,shape with{Size=new Position(24,1,1)}));break;
+ case "entryjump":case "jump":Q(w.SetPosition(h,X(4)));break;
+ case "generation":Q(w.Remove(h));h=w.Create(19,X(4),shape);Check(h.Slot==old.Slot&&h.Generation>old.Generation,"gen");Check(w.SetPosition(old,X(12))==WriteStatus.InvalidHandle,"stale");break;
+ }
+ Check(w.TryGetAppointment(old,out var staged)&&staged==first,"staged");
+ var tick=w.Tick(mode=="late"?251:200);
+ Check(tick==TickStatus.Published,"due "+tick);
+ var post=Read("due");
+ if(mode is "none" or "far" or "register" or "move" or "late" or "expiry" or "sample" or "enter199"){
+ Check(post.X==pre.X&&post.PoseVersion==pre.PoseVersion&&post.RegisteredCells.SequenceEqual(pre.RegisteredCells)&&w.ProcessedDueCount==1,"pose");
+ if(mode=="expiry")Check(!post.HasCertificate&&!w.TryGetAppointment(h,out _),"expired");
+ else Check(w.TryGetAppointment(h,out var next)&&next.DueTick==w.NowTick+200&&next.Ticket!=first.Ticket&&next.AppointmentRevision!=first.AppointmentRevision,"renew");
+ }
+ if(mode is "register" or "move" or "entryjump" or "enter199")Check(events==(mode=="register"?0:1)&&w.GetState(obs,h)==Zone.Visible&&w.CallbackFailures.Count==0,"visible");
+ if(mode=="generation")Check(!w.TryGetAppointment(old,out _)&&!w.TryGetCertificate(old,out _)&&!w.TryGetPublishedEntity(old,out _),"old");
+ if(mode=="shape")Check(post.ShapeVersion>pre.ShapeVersion&&post.RegisteredCells.Length>1,"reshape");
+ if(mode is "jump" or "entryjump")Check(post.X==4&&!post.HasCertificate&&!w.TryGetAppointment(h,out _)&&post.PoseVersion>pre.PoseVersion,"jump");
+ if(mode is "none" or "far"){w.Tick(201);Read("after");w.Tick(400);Read("next");Check(w.ProcessedDueCount==2,"twice");}
+}
+Console.WriteLine(JsonSerializer.Serialize(new{checks}));

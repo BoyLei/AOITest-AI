@@ -1,0 +1,88 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using P=WorldSpatial.C08.Host.Independent.Probe;
+using WorldSpatial.V1.MovementInput;
+int checks=0;
+void Need(bool ok,string why){checks++;if(!ok)throw new Exception(why);}
+bool Shared(MovementInputStore m){
+ if(args[0]=="A")return ReferenceEquals(P.Field<object>(m,"publishedStates"),P.Field<object>(m,"stagedStates"));
+ var dict=P.Field<System.Collections.IDictionary>(m,"states");
+ foreach(System.Collections.DictionaryEntry e in dict){
+  var h=(EntityHandle)e.Key;var pair=e.Value;
+  var pub=m.TryGetPublished(h,out var a);var work=m.TryGetLatest(h,out var b);
+  if(!pub&&!work||P.Field<bool>(pair,"HasPublished")!=pub||P.Field<bool>(pair,"HasWorking")!=work||a!=P.Field<EntitySnapshot>(pair,"Published")||b!=P.Field<EntitySnapshot>(pair,"Working"))throw new Exception("physical pair");
+ }
+ return false;
+}
+var id=new WorldSession(611,1);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+var start=new Position(4,0,4);var move=new Position(6,0,4);
+MotionPlan Plan(int r)=>new MotionPlan(new Position(.25,0,0),200,r,MotionTrust.GuaranteedLinear);
+DeadlineHostOptions Opt()=>new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500};
+foreach(string scope in new[]{"standalone","host","facade"})
+foreach(string kind in new[]{"create","reserved","remove","position","orientation","shape","motion","invalidate"}){
+ using var world=new PublicAoiWorld(id,DeadlineProviderKind.FishMMO,Opt());
+ using var host=new DeadlineAoiHost(id,DeadlineProviderKind.FishMMO,Opt());
+ var m=scope=="standalone"?new MovementInputStore(id):P.Field<MovementInputStore>(scope=="host"?host:P.Field<DeadlineAoiHost>(world,"host"),"movement");
+ bool share=false;
+ Need(Shared(m)==share,"init "+scope);
+ EntityHandle h,other;
+ if(scope=="facade"){
+  h=world.Create(1,start,box);other=world.Create(2,start,box);
+  Need(world.SetMotion(h,Plan(1))==WriteStatus.Queued&&world.Tick(0)==TickStatus.Published,"seed public");
+  Need(world.SetPosition(h,move)==WriteStatus.Queued&&world.Tick(5)==TickStatus.Published,"sample");
+  Need(world.SetMotion(h,Plan(2))==WriteStatus.Queued&&world.Tick(10)==TickStatus.Published,"plan");
+ }else{
+  h=m.Create(1,start,box);other=m.Create(2,start,box);m.Commit();
+  Need(m.SetMotion(h,Plan(2))==WriteStatus.Queued,"seed");m.Commit();
+ }
+ Need(Shared(m)==share,"after seed "+scope);
+ Need(m.TryGetPublished(h,out var old)&&old.HasMotionPlan,"old");
+ Need(m.TryGetPublished(other,out var keep),"sibling");
+ EntityHandle added=default;
+ WriteStatus Stage(){
+  switch(kind){
+   case "create":added=m.Create(3,start,box,2);return added!=default?WriteStatus.Queued:WriteStatus.Conflict;
+   case "reserved":added=m.Handles.StageCreate(3,2);return m.CreateReserved(added,start,box);
+   case "remove":return m.Remove(h);
+   case "position":return m.SetPosition(h,new Position(12,0,4));
+   case "orientation":return m.SetOrientation(h,new Rotation(0,1,0,0));
+   case "shape":return m.SetShape(h,box with{Size=new Position(2,1,1)});
+   case "motion":return m.SetMotion(h,Plan(3));
+   default:return m.InvalidateMotion(h);
+  }
+ }
+ Need(Stage()==WriteStatus.Queued&&m.PendingCount==1,"stage "+kind);
+ Need(!Shared(m)&&m.TryGetPublished(h,out var published)&&published==old,"split "+kind);
+ Need(m.TryGetLatest(other,out var unchanged)&&unchanged==keep,"clone");
+ var target=added==default?h:added;
+ bool latest=m.TryGetLatest(target,out var staged);
+ Need(latest==(kind!="remove")&&(!latest||staged!=old),"staged");
+ if(added!=default)Need(!m.TryGetPublished(added,out _),"created leak");
+ m.BeginTransaction();
+ Need(!Shared(m)&&m.TryGetPublished(h,out var stillOld)&&stillOld==old,"begin must not merge");
+ m.EndTransaction();
+ m.AbortPending();
+ Need(m.PendingCount==0&&m.TryGetLatest(h,out var back)&&back==old&&m.TryGetPublished(h,out published)&&published==old,"abort");
+ if(added!=default)Need(!m.TryGetLatest(added,out _),"aborted create");
+ if(scope=="facade"){
+  Need(world.SetPosition(other,move)==WriteStatus.Queued&&world.Tick(20)==TickStatus.Published,"resume");
+  Need(!Shared(m)&&m.TryGetPublished(other,out keep)&&keep.Position==move&&m.TryGetLatest(other,out var newer)&&newer==keep,"transaction after split");
+ }
+ Need(Stage()==WriteStatus.Queued,"retry");
+ target=added==default?h:added;
+ m.Commit();
+ Need(m.TryGetPublished(target,out published)==latest&&(!latest||published==staged),"commit");
+ Need(m.TryGetPublished(other,out unchanged)&&unchanged==keep,"untouched");
+ Console.WriteLine(JsonSerializer.Serialize(new{scope,kind,old,staged,target,published}));
+}
+Console.WriteLine(JsonSerializer.Serialize(new{checks,pass=true}));

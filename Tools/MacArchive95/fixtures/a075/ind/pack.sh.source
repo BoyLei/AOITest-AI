@@ -1,0 +1,11 @@
+set -eu
+for p in Views Rows Matrix Small Mixed;do
+ cmp data/$p.A.log data/$p.B.log
+ for v in A B;do grep -qx 0 data/$p.$v.exit;test ! -s data/$p.$v.err;done
+done
+for v in A B;do for f in "$v"/WorldSpatial.*.dll;do cmp "$f" "../Build/$v/bin/BenchmarkRunner/release/${f##*/}";done;done
+for v in A B;do shasum -c data/$v.sha >/dev/null;done
+shasum -a256 data/* >SHA256SUMS
+zip -q L75-ind-data.zip data/* SHA256SUMS
+unzip -tq L75-ind-data.zip
+shasum -a256 L75-ind-data.zip

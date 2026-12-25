@@ -1,0 +1,11 @@
+set -eu
+ulimit -c 0
+for v in A B R;do a=$v;x="";if [[ $v == R ]];then a=B;x=REFREAD;fi;dotnet build -t:Rebuild -c Release -p:Arm=$a -p:Extra=$x -p:UseSharedCompilation=false -o "$v" >$v.build || { tail -7 $v.build;exit 1; };done
+for i in 1 2 3;do
+ case $i in 1) order="A B R";;2) order="B R A";;3) order="R A B";;esac
+ for n in 500 2000 5000 10000 20000;do for v in $order;do
+ a=$v;if [[ $v == R ]];then a=B;fi
+ h=$(shasum -a256 ../$a/WorldSpatial.A24.dll|awk '{print toupper($1)}')
+ dotnet "$v"/MotionTime.dll "$n" "$h" >data/$i-$n-$v.json
+ done;done
+done

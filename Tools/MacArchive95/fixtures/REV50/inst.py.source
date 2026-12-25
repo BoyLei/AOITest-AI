@@ -1,0 +1,42 @@
+import re
+from pathlib import Path
+d=Path('DB/Experiments/AOI/WorldSpatialV1')
+files={'PublicAoiWorld':'SetPosition SetMotion DispatchNewBatches DispatchBatch','PublicFacadeHostExtensions':'PublicSetMotion PublishMotionCellChanges','DeadlineAoiHost':'SetPositionCore CancelCurrentAppointment RearmFromCertificate','DeadlineLayerPrecision':'SyncRouterFromA08','SafetyWindowBook':'ApplyOrdinarySampleCore ApplyMotionChange RecheckAndPublish RemoveCertificate IssueCertificate','BoundaryPredictor':'Predict','FatRegionBackend':'InvalidateMotion ApplyActual ApplyMotion Reschedule','EntityDueBook':'Arm Cancel','FishMMODeadlineScheduler':'TrySchedule TryReschedule TryCancel'}
+names=[]
+for f,methods in files.items():
+ p,=d.rglob(f+'.cs')
+ s=p.read_text()
+ inserts=[]
+ for method in methods.split():
+  pattern=r'(?m)^ +(?:public|private|internal) [^\n(]+ '+method+r'\([^{};]*\{'
+  hits=list(re.finditer(pattern,s))
+  if f in ['EntityDueBook','FishMMODeadlineScheduler']:hits=[m for m in hits if 'internal ' in m[0] and 'out ' in m[0]]
+  if method=='IssueCertificate':hits=hits[:1]
+  assert len(hits)==1,(f,method,len(hits))
+  m=hits[0]
+  print(len(names),f,method,s[:m.start()].count('\n')+1)
+  inserts.append((m.end(),'\n        using var probe33 = new global::WorldSpatial.V1.Contracts.Rev33.Scope('+str(len(names))+');'))
+  names.append(method)
+ for i,ins in sorted(inserts,reverse=True):s=s[:i]+ins+s[i:]
+ p.write_text(s)
+p=d/'Contracts/Public/Rev33.cs'
+p.write_text('''using System;
+using System.Diagnostics;
+namespace WorldSpatial.V1.Contracts;
+public static class Rev33
+{
+ static readonly string[] labels="LABELS".Split(' ');
+ static long[] calls=new long[32],ticks=new long[32],alloc=new long[32];
+ static bool active;
+ public static void Reset(){Array.Clear(calls);Array.Clear(ticks);Array.Clear(alloc);active=true;}
+ public readonly struct Scope : IDisposable {
+ readonly int i; readonly long t,b;
+ public Scope(int id){ i=id; b=active?GC.GetAllocatedBytesForCurrentThread():0; t=active?Stopwatch.GetTimestamp():0; }
+ public void Dispose(){if(!active)return; long end=Stopwatch.GetTimestamp(); ticks[i]+=end-t;alloc[i]+=GC.GetAllocatedBytesForCurrentThread()-b;calls[i]++;}
+ }
+ public static void Dump(){
+ active=false;
+ Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{labels,calls,ticks,alloc,hz=Stopwatch.Frequency}));
+ }
+}
+'''.replace('LABELS',' '.join(names)))

@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Storage.Handles;
+var probe=typeof(EntityHandleStore).Assembly.GetType("WorldSpatial.V1.Storage.Handles.HandleProbe");
+long[] calls=(long[])probe?.GetField("C").GetValue(null),ticks=(long[])probe?.GetField("T").GetValue(null);
+string[] labels=(string[])probe?.GetField("Names").GetValue(null);
+int n=17625,m=128,round=0;
+var owner=new WorldSession(45,1);
+Position Point(int i,double dx=0)=>new Position(4+i%133*8+dx,0,4+i/133*8);
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+long start=0,bytes=0;
+void Check(bool ok,string msg){if(!ok)throw new Exception(msg);}
+void Begin(){
+ if(probe!=null){Array.Clear(calls);Array.Clear(ticks);}
+ bytes=GC.GetAllocatedBytesForCurrentThread();start=Stopwatch.GetTimestamp();
+}
+void End(string mode,string phase,int count,long done,long pos=0,long recheck=0){
+ var end=Stopwatch.GetTimestamp(); long alloc=GC.GetAllocatedBytesForCurrentThread()-bytes;
+ var ms=Stopwatch.GetElapsedTime(start,end).TotalMilliseconds;
+ Console.WriteLine(JsonSerializer.Serialize(new{mode,phase,round,count,done,pos,recheck,ms,alloc,counts=labels?.Select((k,i)=>(k,i)).Where(p=>calls[p.i]!=0).ToDictionary(p=>p.k,p=>calls[p.i]),nestedMs=labels?.Select((k,i)=>(k,i)).Where(p=>ticks[p.i]!=0).ToDictionary(p=>p.k,p=>ticks[p.i]*1000d/Stopwatch.Frequency)}));
+}
+void Direct(){
+ var s=new EntityHandleStore(owner,n);
+ var h=new EntityHandle[n];var stale=new EntityHandle[n];
+ for(int i=0;i<n;i++){h[i]=s.StageCreate(i+1,i);stale[i]=h[i] with{Generation=h[i].Generation+1};}
+ s.Commit();
+ for(round=-48;round<20;round++){
+   foreach(var op in new[]{"committed","writable","stale","same","sparse","wrongWorld"}){
+    int len=op=="sparse"?1763:n,ok=0;
+    Begin();
+    switch(op){
+     case "committed":for(int i=0;i<len;i++)if(s.TryResolveCommitted(h[i],out int row)&&row==i)ok++;break;
+     case "writable":for(int i=0;i<len;i++)if(s.TryResolveWritable(h[i],out int row)&&row==i)ok++;break;
+     case "stale":for(int i=0;i<len;i++)if(!s.TryResolveWritable(stale[i],out _))ok++;break;
+     case "same":for(int i=0;i<len;i++)if(s.TryResolveWritable(h[0],out int row)&&row==0)ok++;break;
+     case "sparse":for(int i=0;i<len;i++)if(s.TryResolveWritable(h[i*10],out int row)&&row==i*10)ok++;break;
+     case "wrongWorld":for(int i=0;i<len;i++)if(!s.TryResolveWritable(new EntityHandle(new WorldSession(999,1),i,1),out _))ok++;break;
+    }
+    End("store",op,len,ok);Check(ok==len,op);
+   }
+ }
+ for(int i=0;i<n;i++)Check(s.StageRemap(h[i],n-i-1),"remap");
+ for(round=-48;round<20;round++){
+  int ok=0;Begin();
+  for(int i=0;i<n;i++)if(s.TryResolveWritable(h[i],out int row)&&row==n-i-1)ok++;
+  End("store","working",n,ok);Check(ok==n,"working");
+ }
+ s.AbortPending();
+}
+Direct();
+for(int run=-2;run<3;run++){
+ round=run;
+ using var w=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+256,PredictionEnabled=true,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+ var h=new EntityHandle[n+m];var key=Enumerable.Range(1,n+m).Select(x=>(long)x).ToArray();
+ int time=-1;long next=1000000;
+ void Commit(string mode,int count){
+  long p=w.PoseOnlySampleCount,r=w.RecheckCount;
+  Begin();var status=w.Tick(++time);End(mode,"Tick",count,(long)status,w.PoseOnlySampleCount-p,w.RecheckCount-r);Check(status==TickStatus.Published,mode+" tick "+status);
+ }
+ void Create(string mode,int[] pick,bool fresh){
+  int ok=0;Begin();
+  foreach(int i in pick){
+   if(fresh)key[i]=next++;
+   h[i]=w.Create(key[i],Point(i),shape);
+   if(h[i]!=default)ok++;
+  }
+  End(mode,"create",pick.Length,ok);Check(ok==pick.Length,mode+" create");
+ }
+ void Validate(int[] pick){
+  foreach(int i in pick)Check(w.TryFindById(key[i],out var x)&&x==h[i]&&w.TryGetPublishedEntity(x,out _),"published");
+ }
+ var all=Enumerable.Range(0,n).ToArray();
+ Create("initial",all,false);
+ var plan=new MotionPlan(new Position(1,0,0),200,1,MotionTrust.GuaranteedLinear);
+ Begin();int queued=0;
+ foreach(int i in all)if(w.SetMotion(h[i],plan)==WriteStatus.Queued)queued++;
+ End("initial","setMotion",n,queued);Check(queued==n,"plan");
+ Commit("initial",n); Validate(all);
+ for(int j=0;j<8;j++){
+  round=run<0? -1:run*5+j-3;
+  if(j<3)round=-1;
+  string mode="move";int ok=0;double dx=(time+1)/1000d;
+  Begin();foreach(int i in all)if(w.SetPosition(h[i],Point(i,dx))==WriteStatus.Queued)ok++;
+  End(mode,"position",n,ok);Check(ok==n,"move");
+  Commit(mode,n);
+  foreach(int i in all)Check(w.TryGetPublishedEntity(h[i],out var s)&&s.X==Point(i,dx).X,"pose");
+ }
+ round=run;
+ var sparse=Enumerable.Range(0,1763).Select(i=>i*10).ToArray();
+ {int ok=0;Begin();foreach(int i in sparse)if(w.SetPosition(h[i],Point(i,.009))==WriteStatus.Queued)ok++;
+ End("sparseMove","position",sparse.Length,ok);Check(ok==sparse.Length,"sparse");Commit("sparseMove",sparse.Length);}
+ int[] tail=Enumerable.Range(n,m).ToArray(),front=Enumerable.Range(0,m).ToArray(),spread=Enumerable.Range(0,m).Select(i=>i*137).ToArray();
+ Create("append",tail,false);Commit("append",m);Validate(tail);
+ void Cycle(string mode,int[] pick,bool split,bool fresh){
+  var old=pick.Select(i=>h[i]).ToArray();int ok=0;
+  Begin();foreach(int i in pick)if(w.Remove(h[i])==WriteStatus.Queued)ok++;
+  End(mode,"remove",m,ok);Check(ok==m,mode+" remove");
+  if(split)Commit(mode+"Drop",m);
+  Create(mode,pick,fresh);
+  ok=0;Begin();foreach(var id in old)if(w.SetPosition(id,default)==WriteStatus.InvalidHandle)ok++;
+  End(mode,"rejectOld",m,ok);Check(ok==m,mode+" stale");
+  Commit(mode,split?m:2*m);Validate(pick);
+  for(int j=0;j<pick.Length;j++)Check(h[pick[j]].Slot==old[j].Slot&&h[pick[j]].Generation>old[j].Generation,"reuse "+mode);
+ }
+ Cycle("front",front,true,true);Cycle("holes",spread,true,true);Cycle("tail",tail,true,true);
+ for(int g=0;g<3;g++)Cycle("sameId"+g,spread,false,false);
+ Cycle("differentId",spread,false,true);
+ Console.WriteLine(JsonSerializer.Serialize(new{mode="check",round,first=h[0],last=h[n+m-1],version=w.PublishedVersion,time,valid=true}));
+}

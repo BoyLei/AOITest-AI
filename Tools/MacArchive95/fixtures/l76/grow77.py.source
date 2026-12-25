@@ -1,0 +1,16 @@
+from pathlib import Path
+p=next(Path('C').rglob('PublicAoiWorld.cs'))
+s=p.read_bytes()
+a=b'        positionOperations.Add(new PublicPositionWrite(handle, position, 1));'
+assert s.count(a)==1
+b='''        // 仅缓冲已满且活体数略超常规翻倍容量时，合并接下来的两次增长。混批仍可继续追加。
+        if (index == positionOperations.Capacity && index > 0)
+        {
+            int rows = host.DenseRowCount;
+            if (rows > 2L * index && rows <= 3L * index)
+            {
+                positionOperations.Capacity = rows;
+            }
+        }
+'''.replace('\n','\r\n').encode()
+p.write_bytes(s.replace(a,b+a))

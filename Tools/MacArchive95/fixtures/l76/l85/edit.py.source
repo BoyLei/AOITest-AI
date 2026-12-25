@@ -1,0 +1,29 @@
+from pathlib import Path
+p=Path('Z/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs')
+s=p.read_text()
+a=s.index('        return ApplyOrdinarySampleCore(')
+b=s.index('    /// <summary>',s.index('certificateKnownAbsent: hasSnapshot',a))
+t=s[a:b]
+t=t.replace('return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default, false, out _);','''ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default, false, out _,
+            out SafetySampleResult result, hostStatusOnlyOnPose: false);
+        return result;''')
+t=t.replace('    private SafetySampleResult ApplyOrdinarySampleCore','    private void ApplyOrdinarySampleCore')
+x,y=t.split('    private void ApplyOrdinarySampleCore')
+x=x.replace('return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, DirectHost,','ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, DirectHost,').replace('in snapshot, captureRegisteredCells, out registeredBefore);','''in snapshot, captureRegisteredCells, out registeredBefore, out SafetySampleResult result, hostStatusOnlyOnPose);
+        return result;''').replace(' registeredBefore)',' registeredBefore, bool hostStatusOnlyOnPose = false)')
+y=y.replace(' registeredBefore)',' registeredBefore, out SafetySampleResult result, bool hostStatusOnlyOnPose)')
+import re
+y=re.sub(r'(?m)^( +)return (SampleResult\([^;]+;)',r'\1result = \2\n\1return;',y)
+y=y.replace('return new SafetySampleResult(','''// 宿主仅在重签时读取证书。公开调用仍返回完整证书与发布位置。
+                    result = hostStatusOnlyOnPose
+                        ? SampleResult(SafetySampleStatus.PoseOnly)
+                        : new SafetySampleResult(''').replace('                        true);','                        true);\n                    return;').replace('return RecheckAndPublish','result = RecheckAndPublish')
+y=y.replace('''new SafetySampleResult(
+                        SafetySampleStatus.PoseOnly,
+                        certificate,
+                        position,
+                        true);''','new SafetySampleResult(SafetySampleStatus.PoseOnly, certificate, position, true);')
+p.write_bytes((s[:a]+x+'    private void ApplyOrdinarySampleCore'+y+s[b:]).replace('\n','\r\n').encode())
+p=Path('Z/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs')
+s=p.read_text().replace('captureRegisteredCells, out registeredBefore);','captureRegisteredCells, out registeredBefore, hostStatusOnlyOnPose: true);')
+p.write_bytes(s.replace('\n','\r\n').encode())

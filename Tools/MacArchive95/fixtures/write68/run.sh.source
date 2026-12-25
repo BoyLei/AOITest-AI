@@ -1,0 +1,4 @@
+set -eu
+dotnet build Bench.csproj -c Release --configfile ../NuGet.Config -m:1 --disable-build-servers -p:NuGetAudit=false -p:UseSharedCompilation=false >build.log || { head build.log;exit 1; }
+i=0
+for arm in P V W F N N F W V P;do i=$((i+1));DOTNET_TieredCompilation=0 dotnet bin/Release/net10.0/Bench.dll "$arm" >"$arm$i.out";done

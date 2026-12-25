@@ -1,0 +1,117 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index adcd029c02daa0ded92d27ef14b88069db190c8d..0c134ba339f37377ecd78e18b5e04ececf8c6d23 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -466,6 +466,17 @@ public sealed class FatRegionBackend
+             || pose.ShapeVersion != region.LastPose.ShapeVersion
+             || shape != region.Shape;
+         bool isDue = nowTick >= region.NextCheckTick;
++        if(L90.on){
++          L90.actual++;
++          if(pose.Position.Equals(region.LastPose.Position)) L90.posSame++;
++          if(pose.Equals(region.LastPose)) L90.poseSame++;
++          if(tightBounds.Equals(region.TightBounds)) L90.tightSame++;
++          if(geometryChanged) L90.geoChange++;
++          if(isDue) L90.due++;
++          if(region.FatBounds.Contains(tightBounds)) L90.contained++;
++          if(region.Plan is MotionPlan prev && prev.ValidUntilTick<=nowTick)L90.expired++;
++          if(region.Cells.Count==1)L90.single++;
++        }
+         if (!geometryChanged && !isDue && region.FatBounds.Contains(tightBounds))
+         {
+             region.LastPose = pose;
+@@ -493,6 +504,7 @@ public sealed class FatRegionBackend
+             region.Shape = shape;
+             region.TightBounds = tightBounds;
+             region.FatBounds = selected;
++            if(L90.on && selected.Equals(priorFat)) L90.sameFat++;
+ #if C2_ATOMIC_TEST
+             if (regionTransactionActive)
+             {
+@@ -743,12 +755,14 @@ public sealed class FatRegionBackend
+     {
+         expansion = ExpansionKind.None;
+         region.ReservationRevision++;
++        if(L90.on)L90.plusOne++;
+         if (region.Plan is not MotionPlan plan || !TryGetHorizonSeconds(plan, nowTick, out long horizonTicks, out double horizonSeconds))
+         {
+             region.NextCheckTick = nowTick;
+             dueTick = nowTick;
+             return false;
+         }
++        if(L90.on)L90.sweep++;
+         WorldBounds sweep = SweepBounds(region.TightBounds, plan.VelocityPerSecond, horizonSeconds);
+         if (!sweep.IsValid ||
+             !IsPointCellRepresentable(sweep.MinX) || !IsPointCellRepresentable(sweep.MaxX) ||
+@@ -875,6 +889,7 @@ public sealed class FatRegionBackend
+         FatCoverageRules.GetCellRange(candidate, settings.Layer, settings.CellWidth,
+             out int fatMinX, out int fatMaxX, out int fatMinZ, out int fatMaxZ);
+         bool sameRange = minX == fatMinX && maxX == fatMaxX && minZ == fatMinZ && maxZ == fatMaxZ;
++        if(L90.on&&sameRange)L90.sameRange++;
+         if (sameRange || FatCoverageRules.IsCellRangeCovered(region.Cells, settings.Layer, fatMinX, fatMaxX, fatMinZ, fatMaxZ))
+         {
+             selected = candidate;
+@@ -1354,3 +1369,10 @@ public sealed class FatRegionBackend
+         return order != 0 ? order : left.Z.CompareTo(right.Z);
+     }
+ }
++
++internal static class L90 {
++internal static bool on;
++internal static int actual,posSame,poseSame,tightSame,geoChange,due,contained,expired,sweep,sameFat,plusOne,single,sameRange,predictions,expiredPred,unproven,rechecked,explicitG;
++internal static void Start(){on=true;actual=posSame=poseSame=tightSame=geoChange=due=contained=expired=sweep=sameFat=plusOne=single=sameRange=predictions=expiredPred=unproven=rechecked=explicitG=0;}
++internal static void Stop(long tick,int n,int touched,int deltas){on=false;Console.Error.WriteLine($"L90 t={tick} tickets={n} touched={touched} deltas={deltas} actual={actual} posSame={posSame} poseSame={poseSame} tightSame={tightSame} geoChange={geoChange} due={due} contained={contained} expired={expired} sweep={sweep} sameFat={sameFat} plusOne={plusOne} single={single} sameRange={sameRange} predictions={predictions} expiredPred={expiredPred} unproven={unproven} rechecked={rechecked} explicitG={explicitG}");}
++}
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+index 8436d904d1d235a8214d75154c5bc4c588debc2b..6400be20c3ac26c72cffac72706d87728b397c8a 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -864,7 +864,7 @@ public sealed partial class DeadlineAoiHost
+         }
+ 
+         // 单次领取，每槽仅有一个有效待决项。
+-        List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();
++        L90.Start(); List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();
+         for (int i = 0; i < dueItems.Count; i++)
+         {
+ #if C2_ATOMIC_TEST
+@@ -900,6 +900,9 @@ public sealed partial class DeadlineAoiHost
+             }
+             InvalidateExplicitCoverage(due.Entity);
+             SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
++            if(hadExplicitCoverage)L90.explicitG++;
++            if(issued.Status==SafetyIssueStatus.Unproven)L90.unproven++;
++            if(rechecked.Outcome==FatRegionOutcome.Rechecked)L90.rechecked++;
+             if (!FinishDueAppointment(due.Entity, issued))
+             {
+                 return false;
+@@ -934,7 +937,7 @@ public sealed partial class DeadlineAoiHost
+                 AppendCellChanges(entity, original, after, batchChanges);
+             }
+         }
+-        if (batchChanges.Count > 0)
++        L90.Stop(tick,dueItems.Count,touched.Count,batchChanges.Count); if (batchChanges.Count > 0)
+         {
+             return PublishMembershipChanges(batchChanges);
+         }
+diff --git a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+index 470ec2182974901f1d363291f545a4a5083ea36e..31735344fff6c88d8007807a14541432b0617e2e 100644
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -261,6 +261,7 @@ public sealed class SafetyWindowBook
+         try
+         {
+             bool planExpired = snapshot.MotionPlan.ValidUntilTick <= nowTick;
++            if(L90.on && planExpired)L90.expiredPred++;
+             bool hasLayerCell = false;
+             for (int i = 0; i < region.RegisteredCells.Length; i++)
+             {
+@@ -298,7 +299,7 @@ public sealed class SafetyWindowBook
+                 regions,
+                 region.Reservation.DueTick);
+             BoundaryPredictionCount++;
+-            prediction = BoundaryPredictor.Predict(request);
++            if(L90.on)L90.predictions++; prediction = BoundaryPredictor.Predict(request);
+         }
+         finally
+         {

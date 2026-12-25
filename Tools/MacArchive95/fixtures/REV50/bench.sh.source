@@ -1,0 +1,16 @@
+set -eu
+ulimit -c 0
+mkdir runs
+for v in A B;do
+ mkdir runs/$v
+ cp Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll runs/$v/
+ cp perf/bin/Release/net10.0/Probe.* runs/$v/
+ shasum -a 256 runs/$v/*.dll >runs/$v.sha
+done
+for r in 1A 2B 3B 4A;do
+ v=${r:1:1}
+ { date -u;uptime;pmset -g therm||true; } >runs/$r.env
+ code=0;dotnet runs/$v/Probe.dll 17625 4 6 plain >runs/$r.jsonl 2>runs/$r.err || code=$?
+ echo $code >runs/$r.exit
+ if [ $code != 0 ];then tail -5 runs/$r.err;exit 1;fi
+done

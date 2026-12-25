@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_GENERATE_ASPNET_CERTIFICATE=false MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
+unset A22_ENVIRONMENT_CLASS
+dotnet=/usr/local/share/dotnet/dotnet
+"$dotnet" --info > geo66/sdk.txt
+for v in "$@"; do
+    src="$(cd "$v" && pwd -P)/Experiments/AOI/WorldSpatialV1"
+    out="$PWD/Build/$v"
+    mkdir -p "$PWD/Inputs/$v"
+    cmd=("$dotnet" build "$src/Benchmarks/Cloud/BenchmarkRunner/BenchmarkRunner.csproj" --configuration Release --configfile "$PWD/NuGet.Config" --artifacts-path "$out" --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false -p:NuGetAudit=false "-p:CustomAfterMicrosoftCommonTargets=$PWD/Inputs.targets" "-p:EvidenceRoot=$PWD/Inputs/$v" -v:normal)
+    printf '%s\n' "${cmd[@]}" > "$v.build.argv"
+    code=0
+    "${cmd[@]}" > "$v.build.stdout" 2> "$v.build.stderr" || code=$?
+    echo "$code" > "$v.build.exit"
+    tail -6 "$v.build.stdout"
+    test "$code" = 0
+done

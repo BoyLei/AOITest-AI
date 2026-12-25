@@ -1,0 +1,18 @@
+import json,csv,glob,statistics as st
+w=csv.writer(open('stages.csv','w'));w.writerow('N phase field samples A B changePct p95A p95B maxA maxB'.split())
+rows=[json.load(open(f))for f in glob.glob('data/*.json')]
+assert len(rows)==len(set(r['pid'] for r in rows))==48
+for n in [1763,4096,4097,17625]:
+ assert len(set(x['expected']for x in rows if x['n']==n))==1
+ for phase in ['cold','reuse']:
+  d={}
+  for v in 'AB':
+   g=[json.load(open(f))for f in glob.glob(f'data/*-{n}-{v}.json')]
+   assert all(len(x['rows'])==41 and all(y['digest']==x['expected']for y in x['rows'])for x in g)
+   z=[r for x in g for r in x['rows'] if (r['round']==-1 if phase=='cold' else r['round']>=10)]
+   for r in z:r['total']=sum(r[k]for k in ['write','consume','clear'])
+   d[v]=z
+  for key in ['write','consume','clear','total','alloc']:
+   a,b=[[r[key]/(1 if key=='alloc' else 1e6) for r in d[v]]for v in 'AB']
+   x,y=map(st.mean,(a,b));l=[n,phase,key,len(a),round(x,7),round(y,7),round((y/x-1)*100,2)if x else '-',*[sorted(t)[int(.95*len(t)+.99999)-1]for t in(a,b)],max(a),max(b)];w.writerow(l)
+   print(*l[:7])

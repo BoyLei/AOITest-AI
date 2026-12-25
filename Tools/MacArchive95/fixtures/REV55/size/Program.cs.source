@@ -1,0 +1,8 @@
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Storage.Handles;
+long Heap(){GC.Collect(2,GCCollectionMode.Forced,true,true);var i=GC.GetGCMemoryInfo();return i.HeapSizeBytes-i.FragmentedBytes;}
+var keep=new EntityHandleStore[2048];var o=new WorldSession(5,2);_=new EntityHandleStore(o,0);
+for(int k=0;k<3;k++){
+ long a=Heap();for(int i=0;i<keep.Length;i++)keep[i]=new EntityHandleStore(o,0);long b=Heap();
+ Console.WriteLine((b-a)/2048.0);Array.Clear(keep);}
+GC.KeepAlive(keep);

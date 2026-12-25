@@ -1,0 +1,11 @@
+import csv, statistics as s
+d=list(csv.DictReader(open('batchFrames.csv')))
+for t in ['40','120','160','180','200']:
+ for arm in 'TU':
+  g=[x for x in d if x['arm']==arm and x['t']==t]
+  top=max(g,key=lambda x:float(x['ms']))
+  print(t,arm,'n',len(g),'avg/max',*[k+':'+str(round(s.mean(float(x[k])for x in g),3))+'/'+str(round(float(top[k]),3)) for k in 'ms accept preflight setupAdvance apply drain processDue publishExit query'.split()],'GCs',sum(int(x[k])for x in g for k in ('gc0','gc1','gc2')))
+  if t=='160':
+   for p in ('apply','processDue'):
+    pp=[x for x in csv.DictReader(open('batchSegments.csv')) if x['phase']==p and x['arm']==arm and x['t']==t]
+    print(p,sorted(set(tuple(x[k]for k in 'stagedCap pubCap shared pubRead latestRead writeRef stagedWrite publishedWrite copies copiedRows'.split())for x in pp)))

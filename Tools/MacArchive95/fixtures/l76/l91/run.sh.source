@@ -1,0 +1,5 @@
+set -eu
+dotnet build -c Release --configfile ../NuGet.Config >build.log
+export DOTNET_TieredCompilation=0
+DOTNET_JitDisasm='Probe:Pair Probe:Scalar WorldSpatial.V1.Ports.WorldConventions:ClosedAxisCells WorldSpatial.V1.Ports.WorldConventions:PointCell' DOTNET_JitStdOutFile="$PWD/jit.txt" dotnet bin/Release/net10.0/Probe.dll >jitrun.csv
+dotnet bin/Release/net10.0/Probe.dll >time.csv

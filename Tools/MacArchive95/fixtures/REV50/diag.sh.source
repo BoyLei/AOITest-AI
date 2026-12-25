@@ -1,0 +1,7 @@
+set -eu
+ulimit -c 0
+mkdir diag
+cp Build/DB/bin/BenchmarkRunner/release/WorldSpatial.*.dll diag/
+cp perf/bin/Release/net10.0/Probe.* diag/
+shasum -a 256 diag/*.dll >diag.sha
+dotnet diag/Probe.dll 17625 4 6 diag >probe.jsonl 2>diag.err

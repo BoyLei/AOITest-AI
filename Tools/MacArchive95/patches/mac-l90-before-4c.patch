@@ -1,0 +1,48 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index adcd029c02daa0ded92d27ef14b88069db190c8d..a443a7336353cb2ca1637cde2bcca1ec40ee71cc 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -448,7 +448,13 @@ public sealed class FatRegionBackend
+     /// 形状版本、形状或朝向变化会先作废旧运动证据与预约，不把旧预测格写入登记。
+     /// </summary>
+     public FatRegionResult ApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)
++        => ApplyActualWithBefore(entity, pose, shape, nowTick, out _);
++
++    // 同一完整句柄的首触格与重核共用一次定位。重建只替换数组，保留原有只读视图。
++    internal FatRegionResult ApplyActualWithBefore(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick,
++        out ReadOnlyMemory<CellKey> before)
+     {
++        before = default;
+         if (!IsOwned(entity))
+         {
+             return Failure(entity, FatRegionOutcome.InvalidHandle);
+@@ -461,6 +467,7 @@ public sealed class FatRegionBackend
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
++        before = region.OrderedCells;
+         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+         bool geometryChanged = pose.Orientation != region.LastPose.Orientation
+             || pose.ShapeVersion != region.LastPose.ShapeVersion
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+index 8436d904d1d235a8214d75154c5bc4c588debc2b..17887f65dff4e28215e34b683acc6d50118c979a 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -889,11 +889,13 @@ public sealed partial class DeadlineAoiHost
+             }
+             // 单轮每槽仅消费一次。保留初始观察格供显式覆盖失效、重建或重签后比较。
+             bool hadExplicitCoverage = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage);
+-            ReadOnlyMemory<CellKey> before = hadExplicitCoverage
+-                ? coverage.ObserverCells
+-                : backend.BorrowRegisteredCells(due.Entity);
+             RealPose actual = ToRealPose(due.Entity, state);
+-            FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
++            FatRegionResult rechecked = backend.ApplyActualWithBefore(due.Entity, actual, state.Shape, tick,
++                out ReadOnlyMemory<CellKey> before);
++            if (hadExplicitCoverage)
++            {
++                before = coverage.ObserverCells;
++            }
+             if (!IsActualAccepted(rechecked.Outcome))
+             {
+                 return false;

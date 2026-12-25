@@ -1,0 +1,11 @@
+from pathlib import Path
+p=Path('C.cs');s=p.read_text()
+for key,x,k in [('small < large','small','n'),('large > small','large','back'),('small <= large','small','recovery'),('large >= small','large','recovery')]:
+ a=f'{key} && !IsFreeSlot({x})'
+ assert s.count(a)==1
+ s=s.replace(a,f'{key} && ++global::Stats.{k}>0 && !IsFreeSlot({x})')
+i=s.index('foreach (int slot in touchedSlots)',s.index('private void RestoreHoles'))
+i=s.index('{',i)+1
+s=s[:i]+'\n            global::Stats.touched++;'+s[i:]
+s=s.replace('return oldSlot;', 'global::Stats.same++; return oldSlot;')
+Path('CCount.cs').write_text(s)

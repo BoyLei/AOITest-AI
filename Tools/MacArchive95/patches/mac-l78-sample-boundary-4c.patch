@@ -1,0 +1,13 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+index 470ec2182974901f1d363291f545a4a5083ea36e..e2433908096d8ff3946e69cd111b2e779d8b1225 100644
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -515,6 +515,8 @@ public sealed class SafetyWindowBook
+             in snapshot, captureRegisteredCells, out registeredBefore);
+     }
+ 
++    // 将大值采样的栈帧留在采样函数内，避免宿主连同冷分支临时值一起初始化。
++    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+     private SafetySampleResult ApplyOrdinarySampleCore(EntityHandle entity, Position position, long nowTick,
+ #if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+         int acceptedWriteCount, bool hasSnapshot, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,

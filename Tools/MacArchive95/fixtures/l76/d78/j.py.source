@@ -1,0 +1,9 @@
+import re,sys
+for v in sys.argv[1:]:
+ s=open('d78/jit-'+v+'.txt').read()
+ for m in s.split('; Assembly listing for method ')[1:]:
+  if '(Tier1)' not in m.splitlines()[0]:continue
+  n=m.split('(')[0].split(':')[-1]
+  if n not in ('SetPositionCore','ApplyOrdinarySampleCore','ApplyOrdinarySampleFromSnapshot'): continue
+  print(v,n,re.findall('Total bytes of code (\\d+)',m), 'dczva sites',m.count('dczva'),'memcpy sites',re.findall(r'mov +x2, #(\d+)\s+bl +CORINFO_HELP_MEMCPY',m))
+  print('\n'.join(l for l in m.splitlines()[:42] if any(x in l for x in ['sub     sp','mov     x3,','x9, fp','x10, fp','mov     x10,','dczva'])))

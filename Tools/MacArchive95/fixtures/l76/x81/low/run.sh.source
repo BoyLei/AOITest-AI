@@ -1,0 +1,16 @@
+set -eu
+ulimit -c 0
+for v in A X;do cp ../../Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll "$v/";done
+dotnet build Probe/Consumer.csproj -c Release -p:ProbeName=Probe -p:NuGetAudit=false --configfile NuGet.Config >Probe.build || { head Probe.build;exit 1; }
+for v in A X;do
+ cp Probe/bin/Release/net10.0/Probe.* "$v/"
+ shasum -a256 "$v"/*.dll >data/$v.sha
+ code=0;dotnet "$v"/Probe.dll "$v" >data/$v.log 2>data/$v.err||code=$?
+ echo "$code" >data/$v.exit;tail -2 data/$v.log;head -c 300 data/$v.err
+done
+cmp data/A.log data/X.log
+for v in A X;do grep -qx 0 data/$v.exit;test ! -s data/$v.err;done
+shasum -a256 data/* >SHA256SUMS
+zip -q X81-low-data.zip data/* SHA256SUMS
+unzip -tq X81-low-data.zip
+shasum -a256 X81-low-data.zip

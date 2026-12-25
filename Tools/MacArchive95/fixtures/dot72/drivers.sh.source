@@ -1,0 +1,10 @@
+set -eu
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
+opts=(-c Release --configfile "$PWD/NuGet.Config" --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false -p:NuGetAudit=false)
+dotnet build audit/Audit.csproj "${opts[@]}" >audit.log
+for v in A B;do
+ for n in Steady Life59 Cross71;do
+ dotnet build "$v/Tools/WinInt59/$n/$n.csproj" "${opts[@]}" --artifacts-path "$PWD/Build/$v" "-p:CustomAfterMicrosoftCommonTargets=$PWD/Inputs.targets" "-p:EvidenceRoot=$PWD/Inputs/$v" > "$v$n.log" || { tail -8 "$v$n.log";exit 1; }
+ for mod in A14 A24;do cmp Build/$v/bin/{BenchmarkRunner,$n}/release/WorldSpatial.$mod.dll;done
+ done
+done

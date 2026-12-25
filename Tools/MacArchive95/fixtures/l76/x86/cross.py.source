@@ -1,0 +1,11 @@
+from local import *
+ab=[rows('cross'+n)for n in names]
+for n,r in zip(names,ab):
+ assert len(r)==15 and all((x['round'],x['hz'],x['batches'],x['changes'])==(i,10**9,3,266)for i,x in enumerate(r))
+ print(n,'all/steady',*[stats([x['total']/1e6 for x in r[i:]])for i in (0,3)],'mean alloc',st.mean(x['alloc']for x in r))
+for i,j in [(0,15),(0,3),(3,15)]:
+ print('range',i,j-1)
+ for field in ['total','tick','alloc','pause100ns','g0','g1','g2']:
+  scale={'total':1e6,'tick':1e6,'pause100ns':1e4}.get(field,1)
+  a,b=[stats([x[field]/scale for k in arm for x in ab[k][i:j]])for arm in [[0,3],[1,2]]]
+  print(field,a,b,[round((v/u-1)*100,3)if u else '-' for u,v in zip(a,b)],round(b[0]-a[0],3))

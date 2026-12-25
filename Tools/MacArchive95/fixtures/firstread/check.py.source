@@ -1,0 +1,21 @@
+from pathlib import Path
+import json,statistics as st
+def rows(k):
+ d=next((Path('raw')/k).iterdir())
+ assert json.loads((d/'session.json').read_text())['status']=='CompletedLocal'
+ x=[json.loads(l) for p in sorted(d.glob('round-*/trace.jsonl')) for l in p.read_text().splitlines()]
+ return x
+def biz(r):return [{k:v for k,v in x.items() if k not in ('durationTicks','allocatedBytes')} for x in r]
+for k in ['firstReadA','splitW','firstReadN']:assert biz(rows(k))==biz(rows('1A')),k
+for code,order in [('d','ANNA'),('s','NAAN')]:
+ r=[rows(f'L63{code}{i}{v}')for i,v in enumerate(order,1)]
+ assert all(biz(x)==biz(r[0])for x in r)
+ if code=='d':assert biz(r[0])==biz(rows('1A'))
+ def mean(g):
+  t=sorted(x['durationTicks']/1e6 for x in g)
+  return st.mean(t),t[int(.95*len(t)-1e-9)],max(t),st.mean(x['allocatedBytes'] for x in g)
+ for key in ['Normal','Due','Peak',160,180,200,'First','Command']:
+  z=[[x for x in y if x['segment']==key or x['tick']==key]for y in r]
+  if not z[0]:continue
+  a,b=[mean([x for i,g in enumerate(z) if order[i]==c for x in g])for c in 'AN']
+  print(code,key,len(z[0])*2,*(f'{x:.4f}/{y:.4f} ({100*(y/x-1):+.2f}%)'for x,y in zip(a,b)),order,*(f'{mean(g)[0]:.3f}/{mean(g)[2]:.3f}'for g in z))

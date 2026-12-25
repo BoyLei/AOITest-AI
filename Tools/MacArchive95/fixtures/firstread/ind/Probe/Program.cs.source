@@ -1,0 +1,54 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.MovementInput;
+using System.Reflection;
+int checks=0;
+void Need(bool ok,string why){checks++;if(!ok)throw new Exception(why);}
+var owner=new WorldSession(631,7);
+var m=new MovementInputStore(owner);
+var meth=typeof(MovementInputStore).GetMethod("TryReadDuePose",BindingFlags.Instance|BindingFlags.NonPublic);
+Need((meth!=null)==(args[0]=="N"),"bound");
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,2,3),0,0);
+var h=m.Create(7,new Position(-4,0,4),box);
+MotionPlan Plan(long rev)=>new MotionPlan(new Position(.25,0,0),200,rev,MotionTrust.GuaranteedLinear);
+void Read(string label,EntityHandle handle,long rev,bool exists,bool matches){
+ bool found=m.TryGetLatest(handle,out var state);
+ bool hit=found&&state.HasMotionPlan&&state.MotionPlan.Revision==rev;
+ Need(found==exists&&hit==matches,"oracle "+label);
+ var pose=hit?new RealPose(handle,state.Position,state.Orientation,state.PoseVersion,state.ShapeVersion):default;
+ var shape=hit?state.Shape:default;
+ if(meth!=null){
+  object[] call={handle,rev,true,new RealPose(h,new Position(99,1,3),Rotation.Identity,1,1),box};
+  bool got=(bool)meth.Invoke(m,call);
+  Need(got==found&&(bool)call[2]==hit&&(RealPose)call[3]==pose&&(ShapeConfig)call[4]==shape,"narrow "+label);
+ }
+ bool pub=m.TryGetPublished(handle,out var committed);
+ Console.WriteLine(JsonSerializer.Serialize(new{label,handle,rev,found,hit,pose,shape,pub,committed}));
+}
+void Q(WriteStatus status)=>Need(status==WriteStatus.Queued,"accepted");
+Read("absent-plan",h,0,true,false);
+Q(m.SetMotion(h,Plan(7)));Read("new",h,7,true,true);m.Commit();
+Read("wrong-revision",h,8,true,false);
+Read("generation",h with{Generation=h.Generation+1},7,false,false);
+Read("world",new EntityHandle(new WorldSession(632,7),h.Slot,h.Generation),7,false,false);
+Read("session",new EntityHandle(new WorldSession(631,8),h.Slot,h.Generation),7,false,false);
+Read("missing",new EntityHandle(owner,42,1),7,false,false);
+Read("default",default,0,false,false);
+Q(m.SetPosition(h,new Position(9,2,7)));Q(m.SetOrientation(h,new Rotation(0,1,0,0)));
+Q(m.SetShape(h,box with{Size=new Position(4,5,6)}));Q(m.SetMotion(h,Plan(1L<<35)));
+Read("latest",h,1L<<35,true,true);Read("oldrev",h,7,true,false);
+Q(m.InvalidateMotion(h));Read("invalidated",h,0,true,false);
+m.AbortPending();Read("abort",h,7,true,true);
+Q(m.Remove(h));Read("deleted",h,7,false,false);
+var next=m.Create(7,new Position(4,1,4),box);Need(next.Slot==h.Slot&&next.Generation>h.Generation,"reuse");
+Q(m.SetMotion(next,Plan(8)));m.Commit();Read("old",h,7,false,false);Read("replacement",next,8,true,true);
+Console.WriteLine("PASS");

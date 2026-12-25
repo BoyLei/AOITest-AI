@@ -1,0 +1,8 @@
+from pathlib import Path
+p=Path("D/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs")
+s=p.read_bytes()
+k=b'    private SafetySampleResult ApplyOrdinarySampleCore('
+assert s.count(k)==1
+p.write_bytes(s.replace(k,'''    // 将大值采样的栈帧留在采样函数内，避免宿主连同冷分支临时值一起初始化。
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+'''.replace('\n','\r\n').encode()+k))

@@ -1,0 +1,23 @@
+from pathlib import Path
+import subprocess
+g='Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/'
+items=[]
+for v,rev in zip('AB',['db79860a59436a0f67420314d4fca4fd4f68f0ed','64c5150fe85039887a8d7590727497e0ebfb9faf']):
+ def read(f):return subprocess.check_output(['git','-C','../../AOITest-MacREV42/B','show',rev+':'+g+f+'.cs']).decode().replace('\r','')
+ s=read('PublicFacadeBatch');s=s[:s.index('\n}',s.index('internal sealed class PublicBatchOperation'))+2]
+ t=read('PublicAoiWorld');a=t.index('    private void QueueMotionOperation');q=t[a:t.index('\n    }',a)+6]
+ items.append('#if '+v+'\n'+s.replace('namespace WorldSpatial.V1.Integration.Deadline;', 'namespace MotionReplica;')+'\n#endif\n')
+ Path(v+'.inc').write_text(q.replace('private void','private static void'))
+Path('Definitions.cs').write_text(''.join(items))
+s=Path('original.txt').read_text().replace('WorldSpatial.V1.Integration.Deadline','MotionReplica')
+s=s[:s.index('#if A\n[UnsafeAccessor')]+'''static readonly Type T=typeof(PublicAoiWorld);
+static readonly List<PublicBatchSlot> pending=new();
+static readonly List<Entry> motionOperations=new();
+#define_unused
+#if A
+const int MaxCachedMotionOperations=4096;
+static int usedMotionOperations;
+'''.replace('#define_unused','')+Path('A.inc').read_text()+'\n#else\n'+Path('B.inc').read_text()+'\n#endif\n'+s[s.index('static EntityHandle[]'):]
+s=s[:s.index(' T.GetField')]+s[s.index(' int n=int.Parse'):]
+s=s.replace('Used(w)=0','usedMotionOperations=0').replace('p.Count','pending.Count').replace('p.Capacity','pending.Capacity').replace('p.Clear','pending.Clear').replace('p[i]','pending[i]').replace('m[slot','motionOperations[slot').replace('m.Clear','motionOperations.Clear').replace('m.Capacity','motionOperations.Capacity').replace('m.Count','motionOperations.Count').replace('add(ids','QueueMotionOperation(ids')
+Path('Program.cs').write_text(s)

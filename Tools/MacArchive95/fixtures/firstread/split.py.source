@@ -1,0 +1,29 @@
+from pathlib import Path
+from shutil import copytree
+copytree("A/Experiments/AOI","W/Experiments/AOI")
+d=Path('W/Experiments/AOI/WorldSpatialV1')
+p=d/'MovementInput/MovementInputStore.cs'
+s=p.read_text().replace('private readonly EntityHandleStore handles;', '''public static long[] Stats = new long[7];
+        public bool First(EntityHandle handle, out EntitySnapshot state)
+        {
+            long a=System.Diagnostics.Stopwatch.GetTimestamp();
+            ref EntitySnapshot v=ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
+            bool ok=!Unsafe.IsNullRef(ref v);
+            long b=System.Diagnostics.Stopwatch.GetTimestamp();
+            state=ok ? v : default;
+            long c=System.Diagnostics.Stopwatch.GetTimestamp();
+            long e=System.Diagnostics.Stopwatch.GetTimestamp();
+            Stats[0]++; Stats[1]+=b-a; Stats[2]+=c-b; Stats[3]+=e-c;
+            return ok;
+        }
+        private readonly EntityHandleStore handles;''')
+p.write_text(s)
+p=d/'Integration/PublicFacade/PublicFacadeBatch.cs'
+s=p.read_text().replace('movement.TryGetLatest(due.Entity','movement.First(due.Entity')
+p.write_text(s)
+p=d/'Benchmarks/Cloud/BenchmarkWorldRunner.cs'
+s=p.read_text().replace('long start = Stopwatch.GetTimestamp();','''var stats0=WorldSpatial.V1.MovementInput.MovementInputStore.Stats;
+                    Array.Clear(stats0);
+                    long start = Stopwatch.GetTimestamp();''').replace('sample.DurationTicks = durationTicks;', '''Console.Error.WriteLine($"Width,{plan.Tick},{string.Join(",",stats0)}");
+                    sample.DurationTicks = durationTicks;''')
+p.write_text(s)

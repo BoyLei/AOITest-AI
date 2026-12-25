@@ -1,0 +1,29 @@
+import csv, json, statistics as st,sys
+from pathlib import Path
+names='pub nPub latest nLatest admission fields nAdmission stagedLookup validateWith stageStore publishStore clock nWrite input tickMs query'.split()
+ref={}
+for run in ['baseA']+sys.argv[1:]:
+ root=next((Path('raw')/run).iterdir())
+ ses=json.loads((root/'session.json').read_text())
+ assert ses['status']=='CompletedLocal'
+ probes=[x.strip().split(',')[1:] for x in Path('logs/'+run+'.stderr').read_text().splitlines() if x.startswith('L61,')]
+ if probes:assert len(probes)==88,len(probes)
+ rows=[]
+ for i,p in enumerate(sorted(root.glob('round-*/trace.jsonl'))):
+  for line in p.read_text().splitlines():
+   d=json.loads(line)
+   j=d['frameIndex']
+   k=(i,j)
+   z={a:b for a,b in d.items() if a not in ('durationTicks','allocatedBytes')}
+   assert ref.setdefault(k,z)==z,(run,k,[(a,b) for a,b in z.items() if b!=ref[k][a]])
+   r=dict(round=i,frame=j,time=d['tick'],segment=d['segment'],ms=d['durationTicks']/1e6,alloc=d['allocatedBytes'])
+   if probes:
+    v=probes[(i+4)*11+j];assert int(v[1])==d['tick']
+    r.update({a:int(b)/(1 if a.startswith('n') else 1e6) for a,b in zip(names,v[3:])})
+   rows.append(r)
+ assert len(rows)==44
+ with open(run+'.csv','w') as f:
+  w=csv.DictWriter(f,rows[0]);w.writeheader();w.writerows(rows)
+ for kind,ticks in [('safe',[40,120]),('heavy',[200]),('normal',[40,120,200])]:
+  rs=[r for r in rows if r['time'] in ticks]
+  print(run,kind,len(rs),'max',max(r['ms'] for r in rs),*[a+'='+str(round(st.mean(r[a] for r in rs),5)) for a in list(rs[0])[4:]])

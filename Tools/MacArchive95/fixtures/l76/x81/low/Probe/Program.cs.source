@@ -1,0 +1,102 @@
+using System;
+using System.Reflection;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+int checks=0,cases=0;
+void Need(bool b,string why){checks++;if(!b)throw new Exception(why);}
+var owner=new WorldSession(8101,7);
+var h=new EntityHandle(owner,2,3);
+const long start=(long)uint.MaxValue-10, end=start+40;
+var type=typeof(EntityDueBook);
+var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+var turn=type.GetMethod("TryGetTurnTicket",flags);
+Need((turn!=null)==(args[0]=="X"),"binding");
+foreach(bool direct in new[]{false,true}){
+ EntityDueBook Make()=>direct?(EntityDueBook)Activator.CreateInstance(type,flags,null,new object[]{owner,DeadlineProviderKind.FishMMO,16,start,256,true},null):new EntityDueBook(owner,DeadlineProviderKind.FishMMO,16,start,256);
+ foreach(string scenario in new[]{"normal","zero","immediate","physical","late","pending","overdue","invalidated","respawn","forged","no-ticket","disposed"}){
+  using var b=Make();
+  object F(string field)=>type.GetField(field,flags).GetValue(b);
+  var has=type.GetMethod("HasCurrentProviderTicket",flags).CreateDelegate<Func<EntityAppointment,bool>>(b);
+  var retag=type.GetMethod("TryRetagFuture",flags).CreateDelegate<Func<EntityAppointment,long,bool>>(b);
+  var candidate=turn?.CreateDelegate<GetTurn>(b);
+  void Verify(string label,EntityHandle entity,long rev,long due,bool expected){
+   bool found=b.TryGetAppointment(entity,out var old);
+   bool orig=found&&old.MotionRevision==rev&&old.DueTick==due&&old.HasProviderTicket&&has(old);
+   EntityAppointment actual=old;
+   bool ok=candidate==null?orig:candidate(entity,rev,due,out actual);
+   Console.WriteLine(JsonSerializer.Serialize(new{direct,scenario,label,found,orig,ok,actual.Entity,actual.MotionRevision,actual.AppointmentRevision,actual.DueTick,actual.HasProviderTicket,b.NowTick,b.AppointmentCount,b.RejectedDue}));
+   Need(orig==expected&&ok==orig&&actual==old,label);
+   Need(b.TryGetAppointment(entity,out var after)==found&&after==old,"side effect");cases++;
+  }
+  long deadline=scenario=="immediate"?start:end;
+  var a=b.Arm(h,7,deadline).Appointment;
+  Need(a.Entity==h&&a.MotionRevision==7&&a.DueTick==deadline,"arm");
+  if(scenario=="immediate"){
+   Verify("immediate",h,7,start,false);Need(!has(a)&&!retag(a,8),"no physical");continue;
+  }
+  Verify("valid",h,7,end,true);
+  if(scenario=="normal"){
+   foreach(var wrong in new[]{default,h with{Slot=-1},h with{Slot=3},h with{Generation=2},h with{Generation=0},h with{Generation=4},new EntityHandle(new WorldSession(8102,7),2,3),new EntityHandle(new WorldSession(8101,8),2,3)}){
+    Verify("identity",wrong,7,end,false);Need(!has(a with{Entity=wrong}),"has wrong");
+   }
+   Verify("revision",h,6,end,false);Verify("due",h,7,end+1,false);Verify("high due",h,7,end+(1L<<32),false);
+   Need(!has(a with{Ticket=default})&&!has(a with{AppointmentRevision=0})&&!has(a with{DueTick=end+1})&&!has(a with{MotionRevision=8}),"old API");
+   Need(!retag(a,6)&&retag(a,7)&&retag(a,8)&&!retag(a,9)&&!has(a),"retag stale snapshot");
+   Verify("retag",h,8,end,true);Need(b.TryGetAppointment(h,out var n)&&n.Ticket==a.Ticket&&n.AppointmentRevision==a.AppointmentRevision,"same receipt");continue;
+  }
+  if(scenario=="zero"||scenario=="no-ticket"){
+   var dict=(IDictionary)F("appointments");var ty=dict[h.Slot].GetType();
+   dict[h.Slot]=Activator.CreateInstance(ty,new object[]{h,7L,scenario=="zero"?0L:a.AppointmentRevision,end,scenario=="zero"?a.Ticket:default});
+   Verify("injected",h,7,end,false);Need(b.TryGetAppointment(h,out var bad)&&!has(bad)&&!retag(bad,8),"zero or empty");continue;
+  }
+  if(scenario=="physical"){
+   if(direct){
+    var wheel=F("wheel");Need((bool)wheel.GetType().GetMethod("Schedule").Invoke(wheel,new object[]{h.Slot,unchecked((uint)(end+1))}),"physical reschedule");
+   }else{
+    var sch=F("scheduler");Need((bool)sch.GetType().GetMethod("TryCancel",new[]{a.Ticket.GetType()}).Invoke(sch,new object[]{a.Ticket}),"cancel scheduler");
+   }
+   Verify("wrong physical",h,7,end,false);Need(!has(a)&&!retag(a,8),"physical retry");continue;
+  }
+  if(scenario=="forged"){
+   var other=b.Arm(h with{Slot=4},7,end).Appointment;
+   Need(!has(a with{Ticket=other.Ticket})&&!retag(a with{Ticket=other.Ticket},9),"foreign receipt");continue;
+  }
+  if(scenario=="invalidated"){
+   b.Arm(h,8,end+10);Need(!retag(a,9)&&!has(a),"intervening write");Verify("stale",h,7,end,false);Verify("new",h,8,end+10,true);
+   b.Cancel(h);Verify("cancel",h,8,end+10,false);continue;
+  }
+  if(scenario=="respawn"){
+   var next=h with{Generation=4};b.Arm(next,1,end);
+   Verify("old",h,7,end,false);Verify("new",next,1,end,true);Need(!has(a)&&!retag(a,8),"old generation");
+   b.Arm(h,9,end+10);Verify("still new",next,1,end,true);continue;
+  }
+  if(scenario=="disposed"){
+   b.Dispose();bool Throws(Action f){try{f();return false;}catch(ObjectDisposedException){return true;}}
+   Need(Throws(()=>has(a))&&Throws(()=>b.TryGetAppointment(h,out _))&&(candidate==null||Throws(()=>candidate(h,7,end,out _))),"disposed");continue;
+  }
+  b.AdvanceTo(start+12);Verify("wrapped",h,7,end,true);
+  b.AdvanceTo(scenario=="overdue"?end+1:end);
+  Verify("before drain",h,7,end,true);
+  Need(!retag(a,8),"not future");
+  if(scenario=="late"){
+   var buf=new EntityDue[2];Need(b.DrainDue(buf).Written==1&&buf[0].Entity==h,"public drain");
+  }else{
+   var list=new List<EntityDue>();
+   if(!type.GetMethod("TryCollectPublicBatch",flags).CreateDelegate<Func<List<EntityDue>,bool>>(b)(list)){
+    var buf=new EntityDue[2];Need(type.GetMethod("DrainDueForDecision",flags).CreateDelegate<Drain>(b)(buf).Written==1,"retained");list.Add(buf[0]);
+   }
+   Need(list.Count==1&&list[0].Entity==h&&((IDictionary)F("pendingDue")).Count==1,"pending");
+   Verify("pending",h,7,end,false);Need(!retag(a,8),"pending retag");
+   var consume=type.GetMethod("TryConsumePendingDue",flags).CreateDelegate<Func<EntityDue,bool>>(b);
+   Need(consume(list[0])&&!consume(list[0]),"single use");
+  }
+  Verify("drained",h,7,end,false);
+ }
+}
+Console.WriteLine(JsonSerializer.Serialize(new{checks,cases,pass=true}));
+delegate bool GetTurn(EntityHandle entity,long revision,long due,out EntityAppointment ap);
+delegate DueCollectResult Drain(Span<EntityDue> buf);

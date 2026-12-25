@@ -1,0 +1,20 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs
+index a3940ef37d770064c8d21d532b821653a88cf3db..0735103a93557ad04dd8084a9bf8c9505686b085 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs
+@@ -922,6 +922,15 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
+     private int QueuePositionOperation(EntityHandle handle, Position position)
+     {
+         int index = positionOperations.Count;
++        // 仅缓冲已满且活体数略超常规翻倍容量时，合并接下来的两次增长。混批仍可继续追加。
++        if (index == positionOperations.Capacity && index > 0)
++        {
++            int rows = host.DenseRowCount;
++            if (rows > 2L * index && rows <= 3L * index)
++            {
++                positionOperations.Capacity = rows;
++            }
++        }
+         positionOperations.Add(new PublicPositionWrite(handle, position, 1));
+         try
+         {

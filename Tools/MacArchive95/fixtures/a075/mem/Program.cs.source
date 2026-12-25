@@ -1,0 +1,36 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+var owner=new WorldSession(75,1);
+var store=new MovementInputStore(owner);
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+var fs=typeof(MovementInputStore).GetFields(BindingFlags.NonPublic|BindingFlags.Instance)
+    .Where(f=>new[]{"states","stagedStates","publishedStates"}.Contains(f.Name)).ToArray();
+var fields=fs.Select(f=>f.GetValue(store)!).ToArray();
+var slots=fields.Select(x=>x.GetType().GetField("_entries",BindingFlags.NonPublic|BindingFlags.Instance)!).ToArray();
+int Size(Type t)=>(int)typeof(Unsafe).GetMethod("SizeOf")!.MakeGenericMethod(t).Invoke(null,null)!;
+int[] strides=slots.Select(s=>Size(s.FieldType.GetElementType()!)).ToArray();
+int[] sizes=fields.Select(s=>Size(s.GetType().GenericTypeArguments[1])).ToArray();
+Console.WriteLine($"value={string.Join(',',sizes)} entry={string.Join(',',strides)}");
+bool sparse=args[0]=="sparse";
+int n=sparse?553:17689;
+var keys=Enumerable.Range(0,n).Select(i=>new EntityHandle(owner,sparse?(i==552?int.MaxValue:i*32):i,1)).ToArray();
+store.BeginTransaction();
+long start=GC.GetTotalMemory(true),sample=start,bytes=GC.GetAllocatedBytesForCurrentThread();
+long grow=0,first=0,max=0;int high=0,prior=0;
+for(int i=0;i<n;i++){
+ long now=Stopwatch.GetTimestamp();
+ if(store.CreateReserved(keys[i],new Position(i,1,1),shape)!=WriteStatus.Queued)throw new Exception();
+ long dt=Stopwatch.GetTimestamp()-now;
+ sample=Math.Max(sample,GC.GetTotalMemory(false));
+ if(i==0)first=dt;
+ int cap=((Array)slots[0].GetValue(fields[0])!).Length;
+ if(cap!=high){prior=high;high=cap;if(i>0)grow=Math.Max(grow,dt);if(i==3)max=dt;}
+}
+bytes=GC.GetAllocatedBytesForCurrentThread()-bytes;
+store.Commit();long kept=GC.GetTotalMemory(true)-start;
+Console.WriteLine($"scenario={args[0]} count={n} cap={high} prior={prior} retained={kept} sampled={sample-start} allocated={bytes} first={first} grow4={max} slowestGrowth={grow} frequency={Stopwatch.Frequency} rssPeak={Process.GetCurrentProcess().PeakWorkingSet64}");
+foreach(var h in keys)if(!store.TryGetPublished(h,out var s)||!store.TryGetLatest(h,out var z)||s!=z)throw new Exception();
+GC.KeepAlive(store);GC.KeepAlive(keys);GC.KeepAlive(fields);

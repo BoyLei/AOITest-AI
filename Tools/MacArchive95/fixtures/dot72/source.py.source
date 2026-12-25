@@ -1,0 +1,22 @@
+from pathlib import Path
+import hashlib,re,subprocess
+def git(*args):return subprocess.check_output(['git','-C','../A',*args]).decode().strip()
+print(git('log','-1','--format=%H %T'),git('rev-parse','9ee4b4f6'))
+for base,ref in [('Experiments/AOI','4c443b67'),('Tools/WinInt59','9ee4b4f6')]:
+ changed=[]
+ for line in git('ls-tree','-r',ref,base).splitlines():
+  blob,path=line.split('\t')
+  def check(arm):
+   b=Path(arm,path).read_bytes();return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+  a=check('A');b=check('B')
+  assert blob.endswith(a),path
+  if a!=b:changed.append(path); print(path,a,b)
+ assert len(changed)==(2 if base.startswith('Experiments') else 0)
+for name in ['ApplyVersionCore','PlanDelta','TryNormalizeDeltas','SyncBatchObservers']:
+ def body(v):
+  file='PublicFacadeBatch.cs' if name.startswith('Sync') else 'ObserverChangeDispatcher.cs'
+  b=next(Path(v,'Experiments/AOI/WorldSpatialV1').rglob(file)).read_bytes()
+  i=re.search(rb'    (?:private|internal) [^\r\n]* '+name.encode()+rb'\(',b).start()
+  return b[i+4:b.index(b'\n    }',i)+6]
+ s=body('A');assert s==body('B')
+ print(name,len(s),hashlib.sha256(s).hexdigest())

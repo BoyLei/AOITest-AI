@@ -1,0 +1,24 @@
+from pathlib import Path
+import statistics as st,json
+def read(r):
+ return [json.loads(l) for p in sorted(Path('raw',r).glob('*/round-*/trace.jsonl')) for l in p.read_text().splitlines()]
+def logs(r):
+ return [list(map(int,l.split(',')[1:])) for l in Path('logs/'+r+'.stderr').read_text().splitlines() if l.startswith('L69,')]
+a,b=read('L64d1A'),read('L69Q')
+lines=logs('L69Q')[44:]
+assert len(lines)==len(a)==len(b)==44
+for x,y,l in zip(a,b,lines):
+ assert x['tick']==l[0] and all(x[k]==y[k] for k in x if k not in ('durationTicks','allocatedBytes'))
+c=read('L69auditQ')
+assert len(c)==11 and all(all(x[k]==y[k] for k in x if k not in ('durationTicks','allocatedBytes')) for x,y in zip(a,c))
+for t in (40,120,200):
+ r=[l[2:] for l in lines if l[0]==t]
+ print(t,'calls',r[0][:18:3])
+ assert all(v[:18:3]==[17625]*6 for v in r)
+ for i in range(6):
+  v=[(l[3*i+2]-l[3*i+1])/1e6 for l in r]
+  print(i+1,round(st.mean(v),5),round(max(v),5),v)
+ for l in logs('L69auditQ'):
+  if l[0]!=t:continue
+  z=l[20:40]
+  print('equal H',len(set(z[::4]))==1,'same states1-4',len(set(z[1:16:4]))==1,'pose',z[2::4],'shape',z[3::4])

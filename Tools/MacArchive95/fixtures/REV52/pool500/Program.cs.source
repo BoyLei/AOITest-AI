@@ -1,0 +1,123 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Reflection;
+using System.Text.Json;
+using System.Security.Cryptography;
+using WorldSpatial.V1.Contracts;
+using MotionReplica;
+using WorldSpatial.V1.Integration.PublicFacade;
+#if A
+using Entry=MotionReplica.PublicBatchOperation;
+#else
+using Entry=MotionReplica.PublicMotionWrite;
+#endif
+class Run {
+static readonly Type T=typeof(PublicAoiWorld);
+static readonly List<PublicBatchSlot> pending=new();
+static readonly List<Entry> motionOperations=new();
+
+#if A
+const int MaxCachedMotionOperations=500;
+static int usedMotionOperations;
+    private static void QueueMotionOperation(EntityHandle handle, MotionPlan plan)
+    {
+        PublicBatchOperation operation;
+        if (usedMotionOperations < motionOperations.Count)
+        {
+            operation = motionOperations[usedMotionOperations];
+        }
+        else
+        {
+            operation = new PublicBatchOperation
+            {
+                Kind = PublicBatchKind.SetMotion
+            };
+            if (motionOperations.Count < MaxCachedMotionOperations)
+            {
+                motionOperations.Add(operation);
+            }
+        }
+
+        operation.ResetMotion(handle, plan);
+        pending.Add(operation);
+        if (usedMotionOperations < motionOperations.Count)
+        {
+            usedMotionOperations++;
+        }
+    }
+#else
+    private static void QueueMotionOperation(EntityHandle handle, MotionPlan plan)
+    {
+        int index = motionOperations.Count;
+        motionOperations.Add(new PublicMotionWrite(handle, plan));
+        try
+        {
+            pending.Add(PublicBatchSlot.ForMotion(index));
+        }
+        catch
+        {
+            motionOperations.RemoveAt(index);
+            throw;
+        }
+    }
+#endif
+static EntityHandle[] ids;static MotionPlan[] plans;
+static ulong Mix(ulong s,EntityHandle h, MotionPlan a){
+ var v=a.VelocityPerSecond;
+ return unchecked(s*1099511628211UL+(ulong)(h.Owner.WorldId+h.Owner.SessionId+h.Slot+h.Generation+a.ValidUntilTick+a.Revision+(int)a.Trust+BitConverter.DoubleToInt64Bits(v.X)+BitConverter.DoubleToInt64Bits(v.Y)+BitConverter.DoubleToInt64Bits(v.Z)));}
+[MethodImpl(MethodImplOptions.NoInlining)]
+static ulong Consume(){
+#if REFREAD
+ var span=System.Runtime.InteropServices.CollectionsMarshal.AsSpan(motionOperations);
+#endif
+ ulong s=1;
+ for(int i=0;i<pending.Count;i++){
+ var slot=pending[i];if(slot.Kind!=PublicBatchKind.SetMotion)throw new Exception();
+#if A
+ var x=slot.Command;
+#else
+ #if REFREAD
+ ref readonly var x=ref span[slot.MotionIndex];
+ #else
+ var x=motionOperations[slot.MotionIndex];
+ #endif
+#endif
+ s=Mix(s,x.Entity,x.Plan);}
+ return s;}
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void Clear(){pending.Clear();
+#if A
+ usedMotionOperations=0;
+#else
+ motionOperations.Clear();
+#endif
+}
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void Write(){for(int i=0;i<ids.Length;i++)QueueMotionOperation(ids[i],plans[i]);}
+record struct Result(int round,long write,long consume,long clear,ulong digest,long alloc,int g0,int g1,int g2);
+static Result Test(int r,ulong expected){
+ int x=GC.CollectionCount(0),y=GC.CollectionCount(1),z=GC.CollectionCount(2);long b=GC.GetAllocatedBytesForCurrentThread();
+ long t=Stopwatch.GetTimestamp();Write();long u=Stopwatch.GetTimestamp();var s=Consume();long v=Stopwatch.GetTimestamp();Clear();long e=Stopwatch.GetTimestamp();
+ if(s!=expected||pending.Count!=0)throw new Exception();
+ return new(r,u-t,v-u,e-v,s,GC.GetAllocatedBytesForCurrentThread()-b,GC.CollectionCount(0)-x,GC.CollectionCount(1)-y,GC.CollectionCount(2)-z);
+}
+[System.Runtime.InteropServices.DllImport("libSystem.B.dylib")] static extern int getrusage(int who,IntPtr r);
+static IntPtr buf=System.Runtime.InteropServices.Marshal.AllocHGlobal(1024);
+static long Peak(){if(getrusage(0,buf)!=0)throw new Exception();return System.Runtime.InteropServices.Marshal.ReadInt64(buf,32);}
+static long Live(){GC.Collect(2,GCCollectionMode.Forced,true,true);var a=GC.GetGCMemoryInfo();return a.HeapSizeBytes-a.FragmentedBytes;}
+static void Main(string[] args){
+ const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ var file=T.Assembly.Location;string hash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));if(hash!=args[1])throw new Exception("hash");
+ int n=int.Parse(args[0]);ids=new EntityHandle[n];plans=new MotionPlan[n];ulong expected=1;
+ for(int i=0;i<n;i++){
+ ids[i]=new EntityHandle(new WorldSession(33,1),i,1);
+ plans[i]=new MotionPlan(new Position(i%2==0?1:-1,0,0),200,i+1,MotionTrust.GuaranteedLinear);
+ expected=Mix(expected,ids[i],plans[i]);}
+ var rows=new Result[41];_=Peak();_=Live();_=Stopwatch.GetTimestamp();
+ long l0=Live(),b0=GC.GetTotalMemory(false),pk0=Peak();
+ rows[0]=Test(-1,expected);
+ long sample=GC.GetTotalMemory(false),l1=Live();
+ for(int i=0;i<40;i++){rows[i+1]=Test(i,expected);sample=Math.Max(sample,GC.GetTotalMemory(false));}
+ long l2=Live(),pk=Peak();
+ Console.WriteLine(JsonSerializer.Serialize(new{n,pid=Environment.ProcessId,file,hash,expected,hz=Stopwatch.Frequency,rows,pc=pending.Capacity,mc=motionOperations.Capacity,retained=motionOperations.Count,l0,l1,l2,sample,b0,pk0,pk}));
+}}

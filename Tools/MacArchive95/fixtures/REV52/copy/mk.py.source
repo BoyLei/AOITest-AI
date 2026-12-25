@@ -1,0 +1,25 @@
+from pathlib import Path
+s=Path('../timing/Program.cs').read_text()
+s=s[:s.index('[MethodImpl(MethodImplOptions.NoInlining)]\nstatic void Clear')]
+s=s.replace('static ulong Mix(ulong s,EntityHandle h, MotionPlan a)','static ulong Mix(ulong s,in EntityHandle h,in MotionPlan a)')
+s=s[:s.index('[MethodImpl(MethodImplOptions.NoInlining)]\nstatic ulong Consume')]
+for i,(start,body) in enumerate([('','var x=motionOperations[pending[i].MotionIndex];'),('var span=System.Runtime.InteropServices.CollectionsMarshal.AsSpan(motionOperations);','ref readonly var x=ref span[pending[i].MotionIndex];'),('','var x=motionOperations[i];'),('var span=System.Runtime.InteropServices.CollectionsMarshal.AsSpan(motionOperations);','var x=span[i];'),('var span=System.Runtime.InteropServices.CollectionsMarshal.AsSpan(motionOperations);','ref readonly var x=ref span[i];')]):
+ s+='[MethodImpl(MethodImplOptions.NoInlining)] static ulong Read'+str(i)+'(){ulong s=1;'+start+'for(int i=0;i<motionOperations.Count;i++){'+body+'s=Mix(s,x.Entity,x.Plan);}return s;}\n'
+s+='''
+static void Main(string[] args){
+ int n=int.Parse(args[0]);ulong expected=1;
+ for(int i=0;i<n;i++){
+ var h=new EntityHandle(new WorldSession(33,1),i,1);var a=new MotionPlan(new Position(i%2==0?1:-1,0,0),200,i+1,MotionTrust.GuaranteedLinear);
+ QueueMotionOperation(h,a);expected=Mix(expected,h,a);}
+ Func<ulong>[] read={Read0,Read1,Read2,Read3,Read4};
+ for(int j=0;j<60;j++)foreach(var f in read)if(f()!=expected)throw new Exception();
+ var data=new long[150];var alloc=new long[150];
+ for(int j=0;j<30;j++)for(int k=0;k<5;k++){
+ int mode=(j+k)%5;int pos=j*5+mode;
+ long before=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ var h=read[mode]();long end=Stopwatch.GetTimestamp();alloc[pos]=GC.GetAllocatedBytesForCurrentThread()-before;
+ if(h!=expected)throw new Exception();data[pos]=end-t;}
+ Console.WriteLine(JsonSerializer.Serialize(new{n,expected,pid=Environment.ProcessId,data,alloc,hz=Stopwatch.Frequency,entry=Unsafe.SizeOf<Entry>(),handle=Unsafe.SizeOf<EntityHandle>(),plan=Unsafe.SizeOf<MotionPlan>(),slot=Unsafe.SizeOf<PublicBatchSlot>(),reference=Unsafe.SizeOf<PublicBatchOperation>(),containsRefs=RuntimeHelpers.IsReferenceOrContainsReferences<Entry>()}));
+}}
+'''
+Path('Program.cs').write_text(s)

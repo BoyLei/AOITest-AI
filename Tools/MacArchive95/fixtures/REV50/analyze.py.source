@@ -1,0 +1,17 @@
+import json,statistics as st,csv
+from pathlib import Path
+q=[json.loads(l)for l in open('probe.jsonl')][1::2]
+def biz(r):return {k:v for k,v in r.items() if not k.endswith(('Ms','Bytes')) and k!='diagnostic'}
+d={}
+for f in sorted(Path('runs').glob('*.jsonl')):
+ rows=list(map(json.loads,f.open()))
+ assert len(rows)==len(q)==20 and list(map(biz,rows))==list(map(biz,q))
+ for r in rows:
+  if r['round']>=0:d.setdefault((r['mode'],f.stem[-1]),[]).append(r)
+assert len(d)==4
+w=csv.writer(open('results.csv','w'));w.writerow('mode arm mean median P95 max under5 pos motion tick alloc first second wins'.split())
+for (m,v),rows in d.items():
+ t=[x['totalMs'] for x in rows];assert len(t)==12
+ base=d[m,'A']
+ row=[m,v]+[round(y,4) for y in [st.mean(t),st.median(t),max(t),max(t),sum(x<5 for x in t),*[st.mean(x[k] for x in rows) for k in ('posMs','motionMs','tickMs','totalBytes')],st.mean(t[:6]),st.mean(t[6:]),sum(x<y['totalMs'] for x,y in zip(t,base))]]
+ print(*row);w.writerow(row)

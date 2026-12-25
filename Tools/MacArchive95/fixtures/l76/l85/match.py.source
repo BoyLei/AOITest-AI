@@ -1,0 +1,37 @@
+import bisect,re,sys
+from pathlib import Path
+from collections import Counter
+for k in sys.argv[1:]:
+ d=Path(k)
+ lines=Path(k+'.jit').read_text().split('; Assembly listing for method ')
+ core=[x for x in lines if x and 'SetPositionCore(' in x.splitlines()[0] and '(Tier1)' in x.splitlines()[0]][-1]
+ size=int(re.search('Total bytes of code (\\d+)',core)[1])
+ calls={}
+ for i,l in enumerate(core.splitlines()):
+  if ';; offset=' in l:pc=int(l.split('offset=')[1],16)
+  if l.startswith('            ') and l.strip() and not l.strip().startswith(';'):
+   pc+=4
+   if 'HELP_MEMCPY' in l:calls[pc]=core.splitlines()[i-1].split('#')[-1]
+ methods={}
+ for l in (d/'jit.csv').read_text().splitlines():
+  v=l.split('|')
+  if 'MethodLoadVerbose' in v[2]:methods[int(v[5])]=(v[10],int(v[6]))
+ keys=sorted(methods)
+ def get(v):
+  a=int(v,16);i=bisect.bisect_right(keys,a)-1
+  if i<0:return '?',0,0
+  n,b=methods[keys[i]]
+  return (n,b,a-keys[i]) if a-keys[i]<b else ('?',0,0)
+ t=[list(map(int,l.split(','))) for l in (d/'frame.csv').read_text().splitlines() if ','in l]
+ assert all(x[12]==x[0]*17625 and x[13]==17625 and not x[14]for x in t)
+ total=Counter();mem=Counter();other=Counter()
+ for l in (d/'pc.csv').read_text().splitlines():
+  v=l.split(',');stamp=int(v[0])
+  if not any(x[9]<=stamp<=x[10]for x in t[20:]):continue
+  s=[get(x) for x in v[1:-1]]
+  total[s[0][0]]+=1
+  if s[0][0]=='Memmove' and len(s)>1 and s[1][:2]==('SetPositionCore',size):
+   a=s[1][2];mem[(hex(a),calls.get(a))]+=1
+  elif s[0][0]=='Memmove':other[str(s[1:2])]+=1
+ print(k,size,'all',sum(total.values()),total.most_common(8),'calls',mem,'other',other.most_common(5))
+ print({hex(a):b for a,b in calls.items()})

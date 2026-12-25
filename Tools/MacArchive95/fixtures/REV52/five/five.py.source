@@ -1,0 +1,25 @@
+from pathlib import Path
+p=Path("Program.cs");s=p.read_text().replace('static ulong Consume(){','''static ulong Consume(){
+#if REFREAD
+ var span=System.Runtime.InteropServices.CollectionsMarshal.AsSpan(motionOperations);
+#endif''').replace(' var x=motionOperations[slot.MotionIndex];',''' #if REFREAD
+ ref readonly var x=ref span[slot.MotionIndex];
+ #else
+ var x=motionOperations[slot.MotionIndex];
+ #endif''')
+s=s.replace('static void Main(string[] args){','''[System.Runtime.InteropServices.DllImport("libSystem.B.dylib")] static extern int getrusage(int who,IntPtr r);
+static IntPtr buf=System.Runtime.InteropServices.Marshal.AllocHGlobal(1024);
+static long Peak(){if(getrusage(0,buf)!=0)throw new Exception();return System.Runtime.InteropServices.Marshal.ReadInt64(buf,32);}
+static long Live(){GC.Collect(2,GCCollectionMode.Forced,true,true);var a=GC.GetGCMemoryInfo();return a.HeapSizeBytes-a.FragmentedBytes;}
+static void Main(string[] args){''')
+a=s.index(' var rows=new Result')
+s=s[:a]+''' var rows=new Result[41];_=Peak();_=Live();_=Stopwatch.GetTimestamp();
+ long l0=Live(),b0=GC.GetTotalMemory(false),pk0=Peak();
+ rows[0]=Test(-1,expected);
+ long sample=GC.GetTotalMemory(false),l1=Live();
+ for(int i=0;i<40;i++){rows[i+1]=Test(i,expected);sample=Math.Max(sample,GC.GetTotalMemory(false));}
+ long l2=Live(),pk=Peak();
+ Console.WriteLine(JsonSerializer.Serialize(new{n,pid=Environment.ProcessId,file,hash,expected,hz=Stopwatch.Frequency,rows,pc=pending.Capacity,mc=motionOperations.Capacity,retained=motionOperations.Count,l0,l1,l2,sample,b0,pk0,pk}));
+}}
+'''
+p.write_text(s)

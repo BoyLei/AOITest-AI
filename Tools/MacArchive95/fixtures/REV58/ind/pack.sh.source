@@ -1,0 +1,10 @@
+set -eu
+cmp data/Small.A.log data/Small.B.log
+for v in A B;do
+ for p in Small Boundary;do grep -qx 0 data/$p.$v.exit;test ! -s data/$p.$v.err;done
+ for f in "$v"/WorldSpatial.*.dll;do cmp "$f" "../Build/$v/bin/BenchmarkRunner/release/${f##*/}";done
+done
+shasum -a256 data/* >SHA256SUMS
+zip -q REV58-ind-data.zip data/* SHA256SUMS
+unzip -tq REV58-ind-data.zip
+shasum -a256 REV58-ind-data.zip

@@ -1,0 +1,7 @@
+set -eu
+ulimit -c 0
+for v in A B C;do dotnet out/${v}Count/Test.dll 1 >raw/${v}Count.jsonl 2>raw/${v}Count.err;done
+for r in 1A 2B 3C 4C 5B 6A;do
+ v=${r:1:1};{ date;uptime; } >raw/$r.env
+ dotnet out/$v/Test.dll 18 >raw/$r.jsonl 2>raw/$r.err
+done

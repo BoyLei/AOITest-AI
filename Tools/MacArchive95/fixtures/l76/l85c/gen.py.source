@@ -1,0 +1,16 @@
+from pathlib import Path
+import re
+p=Path('../A/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud')
+d=Path('mix')
+for f in re.findall('Compile Include="(.*?.cs)"',(p/'WorldSpatial.A22.csproj').read_text())+['BenchmarkRunner/Program.cs']:
+ s=(p/f).read_text()
+ if 'Program.cs' in f:
+  s=s.replace('return Run(args);','using var ev = new Runtime84(); Clock85.start84(); int r=Run(args); Clock85.stop84(); System.Threading.Thread.Sleep(200); ev.Save(); return r;')
+ if 'WorldRunner' in f:
+  s=s.replace('long start = Stopwatch.GetTimestamp();','''var g0=GC.CollectionCount(0);var g1=GC.CollectionCount(1);var g2=GC.CollectionCount(2);var pause=GC.GetTotalPauseDuration().Ticks;var mono=Clock85.Clock(4);var utc=DateTime.UtcNow.Ticks;var cpu=Clock85.Clock(16);
+                    long start = Stopwatch.GetTimestamp();''').replace('TickStatus tickStatus = world.Tick(plan.Tick);','long pre=Stopwatch.GetTimestamp(); TickStatus tickStatus = world.Tick(plan.Tick); long post=Stopwatch.GetTimestamp();').replace('long durationTicks = end - start;', '''long durationTicks = end - start;
+                    var cp=Clock85.Clock(16)-cpu;var finish=Clock85.Clock(4);
+                    Console.Error.WriteLine($"{plan.Tick},{durationTicks},{cp},{(GC.GetTotalPauseDuration().Ticks-pause)*100},{GC.CollectionCount(0)-g0},{GC.CollectionCount(1)-g1},{GC.CollectionCount(2)-g2},{pre-start},{post-pre},{mono},{finish},{utc},{end-post}");''')
+ (d/Path(f).name).write_text(s)
+(d/'Clock85.cs').write_text('static class Clock85 {\n'+ '\n'.join(line.replace(' static extern',' public static extern') for line in Path('rev/Turn.cs').read_text().splitlines() if 'DllImport' in line)+'\n}')
+(d/'Mix.csproj').write_text(Path('rev/Trace.csproj').read_text().replace('<OutputType>', '<Nullable>enable</Nullable><OutputType>').replace('WorldSpatial.*.dll"', '*.dll" Exclude="../../Build/A/bin/BenchmarkRunner/release/WorldSpatial.A22.dll;../../Build/A/bin/BenchmarkRunner/release/BenchmarkRunner.dll"'))

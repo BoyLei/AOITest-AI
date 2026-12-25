@@ -1,0 +1,40 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index adcd029c02daa0ded92d27ef14b88069db190c8d..379dc8eff60b9a29e70a61b101ebaa0639dcaac1 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -721,17 +721,33 @@ public sealed class FatRegionBackend
+             // 两种登记表示须一致。按层逐格验证，不能从格数或首尾格推断中间无洞。
+             var cells = region.OrderedCells;
+             if (cells.Length != region.Cells.Count) return false;
++            int lowZ = cells[0].Z, highZ = lowZ;
+             for (int i = 0; i < cells.Length; i++)
+             {
+                 var key = cells[i];
+                 if (key.Layer != settings.Layer || !region.Cells.Contains(key)) return false;
++                lowZ = Math.Min(lowZ, key.Z);
++                highZ = Math.Max(highZ, key.Z);
+                 if (i > 0 && (key.X < cells[i-1].X ||
+                     (key.X == cells[i-1].X && key.Z <= cells[i-1].Z))) return false;
+             }
+             // 已核 tight、sweep 均被 fat 包含。原路径若会触及未登记格，交还完整重核。
+             var rebuilt = margin > 0 ? tight.Expand(margin) : tight;
+-            if (!FatCoverageRules.AreCellsCovered(region.Cells, fat, settings.Layer, width) ||
+-                !FatCoverageRules.AreCellsCovered(region.Cells, rebuilt, settings.Layer, width)) return false;
++            // 已逐格核对同层、严格有序、唯一且与集合相等。仅满矩形可用闭范围判断。
++            int lowX = cells[0].X, highX = cells[cells.Length - 1].X;
++            long nx = (long)highX - lowX + 1, nz = (long)highZ - lowZ + 1;
++            if (nx <= cells.Length && nz <= cells.Length && nx * nz == cells.Length)
++            {
++                if (!Covered(fat) || !Covered(rebuilt)) return false;
++                bool Covered(WorldBounds bounds)
++                {
++                    if (!bounds.IsValid) return false;
++                    FatCoverageRules.GetCellRange(bounds, settings.Layer, width, out int x0, out int x1, out int z0, out int z1);
++                    return x0 >= lowX && x1 <= highX && z0 >= lowZ && z1 <= highZ;
++                }
++            }
++            else if (!FatCoverageRules.AreCellsCovered(region.Cells, fat, settings.Layer, width) ||
++                     !FatCoverageRules.AreCellsCovered(region.Cells, rebuilt, settings.Layer, width)) return false;
+         }
+         region.LastPose = pose;
+         region.TightBounds = tight;

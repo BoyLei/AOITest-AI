@@ -1,0 +1,161 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+index f0b0ebb35707ef2c9ffcfb267fff9b01aea66d9d..6a50b964bd412eca943575d0aa688972bd194446 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+@@ -116,17 +116,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
+             return inner.ApplyOrdinarySample(entity, position, nowTick, acceptedWriteCount);
+         }
+ 
+-        internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
++        internal void ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
+ #if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+             int acceptedWriteCount, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+-            out ReadOnlySpan<CellKey> registeredBefore)
++            out ReadOnlySpan<CellKey> registeredBefore, out SafetySampleResult result)
+ #else
+             int acceptedWriteCount, in EntitySnapshot snapshot, bool captureRegisteredCells,
+-            out ReadOnlyMemory<CellKey> registeredBefore)
++            out ReadOnlyMemory<CellKey> registeredBefore, out SafetySampleResult result)
+ #endif
+         {
+-            return inner.ApplyOrdinarySampleFromSnapshot(entity, position, nowTick, acceptedWriteCount, in snapshot,
+-                captureRegisteredCells, out registeredBefore);
++            inner.ApplyOrdinarySampleFromSnapshot(entity, position, nowTick, acceptedWriteCount, in snapshot,
++                captureRegisteredCells, out registeredBefore, out result);
+         }
+ 
+         public SafetyOperationResult ApplyMotionChange(EntityHandle entity, MotionPlan plan, long nowTick)
+@@ -533,15 +533,15 @@ public sealed partial class DeadlineAoiHost : IDisposable
+         SafetySampleResult result;
+         if (atomicHostActive)
+         {
+-            result = safety.ApplyOrdinarySampleFromSnapshot(entity, position, dueBook.NowTick, acceptedWriteCount,
++            safety.ApplyOrdinarySampleFromSnapshot(entity, position, dueBook.NowTick, acceptedWriteCount,
+ #if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+-                in snapshot, !explicitCoverage, out ReadOnlySpan<CellKey> registeredBefore);
++                in snapshot, !explicitCoverage, out ReadOnlySpan<CellKey> registeredBefore, out result);
+             if (!explicitCoverage)
+             {
+                 before = registeredBefore;
+             }
+ #else
+-                in snapshot, !explicitCoverage, out ReadOnlyMemory<CellKey> registeredBefore);
++                in snapshot, !explicitCoverage, out ReadOnlyMemory<CellKey> registeredBefore, out result);
+             if (!explicitCoverage)
+             {
+                 // 旧编译器通过只读内存传递原数组，跨度仅在本次同步调用中使用。
+diff --git a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+index 470ec2182974901f1d363291f545a4a5083ea36e..610fb31cc05b4a69d56ef5ffe8f90568b97c12c8 100644
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -498,41 +498,45 @@ public sealed class SafetyWindowBook
+     /// <summary>普通坐标段仅实际维护末值一次，保留原逻辑姿态版本增量。</summary>
+     internal SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
+     {
+-        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default, false, out _);
++        ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, false, default, false, out _,
++            out SafetySampleResult result, hostStatusOnlyOnPose: false);
++        return result;
+     }
+ 
+     /// <summary>封闭事务内复用宿主按完整柄读取的工作态。仅在请求且进入重核时同步借出本次写前的登记格。</summary>
+-    internal SafetySampleResult ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
++    internal void ApplyOrdinarySampleFromSnapshot(EntityHandle entity, Position position, long nowTick,
+ #if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+         int acceptedWriteCount, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+-        out ReadOnlySpan<CellKey> registeredBefore)
++        out ReadOnlySpan<CellKey> registeredBefore, out SafetySampleResult result)
+ #else
+         int acceptedWriteCount, in EntitySnapshot snapshot, bool captureRegisteredCells,
+-        out ReadOnlyMemory<CellKey> registeredBefore)
++        out ReadOnlyMemory<CellKey> registeredBefore, out SafetySampleResult result)
+ #endif
+     {
+-        return ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, DirectHost,
+-            in snapshot, captureRegisteredCells, out registeredBefore);
++        ApplyOrdinarySampleCore(entity, position, nowTick, acceptedWriteCount, DirectHost,
++            in snapshot, captureRegisteredCells, out registeredBefore, out result, hostStatusOnlyOnPose: true);
+     }
+ 
+-    private SafetySampleResult ApplyOrdinarySampleCore(EntityHandle entity, Position position, long nowTick,
++    private void ApplyOrdinarySampleCore(EntityHandle entity, Position position, long nowTick,
+ #if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+         int acceptedWriteCount, bool hasSnapshot, scoped in EntitySnapshot snapshot, bool captureRegisteredCells,
+-        out ReadOnlySpan<CellKey> registeredBefore)
++        out ReadOnlySpan<CellKey> registeredBefore, out SafetySampleResult result, bool hostStatusOnlyOnPose)
+ #else
+         int acceptedWriteCount, bool hasSnapshot, in EntitySnapshot snapshot, bool captureRegisteredCells,
+-        out ReadOnlyMemory<CellKey> registeredBefore)
++        out ReadOnlyMemory<CellKey> registeredBefore, out SafetySampleResult result, bool hostStatusOnlyOnPose)
+ #endif
+     {
+         registeredBefore = default;
+         if (!IsOwned(entity))
+         {
+-            return SampleResult(SafetySampleStatus.InvalidHandle);
++            result = SampleResult(SafetySampleStatus.InvalidHandle);
++            return;
+         }
+ 
+         if (acceptedWriteCount <= 0 || nowTick < 0 || !IsFinite(position))
+         {
+-            return SampleResult(SafetySampleStatus.InvalidInput);
++            result = SampleResult(SafetySampleStatus.InvalidInput);
++            return;
+         }
+ 
+         bool keepMotion = false;
+@@ -542,7 +546,8 @@ public sealed class SafetyWindowBook
+             SafetyCertificate certificate = entry.Certificate;
+             if (nowTick < certificate.IssuedTick)
+             {
+-                return SampleResult(SafetySampleStatus.InvalidInput);
++                result = SampleResult(SafetySampleStatus.InvalidInput);
++                return;
+             }
+ 
+             bool geometryMatches = hasSnapshot
+@@ -558,7 +563,8 @@ public sealed class SafetyWindowBook
+                 if (movement.TryGetPending(entity, out _))
+                 {
+                     RemoveCertificate(entity);
+-                    return SampleResult(SafetySampleStatus.Conflict);
++                    result = SampleResult(SafetySampleStatus.Conflict);
++                    return;
+                 }
+ 
+                 WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount,
+@@ -566,17 +572,18 @@ public sealed class SafetyWindowBook
+                 if (write == WriteStatus.Queued)
+                 {
+                     PoseOnlySampleCount++;
+-                    return new SafetySampleResult(
+-                        SafetySampleStatus.PoseOnly,
+-                        certificate,
+-                        position,
+-                        true);
++                    // 宿主仅在重签时读取证书。公开调用仍返回完整证书与发布位置。
++                    result = hostStatusOnlyOnPose
++                        ? new SafetySampleResult { Status = SafetySampleStatus.PoseOnly }
++                        : new SafetySampleResult(SafetySampleStatus.PoseOnly, certificate, position, true);
++                    return;
+                 }
+ 
+                 RemoveCertificate(entity);
+-                return SampleResult(write == WriteStatus.InvalidHandle
++                result = SampleResult(write == WriteStatus.InvalidHandle
+                     ? SafetySampleStatus.InvalidHandle
+                     : SafetySampleStatus.RecheckRejected);
++                return;
+             }
+ 
+             keepMotion = nowTick < certificate.Plan.ValidUntilTick && geometryMatches && onPath;
+@@ -593,7 +600,7 @@ public sealed class SafetyWindowBook
+ #endif
+         }
+         // 封闭事务首查无本代证书时，到正常撤证点之间只有只读查询，期间没有回调。
+-        return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
++        result = RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
+             certificateKnownAbsent: hasSnapshot && !hasCurrentCertificate);
+     }
+ 

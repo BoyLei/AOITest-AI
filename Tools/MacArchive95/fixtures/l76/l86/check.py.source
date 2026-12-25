@@ -1,0 +1,17 @@
+from pathlib import Path
+import hashlib
+for prefix,v in [('', 'K')]:
+ for n in ['1A','2'+v,'3'+v,'4A','CheckA','ReadA','Read'+v,'Check'+v]:
+  f=Path(prefix+n+'.bind').read_text()
+  for m in ['A10','A24']:
+   dll='WorldSpatial.'+m+'.dll'
+   h=hashlib.sha256((Path('../Build')/n[-1]/'bin/BenchmarkRunner/release'/dll).read_bytes()).hexdigest().upper()
+   assert any(h in l and l.endswith('/'+dll) for l in f.splitlines())
+   print(prefix+n,dll,h,f.splitlines()[0])
+for n,v in [('revA','A'),('revK','K')]:
+ f=Path(n+'/load.txt').read_text()
+ for m in ['A10','A24']:
+  dll='WorldSpatial.'+m+'.dll'
+  h=hashlib.sha256((Path('../Build')/v/'bin/BenchmarkRunner/release'/dll).read_bytes()).hexdigest().upper()
+  assert any(h in l and l.endswith('/'+dll)for l in f.splitlines())
+  print(n,dll,h)

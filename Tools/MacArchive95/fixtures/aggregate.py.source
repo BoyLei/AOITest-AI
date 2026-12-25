@@ -1,0 +1,13 @@
+exec(open('compare.py').read().split('R={')[0])
+A=['1A','4A','6A','7A'];B=['2B','3B','5B','8B']
+R={k:rows(k) for k in A+B}
+for k,r in R.items():
+ assert len(r)==44 and all({a:v for a,v in x.items() if a not in ('allocatedBytes','durationTicks')}=={a:v for a,v in y.items() if a not in ('allocatedBytes','durationTicks')} for x,y in zip(r,R['1A']))
+for key,ticks in [('ordinary',[40,120,200]),('safe',[40,120]),('recheck',[200]),('due',[80,140,160,180]),('command',[20,60,100]),('first',[0]),('all',[i*20 for i in range(11)])]:
+ def stats(G):
+  sel=[x for k in G for x in R[k] if x['tick'] in ticks]
+  t=sorted(x['durationTicks']/1e6 for x in sel)
+  return [st.mean(t),t[int(.95*len(t)-1e-10)],max(t),st.mean(x['allocatedBytes']for x in sel)]
+ a,b=stats(A),stats(B)
+ print(key,*(f'{x:.4f}/{y:.4f} ({(y/x-1)*100:+.2f}%)' for x,y in zip(a,b)))
+ print('  paired mean/max',*[f'{stats([k])[0]:.3f}/{stats([k])[2]:.3f}' for pair in zip(A,B) for k in pair])

@@ -1,0 +1,13 @@
+set -eu
+ulimit -c 0
+cp Consumer.csproj Growth/
+for v in A B D;do mkdir -p "$v";cp ../arms/$v/WorldSpatial.*.dll "$v/";cp Frozen/* "$v/";done
+dotnet build Growth/Consumer.csproj -c Release -p:ProbeName=Growth -p:NuGetAudit=false --configfile NuGet.Config >Growth.build || { head -6 Growth.build;exit 1; }
+for v in A B D; do
+ cp Growth/bin/Release/net10.0/Growth.* "$v/"; shasum -a 256 "$v"/*.dll >data/$v.sha256
+ for p in ${SUITES:-Growth Holes Independent Replay ReplayOnly Mixed};do
+ arg=none; if [[ $p == Mixed ]];then arg=B;fi
+ code=0;dotnet "$v/$p.dll" "$arg" >data/$p.$v.log 2>data/$p.$v.err||code=$?
+ echo $code >data/$p.$v.exit;tail -1 data/$p.$v.log|cut -c1-100
+ done
+done

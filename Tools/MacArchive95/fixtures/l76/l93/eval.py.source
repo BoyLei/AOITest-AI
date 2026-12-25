@@ -1,0 +1,45 @@
+from pathlib import Path
+import csv,statistics as st,math,hashlib
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+cloud=list(csv.DictReader(open('dot3.csv')))
+def load(m,h,i):
+ p=Path(f'data/{m}-{h}-{i}.csv')
+ f=p.open();assert 'fishmmo-timerwheel-1155a0dee2f9' in next(f)
+ r=list(csv.DictReader(f));assert len(r)==40
+ b=list(csv.reader(p.with_suffix('.bind').open()));assert len(b)==21
+ for _,name,ctx,mvid,d,path in b:
+  assert ctx=='Default' and sha(path)==d==sha('../Build/A/bin/BenchmarkRunner/release/'+name+'.dll')
+  assert mods.setdefault(name,mvid)==mvid
+ return r
+mods={}
+def stats(z):
+ a=sorted(float(y['total_ms'])for y in z)
+ return st.mean(a),a[math.ceil(.95*len(a))-1],max(a)
+def fmt(z):return '/'.join(f'{x:.5f}'for x in stats(z))
+for m in ['moving','silent']:
+ pools={};aud={}
+ for h,ids in [(200,[1,4]),(500,[2,3])]:
+  a=aud[h]=load(m,h,'audit')
+  cr=[x for x in cloud if x['source_file']==f'logs/audit-{m}-{h}.csv']
+  assert len(cr)==40
+  keys=list(a[0]);biz=keys[1:7]+keys[12:25];hashes=keys[25:]
+  def check(x,y,k):
+   for v in k:assert x[v]==y[v],(m,h,v,x[v],y[v])
+  for x,y in zip(a,cr):check(x,y,biz+hashes)
+  trials=[]
+  for i in ids:
+   r=load(m,h,i);trials.append(r)
+   for x,y in zip(a,r):check(x,y,biz)
+   check(a[-1],r[-1],hashes)
+  print(m,h,'version',a[-1]['version_after'],'due',a[-1]['min_due'],'rechecks and consumed',*[sum(int(x[k])for x in a) for k in ['recheck','processed_due']])
+  pools[h]=trials
+ for x,y in zip(aud[200],aud[500]):
+  assert x['pose_grid_hash']==y['pose_grid_hash'] and x['ticket_hash']!=y['ticket_hash']
+ for k in ('all','ordinary','expiry','matched'):
+  sts=[]
+  for h,v in pools.items():
+   parts=[[x for x in r if k=='all' or k=='ordinary' and x['recheck']=='0' or k=='expiry' and x['recheck']!='0' or k=='matched' and int(x['tick']) in (1001,2001)]for r in v]
+   z=sum(parts,[]);sts.append(stats(z))
+   print(k,h,len(z),fmt(z),*[fmt(t)for t in parts],'alloc',round(st.mean(int(x['alloc_B'])for x in z)),'gc',sum(int(x['gc'])for x in z))
+  print('delta',*[round(100*(b/a-1),2)for a,b in zip(*sts)])
+print('PASS',len(mods))

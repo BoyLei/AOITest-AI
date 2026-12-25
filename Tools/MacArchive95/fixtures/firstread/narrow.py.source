@@ -1,0 +1,38 @@
+from pathlib import Path
+d=Path('Experiments/AOI/WorldSpatialV1')
+def edit(f,x):
+ p=d/f
+ s=(Path('A')/p).read_bytes()
+ out=x(s.decode().replace('\r\n','\n'))
+ (Path('N')/p).write_bytes(out.replace('\n','\r\n').encode())
+def movement(s):
+ s=s.replace('using WorldSpatial.V1.Contracts;', 'using WorldSpatial.V1.Contracts;\nusing WorldSpatial.V1.Ports;')
+ i=s.index('        /// <summary>暂存创建')
+ return s[:i]+'''        // 到期首读只取当前实际几何。缺失返回 false，计划失配由调用方跳过。
+        // 字典引用仅在此方法内读取，后端写入及回调之后仍由签证路径重新取值。
+        internal bool TryReadDuePose(EntityHandle handle, long revision, out bool matches,
+            out RealPose pose, out ShapeConfig shape)
+        {
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            ref EntitySnapshot state = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
+            bool found = !Unsafe.IsNullRef(ref state);
+#else
+            bool found = TryGetLatest(handle, out EntitySnapshot state);
+#endif
+            matches = found && state.HasMotionPlan && state.MotionPlan.Revision == revision;
+            if (!matches)
+            {
+                pose = default;
+                shape = default;
+                return found;
+            }
+            pose = new RealPose(handle, state.Position, state.Orientation, state.PoseVersion, state.ShapeVersion);
+            shape = state.Shape;
+            return true;
+        }
+
+'''+s[i:]
+def batch(s):
+ return s.replace('if (!movement.TryGetLatest(due.Entity, out EntitySnapshot state))','if (!movement.TryReadDuePose(due.Entity, due.MotionRevision, out bool matches,\n                out RealPose actual, out ShapeConfig shape))').replace('if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)','if (!matches)').replace('            RealPose actual = ToRealPose(due.Entity, state);\n','').replace('backend.ApplyActual(due.Entity, actual, state.Shape, tick)','backend.ApplyActual(due.Entity, actual, shape, tick)')
+edit('MovementInput/MovementInputStore.cs',movement)
+edit('Integration/PublicFacade/PublicFacadeBatch.cs',batch)

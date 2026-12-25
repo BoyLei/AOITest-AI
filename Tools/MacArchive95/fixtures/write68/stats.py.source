@@ -1,0 +1,19 @@
+import glob,statistics as st,math
+for mode in 'PVWFN':
+ t=[];a=[];means=[]
+ for f in sorted(glob.glob(mode+'*.out')):
+  lines=open(f).read().splitlines()
+  assert lines[1].split()[1]=='-3121363861361328060' and (mode=='P' or lines[1].split()[2]=='70570500')
+  times,alloc=zip(*[map(int,l.split()) for l in lines[2:]])
+  t+=list(times);a+=list(alloc);means.append(st.mean(times)/1e6)
+ assert len(t)==128
+ print(mode,'mean/P95/max ms',*(round(i/1e6,6) for i in [st.mean(t),sorted(t)[121],max(t)]),'allocation max',max(a),'forward/reverse',means)
+for arm in 'AB':
+ t=[];a=[];means=[]
+ for f in sorted(glob.glob('?'+arm+'.ab')):
+  lines=open(f).read().splitlines()
+  assert lines[1]=='# -3121363861361328060 70570500'
+  times,alloc=zip(*[map(int,l.split()) for l in lines[2:]])
+  t+=list(times);a+=list(alloc);means.append(st.mean(times)/1e6)
+ assert len(t)==128
+ print(arm,'mean/P95/max ms',*(round(i/1e6,6) for i in [st.mean(t),sorted(t)[121],max(t)]),'allocation max',max(a),'forward/reverse',means)

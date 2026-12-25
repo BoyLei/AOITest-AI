@@ -1,0 +1,4 @@
+set -eu
+export DOTNET_JitDisasm="*ProcessDueItems *TryGetLatest *ToRealPose"
+export DOTNET_JitStdOutFile="$PWD/firstread/jit.txt"
+bash run.sh firstReadA

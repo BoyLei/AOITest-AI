@@ -1,0 +1,4 @@
+set -eu
+for v in A N;do
+ dotnet build ../$v/Experiments/AOI/WorldSpatialV1/Observers/Changes/WorldSpatial.A14.csproj -c Release --configfile ../NuGet.Config --artifacts-path "$PWD/build/$v" -m:1 --disable-build-servers -p:UseSharedCompilation=false -p:NuGetAudit=false >$v.log
+done

@@ -1,0 +1,7 @@
+set -eu
+v=$1
+cp "$v/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs" "$v.cs"
+python3 ic.py
+for mode in Count '';do
+dotnet build Test.csproj -c Release -p:Arm=$v -p:Mode=$mode -p:UseSharedCompilation=false -o out/$v$mode >$v$mode.log || { tail -9 $v$mode.log;exit 1; }
+done

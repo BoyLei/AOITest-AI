@@ -1,0 +1,9 @@
+import statistics as s
+rows=open('time.csv').read().splitlines()
+for k in 'BAP':
+ a=[l.split(',')for l in rows if l.startswith(k+',') and int(l.split(',')[2])>=0]
+ assert len(a)==40 and all(a[i][4]==a[i%10][4] for i in range(40))
+ print(next(x for x in rows if x.startswith(k+' ')))
+ for j in 'AB':
+  z=[float(x[3])for x in a if x[1]==j]
+  print(j,s.mean(z),max(z),s.mean(z[:10]),s.mean(z[10:]))

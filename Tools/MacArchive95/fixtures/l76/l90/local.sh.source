@@ -1,0 +1,12 @@
+set -eu
+ulimit -c 0
+dotnet build l90/local -c Release --configfile NuGet.Config >l90/local.build
+for v in A R;do
+ mkdir l90/local/$v
+ cp l90/local/bin/Release/net10.0/Probe.* l90/local/$v/
+ cp Build/$v/bin/BenchmarkRunner/release/*.dll l90/local/$v/
+done
+for i in 1A 2R 3R 4A;do
+ export BIND72="$PWD/logs/l90local$i.bind" DOTNET_STARTUP_HOOKS="$PWD/x81/audit/bin/Release/net10.0/Audit.dll"
+ dotnet l90/local/${i: -1}/Probe.dll >logs/l90local$i.csv 2>logs/l90local$i.err
+done

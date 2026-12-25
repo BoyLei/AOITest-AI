@@ -1,0 +1,25 @@
+from collections import Counter
+from pathlib import Path
+import sys,bisect
+for root in sys.argv[1:]:
+ r=Path(root)
+ j=[l.split('|') for l in (r/'jit.csv').read_text().splitlines()]
+ methods={int(v[5]):(int(v[6]),v[10]+'@'+v[8]) for v in j if 'LoadVerbose' in v[2]}
+ keys=sorted(methods)
+ def sym(s):
+  a=int(s,16);i=bisect.bisect_right(keys,a)-1
+  if i>=0 and a<keys[i]+methods[keys[i]][0]:return methods[keys[i]][1]
+  return '?'
+ pc=[l.split(',') for l in (r/'pc.csv').read_text().splitlines()]
+ frames=[list(map(int,l.split(','))) for l in (r/'frame.csv').read_text().splitlines() if ',' in l]
+ tid=next(v[1]for v in j if v[2].startswith('MethodJittingStarted') and v[7]=='Turn')
+ print(root,tid)
+ with (r/'correlation.txt').open('w') as out:
+  for f in frames:
+   a,b,u=f[9:12]; entries=[v for v in j if u<=int(v[0])<=u+(b-a)//100 and v[1]==tid]
+   events=[(round((int(v[0])-u)/10000,3),v[2],v[8]if 'Started'in v[2]else v[10]+'@'+v[8])for v in entries if len(v)>10]
+   stack=[(round((int(v[0])-a)/1e6,3),[sym(x)for x in v[1:-1]],v[-1].split('/')[-1]) for v in pc if a<=int(v[0])<=b]
+   desc=[f[0],f[1]/1e6,f[2]/1e6,f[3],len(stack),Counter(z[-1].split(':')[0] for z in stack).most_common(5)]
+   print(desc,events,file=out)
+   for row in stack:print(row,file=out)
+   if f[0]>20 and (events or f[1]>13000000):print(desc,str(events)[:640])

@@ -1,0 +1,8 @@
+import glob,json,csv,statistics as st,math
+out=csv.writer(open('extended/summary.csv','w'))
+for m in ['different','same','sparse','mixed']:
+ for v in 'ABC':
+  runs=[[r['ms']for r in map(json.loads,open(q))if r['mode']==m and r['round']>=0]for q in sorted(glob.glob('extended/entry/*'+v+'.jsonl'))]
+  t=sum(runs,[]);n=len(t);assert n==96
+  row=[m,v,n,*[round(x,5)for x in [st.mean(t),st.median(t),sorted(t)[math.ceil(n*.95)-1],max(t),*map(st.mean,runs)]]]
+  print(*row);out.writerow(row)

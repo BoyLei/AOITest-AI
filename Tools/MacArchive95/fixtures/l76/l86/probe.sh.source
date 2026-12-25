@@ -1,0 +1,9 @@
+set -eu
+export DYLD_LIBRARY_PATH="$PWD/../l84" DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll"
+export DOTNET_JitDisasm='*:TryTurnWithinWindow *:TryTurn *:TryTurnInside' DOTNET_JitDisasmWithAddress=1
+for v in "$@";do
+ mkdir rev$v
+ cp ../l85c/rev/bin/Release/net10.0/Trace.* rev$v/
+ cp ../Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll rev$v/
+ (cd rev$v;export BIND72="$PWD/load.txt" DOTNET_JitStdOutFile="$PWD/code.jit";dotnet Trace.dll >data.csv 2>frame.csv)
+done

@@ -1,0 +1,3 @@
+export DOTNET_JitDisasm='*:ApplyEntityOperations *:SetPositionCore *:ApplyOrdinarySampleFromSnapshot *:ApplyOrdinarySampleCore *:ValidateBatchGeometry *:TryGetMaintenanceEntity *:TryGetCurrentEntry'
+export DOTNET_JitStdOutFile="$PWD/d78/jit-$1.txt"
+bash run.sh d78$1

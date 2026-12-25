@@ -1,0 +1,5 @@
+from pathlib import Path
+p=Path('d79')
+s=Path('d78/Steady.cs').read_text().replace('int reuse=0;ulong digest=1;','int reuse=0;ulong digest=1;long al2=GC.GetAllocatedBytesForCurrentThread(),read=Stopwatch.GetTimestamp();').replace('Console.WriteLine($"{f}', 'long stop=Stopwatch.GetTimestamp(),bytes=GC.GetAllocatedBytesForCurrentThread()-al2;Console.WriteLine($"{stop-read},{bytes},{f}').replace('frame,mode','read,bytes,frame,mode')
+(p/'Read.cs').write_text(s)
+(p/'Read.csproj').write_text('''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Reference Include="../d78/A/WorldSpatial.*.dll"/></ItemGroup></Project>''')

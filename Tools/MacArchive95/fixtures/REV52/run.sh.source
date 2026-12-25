@@ -1,0 +1,12 @@
+set -eu
+ulimit -c 0
+for v in A B;do cp bin/Release/net10.0/Mem.* "$v/"; done
+shasum -a256 {A,B}/*.dll >modules.sha
+for r in 1 2 3 4 5;do
+ order="A B";if ((r%2==0));then order="B A";fi
+ for n in 1763 17625; do for k in cold warm; do for v in $order;do
+ hash=38AC60C488ACC8594C25A5F5632F501E5E3AC6F447077C2B857D9D3DBDC92896
+ if [[ $v == B ]];then hash=0D5AEAAF332A744D8E604D4F16B5C6F53BC62069EC55EF68D64A5FE3D5544E0F;fi
+ for t in empty real;do dotnet "$v"/Mem.dll "$n" "$k" "$t" "$hash" >raw/$r-$v-$n-$k-$t.json; done
+ done;done;done
+done

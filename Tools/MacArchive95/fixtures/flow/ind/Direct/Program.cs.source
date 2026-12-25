@@ -1,0 +1,102 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Publication;
+int checks=0;
+void Need(bool value,string key)
+{
+    if(!value)throw new Exception(key);
+    checks++;
+}
+foreach(int mode in new[]{0,1,2,3})
+{
+    using var world=new PublicAoiWorld(new WorldSession(8120+mode,1),DeadlineProviderKind.FishMMO,
+        new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+    var entities=new EntityHandle[8];
+    var observer=world.RegisterObserver(new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9)));
+    var notices=new List<ZoneChange>();
+    world.Changed+=(obs,version,changes)=>notices.AddRange(changes.ToArray());
+    for(int i=0;i<entities.Length;i++)
+    {
+        var h=world.Create(i+1,new Position(4+.02*i,1,4),new ShapeConfig(ShapeKind.Sphere,default,default,.3,0));
+        entities[i]=h;
+        var plan=new MotionPlan(new Position(.25,0,0),mode==2?1000:80,1,MotionTrust.GuaranteedLinear);
+        Need(h!=default&&world.SetMotion(h,plan)==WriteStatus.Queued,"create");
+    }
+    Need(world.Tick(0)==TickStatus.Published,"init");
+    var ticket=new EntityAppointment[8];
+    for(int i=0;i<entities.Length;i++)
+    {
+        Need(world.TryGetAppointment(entities[i],out ticket[i])&&ticket[i].HasProviderTicket&&ticket[i].DueTick==ticket[0].DueTick,"real due");
+    }
+    long due=ticket[0].DueTick;
+    bool explicitBatch=mode==1||mode==3;
+    bool Explicit(int i)=>mode==1?i==4:mode==3&&i%2==1;
+    if(explicitBatch)
+    {
+        for(int i=0;i<8;i++)if(Explicit(i))
+        {
+            Need(world.StageLayerCoverage(entities[i],new[]{new BakedCell(4,0)})==WriteStatus.Queued,"stage");
+        }
+        Need(world.Tick(1)==TickStatus.Published,"explicit");
+    }
+    int Count(int cell)
+    {
+        EntityHandle[] buffer=new EntityHandle[16];
+        var result=world.ReadPublishedCell(new CellKey(IndexLayer.Coarse,cell,0),buffer);
+        return result.Written;
+    }
+    int moved=Enumerable.Range(0,8).Count(Explicit);
+    Need(Count(0)==8-moved&&Count(4)==moved,"before cells");
+    for(int i=0;i<8;i++)Need(world.GetState(observer,entities[i])==(Explicit(i)?Zone.Hidden:Zone.Visible),"before zones");
+    notices.Clear();
+    long processed=world.ProcessedDueCount,rev=world.PublishedVersion,rechecks=world.RecheckCount,rebuilds=world.RebuildCount,issues=world.IssuedCertificateCount;
+    var status=world.Tick(due);
+    Console.WriteLine($"mode={mode} t={due} status={status} processed={world.ProcessedDueCount-processed} rechecked={world.RecheckCount-rechecks} rebuilt={world.RebuildCount-rebuilds} issued={world.IssuedCertificateCount-issues} cells={Count(0)}/{Count(4)} changes={notices.Count} version={world.PublishedVersion}");
+    Need(status==TickStatus.Published&&world.PublishedVersion==rev+1&&world.ProcessedDueCount==processed+8,"publish");
+    Need(world.RecheckCount==rechecks+8&&world.RebuildCount==rebuilds,"recheck");
+    Need(world.IssuedCertificateCount==issues+(mode==2?8:0),"issue");
+    Need(Count(0)==8&&Count(4)==0&&notices.Count==moved&&world.CallbackFailures.Count==0,"net");
+    for(int i=0;i<8;i++)
+    {
+        var h=entities[i];
+        Need(world.GetState(observer,h)==Zone.Visible,"visible");
+        Need(notices.Count(c=>c.Entity==h&&c.Old==Zone.Hidden&&c.New==Zone.Visible)==(Explicit(i)?1:0),"unique notice");
+        Need(world.TryGetCertificate(h,out _)==(mode==2),"cert");
+        bool has=world.TryGetAppointment(h,out var a);
+        Need(mode==2?has&&a.DueTick>due&&a!=ticket[i]:!has,"appointment");
+    }
+    foreach(var change in notices)Console.WriteLine($"slot {change.Entity.Slot} {change.Old}->{change.New}");
+    Need(world.Tick(due)==TickStatus.Unchanged&&world.ProcessedDueCount==processed+8&&notices.Count==moved,"no replay");
+}
+
+foreach(string mode in new[]{"replace","clear","mismatch","missing"}){
+ using var w=new PublicAoiWorld(new WorldSession(633,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=16,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var h=w.Create(1,new Position(4,1,4),new ShapeConfig(ShapeKind.Sphere,default,default,.3,0));
+ var initial=new MotionPlan(new Position(.25,0,0),80,1,MotionTrust.GuaranteedLinear);
+ Need(w.SetMotion(h,initial)==WriteStatus.Queued&&w.Tick(0)==TickStatus.Published,"prepare");
+ var next=new MotionPlan(new Position(.5,0,0),140,2,MotionTrust.GuaranteedLinear);
+ if(mode=="replace")Need(w.SetMotion(h,next)==WriteStatus.Queued,"replace");
+ else{
+  object Field(object obj,string key)=>obj.GetType().GetField(key,System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(obj);
+  var m=(WorldSpatial.V1.MovementInput.MovementInputStore)Field(Field(w,"host"),"movement");
+  var staged=Field(m,"stagedStates");
+  if(mode=="missing"){var remove=staged.GetType().GetMethod("Remove",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public,null,new[]{typeof(EntityHandle)},null);remove.Invoke(staged,new object[]{h});Need(!m.TryGetLatest(h,out _),"injection");}
+  else Need((mode=="clear"?m.InvalidateMotion(h):m.SetMotion(h,next))==WriteStatus.Queued,"isolate");
+ }
+ string outcome;
+ try{outcome=w.Tick(80).ToString();}catch(InvalidOperationException ex){outcome=ex.Message;}
+ Console.WriteLine($"{mode} {outcome}");
+ if(mode=="missing")Need(outcome.Contains("closed write"),"missing fails");
+ else{
+  Need(w.ProcessedDueCount==0,"no consume "+mode);
+  if(mode=="replace")Need(w.TryGetAppointment(h,out var ticket)&&ticket.MotionRevision==2&&ticket.DueTick==140&&w.Tick(140)==TickStatus.Published&&w.ProcessedDueCount==1,"replacement");
+ }
+}
+Console.WriteLine($"PASS checks={checks}");

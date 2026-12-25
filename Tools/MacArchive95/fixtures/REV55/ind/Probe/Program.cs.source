@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Storage.Handles;
+int checks=0;
+void Must(bool ok,string why){checks++;if(!ok)throw new Exception(why);}
+var owner=new WorldSession(555,91);
+{
+ var s=new EntityHandleStore(owner,0);
+ var h=Enumerable.Range(0,5004).Select(i=>s.StageCreate(i+1,i)).ToArray();s.Commit();
+ foreach(int i in new[]{1,5000})Must(s.StageRemove(h[i]),"holes");s.Commit();
+ for(int j=0;j<25;j++){
+  Must(s.StageRemove(h[5003]),"release high");
+  var same=s.StageCreate(5004,5003);Must(same.Slot==5003,"same");
+  var low=s.StageCreate(7001,1);
+  for(int k=0;k<9;k++){
+   Must(low.Slot==1&&s.StageRemove(low),"low");
+   var prev=low;low=s.StageCreate(7001,1);Must(low.Generation==prev.Generation+1&&!s.TryResolveWritable(prev,out _),"generation");
+  }
+  var high=s.StageCreate(8001,5000);Must(high.Slot==5000,"far hole");
+  var tail=s.StageCreate(8002,5004);Must(tail.Slot==5004&&tail.Generation==j+1,"tail");
+  if(j%3!=2){
+   s.AbortPending();Must(s.TryResolveWritable(h[5003],out _)&&!s.TryResolveWritable(tail,out _),"abort");
+  }else{
+   s.Commit();h[5003]=same;
+   Must(s.StageRemove(high)&&s.StageRemove(low)&&s.StageRemove(tail),"remove again");s.Commit();
+  }
+  Must(s.Count==5002,"count");Console.WriteLine(JsonSerializer.Serialize(new{j,same,low,high,tail}));
+ }
+}
+foreach(int seed in new[]{551,552,553,554}){
+ int cap=seed==554?int.MaxValue:seed-550;
+ var s=new EntityHandleStore(owner,2,cap);var rng=new Random(seed);
+ var pub=new Dictionary<int,EntityHandle>();var issued=new List<int>();
+ int created=0,aborts=0;
+ for(int batch=0;batch<150;batch++){
+  var work=new Dictionary<int,EntityHandle>(pub);
+  var used=new HashSet<int>(work.Values.Select(x=>x.Slot));
+  var removed=new List<EntityHandle>();
+  for(int step=0;step<25;step++){
+   int id=rng.Next(1,65);
+   if(work.TryGetValue(id,out var prev)){
+    Must(s.StageCreate(id,id)==default,"duplicate");
+    Must(s.StageRemove(prev)&&!s.TryResolveWritable(prev,out _),"remove");removed.Add(prev);work.Remove(id);used.Remove(prev.Slot);
+    if(rng.Next(3)!=0)continue;
+   }
+   bool Free(int i)=>!used.Contains(i)&&issued[i]<cap;
+   int slot=0;
+   if(pub.TryGetValue(id,out var old)&&Free(old.Slot))slot=old.Slot;
+   else while(slot<issued.Count&&!Free(slot))slot++;
+   if(slot==issued.Count)issued.Add(0);
+   var want=new EntityHandle(owner,slot,++issued[slot]);
+   var got=s.StageCreate(id,id);created++;
+   Must(got==want,$"{seed}/{batch}/{step}/{id}: {want} != {got}");
+   Must(s.TryResolveWritable(got,out var row)&&row==id,"map");
+   work[id]=got;used.Add(slot);
+  }
+  void Verify(){
+   Must(s.Count==pub.Count,"count");
+   for(int id=1;id<=64;id++){
+    bool has=s.TryFindById(id,out var got);
+    Must(has==pub.ContainsKey(id)&&(!has||got==pub[id]&&s.TryResolveCommitted(got,out int r)&&r==id),"lookup");
+   }
+  }
+  Verify();
+  if(rng.Next(4)==0){aborts++;s.AbortPending();}else{s.Commit();pub=work;}
+  Verify();
+  foreach(var pair in pub)Must(s.TryResolveWritable(pair.Value,out int r)&&r==pair.Key,"restored");
+  foreach(var gone in removed)Must(s.TryResolveWritable(gone,out _)==pub.ContainsValue(gone),"stale");
+  Console.WriteLine(JsonSerializer.Serialize(new{seed,batch,created,aborts,slots=issued.Count,active=pub.OrderBy(x=>x.Key).Select(x=>new[]{(long)x.Key,x.Value.Slot,x.Value.Generation})}));
+ }
+}
+Console.WriteLine(JsonSerializer.Serialize(new{pass=true,checks}));

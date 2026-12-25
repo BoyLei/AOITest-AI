@@ -1,0 +1,12 @@
+set -eu
+ulimit -c 0
+for proj in audit/Audit public/Check;do
+ dotnet build x81/$proj.csproj -c Release --configfile NuGet.Config -m:1 --disable-build-servers -p:NuGetAudit=false >x81/${proj##*/}.build || { tail -9 x81/${proj##*/}.build; exit 1; }
+done
+export DOTNET_STARTUP_HOOKS="$PWD/x81/audit/bin/Release/net10.0/Audit.dll"
+for v in A X;do
+ cp x81/public/bin/Release/net10.0/Check.* x81/$v/
+ BIND72="$PWD/x81/$v.check.bind" dotnet x81/$v/Check.dll >x81/$v.check.log 2>x81/$v.check.err || { head -4 x81/$v.check.err;exit 1; }
+ tail -1 x81/$v.check.log
+done
+cmp x81/{A,X}.check.log

@@ -1,0 +1,29 @@
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Text.Json;
+void Assert(bool c,string s){if(!c)throw new Exception(s);}
+const int N=17625;
+using var w=new PublicAoiWorld(new WorldSession(90000,17),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=20000,CellWidth=8,PredictionEnabled=true});
+var h=new EntityHandle[N];
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+for(int i=0;i<N;i++)h[i]=w.Create(i+1,new Position((i%133)*8+4,0,(i/133)*8+4),shape);
+w.Tick(0);
+for(int j=0;j<16;j++){
+ long t=100*j;
+ for(int i=0;i<N;i++)Assert(w.SetMotion(h[i],new MotionPlan(new Position(j%2==0?1:-1,0,0),t+80,j+1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"plan");
+ w.Tick(t+20);
+ for(int k=1;k<=2;k++){
+ for(int i=0;i<N;i++)Assert(w.SetPosition(h[i],new Position((i%133)*8+4+(j%2==0?k:2-k)*.02,0,(i/133)*8+4))==WriteStatus.Queued,"pos");
+ w.Tick(t+20+k*20);}
+ var d=w.ProcessedDueCount;var p=w.PublishedVersion;var g=GC.CollectionCount(0);
+ long b=GC.GetAllocatedBytesForCurrentThread(),x=System.Diagnostics.Stopwatch.GetTimestamp();
+ var s=w.Tick(t+80);
+ long y=System.Diagnostics.Stopwatch.GetTimestamp(),z=GC.GetAllocatedBytesForCurrentThread();
+ Assert(w.ProcessedDueCount-d==N && w.PublishedVersion==p+1,"consumption");
+ Console.WriteLine($"{j},{s},{w.ProcessedDueCount-d},{(y-x)*1000.0/System.Diagnostics.Stopwatch.Frequency},{z-b},{GC.CollectionCount(0)-g}");
+}

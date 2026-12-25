@@ -1,0 +1,16 @@
+import json,glob,statistics as st
+from pathlib import Path
+def rows(k):
+ p=sorted(glob.glob("raw/"+k+"/*/round-*/trace.jsonl"))
+ assert len(p)==4
+ return [json.loads(l) for f in p for l in open(f)]
+R={k:rows(k) for k in ['5A','6C','7C','8A']}
+def business(r):return {k:v for k,v in r.items() if k not in ('durationTicks','allocatedBytes')}
+for k,r in R.items():
+ assert len(r)==44 and [business(x) for x in r]==[business(x) for x in R['5A']],k
+for key,ticks in [('firstMove',[40]),('later',[120]),('ordinary',[40,120,200]),('safe',[40,120]),('recheck',[200]),('due',[80,140,160,180]),('command',[20,60,100]),('first',[0]),('all',[i*20 for i in range(11)])]:
+ print(key)
+ for group in [['5A','8A'],['6C','7C'],['5A'],['6C'],['8A'],['7C']]:
+  r=[x for k in group for x in R[k] if x['tick'] in ticks]
+  a=sorted(x['durationTicks']/1e6 for x in r)
+  print(*group,*(round(v,5)for v in (st.mean(a),a[int(.95*len(a)-1e-10)],max(a),st.mean(x['allocatedBytes']for x in r))))

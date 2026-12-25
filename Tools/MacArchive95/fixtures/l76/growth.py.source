@@ -1,0 +1,13 @@
+from pathlib import Path
+p=next(Path('P').rglob('PublicAoiWorld.cs'))
+s=Path('A',*p.parts[1:]).read_text()
+s=s.replace('positionOperations.Add(new PublicPositionWrite(handle, position, 1));','''bool growth = index == positionOperations.Capacity;
+        long a = growth ? GC.GetAllocatedBytesForCurrentThread() : 0;
+        long b = growth ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        positionOperations.Add(new PublicPositionWrite(handle, position, 1));
+        if(growth) {
+            long dt = System.Diagnostics.Stopwatch.GetTimestamp()-b;
+            long bytes = GC.GetAllocatedBytesForCurrentThread()-a;
+            Console.Error.WriteLine($"growth,{index},{positionOperations.Capacity},{host.DenseRowCount},{pending.Count},{bytes},{dt}");
+        }''')
+p.write_text(s)

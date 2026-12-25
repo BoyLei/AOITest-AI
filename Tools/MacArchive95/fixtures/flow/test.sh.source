@@ -1,0 +1,3 @@
+set -eu
+bash run.sh L64d1A L64d2D L64d3D L64d4A
+bash firstread/sync.sh L64s1D L64s2A L64s3A L64s4D

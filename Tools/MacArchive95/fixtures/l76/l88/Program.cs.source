@@ -1,0 +1,20 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+var flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+Console.WriteLine($"{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture} {Environment.Version} Vector<double>={System.Numerics.Vector<double>.Count} Vector128={Vector128.IsHardwareAccelerated} Vector256={Vector256.IsHardwareAccelerated} AdvSimd64={AdvSimd.Arm64.IsSupported}");
+var types=Directory.GetFiles(Path.GetFullPath(args[0]),"WorldSpatial.*.dll").Select(Assembly.LoadFrom).ToArray().SelectMany(a=>a.GetTypes()).ToArray();
+int Size(Type t)=>(int)typeof(Unsafe).GetMethod("SizeOf").MakeGenericMethod(t).Invoke(null,null);
+void Dump(Type t){
+ Console.Write($"{t.Name} {Size(t)}B");
+ foreach(var f in t.GetFields(flags)){
+ var m=new DynamicMethod("offset",typeof(int),Type.EmptyTypes,t.Module,true);var il=m.GetILGenerator();
+ var v=il.DeclareLocal(t);il.Emit(OpCodes.Ldloca,v);il.Emit(OpCodes.Ldflda,f);il.Emit(OpCodes.Conv_U);il.Emit(OpCodes.Ldloca,v);il.Emit(OpCodes.Conv_U);il.Emit(OpCodes.Sub);il.Emit(OpCodes.Conv_I4);il.Emit(OpCodes.Ret);
+ Console.Write($" {m.CreateDelegate<Func<int>>()()}:{f.Name.Replace("k__BackingField","").Trim('<','>')}");}
+ Console.WriteLine();
+}
+foreach(var n in "WorldSession EntityHandle Position Rotation ShapeConfig MotionPlan PublicBatchSlot PublicPositionWrite PublicMotionWrite ValidationSlot ValidationRow PendingTransform EntitySnapshot WorldBounds SweepBounds SafetyCertificate CertificateEntry CellKey RealPose".Split(' '))
+ foreach(var t in types.Where(x=>x.IsValueType&&x.Name==n))Dump(t);
+foreach(var n in new[]{"MovementInputStore","SafetyWindowBook","FatRegionBackend"})foreach(var f in types.Single(t=>t.Name==n).GetFields(flags).Where(f=>new[]{"publishedStates","stagedStates","certificates","regions"}.Contains(f.Name))){if(f.FieldType.GetField("_entries",flags)==null)continue;Console.Write(n+"."+f.Name+" ");Dump(f.FieldType.GetField("_entries",flags).FieldType.GetElementType());}

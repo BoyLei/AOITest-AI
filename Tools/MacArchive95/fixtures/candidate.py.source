@@ -1,0 +1,30 @@
+from pathlib import Path
+root=Path('Experiments/AOI/WorldSpatialV1')
+def change(f,edit):
+ p=root/f
+ a=(Path('A')/p).read_bytes()
+ s=edit(a.decode().replace('\r\n','\n'))
+ (Path('B')/p).write_bytes(s.replace('\n','\r\n').encode() if b'\r\n' in a else s.encode())
+def edit(s):
+ s=s.replace('private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;', 'private Dictionary<EntityHandle, EntitySnapshot> stagedStates;')
+ s=s.replace('public MovementInputStore(EntityHandleStore handles)\n','''public MovementInputStore(EntityHandleStore handles) : this(handles, false) { }
+
+        internal MovementInputStore(EntityHandleStore handles, bool closedBatch)
+''').replace('stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();','stagedStates = closedBatch ? publishedStates : new Dictionary<EntityHandle, EntitySnapshot>();')
+ i=s.index('        /// <summary>创建独立')
+ s=s[:i]+'''        // 公开世界的封闭批立即发布。若首次转为独立暂存，先分离工作表，再取可写引用。
+        // 此后永久保留两表，避免未提交写入因重新进入事务而提前可见。
+        private Dictionary<EntityHandle, EntitySnapshot> WritableStates()
+        {
+            if (!transactionMode && ReferenceEquals(stagedStates, publishedStates))
+                stagedStates = new Dictionary<EntityHandle, EntitySnapshot>(publishedStates);
+            return stagedStates;
+        }
+
+'''+s[i:]
+ i=s.index('        public void Commit()')
+ a,b=s[:i],s[i:]
+ a=a.replace('stagedStates[handle] = state;', 'WritableStates()[handle] = state;').replace('stagedStates.Remove(handle);','WritableStates().Remove(handle);').replace('GetValueRefOrNullRef(stagedStates, handle)','GetValueRefOrNullRef(WritableStates(), handle)').replace('if (transactionMode) publishedStates','if (transactionMode && !ReferenceEquals(stagedStates, publishedStates)) publishedStates')
+ return a+b
+change('MovementInput/MovementInputStore.cs',edit)
+change('Integration/Deadline/DeadlineAoiHost.cs',lambda s:s.replace('movement = new MovementInputStore(owner, this.options.Capacity);','movement = new MovementInputStore(new WorldSpatial.V1.Storage.Handles.EntityHandleStore(owner, this.options.Capacity), closedBatch: publicWheel);'))

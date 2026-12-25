@@ -1,0 +1,11 @@
+set -eu
+ulimit -c 0
+mkdir -p data
+for v in A B;do dotnet build -t:Rebuild -c Release -p:Arm=$v -p:UseSharedCompilation=false -o "$v" >$v.build || { tail -7 $v.build;exit 1; };done
+for i in 1 2 3 4 5 6;do
+ order='A B';if (( i%2==0 ));then order='B A';fi
+ for n in 1763 4096 4097 17625;do for v in $order;do
+ h=$(shasum -a256 ../$v/WorldSpatial.A24.dll|awk '{print toupper($1)}')
+ dotnet "$v"/MotionTime.dll "$n" "$h" >data/$i-$n-$v.json
+ done;done
+done

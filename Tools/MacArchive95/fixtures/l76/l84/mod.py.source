@@ -1,0 +1,56 @@
+from pathlib import Path
+p=Path('H/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs')
+s=p.read_text()
+a=s.index('        // 受理表的键数仅提示初始容量')
+b=s.index('        HashSet<EntityHandle> removed',a)
+c=s.index('                if (publishedOnly)',b)
+d=s.index('                if ((removed',c)
+e=s.index('                if (publishedOnly ?',d)
+f=s.index('                {',e)
+g=s.index('            if (publishedOnly)',f)
+h=s.index('            // 已在本批移除',g)
+s=s[:a]+'''        // 已证明只读发布态的批次沿原序逐项核验，避免热循环同时编译混批模拟分支。
+        if (!publishedOnly)
+        {
+            return ValidateMixedGeometry(operations, positions, motions, transformCapacityHint,
+                ref acceptedCreateCount, ref hasLayerCoverage, ref hasObserverOperations);
+        }
+        for (int i = 0; i < operations.Count; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
+#endif
+            PublicBatchSlot slot = operations[i];
+            if (slot.Kind == PublicBatchKind.SetPosition)
+            {
+                PublicPositionWrite sample = positions[slot.PositionIndex];
+                if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
+                    || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+                {
+                    return false;
+                }
+            }
+            else if (slot.Kind == PublicBatchKind.SetMotion)
+            {
+                if (!movement.ContainsEntity(motions[slot.MotionIndex].Entity, latest: false))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                hasObserverOperations = true;
+            }
+        }
+        return true;
+    }
+
+    private bool ValidateMixedGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+        List<PublicMotionWrite> motions, int transformCapacityHint, ref int acceptedCreateCount,
+        ref bool hasLayerCoverage, ref bool hasObserverOperations)
+    {
+        // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟。
+        var transforms = new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
+'''+s[b:c]+s[d:e]+'''                if ((removed != null && removed.Contains(entity)) || !ResolveSimulated(entity, transforms, out _))
+'''+s[f:g]+s[h:]
+p.write_bytes(s.replace('\n','\r\n').encode())

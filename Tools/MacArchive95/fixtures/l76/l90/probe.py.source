@@ -1,0 +1,39 @@
+from pathlib import Path
+def edit(path,changes,extra=''):
+ p=Path('Q/Experiments/AOI/WorldSpatialV1/'+path+'.cs')
+ s=p.read_text()
+ for a,b in changes:
+  assert s.count(a)==1,a
+  s=s.replace(a,b)
+ p.write_bytes((s+extra).replace('\n','\r\n').encode())
+names="actual posSame poseSame tightSame geoChange due contained expired sweep sameFat plusOne single sameRange predictions expiredPred unproven rechecked explicitG".split()
+edit('DynamicBackend/FatRegion/FatRegionBackend',[
+('bool isDue = nowTick >= region.NextCheckTick;', '''bool isDue = nowTick >= region.NextCheckTick;
+        if(L90.on){
+          L90.actual++;
+          if(pose.Position.Equals(region.LastPose.Position)) L90.posSame++;
+          if(pose.Equals(region.LastPose)) L90.poseSame++;
+          if(tightBounds.Equals(region.TightBounds)) L90.tightSame++;
+          if(geometryChanged) L90.geoChange++;
+          if(isDue) L90.due++;
+          if(region.FatBounds.Contains(tightBounds)) L90.contained++;
+          if(region.Plan is MotionPlan prev && prev.ValidUntilTick<=nowTick)L90.expired++;
+          if(region.Cells.Count==1)L90.single++;
+        }'''),
+('WorldBounds sweep = SweepBounds(region.TightBounds, plan.VelocityPerSecond, horizonSeconds);','if(L90.on)L90.sweep++;\n        WorldBounds sweep = SweepBounds(region.TightBounds, plan.VelocityPerSecond, horizonSeconds);'),
+('if (sameRange || FatCoverageRules.IsCellRangeCovered','if(L90.on&&sameRange)L90.sameRange++;\n        if (sameRange || FatCoverageRules.IsCellRangeCovered'),
+('entity,\n                FatRegionOutcome.Rechecked,','entity,\n                FatRegionOutcome.Rechecked,') if False else ('region.FatBounds = selected;', 'region.FatBounds = selected;\n            if(L90.on && selected.Equals(priorFat)) L90.sameFat++;'),
+('region.ReservationRevision++;\n        if (region.Plan is not','region.ReservationRevision++;\n        if(L90.on)L90.plusOne++;\n        if (region.Plan is not')],'''
+internal static class L90 {
+internal static bool on;
+internal static int '''+','.join(names)+''';
+internal static void Start(){on=true;'''+'='.join(names)+'''=0;}
+internal static void Stop(long tick,int n,int touched,int deltas){on=false;Console.Error.WriteLine($"L90 t={tick} tickets={n} touched={touched} deltas={deltas} '''+' '.join(x+'={'+x+'}' for x in names)+'''");}
+}
+''')
+edit('Prediction/Safety/SafetyWindowBook',[('bool planExpired = snapshot.MotionPlan.ValidUntilTick <= nowTick;', '''bool planExpired = snapshot.MotionPlan.ValidUntilTick <= nowTick;
+            if(L90.on && planExpired)L90.expiredPred++;'''),('prediction = BoundaryPredictor.Predict(request);','if(L90.on)L90.predictions++; prediction = BoundaryPredictor.Predict(request);')])
+edit('Integration/PublicFacade/PublicFacadeBatch',[('List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();','L90.Start(); List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();'),('if (!FinishDueAppointment(due.Entity, issued))','''if(hadExplicitCoverage)L90.explicitG++;
+            if(issued.Status==SafetyIssueStatus.Unproven)L90.unproven++;
+            if(rechecked.Outcome==FatRegionOutcome.Rechecked)L90.rechecked++;
+            if (!FinishDueAppointment(due.Entity, issued))'''),('if (batchChanges.Count > 0)','L90.Stop(tick,dueItems.Count,touched.Count,batchChanges.Count); if (batchChanges.Count > 0)')])

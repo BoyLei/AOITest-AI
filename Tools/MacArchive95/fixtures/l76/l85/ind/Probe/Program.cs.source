@@ -1,0 +1,305 @@
+using System.Reflection;using System.Text.Json;using WorldSpatial.V1.Deadline;using WorldSpatial.V1.Integration.Deadline;using WorldSpatial.V1.Integration.PublicFacade;
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Boundaries;
+using WorldSpatial.V1.Prediction.Safety;
+
+/// <summary>作者的 A10 可信安全时段正反自测：覆盖 M02/M04 窗口内零判断、失效重核、保守截至时刻与旧代隔离；不替代独立测试。</summary>
+internal static class Program
+{
+    private static readonly WorldSession world = new WorldSession(11, 7);
+    private static readonly ShapeConfig unitBox = new ShapeConfig(ShapeKind.Box, default, new Position(1, 1, 1), 0, 0);
+    private static int checks;
+
+    /// <summary>单个自测夹具上下文：真实 A03 输入存储、A06 成员索引、A05 几何、A08 动态后端与 A10 协调器。</summary>
+    private sealed class Context
+    {
+        public Context(
+            WorldSession owner,
+            double cellWidth,
+            double margin,
+            long ticksPerSecond,
+            long predictionLimit,
+            IndexLayer layer,
+            RegionLimits? regions = null)
+        {
+            Membership = new CellMembershipIndex(owner);
+            Geometry = new OnDemandGeometry();
+            Settings = new FatRegionSettings(layer, cellWidth, margin, ticksPerSecond, predictionLimit);
+            Backend = new FatRegionBackend(owner, Membership, Geometry, Settings);
+            Movement = new MovementInputStore(owner, 32);
+            Book = new SafetyWindowBook(owner, Movement, Backend, regions ?? RegionLimits.None);
+        }
+
+        public CellMembershipIndex Membership { get; }
+
+        public OnDemandGeometry Geometry { get; }
+
+        public FatRegionSettings Settings { get; }
+
+        public FatRegionBackend Backend { get; }
+
+        public MovementInputStore Movement { get; }
+
+        public SafetyWindowBook Book { get; }
+    }
+
+    private static void Expect(bool condition, string label)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException("FAIL " + label);
+        }
+
+        checks++;
+    }
+
+    private static void ExpectThrows<TException>(Action action, string label)
+        where TException : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (TException)
+        {
+            checks++;
+            return;
+        }
+
+        throw new InvalidOperationException("FAIL expected " + typeof(TException).Name + " " + label);
+    }
+
+    private static MotionPlan Plan(Position velocity, long revision, long validUntil = 10000)
+    {
+        return new MotionPlan(velocity, validUntil, revision, MotionTrust.GuaranteedLinear);
+    }
+
+    private static EntityHandle CreateRegistered(
+        Context context,
+        long entityId,
+        Position position,
+        ShapeConfig shape,
+        MotionPlan? plan,
+        Rotation? orientation = null)
+    {
+        EntityHandle handle = context.Movement.Create(entityId, position, shape);
+        Expect(handle != default, "create entity " + entityId);
+        if (plan.HasValue)
+        {
+            Expect(context.Movement.SetMotion(handle, plan.Value) == WriteStatus.Queued, "set motion " + entityId);
+        }
+
+        context.Movement.Commit();
+        RealPose pose = new RealPose(handle, position, orientation ?? Rotation.Identity, 1, 1);
+        FatRegionResult registered = context.Backend.Register(handle, pose, shape, plan, 0);
+        Expect(registered.Outcome == FatRegionOutcome.Registered, "register entity " + entityId);
+        return handle;
+    }
+
+    private static void ConservativeBoundary499And79()
+    {
+        Context c499 = new Context(world, 1.0, 0, 1000, 2000, IndexLayer.Fine, new RegionLimits(500, long.MaxValue, long.MaxValue));
+        double justFaster = 2000000000.0 / 1999999999.0;
+        MotionPlan plan499 = Plan(new Position(justFaster, 0, 0), 1, 100000);
+        EntityHandle h499 = CreateRegistered(c499, 20, new Position(0, 0, 0), unitBox, plan499);
+        SafetyIssueResult issue499 = c499.Book.IssueCertificate(h499, 0);
+        Expect(issue499.Status == SafetyIssueStatus.Issued && issue499.Certificate.ExpiresTick == 499 && issue499.Certificate.EffectiveHorizonTicks == 499,
+            "A09 conservative 499 expiry");
+        Expect(issue499.Certificate.Sweep.MaxX < 1.0, "499 sweep stays inside registered edge");
+        long rechecksBefore = 0;
+        SafetySampleResult tick498 = c499.Book.ApplyOrdinarySample(h499, new Position(justFaster * 0.498, 0, 0), 498);
+        Expect(tick498.Status == SafetySampleStatus.PoseOnly && tick498.PosePublished, "499 tick 498 still pose only");
+        Expect(c499.Backend.RecheckCount == rechecksBefore && c499.Book.BoundaryPredictionCount == 1, "499 tick 498 zero checks");
+        SafetySampleResult tick499 = c499.Book.ApplyOrdinarySample(h499, new Position(justFaster * 0.499, 0, 0), 499);
+        Expect(tick499.Status == SafetySampleStatus.RecheckedPoseWritten && tick499.PosePublished, "499 expiry tick rechecked");
+        Expect(tick499.Certificate == default && !c499.Book.TryGetCertificate(h499, out _), "499 no extended certificate at boundary");
+        Expect(c499.Backend.RecheckCount > rechecksBefore, "499 boundary triggers A08 recheck");
+        Expect(c499.Movement.TryGetPublished(h499, out EntitySnapshot snap499) && Math.Abs(snap499.Position.X - justFaster * 0.499) < 1e-12, "499 boundary published after recheck");
+        long rebuildsBefore = c499.Backend.RebuildCount;
+        SafetySampleResult tick500 = c499.Book.ApplyOrdinarySample(h499, new Position(justFaster * 0.5, 0, 0), 500);
+        Expect(tick500.Status == SafetySampleStatus.RecheckedPoseWritten && tick500.PosePublished, "499 next tick conservative");
+        Expect(c499.Backend.RebuildCount > rebuildsBefore, "499 next tick rebuilds actual coverage");
+        Expect(c499.Movement.TryGetPublished(h499, out EntitySnapshot snap500) && !snap500.HasMotionPlan, "499 old plan cleared after deviation boundary");
+
+        Context c79 = new Context(world, 8.0, 0, 1000, 200, IndexLayer.Coarse, new RegionLimits(100, long.MaxValue, long.MaxValue));
+        ShapeConfig narrowBox = new ShapeConfig(ShapeKind.Box, default, new Position(0.8, 1, 1), 0, 0);
+        MotionPlan plan79 = Plan(new Position(5, 0, 0), 1, 100000);
+        EntityHandle h79 = CreateRegistered(c79, 21, new Position(7.2, 0, 0), narrowBox, plan79);
+        SafetyIssueResult issue79 = c79.Book.IssueCertificate(h79, 0);
+        Expect(issue79.Status == SafetyIssueStatus.Issued && issue79.Certificate.ExpiresTick == 79 && issue79.Certificate.EffectiveHorizonTicks == 79,
+            "A09 conservative 79 expiry");
+        Expect(issue79.Certificate.Sweep.MaxX < 8.0, "79 sweep stays inside registered edge");
+        SafetySampleResult tick78 = c79.Book.ApplyOrdinarySample(h79, new Position(7.2 + 5.0 * 0.078, 0, 0), 78);
+        Expect(tick78.Status == SafetySampleStatus.PoseOnly && tick78.PosePublished, "79 tick 78 pose only");
+        long recheck79 = c79.Backend.RecheckCount;
+        SafetySampleResult tick79 = c79.Book.ApplyOrdinarySample(h79, new Position(7.2 + 5.0 * 0.079, 0, 0), 79);
+        Expect(tick79.Status != SafetySampleStatus.PoseOnly && tick79.PosePublished, "79 expiry tick rechecked before publish");
+        Expect(c79.Backend.RecheckCount > recheck79, "79 boundary A08 recheck");
+        Expect(c79.Movement.TryGetPublished(h79, out EntitySnapshot snap79) && Math.Abs(snap79.Position.X - (7.2 + 5.0 * 0.079)) < 1e-12, "79 boundary published");
+        if (tick79.Status == SafetySampleStatus.RecheckedAndReissued)
+        {
+            Expect(tick79.Certificate.ExpiresTick > 79, "79 reissued expiry moves forward");
+        }
+    }
+
+    private static void GenerationReuseAndPlanFallback()
+    {
+        Context context = new Context(world, 8.0, 0, 1000, 1000, IndexLayer.Coarse);
+        EntityHandle gen1 = CreateRegistered(context, 40, new Position(4, 0, 4), unitBox, Plan(new Position(2, 0, 0), 1));
+        SafetyIssueResult cert1 = context.Book.IssueCertificate(gen1, 0);
+        Expect(cert1.Status == SafetyIssueStatus.Issued, "gen1 certificate");
+        Expect(context.Movement.Remove(gen1) == WriteStatus.Queued, "stage remove gen1 store");
+        context.Movement.Commit();
+        Expect(context.Backend.Remove(gen1).Outcome == FatRegionOutcome.Removed, "remove gen1 backend");
+        Expect(!context.Book.TryGetCertificate(gen1, out _), "gen1 certificate not visible after remove");
+        SafetySampleResult oldSample = context.Book.ApplyOrdinarySample(gen1, new Position(4.02, 0, 4), 10);
+        Expect(oldSample.Status == SafetySampleStatus.InvalidHandle && !oldSample.PosePublished, "old gen sample invalid");
+        Expect(context.Book.CertificateCount == 0, "old cert removed on invalid sample");
+
+        EntityHandle gen2 = context.Movement.Create(41, new Position(4, 0, 4), unitBox);
+        Expect(gen2 != default && gen2.Slot == gen1.Slot && gen2.Generation > gen1.Generation, "gen2 same slot new generation");
+        MotionPlan gen2Plan = Plan(new Position(2, 0, 0), 1);
+        Expect(context.Movement.SetMotion(gen2, gen2Plan) == WriteStatus.Queued, "gen2 set motion");
+        context.Movement.Commit();
+        RealPose pose2 = new RealPose(gen2, new Position(4, 0, 4), Rotation.Identity, 1, 1);
+        Expect(context.Backend.Register(gen2, pose2, unitBox, gen2Plan, 0).Outcome == FatRegionOutcome.Registered, "gen2 register");
+        SafetyIssueResult cert2 = context.Book.IssueCertificate(gen2, 0);
+        Expect(cert2.Status == SafetyIssueStatus.Issued && cert2.Certificate != cert1.Certificate && cert2.Certificate.Entity == gen2, "gen2 own certificate");
+        Expect(context.Book.CertificateCount == 1 && !context.Book.TryGetCertificate(gen1, out _) && context.Book.TryGetCertificate(gen2, out _), "only gen2 valid");
+        Expect(context.Book.IssueCertificate(gen1, 0).Status == SafetyIssueStatus.NotRegistered, "stale issue rejected");
+        Expect(context.Book.CertificateCount == 1 && context.Book.TryGetCertificate(gen2, out _), "stale issue does not revoke gen2 cert");
+        SafetySampleResult gen2Sample = context.Book.ApplyOrdinarySample(gen2, new Position(4.02, 0, 4), 10);
+        Expect(gen2Sample.Status == SafetySampleStatus.PoseOnly && gen2Sample.Certificate == cert2.Certificate, "gen2 pose only");
+        EntitySnapshot gen2BeforeBadOld = default;
+        Expect(context.Movement.TryGetPublished(gen2, out gen2BeforeBadOld), "gen2 published snapshot");
+        SafetySampleResult staleOldSample = context.Book.ApplyOrdinarySample(gen1, new Position(9, 0, 9), 20);
+        Expect(staleOldSample.Status == SafetySampleStatus.InvalidHandle, "old gen stale sample invalid");
+        Expect(context.Movement.TryGetPublished(gen2, out EntitySnapshot gen2AfterBadOld) && gen2AfterBadOld.Position == gen2BeforeBadOld.Position, "old gen does not alter new gen");
+
+        Context untrustedContext = new Context(world, 8.0, 0, 1000, 1000, IndexLayer.Coarse);
+        MotionPlan instantaneous = new MotionPlan(new Position(2, 0, 0), 10000, 1, MotionTrust.InstantaneousOnly);
+        EntityHandle untrusted = CreateRegistered(untrustedContext, 50, new Position(4, 0, 4), unitBox, instantaneous);
+        Expect(untrustedContext.Book.IssueCertificate(untrusted, 0).Status == SafetyIssueStatus.Unproven, "untrusted plan unproven");
+        SafetySampleResult fallback = untrustedContext.Book.ApplyOrdinarySample(untrusted, new Position(4.02, 0, 4), 10);
+        Expect(fallback.Status == SafetySampleStatus.RecheckedPoseWritten && fallback.PosePublished && fallback.Certificate == default, "untrusted falls back to conservative");
+        Expect(untrustedContext.Backend.RecheckCount >= 1 && untrustedContext.Backend.InvalidationCount >= 1, "untrusted fallback uses A08 recheck and clears evidence");
+        Expect(untrustedContext.Movement.TryGetPublished(untrusted, out EntitySnapshot untrustedSnap) && !untrustedSnap.HasMotionPlan, "untrusted published conservatively");
+
+        Context expiredContext = new Context(world, 8.0, 0, 1000, 1000, IndexLayer.Coarse);
+        EntityHandle shortPlan = CreateRegistered(expiredContext, 51, new Position(4, 0, 4), unitBox, Plan(new Position(2, 0, 0), 1, 50));
+        SafetyIssueResult shortIssue = expiredContext.Book.IssueCertificate(shortPlan, 0);
+        Expect(shortIssue.Status == SafetyIssueStatus.Issued && shortIssue.Certificate.ExpiresTick == 50, "short plan expiry 50");
+        Expect(expiredContext.Backend.TryGetReservation(shortPlan, out FatReservation shortReservation) &&
+            shortIssue.Certificate.ExpiresTick <= shortReservation.DueTick, "short plan certificate within existing reservation");
+        SafetySampleResult expiredSample = expiredContext.Book.ApplyOrdinarySample(shortPlan, new Position(4 + 2.0 * 0.05, 0, 4), 50);
+        Expect(expiredSample.Status == SafetySampleStatus.RecheckedPoseWritten && expiredSample.PosePublished && expiredSample.Certificate == default, "expired plan rechecked no window");
+        Expect(expiredContext.Movement.TryGetPublished(shortPlan, out EntitySnapshot expiredSnap) && !expiredSnap.HasMotionPlan, "expired plan cleared");
+
+        Context regionContext = new Context(world, 8.0, 0, 1000, 1000, IndexLayer.Coarse, new RegionLimits(100, 200, 300));
+        EntityHandle regionEntity = CreateRegistered(regionContext, 52, new Position(4, 0, 4), unitBox, Plan(new Position(2, 0, 0), 1));
+        SafetyIssueResult regionIssue = regionContext.Book.IssueCertificate(regionEntity, 0);
+        Expect(regionIssue.Status == SafetyIssueStatus.Issued && regionIssue.Certificate.ExpiresTick == 100 && regionIssue.Certificate.EffectiveHorizonTicks == 100, "strictest region cap 100");
+        Expect(regionContext.Backend.TryGetReservation(regionEntity, out FatReservation initialNow) && initialNow.DueTick > 100, "A08 internal reservation later than external limit");
+        Expect(regionIssue.Certificate.ExpiresTick <= initialNow.DueTick, "certificate capped below A08 internal reservation");
+        SafetySampleResult regionBoundary = regionContext.Book.ApplyOrdinarySample(regionEntity, new Position(4 + 2.0 * 0.1, 0, 4), 100);
+        Expect(regionBoundary.Status == SafetySampleStatus.RecheckedAndReissued && regionBoundary.PosePublished, "region boundary rechecked and reissued");
+        Expect(regionBoundary.Certificate.ExpiresTick == 200 && regionBoundary.Certificate.ExpiresTick <= 100 + 100, "reissued window still capped by stricter region");
+        Expect(regionContext.Backend.TryGetReservation(regionEntity, out FatReservation afterNow) &&
+            regionBoundary.Certificate.ExpiresTick <= afterNow.DueTick, "reissued certificate not beyond existing reservation");
+    }
+ static void Edge(string tag,double z,double offset,double margin,bool issue,bool fast){
+ var c=new Context(world,8,margin,1000,1000,IndexLayer.Coarse);
+ var h=CreateRegistered(c,81,new Position(4,0,z),unitBox,Plan(new Position(1,0,0),1));
+ var b=c.Book;
+ if(issue)Expect(b.IssueCertificate(h,0).Status==SafetyIssueStatus.Issued,"seed "+tag);
+ Expect(c.Backend.TryGetSnapshot(h,out var prior),"prior");
+ var xyz=new Position(4.01,0,z+offset);
+ var inside=prior.FatBounds.Contains(ShapeGeometry.ComputeBounds(unitBox,xyz,Rotation.Identity));
+ var result=b.ApplyOrdinarySample(h,xyz,10);
+ Expect(c.Backend.TryGetSnapshot(h,out var after),"after");
+ Expect(c.Movement.TryGetPublished(h,out var snap)&&snap.Position==xyz&&snap.PoseVersion==2,"published");
+ Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{tag,offset,inside,result,snap,prior,after,b.PoseOnlySampleCount,b.RecheckSampleCount,b.RejectedSampleCount,b.RevokedCertificateCount,b.IssuedCertificateCount,b.BoundaryPredictionCount,b.CertificateCount,c.Backend.RecheckCount,c.Backend.RebuildCount}));
+ Expect(result.PosePublished&&(result.Status==SafetySampleStatus.PoseOnly)==fast,tag);
+ Expect(b.PoseOnlySampleCount==(fast?1:0)&&b.RecheckSampleCount==(fast?0:1),tag+" count");
+ if(tag=="cross")Expect(!inside&&xyz.Z+.5>8&&prior.RegisteredCells.Count==1&&after.RegisteredCells.Count>1&&c.Backend.RebuildCount==1&&b.RevokedCertificateCount==1,"cross");
+ if(tag=="near")Expect(inside&&offset>0&&b.RevokedCertificateCount==0,"covered");
+ if(!issue)Expect(b.RevokedCertificateCount==0&&b.CertificateCount==0,"no cert");
+ }
+delegate SafetySampleResult Old(EntityHandle h,Position p,long t,int n,scoped in EntitySnapshot s,bool get,out ReadOnlySpan<CellKey> cells);
+delegate SafetySampleResult New(EntityHandle h,Position p,long t,int n,scoped in EntitySnapshot s,bool get,out ReadOnlySpan<CellKey> cells,bool slim);
+static Position X(double x)=>new Position(x,0,4);
+static void CheckResult(string mode){
+ var c=new Context(world,8,.25,1000,200,IndexLayer.Coarse);
+ var h=CreateRegistered(c,85,X(4),unitBox,Plan(new Position(1,0,0),1,1000));
+ var b=c.Book;var cert=b.IssueCertificate(h,0).Certificate;
+ Expect(cert.ExpiresTick==200,"expiry");
+ Expect(c.Movement.TryGetPublished(h,out var s),"old");
+ var p=X(4.05); long now=50;
+ if(mode=="reject"){c.Backend.Remove(h);p=X(25);}
+ if(mode=="conflict")Expect(c.Movement.SetPosition(h,X(4.01))==WriteStatus.Queued,"stage");
+ if(mode=="invalid")now=-1;
+ if(mode=="away")p=X(30);
+ if(mode=="slim-reissue"||mode=="renew"){now=200;p=X(4.2);}
+ SafetySampleResult r;
+ if(mode.StartsWith("slim")||mode=="internal"){
+ const BindingFlags f=BindingFlags.Instance|BindingFlags.NonPublic;
+ typeof(SafetyWindowBook).GetProperty("DirectHost",f).SetValue(b,true);
+ var method=typeof(SafetyWindowBook).GetMethod("ApplyOrdinarySampleFromSnapshot",f);
+ ReadOnlySpan<CellKey> cells;
+ bool slim=mode!="internal";
+ bool updated=method.GetParameters().Length==8;
+ if(updated)r=method.CreateDelegate<New>(b)(h,p,now,1,in s,true,out cells,slim);
+ else r=method.CreateDelegate<Old>(b)(h,p,now,1,in s,true,out cells);
+ Expect(cells.Length==(now==200?1:0),"capture");
+ if(mode=="slim"){
+ bool shortened=updated;
+ Expect(r.Status==SafetySampleStatus.PoseOnly && (shortened? !r.PosePublished&&r.Certificate==default&&r.PublishedPosition==default:r.PosePublished&&r.Certificate==cert&&r.PublishedPosition==p),"payload");
+ System.IO.File.WriteAllText("data/"+Environment.GetCommandLineArgs()[1]+".internal.json",JsonSerializer.Serialize(r));
+ }
+ }else r=b.ApplyOrdinarySample(h,p,now);
+ Expect(c.Movement.TryGetPublished(h,out var after),"published");
+ Console.WriteLine(JsonSerializer.Serialize(new{mode,r.Status,after,b.PoseOnlySampleCount,b.RecheckSampleCount,b.RejectedSampleCount,b.CertificateCount}));
+ if(mode=="slim"){Expect(after.Position==p&&b.TryGetCertificate(h,out var saved)&&saved==cert,"slim saved");return;}
+ if(mode=="conflict"||mode=="invalid"||mode=="reject"){
+ Expect(r.Status==(mode=="conflict"?SafetySampleStatus.Conflict:mode=="invalid"?SafetySampleStatus.InvalidInput:SafetySampleStatus.RecheckRejected)&&!r.PosePublished&&r.PublishedPosition==default&&r.Certificate==default&&after==s,"failure "+mode);
+ Expect(b.TryGetCertificate(h,out _)==(mode=="invalid"),"revoked");return;}
+ Expect(r.PosePublished&&r.PublishedPosition==p&&after.Position==p,"position");
+ if(mode=="away")Expect(r.Status==SafetySampleStatus.RecheckedPoseWritten&&r.Certificate==default&&!b.TryGetCertificate(h,out _),"away");
+ else if(now==200)Expect(r.Status==SafetySampleStatus.RecheckedAndReissued&&b.TryGetCertificate(h,out var fresh)&&fresh==r.Certificate&&fresh.ExpiresTick==400,"renew");
+ else Expect(r.Status==SafetySampleStatus.PoseOnly&&r.Certificate==cert,"full");
+ Console.WriteLine(JsonSerializer.Serialize(r));
+}
+static void Host(){
+ using var w=new PublicAoiWorld(world,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var obs=w.RegisterObserver(new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9)));
+ var h=w.Create(1,X(4),unitBox);var k=w.Create(2,X(4),unitBox);
+ Expect(w.SetMotion(h,Plan(new Position(1,0,0),1,1000))==WriteStatus.Queued&&w.Tick(0)==TickStatus.Published,"init");
+ Expect(w.TryGetAppointment(h,out var a)&&a.HasProviderTicket&&a.DueTick==200,"original");
+ int cb=0;bool read=false;
+ w.Changed+=(o,v,list)=>{cb++;read=w.TryGetPublishedEntity(h,out var ph)&&ph.X==4.05&&ph.Z==4&&w.TryGetAppointment(h,out var t)&&t==a&&w.PublishedVersion==v;Console.WriteLine(JsonSerializer.Serialize(new{v,read,items=list.ToArray()}));throw new Exception("probe callback");};
+ Expect(w.SetPosition(h,X(4.05))==WriteStatus.Queued&&w.SetPosition(k,X(40))==WriteStatus.Queued&&w.Tick(50)==TickStatus.Published,"mixed");
+ Expect(cb==1&&read&&w.CallbackFailures.Count==1&&w.PoseOnlySampleCount==1,"callback");
+ Expect(w.SetPosition(h,X(4.2))==WriteStatus.Queued&&w.Tick(200)==TickStatus.Published,"renew-tick");
+ Expect(w.TryGetCertificate(h,out var c)&&c.ExpiresTick==400,"renew cert");Expect(w.TryGetAppointment(h,out var renewed)&&renewed.HasProviderTicket&&renewed.DueTick==400,"renewed ticket");
+ Console.WriteLine(JsonSerializer.Serialize(new{c,renewed,w.ProcessedDueCount,w.IssuedCertificateCount}));
+ long before=w.ProcessedDueCount;
+ Expect(w.Tick(400)==TickStatus.Published&&w.ProcessedDueCount==before+1,"ticket processed");
+}
+ public static void Main(){
+ foreach(var mode in new[]{"public","internal","slim","renew","slim-reissue","reject","invalid","conflict","away"})CheckResult(mode);Host();
+ ConservativeBoundary499And79();Console.WriteLine("expiry "+checks);
+ GenerationReuseAndPlanFallback();Console.WriteLine("generation "+checks);
+ Edge("near",4,5e-7,.25,true,true);
+ Edge("cross",7.49999975,5e-7,0,true,false);
+ Edge("outside-tolerance",4,2e-6,.25,true,false);
+ Edge("miss",4,0,.25,false,false);
+ Console.WriteLine("PASS "+checks);
+ }
+}

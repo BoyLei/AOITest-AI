@@ -1,0 +1,3 @@
+export DOTNET_JitDisasm='*:TryGetReservation *:ApplyOrdinarySampleCore'
+export DOTNET_JitStdOutFile="$PWD/jit-$1.txt"
+bash run.sh asm$1

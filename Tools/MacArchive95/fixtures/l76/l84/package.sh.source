@@ -1,0 +1,10 @@
+set -eu
+cd ..
+git -C A rev-parse HEAD HEAD^{tree} >l84/base.txt
+git -C H -c core.whitespace=cr-at-eol diff --check
+git -C H diff |cmp - l84/L84.patch
+python3 l84/a22.py |cmp - l84/a22.txt
+(cd l84; python3 verify.py |cmp - verify.txt; python3 report.py |cmp - results.txt)
+zip -qr Mac-L84.zip l84 logs/l84* raw/l84* batchbuild.sh batchsdk.txt run.sh Inputs.targets NuGet.Config {A,H}.build.argv x81/sync.sh x81/audit/StartupHook.cs x81/public/Program.cs verify79/Read/*.cs d78/Steady.cs -x '*/bin/*' '*/obj/*' '*.dll' '*.pdb' '*.dylib' '*.deps.json' '*.runtimeconfig.json' 'l84/runs/*' 'l84/ind/A/*' 'l84/ind/H/*'
+unzip -tq Mac-L84.zip
+ls -lh Mac-L84.zip

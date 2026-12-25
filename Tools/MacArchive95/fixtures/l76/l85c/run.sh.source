@@ -1,0 +1,13 @@
+set -eu
+export DYLD_LIBRARY_PATH="$PWD/../l84" DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll"
+export DOTNET_JitDisasm='*:SetPositionCore *:ApplyOrdinarySampleCore *:SetMotionCore' DOTNET_JitDisasmWithAddress=1
+for g in rev mix;do
+for v in A J;do
+ mkdir "$g$v"
+ cp $g/bin/Release/net10.0/* "$g$v/"
+ cp ../Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll "$g$v/"
+ (cd "$g$v";export BIND72="$PWD/load.txt" DOTNET_JitStdOutFile="$PWD/code.jit"
+ if [ "$g" = rev ];then dotnet Trace.dll >data.csv 2>frame.csv
+ else dotnet Mix.dll --session --scenario p01-move100-obs2-dense-dispersed --arms F1 --warmup 4 --rounds 4 --seed 20261224 --out "$PWD/raw" --source-root "$PWD/../../$v/Experiments/AOI/WorldSpatialV1" >data.csv 2>frame.csv;fi)
+done
+done

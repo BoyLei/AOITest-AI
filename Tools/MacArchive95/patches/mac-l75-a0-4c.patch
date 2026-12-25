@@ -1,0 +1,338 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+index 501d5266f16a690ed15b55c3ee5e476ea7f1d3df..148d374f8e5801fd770d2096df273c995e273357 100644
+--- a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+@@ -14,8 +14,16 @@ namespace WorldSpatial.V1.MovementInput
+     public sealed class MovementInputStore
+     {
+         private readonly EntityHandleStore handles;
+-        private readonly Dictionary<EntityHandle, EntitySnapshot> publishedStates;
+-        private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;
++        /// <summary>同一完整身份下的两份独立快照，空侧不能透出另一侧的值。</summary>
++        private struct SnapshotPair
++        {
++            internal EntitySnapshot Working;
++            internal EntitySnapshot Published;
++            internal bool HasWorking;
++            internal bool HasPublished;
++        }
++
++        private readonly Dictionary<EntityHandle, SnapshotPair> states = new Dictionary<EntityHandle, SnapshotPair>();
+         private readonly Dictionary<EntityHandle, int> pendingIndex;
+         private readonly List<PendingMaintenance> pending;
+         private bool transactionMode;
+@@ -30,8 +38,6 @@ namespace WorldSpatial.V1.MovementInput
+         {
+             ArgumentNullException.ThrowIfNull(handles);
+             this.handles = handles;
+-            publishedStates = new Dictionary<EntityHandle, EntitySnapshot>();
+-            stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();
+             pendingIndex = new Dictionary<EntityHandle, int>();
+             pending = new List<PendingMaintenance>();
+         }
+@@ -72,7 +78,7 @@ namespace WorldSpatial.V1.MovementInput
+             {
+                 return WriteStatus.InvalidInput;
+             }
+-            if (stagedStates.ContainsKey(handle))
++            if (ContainsEntity(handle, true))
+             {
+                 return WriteStatus.Conflict;
+             }
+@@ -84,8 +90,7 @@ namespace WorldSpatial.V1.MovementInput
+                 default,
+                 1,
+                 1);
+-            stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            StoreWorking(handle, in state);
+             RecordPending(handle, MaintenanceReason.Created, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -142,17 +147,80 @@ namespace WorldSpatial.V1.MovementInput
+         /// <summary>按完整句柄判活。工作态查暂存表，发布态在安装期间仍以首次写入前的存在性为准。</summary>
+         internal bool ContainsEntity(EntityHandle handle, bool latest)
+         {
+-            if (latest)
++#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++            ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
++            return !Unsafe.IsNullRef(ref pair) && (latest ? pair.HasWorking : pair.HasPublished);
++#else
++            return states.TryGetValue(handle, out SnapshotPair pair) && (latest ? pair.HasWorking : pair.HasPublished);
++#endif
++        }
++
++        /// <summary>按存在位读取对应版本，不返回字典引用。</summary>
++        private bool ReadState(EntityHandle handle, bool latest, out EntitySnapshot state)
++        {
++#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++            ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
++            if (!Unsafe.IsNullRef(ref pair) && (latest ? pair.HasWorking : pair.HasPublished))
++#else
++            if (states.TryGetValue(handle, out SnapshotPair pair) && (latest ? pair.HasWorking : pair.HasPublished))
++#endif
++            {
++                state = latest ? pair.Working : pair.Published;
++                return true;
++            }
++            state = default;
++            return false;
++        }
++
++        /// <summary>保留独立调用的发布侧，封闭写入时以完整工作值替换发布值。</summary>
++        private void StoreWorking(EntityHandle handle, in EntitySnapshot state)
++        {
++#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++            ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(states, handle, out _);
++#else
++            states.TryGetValue(handle, out SnapshotPair pair);
++#endif
++            pair.Working = state;
++            pair.HasWorking = true;
++            if (transactionMode)
+             {
+-                return stagedStates.ContainsKey(handle);
++                pair.Published = state;
++                pair.HasPublished = true;
+             }
+-            return publishedStates.ContainsKey(handle);
++#if !NET6_0_OR_GREATER || UNITY_5_3_OR_NEWER
++            states[handle] = pair;
++#endif
++        }
++
++        /// <summary>仅在独立提交或撤销时按待办方向同步，源侧为空时删除整个键。</summary>
++        private void SynchronizeState(EntityHandle handle, bool publish)
++        {
++            if (!states.TryGetValue(handle, out SnapshotPair pair))
++            {
++                return;
++            }
++            if (publish ? !pair.HasWorking : !pair.HasPublished)
++            {
++                states.Remove(handle);
++                return;
++            }
++            if (publish)
++            {
++                pair.Published = pair.Working;
++                pair.HasPublished = true;
++            }
++            else
++            {
++                pair.Working = pair.Published;
++                pair.HasWorking = true;
++            }
++            states[handle] = pair;
+         }
+ 
+         /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
+         public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
+         {
+-            return publishedStates.TryGetValue(handle, out state);
++            return ReadState(handle, false, out state);
+         }
+ 
+         /// <summary>仅在当前方法内借读已发布快照所需的受理字段，不向调用方暴露引用。</summary>
+@@ -161,9 +229,10 @@ namespace WorldSpatial.V1.MovementInput
+         {
+ #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+             {
+-                ref EntitySnapshot published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);
+-                if (!Unsafe.IsNullRef(ref published))
++                ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
++                if (!Unsafe.IsNullRef(ref pair) && pair.HasPublished)
+                 {
++                    ref EntitySnapshot published = ref pair.Published;
+                     position = published.Position;
+                     shape = published.Shape;
+                     orientation = published.Orientation;
+@@ -196,7 +265,7 @@ namespace WorldSpatial.V1.MovementInput
+         /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
+         public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
+         {
+-            return stagedStates.TryGetValue(handle, out state);
++            return ReadState(handle, true, out state);
+         }
+ 
+         /// <summary>暂存创建；非法位置、非法体型、重复活体业务 ID 或无效行返回默认 Handle，不产生待维护项。</summary>
+@@ -225,8 +294,7 @@ namespace WorldSpatial.V1.MovementInput
+                 default,
+                 1,
+                 1);
+-            stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            StoreWorking(handle, in state);
+             RecordPending(handle, MaintenanceReason.Created, true, state);
+             return handle;
+         }
+@@ -242,9 +310,18 @@ namespace WorldSpatial.V1.MovementInput
+             {
+                 return WriteStatus.InvalidHandle;
+             }
+-            EntitySnapshot state = stagedStates[handle];
+-            stagedStates.Remove(handle);
+-            if (transactionMode) publishedStates.Remove(handle);
++            SnapshotPair pair = states[handle];
++            EntitySnapshot state = pair.Working;
++            if (transactionMode || !pair.HasPublished)
++            {
++                states.Remove(handle);
++            }
++            else
++            {
++                pair.HasWorking = false;
++                pair.Working = default;
++                states[handle] = pair;
++            }
+             RecordPending(handle, MaintenanceReason.Removed, false, state);
+             return WriteStatus.Queued;
+         }
+@@ -276,14 +353,13 @@ namespace WorldSpatial.V1.MovementInput
+             {
+                 return WriteStatus.InvalidInput;
+             }
+-            EntitySnapshot previous = stagedStates[handle];
++            EntitySnapshot previous = states[handle].Working;
+             EntitySnapshot state = previous with
+             {
+                 Orientation = orientation,
+                 PoseVersion = previous.PoseVersion + 1
+             };
+-            stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            StoreWorking(handle, in state);
+             RecordPending(handle, MaintenanceReason.Orientation, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -299,14 +375,13 @@ namespace WorldSpatial.V1.MovementInput
+             {
+                 return WriteStatus.InvalidInput;
+             }
+-            EntitySnapshot previous = stagedStates[handle];
++            EntitySnapshot previous = states[handle].Working;
+             EntitySnapshot state = previous with
+             {
+                 Shape = shape,
+                 ShapeVersion = previous.ShapeVersion + 1
+             };
+-            stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            StoreWorking(handle, in state);
+             RecordPending(handle, MaintenanceReason.Shape, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -315,7 +390,7 @@ namespace WorldSpatial.V1.MovementInput
+         public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
+         {
+             if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
+-                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
++                !TryGetLatest(handle, out EntitySnapshot previous))
+             {
+                 return WriteStatus.InvalidHandle;
+             }
+@@ -328,8 +403,7 @@ namespace WorldSpatial.V1.MovementInput
+                 HasMotionPlan = true,
+                 MotionPlan = plan
+             };
+-            stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            StoreWorking(handle, in state);
+             RecordPending(handle, MaintenanceReason.Motion, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -341,14 +415,13 @@ namespace WorldSpatial.V1.MovementInput
+             {
+                 return WriteStatus.InvalidHandle;
+             }
+-            EntitySnapshot previous = stagedStates[handle];
++            EntitySnapshot previous = states[handle].Working;
+             EntitySnapshot state = previous with
+             {
+                 HasMotionPlan = false,
+                 MotionPlan = default
+             };
+-            stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            StoreWorking(handle, in state);
+             RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -380,10 +453,10 @@ namespace WorldSpatial.V1.MovementInput
+             EntitySnapshot state;
+             {
+ #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+-                ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
+-                if (Unsafe.IsNullRef(ref previous))
++                ref SnapshotPair pair = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
++                if (Unsafe.IsNullRef(ref pair) || !pair.HasWorking)
+ #else
+-                if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
++                if (!TryGetLatest(handle, out EntitySnapshot previous))
+ #endif
+                 {
+                     return WriteStatus.InvalidHandle;
+@@ -392,6 +465,9 @@ namespace WorldSpatial.V1.MovementInput
+                 {
+                     return WriteStatus.InvalidInput;
+                 }
++#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++                ref EntitySnapshot previous = ref pair.Working;
++#endif
+                 state = previous with
+                 {
+                     Position = position,
+@@ -401,11 +477,15 @@ namespace WorldSpatial.V1.MovementInput
+                 };
+ #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                 previous = state;
++                if (transactionMode)
++                {
++                    pair.Published = state;
++                    pair.HasPublished = true;
++                }
+ #else
+-                stagedStates[handle] = state;
++                StoreWorking(handle, in state);
+ #endif
+             }
+-            if (transactionMode) publishedStates[handle] = state;
+             if (recordPending)
+             {
+                 RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
+@@ -446,10 +526,7 @@ namespace WorldSpatial.V1.MovementInput
+                 handles.Commit();
+                 foreach (PendingMaintenance item in pending)
+                 {
+-                    if (stagedStates.TryGetValue(item.Entity, out EntitySnapshot state))
+-                        publishedStates[item.Entity] = state;
+-                    else
+-                        publishedStates.Remove(item.Entity);
++                    SynchronizeState(item.Entity, true);
+                 }
+             }
+             ClearPending();
+@@ -461,10 +538,7 @@ namespace WorldSpatial.V1.MovementInput
+             {
+                 foreach (PendingMaintenance item in pending)
+                 {
+-                    if (publishedStates.TryGetValue(item.Entity, out EntitySnapshot state))
+-                        stagedStates[item.Entity] = state;
+-                    else
+-                        stagedStates.Remove(item.Entity);
++                    SynchronizeState(item.Entity, false);
+                 }
+             }
+             handles.AbortPending();
+@@ -494,9 +568,9 @@ namespace WorldSpatial.V1.MovementInput
+         {
+             if (transactionMode)
+             {
+-                return stagedStates.ContainsKey(handle);
++                return ContainsEntity(handle, true);
+             }
+-            return handles.TryResolveWritable(handle, out _) && stagedStates.ContainsKey(handle);
++            return handles.TryResolveWritable(handle, out _) && ContainsEntity(handle, true);
+         }
+ 
+         private static bool IsFinite(Position position)

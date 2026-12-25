@@ -1,0 +1,13 @@
+from pathlib import Path
+p=Path('K/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs')
+s=p.read_text()
+i=s.index('        var updated = prior with')
+j=s.index('        return true;',i)
+s=s[:i]+'''        // 方向变更只替换运动及当前姿态证据，沿用原证书的空间、身份与预约绑定。
+        var updated = new SafetyCertificate(
+            prior.Entity, now, prior.ExpiresTick, prior.ExpiresTick - now, plan, state.PoseVersion,
+            prior.ShapeVersion, prior.ReservationRevision, state.Position, prior.Orientation, prior.Shape,
+            new SweepBounds(sweep.MinX, sweep.MinY, sweep.MinZ, sweep.MaxX, sweep.MaxY, sweep.MaxZ));
+        certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);
+'''+s[j:]
+p.write_bytes(s.replace('\n','\r\n').encode())

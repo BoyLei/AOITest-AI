@@ -1,0 +1,2 @@
+s=open('../metrics.py').read().split("w=csv.writer(open('visits.csv'")[0].replace(' 7DB 8DA','').replace('Aligned 8x751','Aligned 6x751')
+exec(s)

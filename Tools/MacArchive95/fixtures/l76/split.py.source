@@ -1,0 +1,15 @@
+import statistics as st
+q=[]
+for l in open("logs/diagP.stderr"):
+ if not l.startswith('L76,'):continue
+ t,h,*x=map(int,l.strip().split(',')[1:])
+ if t in [40,120]:
+  assert h==1000000000
+  q.append(x)
+print('safe including warmup',len(q),'measured last 8',q[-1][:7])
+for j,k in enumerate('certificate geometry reservation path write working layer'.split()):
+ a=[(x[20+j]-x[10+j])/1e6 for x in q[-8:]]
+ print(k,st.mean(a),max(a),a)
+for j,k in enumerate('input enter preflight setup apply staticDue publish commitExit queries'.split()):
+ a=[(x[31+j]-x[30+j])/1e6 for x in q[-8:]]
+ print(k,st.mean(a),max(a))

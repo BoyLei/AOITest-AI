@@ -1,0 +1,13 @@
+from pathlib import Path
+import statistics as st, math
+for k in ['A','B']:
+ t=[]
+ for p in sorted(Path('replay').glob('?'+k+'.out')):
+  l=p.read_text().splitlines()
+  assert l[1]=='# -3121363861361328060 70570500'
+  rows=[list(map(int,z.split())) for z in l[2:]]
+  assert len(rows)==64 and all(z[1]==0 for z in rows)
+  a=[z[0]/1e6 for z in rows];t.extend(a)
+  print(p,st.mean(a),sorted(a)[60],max(a))
+ print(k,len(t),st.mean(t),sorted(t)[math.ceil(.95*len(t))-1],max(t))
+for a,b in [(0.8869961015625,0.898413390625),(.951875,1.008209),(27490952,26185800),(36983808,45422624),(53514432,50994800),(792768,751384)]:print(a,b,round(100*(b/a-1),3))

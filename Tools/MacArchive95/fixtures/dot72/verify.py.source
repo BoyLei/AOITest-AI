@@ -1,0 +1,29 @@
+from pathlib import Path
+from hashlib import sha256
+import json,csv,statistics as st
+def sha(f):return sha256(Path(f).read_bytes()).hexdigest().upper()
+assert sha('seq13.patch').lower()=='a3ab2b8185f233a21861f05432a0c3c161d0c95f07b1e485d5c2b4a09257a4c0'
+done=Path("done.txt").read_text().split()
+assert len(set(done))==20
+for tag in done:
+ driver=tag[:-2] if not tag.startswith(('dispersed','simultaneous')) else 'BenchmarkRunner'
+ base=Path('Build',tag[-1],'bin',driver,'release').resolve()
+ seen=set()
+ for l in Path('logs',tag+'.bind').read_text().splitlines():
+  if len(l.split())==3:continue
+  ctx,mvid,digest,path=l.split()
+  assert Path(path).parent==base and ctx=='Default' and sha(path)==digest
+  seen.add(Path(path).name)
+ assert {driver+'.dll','WorldSpatial.A14.dll','WorldSpatial.A24.dll'}<=seen
+ print(tag,driver,len(seen),'OK')
+for n in ['dispersed','simultaneous']:
+ cases=[json.loads(p.read_text()) for p in sorted(Path('raw').glob(n+'*/*/session.json'))]
+ assert len(cases)==4
+ for k in ['scenarioId','fixtureHash','scriptSha256','sourceTreeSha256']:
+  v=[x[k] for x in cases];print(k,v)
+  assert len(set(v))==1 if k!='sourceTreeSha256' else v[0]==v[3] and v[1]==v[2] and v[0]!=v[1]
+for n in ['Cross71','Life59']:
+ for arm in 'AB':
+  rows=[r for p in Path('logs').glob(n+'?'+arm+'.csv') for r in csv.DictReader(p.open()) if (int(r['round'])>=3 if n=='Cross71' else r['phase']=='measure')]
+  print(n,arm,'collections',*[sum(int(r[('g' if n=='Cross71' else 'gc')+str(i)]) for r in rows) for i in range(3)])
+  if n=='Cross71':print('pause avg max ms',st.mean(int(r['pause100ns']) for r in rows)/1e4,max(int(r['pause100ns']) for r in rows)/1e4)

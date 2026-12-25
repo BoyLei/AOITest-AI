@@ -1,0 +1,69 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+int checks=0;
+void Test(bool condition,string why){checks++;if(!condition)throw new Exception(why);}
+var owner=new WorldSession(8411,1);
+var h=new EntityHandle(owner,5,2);
+RealPose P(EntityHandle e,double x,double z,long v)=>new RealPose(e,new Position(x,0,z),Rotation.Identity,v,1);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1.5,1.5,1.5),0,0);
+const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+foreach(var layer in new[]{IndexLayer.Fine,IndexLayer.Coarse}){
+ var other=layer==IndexLayer.Fine?IndexLayer.Coarse:IndexLayer.Fine;
+ var m=new CellMembershipIndex(owner);
+ var b=new FatRegionBackend(owner,m,new OnDemandGeometry(),new FatRegionSettings(layer,8,.25,1000,200));
+ Test(b.Register(h,P(h,4,4,1),box,null,0).Outcome==FatRegionOutcome.Registered,"register");
+ string Snap(){Test(b.TryGetSnapshot(h,out var s),"read");return JsonSerializer.Serialize(s);}
+ bool Has(CellKey k,EntityHandle e){var a=new EntityHandle[3];var read=m.ReadCell(k,a);return a.Take(read.Written).Contains(e);}
+ void Inspect(CellKey[] keys){
+  var reg=((IDictionary)typeof(FatRegionBackend).GetField("regions",flags).GetValue(b))[h];
+  var set=(HashSet<CellKey>)reg.GetType().GetProperty("Cells").GetValue(reg);
+  Test(set.Count==keys.Length&&set.SetEquals(keys),"set");
+  Test(b.ReadRegisteredCells(h).SequenceEqual(keys),"order");
+  Test(b.TryGetSnapshot(h,out var s)&&s.RegisteredCells.SequenceEqual(keys),"snapshot");
+  Test(s.FatBounds.Contains(s.TightBounds)&&FatCoverageRules.IsBoxCovered(keys,s.FatBounds,layer,8),"safe");
+  Test(b.IsReservationCurrent(s.Reservation),"current");
+  foreach(var k in keys)Test(Has(k,h)&&!Has(new CellKey(other,k.X,k.Z),h),"layer");
+ }
+ long t=1;
+ foreach(var (x,z,count) in new[]{(-12d,-12d,1),(-9d,-4d,2),(-17d,-17d,4),(8d*int.MaxValue+4,8d*int.MinValue+4,1),(8d*int.MinValue+1,8d*int.MaxValue-1,2),(32d,32d,4)}){
+  var old=b.ReadRegisteredCells(h).ToArray();
+  var r=b.ApplyActual(h,P(h,x,z,++t),box,t);
+  Test(r.Outcome==FatRegionOutcome.Rebuilt,"rebuild "+r.Outcome);
+  var cells=new List<CellKey>();
+  for(long i=(long)Math.Floor((x-1)/8);i<=Math.Floor((x+1)/8);i++)
+   for(long j=(long)Math.Floor((z-1)/8);j<=Math.Floor((z+1)/8);j++)cells.Add(new CellKey(layer,(int)i,(int)j));
+  Test(cells.Count==count,"count");Inspect(cells.ToArray());
+  Test(old.Except(cells).All(k=>!Has(k,h)),"old");
+  Console.WriteLine(Snap());
+  Test(b.ApplyActual(h,P(h,x,z,++t),box,t).Outcome==FatRegionOutcome.Rechecked,"no plan recheck");Inspect(cells.ToArray());
+ }
+ var prior=Snap();
+ foreach(var bad in new[]{new EntityHandle(owner,5,1),new EntityHandle(new WorldSession(8411,2),5,2)}){
+ var r=b.ApplyActual(bad,P(bad,40,40,33),box,30);
+ Test(r.Outcome==(bad.Generation==1?FatRegionOutcome.NotRegistered:FatRegionOutcome.InvalidHandle)&&prior==Snap(),"identity");}
+ var next=new EntityHandle(owner,5,3);var key=new CellKey(other,2,2);
+ m.ClearMembership(h);m.SetMembership(next,new[]{key});Test(Has(key,next),"inject");
+ var ver=m.Version;var rebuild=b.RebuildCount;
+ var reject=b.ApplyActual(h,P(h,80,80,34),box,31);
+ Test(reject.Outcome==FatRegionOutcome.InvalidHandle&&prior==Snap()&&ver==m.Version&&Has(key,next)&&rebuild==b.RebuildCount,"stale A06");
+ Console.WriteLine($"{layer} A06 stale={reject.Outcome} state preserved");
+ m=new CellMembershipIndex(owner);
+ b=new FatRegionBackend(owner,m,new OnDemandGeometry(),new FatRegionSettings(layer,8,.25,1000,200));
+ b.Register(h,P(h,4,4,1),box,null,0);
+ prior=Snap();
+ void Tx(string n)=>typeof(FatRegionBackend).GetMethod(n,flags).Invoke(b,null);
+ Tx("BeginSpatialTransaction");
+ Test(b.ApplyActual(h,P(h,-17,-17,2),box,2).Outcome==FatRegionOutcome.Rebuilt,"transaction");
+ Tx("RollbackSpatialTransaction");
+ Console.WriteLine($"{layer} rollback A08={prior==Snap()} oldBucket={Has(new CellKey(layer,0,0),h)} newBucket={Has(new CellKey(layer,-3,-3),h)} count={b.RebuildCount}");
+}
+Console.WriteLine($"assertions={checks} rollback=observed-separately");

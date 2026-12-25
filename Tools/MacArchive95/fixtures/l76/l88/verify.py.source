@@ -1,0 +1,8 @@
+from pathlib import Path
+import hashlib
+for line in Path('load.txt').read_text().splitlines():
+ if '/WorldSpatial.' not in line:continue
+ f=Path(line.split()[-1]).name
+ h=hashlib.sha256((Path('../Build/A/bin/BenchmarkRunner/release')/f).read_bytes()).hexdigest().upper()
+ assert h in line
+ print(h,f)

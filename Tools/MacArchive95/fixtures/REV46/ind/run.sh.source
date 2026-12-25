@@ -1,0 +1,15 @@
+set -eu
+ulimit -c 0
+for v in A B C;do mkdir -p "$v";cp ../arms/$v/WorldSpatial.*.dll "$v/";cp Frozen/* "$v/";shasum -a 256 "$v"/WorldSpatial.*.dll >data/$v.sha256;done
+for p in ${SUITES:-Holes Independent Replay Mixed};do
+ if [[ $p != Mixed ]];then
+ cp Consumer.csproj "$p/"
+ dotnet build "$p/Consumer.csproj" -c Release -p:ProbeName="$p" -p:NuGetAudit=false --configfile NuGet.Config >"$p.build"||{ head -6 "$p.build";exit 1; }
+ fi
+ for v in A B C;do
+ if [[ $p != Mixed ]];then cp "$p/bin/Release/net10.0/$p".* "$v/";fi
+ arg=none; if [[ $p == Mixed ]];then arg=B;fi
+ code=0;dotnet "$v/$p.dll" "$arg" >data/$p.$v.log 2>data/$p.$v.err||code=$?
+ echo $code >data/$p.$v.exit;tail -1 data/$p.$v.log|cut -c1-120
+ done
+done

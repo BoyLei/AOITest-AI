@@ -1,0 +1,138 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Publication;
+using WorldSpatial.V1.Storage.Rows;
+using WorldSpatial.V1.StaticIndex;
+internal static partial class PublicFacadeSuite
+{
+    /// <summary>独立静态包夹具：只提供不可变原形与烘焙占格，不同场景使用不同包对象。</summary>
+    private sealed class StaticScenePackage : IStaticSceneData
+    {
+        private readonly StaticItem[] items;
+
+        public StaticScenePackage(long sceneId, params StaticItem[] items)
+        {
+            SceneId = sceneId;
+            this.items = items;
+        }
+
+        public long SceneId { get; }
+
+        public int Count => items.Length;
+
+        public StaticEntity At(int index)
+        {
+            StaticItem item = items[index];
+            return new StaticEntity(item.LocalId, item.WorldPosition, item.Shape);
+        }
+
+        public ReadOnlySpan<BakedCell> OccupiedCells(int index)
+        {
+            return items[index].Cells;
+        }
+
+        public ReadOnlySpan<Position> OriginalVertices(int index)
+        {
+            return items[index].Vertices;
+        }
+
+        public ReadOnlySpan<int> OriginalTriangles(int index)
+        {
+            return items[index].Triangles;
+        }
+    }
+
+    /// <summary>测试包内单条静态对象的原形、烘焙格与原始网格。</summary>
+    private sealed class StaticItem
+    {
+        public StaticItem(long localId, Position worldPosition, ShapeConfig shape, BakedCell[] cells, Position[] vertices, int[] triangles)
+        {
+            LocalId = localId;
+            WorldPosition = worldPosition;
+            Shape = shape;
+            Cells = cells;
+            Vertices = vertices;
+            Triangles = triangles;
+        }
+
+        public long LocalId { get; }
+
+        public Position WorldPosition { get; }
+
+        public ShapeConfig Shape { get; }
+
+        public BakedCell[] Cells { get; }
+
+        public Position[] Vertices { get; }
+
+        public int[] Triangles { get; }
+    }
+
+    private static StaticItem StaticRow(long localId, Position position, ShapeConfig shape, params BakedCell[] cells)
+    {
+        return new StaticItem(localId, position, shape, cells, Array.Empty<Position>(), Array.Empty<int>());
+    }
+static void Main(){
+ const int N=24,K=3;
+ int checks=0;
+ void Need(bool ok,string label){if(!ok)throw new Exception(label); checks++;}
+ using var w=new PublicAoiWorld(new WorldSession(8125,1),DeadlineProviderKind.FishMMO,
+ new DeadlineHostOptions{Capacity=N+K,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var h=new EntityHandle[N+K];
+ var shape=new ShapeConfig(ShapeKind.Sphere,default,default,.3,0);
+ var near=new Position(4,1,4); var far=new Position(36,1,4);
+ var o=w.RegisterObserver(new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9)));
+ var notices=new List<ZoneChange>();var versions=new List<long>();
+ w.Changed+=(obs,v,c)=>{versions.Add(v);notices.AddRange(c.ToArray());};
+ for(int i=0;i<h.Length;i++){
+  h[i]=w.Create(i+1,near,shape);
+  Need(h[i]!=default&&w.SetMotion(h[i],new MotionPlan(new Position(.25,0,0),80,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"motion");
+ }
+ Need(w.Tick(0)==TickStatus.Published,"init");
+ foreach(var e in h)Need(w.TryGetAppointment(e,out var t)&&t.HasProviderTicket&&t.DueTick==80,"due");
+ var old=h.Skip(N).ToArray();
+ foreach(var e in old)Need(w.Remove(e)==WriteStatus.Queued,"remove");
+ Need(w.Tick(10)==TickStatus.Published,"removeTick");
+ for(int i=N;i<h.Length;i++){h[i]=w.Create(1000000+i,near,shape);Need(h[i]!=default&&old.Any(e=>e.Slot==h[i].Slot&&e.Generation!=h[i].Generation),"reuse");}
+ int[] explicitSlots={1,6,N-2}; int[] rebuild={2,8,N-1};
+ foreach(int i in explicitSlots)Need(w.StageLayerCoverage(h[i],new[]{new BakedCell(4,0)})==WriteStatus.Queued,"explicit");
+ Need(w.Tick(20)==TickStatus.Published,"birth");
+ foreach(var e in old)Need(w.SetPosition(e,far)==WriteStatus.InvalidHandle&&!w.TryGetAppointment(e,out _)&&!w.TryGetPublishedEntity(e,out _),"stale");
+ foreach(var i in explicitSlots)Need(w.GetState(o,h[i])==Zone.Hidden,"before");
+ object Field(object obj,string name)=>obj.GetType().GetField(name,System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(obj);
+ var movement=(WorldSpatial.V1.MovementInput.MovementInputStore)Field(Field(w,"host"),"movement");
+ foreach(int i in rebuild)Need(movement.SetPosition(h[i],far)==WriteStatus.Queued,"seed");
+ movement.Commit();
+ for(int i=0;i<N;i++)Need(w.TryGetAppointment(h[i],out var t)&&t.DueTick==80,"still due");
+ Need(w.SetPosition(h[N],far)==WriteStatus.Queued,"same tick");
+ Need(w.ImportStatic(new StaticScenePackage(6101,StaticRow(1,far,shape,new BakedCell(4,0))))==WriteStatus.Queued,"static");
+ notices.Clear();versions.Clear();
+ long p=w.ProcessedDueCount,b=w.RebuildCount,r=w.RecheckCount,v=w.PublishedVersion,s=w.StaticVersion;
+ var status=w.Tick(80);
+ Console.WriteLine($"status={status} due={w.ProcessedDueCount-p} rebuild={w.RebuildCount-b} recheck={w.RecheckCount-r} version={v}->{w.PublishedVersion} static={s}->{w.StaticVersion} callbacks={string.Join(",",versions)}");
+ foreach(var c in notices)Console.WriteLine($"{c.Entity.Slot}/{c.Entity.Generation} {c.Old}->{c.New}");
+ Need(status==TickStatus.Published&&w.ProcessedDueCount-p==N&&w.PublishedVersion==v+1,"publish");
+ Need(w.StaticVersion==s+1&&w.StaticEntityCount==1&&w.TryGetStatic(6101,1,out _),"static visible");
+ Need(w.RebuildCount-b==4&&w.RecheckCount-r==N+1,"rebuild count");
+ Need(versions.SequenceEqual(new[]{v+1})&&w.CallbackFailures.Count==0,"callback");
+ var hidden=rebuild.Append(N).ToArray();
+ Need(notices.Count==7&&notices.Select(c=>c.Entity.Slot).SequenceEqual(notices.Select(c=>c.Entity.Slot).OrderBy(x=>x)),"order");
+ foreach(int i in hidden.Concat(explicitSlots))Need(notices.Count(c=>c.Entity==h[i]&&c.Old==(i==N||rebuild.Contains(i)?Zone.Visible:Zone.Hidden)&&c.New==w.GetState(o,h[i]))==1,"notice");
+ var cells=new EntityHandle[h.Length];
+ foreach(int cell in new[]{0,4}){
+ int n=w.ReadPublishedCell(new CellKey(IndexLayer.Coarse,cell,0),cells).Written;
+ var set=cells.Take(n).ToHashSet();
+ Need(set.Count==n&&n==(cell==0?h.Length-4:4),"members");
+ for(int i=0;i<h.Length;i++)Need(set.Contains(h[i])==(hidden.Contains(i)==(cell==4)),"identity");
+ }
+ for(int i=0;i<h.Length;i++)Need(w.GetState(o,h[i])==(hidden.Contains(i)?Zone.Hidden:Zone.Visible)&&!w.TryGetAppointment(h[i],out _),"zone/ticket");
+ Need(w.Tick(80)==TickStatus.Unchanged&&w.ProcessedDueCount==p+N&&versions.Count==1&&w.PublishedVersion==v+1,"no replay");
+ Console.WriteLine($"PASS checks={checks}");
+}}

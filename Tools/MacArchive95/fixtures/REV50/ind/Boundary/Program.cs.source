@@ -1,0 +1,122 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using P=WorldSpatial.C08.Host.Independent.Probe;
+bool candidate=args[0]=="B";
+int checks=0,errors=0;
+void Print(object o)=>Console.WriteLine(JsonSerializer.Serialize(o,new JsonSerializerOptions{IncludeFields=true}));
+foreach(var mode in new[]{"continuous","wide","four"})
+foreach(var variant in new[]{"hole","replace","extra","reverse","differentLayer","duplicate","orderedOnly","setOnly","extraWrongLayer","fullExtra","extremeExtra","gapExtra"}){
+ void Need(bool ok,string reason){checks++;if(!ok){errors++;Print(new{mode,error=reason});}}
+ try{
+ using var w=new PublicAoiWorld(new WorldSession(353,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var host=P.Field<DeadlineAoiHost>(w,"host");
+ var view=new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9));
+ var obs=w.RegisterObserver(view);
+ var events=new List<ZoneChange>();var versions=new List<long>();
+ w.Changed+=(o,v,c)=>{versions.Add(v);events.AddRange(c.ToArray());};
+ Position X(double x)=>new Position(x,0,mode=="four"?7.46:4);
+ var box=new ShapeConfig(ShapeKind.Box,default,new Position(mode=="wide"?15:1,1,1),0,0);
+ double origin=7.46;
+ var h=w.Create(7,X(origin),box);
+ MotionPlan Motion(double speed,long until,long rev)=>new MotionPlan(new Position(speed,0,0),until,rev,MotionTrust.GuaranteedLinear);
+ var f=Motion(1,200,1);
+ Need(w.SetMotion(h,f)==WriteStatus.Queued&&w.Tick(0)==TickStatus.Published,"init");
+ Need(w.TryGetAppointment(h,out var old)&&old.HasProviderTicket&&old.DueTick==200&&P.Live(host,old),"original due");
+ var receipt=P.Receipt(host,old);
+ Need(w.TryGetPublishedEntity(h,out var initial)&&initial.HasCertificate&&initial.Certificate.ExpiresTick==200,"original proof");
+ var originalFat=initial.FatBounds;
+ var turn=X(origin+(mode=="deviate"?.15:.05));
+ var rev=mode=="same"?1:2;
+ var back=Motion(mode=="speed"?-2:-1,mode=="extended"?1000:mode=="early"?150:200,rev);
+ if(mode=="diagonal")back=back with{VelocityPerSecond=new Position(-1,0,.1)};
+ bool eligible=mode is "continuous" or "same" or "jump" or "late" or "exit" or "cross" or "stale" or "illegal" or "offAfter" or "four" or "wide";
+ void Move(Position pos)=>Need(w.SetPosition(h,pos)==WriteStatus.Queued,"position");
+ void Tick(long tick,Position expect){
+  long v=w.PublishedVersion;
+  var status=w.Tick(tick);
+  Need(status==TickStatus.Published&&w.PublishedVersion==v+1&&w.NowTick==tick&&w.PendingStagedCount==0&&w.CallbackFailures.Count==0,"tick "+tick);
+  Need(w.TryGetPublishedEntity(h,out var s)&&s.Entity==h&&s.X==expect.X&&s.Y==expect.Y&&s.Z==expect.Z,"position "+tick);
+  bool has=w.TryGetAppointment(h,out var ap);
+  bool live=w.TryGetCertificate(h,out var cert);
+  Need(live==s.HasCertificate&&(!live||s.Certificate==cert&&cert.Entity==h&&s.Plan==cert.Plan),"proof "+tick);
+  Need(!has||ap.Entity==h&&ap.MotionRevision==s.Plan.Revision&&ap.DueTick>tick&&P.Live(host,ap),"ticket "+tick);
+  Need(w.TryFindById(7,out var actual)&&actual==h&&w.TryGetDynamicRoute(h,out _),"identity");
+  var zone=w.GetState(obs,h);
+  var buckets=new List<object>();var buf=new EntityHandle[4];
+  foreach(int x in new[]{-1,0,1,2,3}){
+   var result=w.ReadPublishedCell(new CellKey(IndexLayer.Coarse,x,0),buf);
+   var members=buf.Take(result.Written).ToArray();
+   Need(members.Contains(h)==s.RegisteredCells.Any(c=>c.X==x&&c.Z==0),"grid "+x);
+   buckets.Add(new{x,members});
+  }
+  Print(new{mode,tick,business=new{status,w.NowTick,w.PublishedVersion,w.PendingStagedCount,w.ProcessedDueCount,w.RejectedDue,w.AppointmentFailures,w.ObserverSyncFailures,w.PublishFailures,s.Entity,s.X,s.Y,s.Z,s.Orientation,s.Shape,s.PoseVersion,s.ShapeVersion,s.HasPlan,s.Plan,s.RegisteredCells,s.HasCertificate,has,ap.MotionRevision,ap.DueTick,zone,buckets,events,versions},
+  evidence=new{eligible,s.FatBounds,s.TightBounds,s.ReservationDueTick,s.ReservationRevision,cert,ap.AppointmentRevision,samePhysical=has&&ap.Ticket==old.Ticket,provider=has?P.Receipt(host,ap):"",w.IssuedCertificateCount,w.BoundaryPredictionCount,w.PoseOnlySampleCount,w.RecheckCount,w.RebuildCount}});
+ }
+ Need(initial.RegisteredCells.Length==(mode=="four"?4:mode=="wide"?3:2),"seed count "+initial.RegisteredCells.Length);
+ var mid=X(origin+.045);
+ Move(mid);Tick(45,mid);
+ Need(w.TryGetAppointment(h,out var m45)&&m45==old&&P.Receipt(host,m45)==receipt,"unchanged at45");
+ Need(ShapeGeometry.ComputeBounds(box,X(origin),Rotation.Identity).MaxX<8&&ShapeGeometry.ComputeBounds(box,mid,Rotation.Identity).MaxX>8||mode=="wide","tight crossed");
+ Need(events.Count==0,"45 net");
+ {
+  var backend=P.Field<object>(host,"backend");
+  var dict=P.Field<System.Collections.IDictionary>(backend,"regions");
+  var region=dict[h];
+  var cells=region.GetType().GetProperty("Cells");
+  var ordered=region.GetType().GetProperty("OrderedCells");
+  var oldList=(CellKey[])ordered.GetValue(region);
+  var oldSet=(HashSet<CellKey>)cells.GetValue(region);
+  const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+  object Call(string name,params object[] values)=>backend.GetType().GetMethod(name,flags).Invoke(backend,values);
+  var index=oldList.Length/2;
+  var extra=oldList.Last() with { X=oldList.Max(c=>c.X)+1 };
+  var hole=oldList.Where((_,i)=>i!=index).ToArray();
+  var bad=variant switch {
+   "replace"=>hole.Append(extra).ToArray(),
+   "fullExtra"=>oldList.Concat(oldList.Where(c=>c.X==extra.X-1).Select(c=>c with {X=extra.X})).ToArray(),
+   "extremeExtra"=>oldList.Append(extra with{X=int.MaxValue,Z=int.MaxValue}).Prepend(extra with{X=int.MinValue,Z=int.MinValue}).ToArray(),
+   "gapExtra"=>oldList.Append(extra with{X=extra.X+1}).ToArray(),
+   "extra"=>oldList.Append(extra).ToArray(),
+   "extraWrongLayer"=>oldList.Append(extra with{Layer=IndexLayer.Fine}).ToArray(),
+   "reverse"=>oldList.Reverse().ToArray(),
+   "differentLayer"=>oldList.Select((c,i)=>i==index?c with{Layer=IndexLayer.Fine}:c).ToArray(),
+   "duplicate"=>oldList.Select((c,i)=>i==index?oldList[0]:c).ToArray(),
+   _=>hole
+  };
+  var outputs=new List<WorldBounds>();
+  bool Attempt(bool mutate){
+    Call("BeginRegionTransaction");
+    try{
+     region=dict[h];
+     Call("RememberRegion",h,region);
+     Need((MotionPlan)region.GetType().GetProperty("Plan").GetValue(region)==f,"pre-turn");
+     if(mutate){
+      if(variant!="setOnly")ordered.SetValue(region,bad);
+      if(variant!="orderedOnly")cells.SetValue(region,bad.ToHashSet());
+     }
+     object[] a={h,new RealPose(h,turn,Rotation.Identity,3,1),box,f,back,50L,initial.ReservationRevision,originalFat,default(WorldBounds)};
+     bool result=(bool)Call("TryTurnInside",a);outputs.Add((WorldBounds)a[8]);return result;
+    }finally{
+     Call("RollbackRegionTransaction");ordered.SetValue(region,oldList);cells.SetValue(region,oldSet);
+    }
+  }
+  if(!candidate){Need(backend.GetType().GetMethod("TryTurnInside",flags)==null,"baseline absent");Print(new{mode,baselineAbsent=true});continue;}
+  bool clean=Attempt(false),corrupt=Attempt(true);
+  Need(Attempt(false),"restored clean");
+  Need(corrupt==(variant is "extra" or "gapExtra" or "extremeExtra" or "fullExtra"),"injection outcome");
+  Print(new{mode,variant,clean,corrupt,oldList,bad,outputs});
+  Need(clean==candidate,"clean control");if(variant is "hole" or "replace" or "differentLayer" or "duplicate" or "orderedOnly" or "setOnly")Need(!corrupt,"missing accepted");
+  Need(w.TryGetAppointment(h,out var restored)&&restored==old&&w.TryGetPublishedEntity(h,out var orig)&&orig.RegisteredCells.SequenceEqual(oldList)&&orig.ReservationRevision==initial.ReservationRevision,"restored");continue;
+ }
+ }catch(Exception e){errors++;Print(new{mode,error=e.GetType().Name,message=e.Message});}
+}
+Print(new{checks,errors});return errors==0?0:1;

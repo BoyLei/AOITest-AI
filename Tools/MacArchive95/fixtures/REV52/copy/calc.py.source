@@ -1,0 +1,10 @@
+import json,glob,statistics as st,csv
+w=csv.writer(open('copy.csv','w'));w.writerow('count path meanMs medianMs p95Ms maxMs pctVsList'.split())
+for n in (1763,4096,4097,17625):
+ r=[json.load(open(f)) for f in glob.glob('raw/*-'+str(n)+'.json')]
+ assert len(r)==6 and all(x['expected']==json.load(open('../timing/data/1-'+str(n)+'-B.json'))['expected'] and sum(x['alloc'])==0 and len(x['data'])==150 for x in r)
+ for j,k in enumerate(['pendingList','pendingRef','list','spanValue','spanRef']):
+  t=[a*1000/x['hz'] for x in r for a in x['data'][j::5]]
+  if j in (0,2):base=st.mean(t)
+  z=[n,k,round(st.mean(t),7),st.median(t),sorted(t)[170],max(t),round(100*(st.mean(t)/base-1),2)]
+  print(*z);w.writerow(z)

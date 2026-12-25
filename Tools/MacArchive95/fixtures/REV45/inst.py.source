@@ -1,0 +1,39 @@
+from pathlib import Path
+import re
+p=Path('DB/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs')
+s=Path('frozen.cs').read_text()
+methods='StageCreate StageRemove StageRemap TryFindById TryResolveCommitted TryResolveWritable TryResolveRecordedRow Commit PrepareCommit InstallCommit AbortPending ClearWorking SelectCreateSlot'.split()
+extras='scanVisits append reuse preferId fullBypass resize writableWorkLookups writableWorkHit writableCommitted writableWorkOK writableCommittedOK committedOK recordedHit touched working recorded IDs preparedMappings'.split()
+names=methods+extras
+for j,m in enumerate(methods):
+ a=re.search(r'(?:public|private) \w+ '+m+r'\([^\n]*\)\s*\{',s);assert a,m
+ k=a.end();s=s[:k]+f'\n        using var measured=new HandleProbe.Timer({j});'+s[k:]
+def hit(name,n='1'):return f'HandleProbe.C[{names.index(name)}]+={n}; '
+def before(key,sn):
+ global s
+ assert s.count(key)==1,key
+ s=s.replace(key,sn+key,1)
+before('return oldSlot;',hit('preferId'))
+before('int scanStart =', 'if(workingById.Count==allocated)'+hit('fullBypass'))
+before('return i;',hit('scanVisits','i-scanStart+1')+hit('reuse'))
+before('int next = checked(allocated + 1);',hit('scanVisits','allocated-scanStart')+hit('append'))
+before('Array.Resize(ref slots, length);',hit('resize'))
+before('if (touchedSlots.Count == 0)',hit('touched','touchedSlots.Count')+hit('working','working.Count')+hit('IDs','workingById.Count')+hit('recorded','recordedRows.Count'))
+before('InstallCommit();',hit('preparedMappings','commitMappings.Count'))
+before('row = binding.Row;',hit('committedOK'))
+k=s.index('public bool TryResolveWritable');end=s.index('public bool TryResolveRecordedRow',k)
+a=s[k:end].replace('if (working.TryGetValue',hit('writableWorkLookups')+'if (working.TryGetValue').replace('if (current.Handle !=',hit('writableWorkHit')+'if (current.Handle !=').replace('row = current.Row;',hit('writableWorkOK')+'row = current.Row;').replace('Binding committed =',hit('writableCommitted')+'Binding committed =').replace('row = committed.Row;',hit('writableCommittedOK')+'row = committed.Row;')
+s=s[:k]+a+s[end:]
+before('return true;\n        }\n        return TryResolveCommitted(handle, out row);',hit('recordedHit'))
+s+='''\npublic static class HandleProbe {
+ public static long[] C=new long[64],T=new long[64];
+ public static string[] Names="'''+ ' '.join(names)+'''".Split(' ');
+ public readonly struct Timer:IDisposable{
+ readonly int k;readonly long start;
+ public Timer(int i){k=i;C[i]++;start=System.Diagnostics.Stopwatch.GetTimestamp();}
+ public void Dispose(){T[k]+=System.Diagnostics.Stopwatch.GetTimestamp()-start;}
+ }
+}
+'''
+p.write_text(s)
+Path('methods.txt').write_text('\n'.join(f'{k} {v}' for k,v in enumerate(names)))

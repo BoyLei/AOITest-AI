@@ -1,0 +1,93 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using P=WorldSpatial.C08.Host.Independent.Probe;
+using System.Security.Cryptography;
+using System.Text;
+const int n=2;
+using var w=new PublicAoiWorld(new WorldSession(421,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+64,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var host=P.Field<DeadlineAoiHost>(w,"host");
+var o=w.RegisterObserver(new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,15.9,7.9)));
+var notices=new List<ZoneChange>();var versions=new List<long>();
+w.Changed+=(who,v,delta)=>{versions.Add(v);notices.AddRange(delta.ToArray());};
+int checks=0,queued=1;
+void Need(bool ok,string msg,int i=-1){checks++;if(!ok)throw new Exception($"{msg} slot={i}");}
+void Q(WriteStatus status){Need(status==WriteStatus.Queued,"queue "+status);queued++;}
+var ids=new EntityHandle[n];var plans=new MotionPlan[n];var pos=new Position[n];
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+MotionPlan M(int rev,double speed=.25,int due=200)=>new MotionPlan(new Position(speed,0,0),due,rev,MotionTrust.GuaranteedLinear);
+void Plan(int i,MotionPlan plan){Q(w.SetMotion(ids[i],plan));plans[i]=plan;}
+void Move(int i,double x){pos[i]=pos[i] with{X=x};Q(w.SetPosition(ids[i],pos[i]));}
+string Hash(int t){
+ using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+ var options=new JsonSerializerOptions{IncludeFields=true};
+ int tickets=0;
+ for(int i=0;i<n;i++){
+  var h=ids[i];
+  Need(w.TryFindById(i+1,out var actual)&&actual==h,"handle",i);
+  Need(w.TryGetPublishedEntity(h,out var s)&&s.Entity==h&&s.X==pos[i].X&&s.Y==pos[i].Y&&s.Z==pos[i].Z,"pose",i);
+  bool has=w.TryGetAppointment(h,out var a),cert=w.TryGetCertificate(h,out var c);
+  bool expected=t<plans[i].ValidUntilTick;
+  Need(has==expected&&cert==has&&s.HasCertificate==cert,"presence",i);
+  if(has){
+   tickets++;
+   Need(s.HasPlan&&s.Plan==plans[i]&&c.Entity==h&&c==s.Certificate&&c.Plan==plans[i]&&c.ReservationRevision==s.ReservationRevision,"plan",i);
+   Need(a.Entity==h&&a.MotionRevision==plans[i].Revision&&a.DueTick==plans[i].ValidUntilTick&&a.HasProviderTicket,"due",i);
+  }
+  var receipt=has?P.Receipt(host,a):"";
+  Need(!has||receipt.Contains("\"found\":true"),"wheel",i);
+  Need(w.Diagnostics.TryGetDenseRow(h,out var row)&&w.Diagnostics.TryGetDenseHandle(row.DenseIndex,out var same)&&same==h,"row",i);
+  Need(w.TryGetDynamicRoute(h,out var route),"route",i);
+  var zone=w.GetState(o,h);
+  hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(new{i,s,a,c,receipt,row,route,zone},options));
+ }
+ return tickets+":"+Convert.ToHexString(hash.GetHashAndReset());
+}
+void Step(int t,long expectedIssues=-1){
+ Need(w.PendingStagedCount==queued&&w.Diagnostics.QueuedWriteCount==queued,"pending");
+ long version=w.PublishedVersion,issued=w.IssuedCertificateCount,pred=w.BoundaryPredictionCount;
+ var status=w.Tick(t);
+ Need(status==TickStatus.Published&&w.NowTick==t&&w.PublishedVersion==version+1&&w.PendingStagedCount==0&&w.CallbackFailures.Count==0&&w.PublishFailures==0&&w.ObserverSyncFailures==0&&w.AppointmentFailures==0&&w.RejectedDue==0,"publish "+t);
+ long issue=w.IssuedCertificateCount-issued,predict=w.BoundaryPredictionCount-pred;
+ if(expectedIssues>=0)Need(issue==expectedIssues&&predict==expectedIssues,"each command "+t+" issued "+issue+" predicted "+predict);
+ var digest=Hash(t);
+ Console.WriteLine(JsonSerializer.Serialize(new{t,queued,status,issue,predict,world=w,digest,versions,notices}));
+ queued=0;notices.Clear();versions.Clear();
+}
+for(int i=0;i<n;i++){
+ pos[i]=new Position(4+i%80*8,0,4+i/80*8);
+ ids[i]=w.Create(i+1,pos[i],box);Need(ids[i]!=default,"create");queued++;
+}
+for(int i=0;i<n;i++)Plan(i,M(1));
+Step(0,n);
+for(int j=0;j<256;j++)Plan(0,M(2+j,j%2==0?.5:.25));
+Need(w.SetMotion(ids[0],M(4))==WriteStatus.InvalidInput,"stale revision");
+Need(w.TryGetAppointment(ids[0],out var a0)&&a0.MotionRevision==1,"published ticket before");
+Step(10,256);
+var before=Hash(10);
+for(int j=0;j<257;j++)Q(w.SetMotion(ids[j%n],M(9000+j)));
+Need(w.PendingStagedCount==257&&w.Tick(10)==TickStatus.Unchanged&&w.Tick(9)==TickStatus.Backwards&&w.PendingStagedCount==257,"held");
+w.AbortPending();queued=0;
+Need(w.PendingStagedCount==0&&Hash(10)==before,"abort");
+Plan(1,M(2));Step(20,1);
+for(int i=n-1;i>=0;i--)Plan(i,M(5000+i,i%2==0?.5:.25));
+Step(30,n);
+var old=ids[0];Q(w.Remove(old));Need(w.SetMotion(old,M(9900))==WriteStatus.InvalidHandle,"old");
+ids[0]=w.Create(1,pos[0],box);queued++;Need(ids[0].Slot==old.Slot&&ids[0].Generation>old.Generation,"generation");
+Plan(0,M(1,.25,240));Step(40,1);
+Need(!w.TryGetAppointment(old,out _)&&!w.TryGetPublishedEntity(old,out _)&&w.SetPosition(old,pos[0])==WriteStatus.InvalidHandle,"retired");
+Move(0,12);Move(0,20);Plan(0,M(2,.5,240));Q(w.SetShape(ids[0],box with{Size=new Position(1.2,1,1)}));
+Move(0,4);Q(w.SetOrientation(ids[0],new Rotation(0,1,0,0)));Plan(0,M(3,.25,240));
+Move(0,20);Plan(0,M(4,.5,240));Step(60);
+Need(w.TryGetPublishedEntity(ids[0],out var changed)&&changed.PoseVersion==6&&changed.ShapeVersion==2&&changed.X==20,"barriers");
+Step(200);Need(w.ProcessedDueCount==n-1&&w.Tick(200)==TickStatus.Unchanged,"remaining");
+Step(240);Need(w.ProcessedDueCount==n&&w.Tick(240)==TickStatus.Unchanged,"new");
+Console.WriteLine(JsonSerializer.Serialize(new{checks,pass=true}));

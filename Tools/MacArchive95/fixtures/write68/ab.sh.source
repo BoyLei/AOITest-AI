@@ -1,0 +1,12 @@
+set -eu
+dotnet build alt/Alt.csproj -c Release --configfile ../NuGet.Config -m:1 --disable-build-servers -p:NuGetAudit=false -p:UseSharedCompilation=false >alt.log || { head alt.log; exit 1; }
+cp -R bin/Release/net10.0 after
+cp alt/bin/Release/net10.0/WorldSpatial.A03.dll after/
+cp check/bin/Release/net10.0/Check* after/
+export DOTNET_TieredCompilation=0
+DOTNET_JitDisasm="*WritePositionSnapshot*" DOTNET_JitStdOutFile="$PWD/afterjit.txt" dotnet after/Check.dll counter >aftercounter.log
+diff counter.log aftercounter.log
+for id in 1A 2B 3B 4A;do
+  path=bin/Release/net10.0; [[ $id == *B ]] && path=after
+  dotnet "$path/Bench.dll" W >"$id.ab"
+done

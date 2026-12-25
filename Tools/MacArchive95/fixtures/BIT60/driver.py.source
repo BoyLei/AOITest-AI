@@ -1,0 +1,38 @@
+from pathlib import Path
+s=Path('../AOITest-MacREV57/Program.cs').read_text()
+s=s.replace('var holes=mode switch{','var holes=mode switch{"high"=>new[]{9000,9751,9999},')
+s=s[:s.index(' static void Main')]+'''
+ static void Fresh(int round,int cap,int n){
+  long d=1,a=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+  var store=new EntityHandleStore(owner,cap);
+  long ctor=GC.GetAllocatedBytesForCurrentThread()-a;
+  for(int i=0;i<n;i++){
+    var h=store.StageCreate(i+1,i);if(h.Slot!=i||h.Generation!=1)throw new Exception();
+    d=unchecked(d*31+h.Slot);
+  }
+  long e=Stopwatch.GetTimestamp(),b=GC.GetAllocatedBytesForCurrentThread();
+  store.Commit();
+  var arr=typeof(EntityHandleStore).GetField("free",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)?.GetValue(store);
+  int words=arr is ulong[] flat?flat.Length:arr is ulong[][] tree?tree.Sum(x=>x.Length):0;
+  int levels=arr is ulong[][] hi?hi.Length:arr is ulong[]?1:0;
+  Console.WriteLine(JsonSerializer.Serialize(new{mode=cap==0?"grow":"initial",round,count=n,digest=d,ms=Stopwatch.GetElapsedTime(t,e).TotalMilliseconds,bytes=b-a,live=store.Count,ctor,words,levels}));
+ }
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static void Retain(int n){
+  stores=new EntityHandleStore[n==0?2048:32];
+  long old=Heap();long a=GC.GetAllocatedBytesForCurrentThread();
+  for(int i=0;i<stores.Length;i++)stores[i]=new(owner,n);
+  long b=GC.GetAllocatedBytesForCurrentThread();
+  Console.Error.WriteLine(JsonSerializer.Serialize(new{capacity=n,objects=stores.Length,allocated=(b-a)/stores.Length,retained=(Heap()-old)/(double)stores.Length}));
+  GC.KeepAlive(stores);stores=null;Heap();
+ }
+ static void Main(string[]args){
+  if(args[0]=="size"){_=new EntityHandleStore(owner,128);for(int j=0;j<3;j++)foreach(int n in new[]{0,10000,17625})Retain(n);return;}
+  for(int i=-12;i<int.Parse(args[0]);i++){
+   Fresh(i,N,N);Fresh(i,0,N);Churn(i);RandomOps(i,"random");RandomOps(i,"abort");
+   foreach(var s in "single pair sameId cycle append high spread".Split())Run(s,i);
+  }
+ }
+}
+'''
+Path('Program.cs').write_text(s)

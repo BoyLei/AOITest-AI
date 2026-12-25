@@ -1,0 +1,16 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+var root=AppContext.BaseDirectory;
+var all=Directory.GetFiles(root,"WorldSpatial.*.dll").Select(Assembly.LoadFrom).SelectMany(a=>a.GetTypes()).ToArray();
+var book=all.Single(t=>t.Name=="SafetyWindowBook");
+var entry=book.GetNestedType("CertificateEntry",BindingFlags.NonPublic);
+var cert=all.Single(t=>t.Name=="SafetyCertificate");
+int Bytes(Type t){
+ if(!t.IsValueType)throw new InvalidOperationException(t.FullName);
+ return (int)typeof(Unsafe).GetMethod("SizeOf",Type.EmptyTypes).MakeGenericMethod(t).Invoke(null,null);
+}
+Console.WriteLine(JsonSerializer.Serialize(new{Runtime=Environment.Version.ToString(),pointerBytes=IntPtr.Size,CertificateEntry=Bytes(entry),SafetyCertificate=Bytes(cert),assembly=book.Assembly.GetName().Name,method="Unsafe.SizeOf<T>"}));

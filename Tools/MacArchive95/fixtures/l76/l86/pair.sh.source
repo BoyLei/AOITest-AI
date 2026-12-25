@@ -1,0 +1,19 @@
+set -eu
+export DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll"
+for v in A K;do
+ mkdir -p runs/$v
+ cp ../Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll runs/$v/
+ cp ../d78/A/Steady.{dll,deps.json,runtimeconfig.json} runs/$v/
+ cp ../x81/A/Check.{dll,deps.json,runtimeconfig.json} runs/$v/
+ cp ../verify79/A/Read.{dll,deps.json,runtimeconfig.json} runs/$v/
+ for name in Check Read;do
+  BIND72="$PWD/$name$v.bind" dotnet runs/$v/$name.dll >$name$v.log
+ done
+done
+cmp CheckA.log CheckK.log
+cmp ReadA.log ReadK.log
+for g in 1A 2K 3K 4A;do
+ v=${g: -1}
+ uptime >>host
+ BIND72="$PWD/$g.bind" dotnet runs/$v/Steady.dll >$g.csv 2>$g.err
+done

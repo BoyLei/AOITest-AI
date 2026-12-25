@@ -1,0 +1,23 @@
+set -eu
+mkdir -p public/{A,B} frames
+for v in A B;do
+ cp -R ../Build/A/bin/BenchmarkRunner/release/. public/$v/
+ cp ../x86/A/Cross71.{dll,deps.json,runtimeconfig.json} public/$v/
+ cp runtime/$v/WorldSpatial.A14.dll public/$v/
+ (cd public/$v;shasum -a256 *.dll) >frames/$v.sha
+done
+export DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll"
+for n in Cross71 dispersed simultaneous;do
+ for g in 1A 2B 3B 4A;do
+ v=${g: -1}; f=frames/$n$g
+ export BIND72="$PWD/$f.bind"
+ test ! -e "$BIND72"
+ { date -u;uptime;pmset -g therm || true; } >$f.host
+ if [ "$n" = Cross71 ];then
+ dotnet public/$v/Cross71.dll 15 >$f.csv 2>$f.err
+ else
+ dotnet public/$v/BenchmarkRunner.dll --session --scenario p01-move100-obs2-dense-$n --arms F1 --warmup 4 --rounds 4 --seed 20261224 --out "$PWD/$f.raw" --source-root "$PWD/../A/Experiments/AOI/WorldSpatialV1" >$f.out 2>$f.err
+ fi
+ echo $f
+ done
+done

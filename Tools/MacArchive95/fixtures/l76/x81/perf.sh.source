@@ -1,0 +1,22 @@
+set -eu
+export DOTNET_STARTUP_HOOKS="$PWD/x81/audit/bin/Release/net10.0/Audit.dll"
+for n in steady dispersed simultaneous; do
+ for r in 1A 2X 3X 4A; do
+ v=${r: -1}
+ tag=x81$n$r
+ export BIND72="$PWD/logs/$tag.bind"
+ test ! -e "$BIND72"
+ echo "$tag"
+ { date -u; uptime; pmset -g therm || true; } >logs/$tag.host
+ case $n in
+ steady) dotnet x81/$v/Steady.dll >logs/$tag.csv 2>logs/$tag.err;;
+ dispersed) bash run.sh "$tag";;
+ simultaneous) bash x81/sync.sh "$tag";;
+ esac
+ for mod in A09 A12 A24;do
+ sha=$(shasum -a256 Build/$v/bin/BenchmarkRunner/release/WorldSpatial.$mod.dll|cut -d' ' -f1)
+ grep -i "$sha .*WorldSpatial.$mod.dll" "$BIND72" >/dev/null
+ done
+ date -u >>logs/$tag.host
+ done
+done

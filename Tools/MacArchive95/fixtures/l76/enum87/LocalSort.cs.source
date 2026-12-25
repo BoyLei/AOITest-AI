@@ -1,0 +1,38 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.ObserverChanges;
+class LocalSort{
+ static int S(int x)=>Math.Sign(x);
+ static void Check(bool x){if(!x)throw new Exception("contract");}
+ static int Main(string[] args){
+ var t=typeof(ObserverChangeDispatcher);var f=BindingFlags.NonPublic|BindingFlags.Static;
+ Comparison<ObserverMemberChange> cmp=t.GetMethod("CompareMemberChanges",f).CreateDelegate<Comparison<ObserverMemberChange>>();
+ Comparison<CellKey> cc=t.GetMethod("CompareCells",f).CreateDelegate<Comparison<CellKey>>();
+ Comparison<LocalMemberRelation> cr=t.GetMethod("CompareRelations",f).CreateDelegate<Comparison<LocalMemberRelation>>();
+ var ints=new[]{int.MinValue,-2,-1,0,1,2,3,4,int.MaxValue};int tests=0;
+ foreach(int i in ints)foreach(int j in ints){
+  var a=new CellKey((IndexLayer)i,0,0);var b=new CellKey((IndexLayer)j,0,0);
+  Check(S(cc(a,b))==S(((IndexLayer)i).CompareTo((IndexLayer)j)));tests++;
+  var eh=new EntityHandle(new WorldSession(4,7),1,1);var ca=new ObserverMemberChange(a,eh,(MemberBand)i,false);var cb=new ObserverMemberChange(a,eh,(MemberBand)j,true);
+  int d=((MemberBand)i).CompareTo((MemberBand)j);Check(S(cmp(ca,cb))==S(d==0?-1:d));Check(S(cr(new LocalMemberRelation(a,eh,(MemberBand)i),new LocalMemberRelation(a,eh,(MemberBand)j)))==S(d));tests+=2;
+ }
+ Console.Error.WriteLine("enum signed boundary checks "+tests);
+ var lists=new List<List<ObserverMemberChange>>();List<ObserverMemberChange> l=null;
+ foreach(string row in File.ReadLines(args[0])){
+  if(row[0]=='@'){l=new List<ObserverMemberChange>(int.Parse(row.AsSpan(1)));lists.Add(l);continue;}
+  var z=row.Split(',');l.Add(new ObserverMemberChange(new CellKey((IndexLayer)int.Parse(z[0]),int.Parse(z[1]),int.Parse(z[2])),new EntityHandle(new WorldSession(long.Parse(z[3]),long.Parse(z[4])),int.Parse(z[5]),long.Parse(z[6])),(MemberBand)int.Parse(z[7]),z[8]=="1"));
+ }
+ int total=lists.Sum(x=>x.Count);Check(total==int.Parse(args[1])&&lists.Count==3);
+ var expected=lists.Select(a=>a.OrderBy(x=>(int)x.Cell.Layer).ThenBy(x=>x.Cell.X).ThenBy(x=>x.Cell.Z).ThenBy(x=>(int)x.Band).ThenBy(x=>x.Entity.Owner.WorldId).ThenBy(x=>x.Entity.Owner.SessionId).ThenBy(x=>x.Entity.Slot).ThenBy(x=>x.Entity.Generation).ThenBy(x=>x.Added).ToArray()).ToArray();
+ Console.WriteLine("frame,ticks,alloc,g0,g1,g2,rows,digest");
+ for(int i=0;i<168;i++){var actual=lists.Select(x=>new List<ObserverMemberChange>(x)).ToArray();int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2);long al=GC.GetAllocatedBytesForCurrentThread(),start=Stopwatch.GetTimestamp();foreach(var a in actual)a.Sort(cmp);long ticks=Stopwatch.GetTimestamp()-start,alloc=GC.GetAllocatedBytesForCurrentThread()-al;ulong digest=1;
+  for(int j=0;j<actual.Length;j++)for(int k=0;k<actual[j].Count;k++){var a=actual[j][k];var b=expected[j][k];Check(a.Cell==b.Cell&&a.Entity==b.Entity&&a.Band==b.Band&&a.Added==b.Added);digest=unchecked(digest*31+(ulong)a.Entity.Slot+(ulong)a.Entity.Generation+(ulong)a.Band+(ulong)a.Cell.X+(ulong)a.Cell.Z+(a.Added?1UL:0UL));}
+ Console.WriteLine($"{i},{ticks},{alloc},{GC.CollectionCount(0)-g0},{GC.CollectionCount(1)-g1},{GC.CollectionCount(2)-g2},{total},{digest}");}
+ return 0;}
+}

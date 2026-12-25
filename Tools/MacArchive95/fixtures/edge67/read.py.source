@@ -1,0 +1,25 @@
+from pathlib import Path
+import statistics as st,json,csv
+def read(r):
+ return [json.loads(l) for p in sorted(Path('raw',r).glob('*/round-*/trace.jsonl')) for l in p.read_text().splitlines()]
+a,b=read('L64d1A'),read('L67J')
+lines=[list(map(int,l.split(',')[1:])) for l in open('logs/L67J.stderr') if l.startswith('J67,')][44:]
+assert len(lines)==len(a)==len(b)==44
+for x,y,l in zip(a,b,lines):
+ assert x['tick']==l[0] and all(x[k]==y[k] for k in x if k not in ('durationTicks','allocatedBytes'))
+for t in (20,40,100,120,200):
+ r=[l[2:] for l in lines if l[0]==t]
+ print('time',t,'counts',[(i,r[0][i]) for i in range(22) if i not in [5,6,9,10,13,14] and r[0][i]])
+ assert all(len(set(l[i] for l in r))==1 for i in range(22) if i not in (5,6,9,10,13,14))
+ for i in [5,9,13]:
+  v=[(l[i+1]-l[i])/1e6 for l in r]
+  print(i,round(st.mean(v),6),max(v))
+rows=list(csv.DictReader(open('batchFrames.csv')))
+for t in ([40,120],[200],[40,120,200]):
+ r=[x for x in rows if x['arm']=='T' and int(x['t']) in t]
+ p=max(r,key=lambda x:float(x['ms']))
+ print(t,len(r),p['run'],p['rep'],p['t'])
+ for k in 'ms accept preflight apply query publishExit pubRead latestRead admissionRef writeRef stagedWrite publishedWrite'.split():
+  print(k,round(st.mean(float(x[k]) for x in r),5),p[k])
+ v=[x['durationTicks']/1e6 for x in a if x['tick'] in t]
+ print('L64d1A no probe',st.mean(v),max(v))

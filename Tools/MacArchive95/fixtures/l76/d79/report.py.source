@@ -1,0 +1,18 @@
+import csv,statistics as st
+g=['1A','2E','3E','4A']
+r=[[{k:int(v)for k,v in row.items()} for row in csv.DictReader(open('d79/'+n+'.csv'))] for n in g]
+def biz(z):return [{k:v for k,v in x.items()if k not in ('read','bytes','input','tick','total','alloc')} for x in z]
+assert len(r[0])==160 and all(biz(z)==biz(r[0]) for z in r)
+print('all checks and business fields matched')
+for mode in (0,1):
+ for start,end in [(1,80),(1,1),(21,80)]:
+  print('mode',mode,'range',start,end)
+  for field in ['read','bytes','tick','total']:
+   b=[]
+   for u,v in [(0,3),(1,2)]:
+    vals=sorted(x[field]/(1 if field=='bytes' else 1e6) for z in (r[u],r[v])for x in z if x['mode']==mode and start<=x['frame']<=end)
+    b.append([st.mean(vals),vals[int(.95*len(vals)-1e-8)],max(vals)])
+   print(field,*(list(map(lambda v:round(v,4),a))for a in b), [round((v/u-1)*100,2) if u else '-' for u,v in zip(*b)])
+  for name,z in zip(g,r):
+   a=[x['read']/1e6 for x in z if x['mode']==mode and start<=x['frame']<=end]
+   print(name,round(st.mean(a),4),round(max(a),4))

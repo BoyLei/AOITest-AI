@@ -1,0 +1,43 @@
+from pathlib import Path
+d=Path('P/Experiments/AOI/WorldSpatialV1')
+p=d/'MovementInput/MovementInputStore.cs'
+s=Path(str(p).replace('P/','A/',1)).read_text()
+s=s.replace('using System;', 'using System;\nusing static System.Diagnostics.Stopwatch;')
+s=s.replace('        private readonly EntityHandleStore handles;', '''        public static readonly long[] Samples = new long[16];
+        private readonly EntityHandleStore handles;''')
+for name,i in [('publishedStates',0),('stagedStates',2)]:
+ a=f'return {name}.TryGetValue(handle, out state);'
+ s=s.replace(a,f'''long t = GetTimestamp();
+            bool ok = {name}.TryGetValue(handle, out state);
+            Samples[{i}] += GetTimestamp() - t;
+            Samples[{i+1}]++;
+            return ok;''')
+s=s.replace('ref EntitySnapshot published =','long t = GetTimestamp();\n                ref EntitySnapshot published =',1).replace('position = published.Position;', 'long u = GetTimestamp();\n                    position = published.Position;',1).replace('published.MotionPlan.Revision : null;', '''published.MotionPlan.Revision : null;
+                    long v = GetTimestamp();
+                    Samples[4] += u-t;
+                    Samples[5] += v-u;
+                    Samples[6]++;''',1)
+i=s.index('private WriteStatus WritePositionSnapshot')
+a,s=s[:i],s[i:]
+s=s.replace('EntitySnapshot state;', 'long t = GetTimestamp();\n            long u,v,w;\n            EntitySnapshot state;',1).replace('if (acceptedWriteCount <=','u = GetTimestamp();\n                if (acceptedWriteCount <=',1).replace('previous = state;', 'v = GetTimestamp();\n                previous = state;\n                w = GetTimestamp();',1).replace('if (recordPending)', '''long x = GetTimestamp();
+            long y = GetTimestamp();
+            Samples[7] += u-t;
+            Samples[8] += v-u;
+            Samples[9] += w-v;
+            Samples[10] += x-w;
+            Samples[11] += y-x;
+            Samples[12]++;
+            if (recordPending)''',1)
+p.write_text(a+s)
+p=d/'Benchmarks/Cloud/BenchmarkWorldRunner.cs'
+s=Path(str(p).replace('P/','A/',1)).read_text()
+s=s.replace('long start = Stopwatch.GetTimestamp();','''var l61 = WorldSpatial.V1.MovementInput.MovementInputStore.Samples;
+                    Array.Clear(l61);
+                    long start = Stopwatch.GetTimestamp();''').replace('TickStatus tickStatus = world.Tick(plan.Tick);','''long beforeTick = Stopwatch.GetTimestamp();
+                    TickStatus tickStatus = world.Tick(plan.Tick);
+                    long afterTick = Stopwatch.GetTimestamp();''').replace('sample.DurationTicks = durationTicks;', '''l61[13] = beforeTick - start;
+                    l61[14] = afterTick - beforeTick;
+                    l61[15] = end - afterTick;
+                    Console.Error.WriteLine($"L61,{sample.FrameIndex},{plan.Tick},{sample.Segment},{string.Join(",", l61)}");
+                    sample.DurationTicks = durationTicks;''')
+p.write_text(s)

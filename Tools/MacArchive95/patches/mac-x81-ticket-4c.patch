@@ -1,0 +1,45 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/EntityDueBook.cs b/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/EntityDueBook.cs
+index c459bef168035cf8c743ffb62730e3941092966f..2db6eeea7c68dfcfa0c671e73430da2c60b49cf8 100644
+--- a/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/EntityDueBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/EntityDueBook.cs
+@@ -800,7 +800,23 @@ public sealed class EntityDueBook : IDisposable
+         EntityHandle entity = appointment.Entity;
+         return IsOwned(entity) && appointment.HasProviderTicket && appointment.AppointmentRevision > 0
+             && appointments.TryGetValue(entity.Slot, out SlotAppointment existing) && Snapshot(existing) == appointment
+-            && (wheel != null
++            && MatchesPhysicalTicket(in appointment);
++    }
++
++    // No write or callback separates this owned snapshot from its physical ticket check.
++    internal bool TryGetTurnTicket(EntityHandle entity, long motionRevision, long dueTick,
++        out EntityAppointment appointment)
++    {
++        return TryGetAppointment(entity, out appointment)
++            && appointment.MotionRevision == motionRevision && appointment.DueTick == dueTick
++            && appointment.HasProviderTicket && appointment.AppointmentRevision > 0
++            && MatchesPhysicalTicket(in appointment);
++    }
++
++    private bool MatchesPhysicalTicket(in EntityAppointment appointment)
++    {
++        EntityHandle entity = appointment.Entity;
++        return (wheel != null
+                 ? (appointment.DueTick <= clock || (wheel.TryGetDue(entity.Slot, out uint at)
+                     && at == unchecked((uint)appointment.DueTick)))
+                 : ((FishMMODeadlineScheduler)scheduler).MatchesAppointment(appointment.Ticket,
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+index f0b0ebb35707ef2c9ffcfb267fff9b01aea66d9d..48eac6b10fbd10f0c83b97cf9185d3d9ef41339c 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+@@ -87,9 +87,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
+                 return WriteStatus.InvalidInput;
+             var v = state.MotionPlan.VelocityPerSecond;
+             if (v.X == 0 || v.Y != 0 || v.Z != 0 || next.VelocityPerSecond != new Position(-v.X,0,0)
+-                || next.ValidUntilTick != state.MotionPlan.ValidUntilTick || !dueBook.TryGetAppointment(e,out var ticket)
+-                || ticket.MotionRevision != state.MotionPlan.Revision || ticket.DueTick != next.ValidUntilTick
+-                || !ticket.HasProviderTicket || !dueBook.HasCurrentProviderTicket(ticket)
++                || next.ValidUntilTick != state.MotionPlan.ValidUntilTick
++                || !dueBook.TryGetTurnTicket(e, state.MotionPlan.Revision, next.ValidUntilTick, out var ticket)
+                 || !inner.TryTurnWithinWindow(e,in state,next,dueBook.NowTick)) return WriteStatus.InvalidInput;
+             if (movement.SetMotion(e,next) != WriteStatus.Queued) return WriteStatus.Conflict;
+             movement.Commit();

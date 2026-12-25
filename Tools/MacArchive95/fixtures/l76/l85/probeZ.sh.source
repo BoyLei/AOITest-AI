@@ -1,0 +1,7 @@
+set -eu
+cd ../l84
+export DOTNET_JitDisasm='*:SetPositionCore *:ApplyOrdinarySampleCore'
+export DOTNET_JitDisasmWithAddress=1
+export DOTNET_JitStdOutFile="$PWD/../l85/$1.jit"
+sed 's@../bin/Release/net10.0/Trace.dll@../diag/Trace.dll@' run.sh >../l85/trace.sh
+bash ../l85/trace.sh ../l85/$1

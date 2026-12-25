@@ -1,0 +1,11 @@
+import json,glob,statistics as st,csv
+w=csv.writer(open('launch/summary.csv','w'));w.writerow('file round sum position tick cpu paused jitCnt jitMs count0 count1 count2'.split())
+for k in sorted(glob.glob('launch/runs/*.jsonl')):
+ rows=[r for r in map(json.loads,open(k))if r['mode']=='move' and r['round']>=0]
+ assert len(rows)==96
+ g=[]
+ for p,t in zip(rows[::2],rows[1::2]):
+  assert p['phase']=='position' and t['phase']=='Tick' and t['pos']==17625 and t['recheck']==0
+  g.append([k,t['round'],round(p['ms']+t['ms'],5),p['ms'],t['ms'],round(t['cpu'],4),t['paused'],t['jit'],t['jitMs'],*t['gc']])
+ g.sort(key=lambda x:-x[2]);w.writerows(g)
+ print(*g[0], 'nPause',sum(x[6]>0 for x in g),'nJit',sum(x[7]>0 for x in g))

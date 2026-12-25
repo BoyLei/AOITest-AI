@@ -1,0 +1,4 @@
+set -eu
+ulimit -c 0
+dotnet build proof -c Release --configfile ../NuGet.Config >proof.log
+BIND72="$PWD/proof.bind" DOTNET_STARTUP_HOOKS="$PWD/../x81/audit/bin/Release/net10.0/Audit.dll" dotnet proof/bin/Release/net10.0/Probe.dll >rows.jsonl 2>proof.err

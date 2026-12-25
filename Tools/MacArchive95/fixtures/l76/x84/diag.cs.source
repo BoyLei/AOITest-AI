@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using System.Diagnostics;
+using System.Diagnostics.Tracing;
+using System.Reflection;
+using System.Collections;
+const int n=2048;
+var world=new WorldSession(841,1);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+var sampling=args.Length>0;
+using var listener=sampling?new Alloc():null;
+Console.WriteLine("cells,round,ticks,bytes,rebuilds,digest,gen0,gen1,gen2,pause100ns");
+foreach(int cells in new[]{1,4}){
+ var backend=new FatRegionBackend(world,new CellMembershipIndex(world),new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+ var ids=Enumerable.Range(0,n).Select(i=>new EntityHandle(world,i,1)).ToArray();
+ var poses=new RealPose[n];
+ void Prepare(int t){
+  for(int i=0;i<n;i++){
+   double offset=cells==4?0:4;
+   poses[i]=new RealPose(ids[i],new Position((i%64-32)*32+offset+16*(t%2),0,(i/64-16)*32+offset),Rotation.Identity,t+1,1);
+  }
+ }
+ Prepare(0);
+ for(int i=0;i<n;i++)backend.Register(ids[i],poses[i],box,null,0);
+ var table=(IDictionary)typeof(FatRegionBackend).GetField("regions",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(backend);
+ var prop=table[ids[0]].GetType().GetProperty("Cells");
+ var ordered=table[ids[0]].GetType().GetProperty("OrderedCells");
+ void Validate(int r){
+  long cap=0;
+  foreach(var id in ids){
+   var set=(HashSet<CellKey>)prop.GetValue(table[id]);var keys=(CellKey[])ordered.GetValue(table[id]);
+   if(set.Count!=cells||keys.Length!=cells||!set.SequenceEqual(keys)||!backend.ReadRegisteredCells(id).SequenceEqual(keys))throw new Exception("set");
+   cap+=set.EnsureCapacity(0);
+  }
+  Console.Error.WriteLine($"cap,{cells},{r},{cap},{cap/n}");
+ }
+ for(int t=1;t<=48;t++){
+  Prepare(t);
+  long dg=1,rb=backend.RebuildCount;
+  int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2);
+  long pause=GC.GetTotalPauseDuration().Ticks;
+  long b=GC.GetAllocatedBytesForCurrentThread(),a=Stopwatch.GetTimestamp();
+  for(int i=0;i<n;i++){
+   var s=backend.ApplyActual(ids[i],poses[i],box,t);
+   if(s.Outcome!=FatRegionOutcome.Rebuilt||s.AddedCells!=cells||s.RemovedCells!=cells)throw new Exception("unexpected "+s.Outcome);
+   dg=unchecked(dg*31+s.Reservation.Revision+BitConverter.DoubleToInt64Bits(s.FatBounds.MinX)+s.Reservation.DueTick);
+  }
+  long dt=Stopwatch.GetTimestamp()-a,bytes=GC.GetAllocatedBytesForCurrentThread()-b;
+  if(backend.RebuildCount-rb!=n)throw new Exception("count");
+  Console.WriteLine($"{cells},{t},{dt},{bytes},{backend.RebuildCount-rb},{dg},{GC.CollectionCount(0)-g0},{GC.CollectionCount(1)-g1},{GC.CollectionCount(2)-g2},{GC.GetTotalPauseDuration().Ticks-pause}");
+  if(t==1||t==48)Validate(t);
+ }
+}
+if(sampling)Thread.Sleep(250);
+class Alloc:EventListener{
+ protected override void OnEventSourceCreated(EventSource e){if(e.Name=="Microsoft-Windows-DotNETRuntime")EnableEvents(e,EventLevel.Verbose,(EventKeywords)1);}
+ protected override void OnEventWritten(EventWrittenEventArgs e){
+ if(e.EventName?.StartsWith("GCAllocationTick")==true && e.Payload.Count>5)Console.Error.WriteLine($"alloc,{e.Payload[5]},{e.Payload.Last()}");
+ }
+}

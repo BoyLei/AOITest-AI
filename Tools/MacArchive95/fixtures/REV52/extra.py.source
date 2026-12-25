@@ -1,0 +1,9 @@
+import json,csv,glob,statistics as st
+w=csv.writer(open('max.csv','w'));w.writerow('version n mode firstMSmax repeatMsMax firstAddUsMedian firstAddUsMax lastGrowUsMedian lastGrowUsMax maxHeapSampleAbsolute maxRSSSample peakProcessMax retained pendingCap motionCap'.split())
+for v in 'AB':
+ for n in (1763,17625):
+  for k in ['cold','warm']:
+   r=[json.load(open(f)) for f in glob.glob(f'raw/*-{v}-{n}-{k}-real.json')]
+   assert len(r)==5 and all(x['pc']==x['pc2']and x['mc']==x['mc2']and not x['alive'] for x in r)
+   row=[v,n,k,max(x['rows'][0]['ms']for x in r),max(y['ms']for x in r for y in x['rows'][1:]),*[fn(x['edges'][i]['ticks']/1000 for x in r)for i in (0,-1)for fn in(st.median,max)],max(x['maxHeap']for x in r),max(x[s]for x in r for s in ['rss0','rss1','rss2','rss3']),max(x['peak2']for x in r),r[0]['retained'],r[0]['pc'],r[0]['mc']]
+   print(*row);w.writerow(row)

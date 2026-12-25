@@ -1,0 +1,57 @@
+using System;
+using System.IO;
+using System.Runtime.Intrinsics;
+using System.Text.Json;
+using System.Diagnostics;
+using System.Collections.Generic;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Ports;
+class Probe {
+ static int Fix(double a,double v){ double x=v==0&&a<0?-1:v; if(x<int.MinValue||x>int.MaxValue)throw new ArgumentOutOfRangeException();return (int)x;}
+ static void Validate(WorldBounds bounds,double cellWidth){
+ if(!bounds.IsValid)throw new ArgumentOutOfRangeException(nameof(bounds));
+ if(!double.IsFinite(cellWidth)||cellWidth<=0)throw new ArgumentOutOfRangeException(nameof(cellWidth));}
+ static (int,int,int,int) Scalar(WorldBounds b,double w){
+ Validate(b,w);
+ var x=WorldConventions.ClosedAxisCells(b.MinX,b.MaxX,w);
+ var z=WorldConventions.ClosedAxisCells(b.MinZ,b.MaxZ,w);
+ return (x.Item1,x.Item2,z.Item1,z.Item2);}
+ static (int,int,int,int) Pair(WorldBounds b,double w){
+ Validate(b,w);
+ var width=Vector128.Create(w);
+ var x=Vector128.Floor(Vector128.Create(b.MinX,b.MaxX)/width);
+ int i=Fix(b.MinX,x[0]),j=Fix(b.MaxX,x[1]);
+ var z=Vector128.Floor(Vector128.Create(b.MinZ,b.MaxZ)/width);
+ return (i,j,Fix(b.MinZ,z[0]),Fix(b.MaxZ,z[1]));}
+ static string Result(WorldBounds b,double w,bool v){
+ try{return (v?Pair(b,w):Scalar(b,w)).ToString();}
+ catch(ArgumentOutOfRangeException e){return "bad"+e.ParamName;}}
+ static int n;
+ static void Check(WorldBounds b,double w){
+ if(Result(b,w,false)!=Result(b,w,true))throw new Exception(); n++;}
+ static void Main(){
+ Console.WriteLine(typeof(WorldConventions).Assembly.Location+" "+Vector128.IsHardwareAccelerated);
+ double[] edge={-0.0,0,-double.Epsilon,double.Epsilon,-8,8,-1,1,int.MinValue,int.MaxValue,2147483648d,-2147483649d,double.MaxValue,double.NaN,double.PositiveInfinity,double.NegativeInfinity};
+ foreach(double a in edge)foreach(double v in new[]{a,Math.BitIncrement(a),Math.BitDecrement(a)})foreach(double w in edge){
+ Check(new WorldBounds(v,0,-1,v,1,1),w); Check(new WorldBounds(0,0,v,0,0,v),w); Check(new WorldBounds(v,0,1,-1,0,-2),w);}
+ Console.WriteLine("edge checks "+n);
+ foreach(string field in new[]{"B","A","P"}){
+ var r=new List<WorldBounds>();
+ foreach(string line in File.ReadLines("input.jsonl")){
+ using var d=JsonDocument.Parse(line);
+ if(field=="P"&&!d.RootElement.GetProperty("cert").GetBoolean())continue;
+ var e=d.RootElement.GetProperty(field);
+ double D(string k)=>e.GetProperty(k).GetDouble();
+ var b=new WorldBounds(D("MinX"),D("MinY"),D("MinZ"),D("MaxX"),D("MaxY"),D("MaxZ"));
+ Check(b,8);r.Add(b);}
+ Console.WriteLine(field+" "+r.Count);
+ foreach(char op in "ABBA"){
+ Func<WorldBounds,double,(int,int,int,int)> f=op=='A'?Scalar:Pair;
+ long sum=0;
+ for(int trial=-2;trial<10;trial++){
+ long start=Stopwatch.GetTimestamp();
+ for(int i=0;i<256;i++)foreach(var b in r){var x=f(b,8);sum+=x.Item1+3*x.Item2+5*x.Item3+7*x.Item4;}
+ double ms=Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+ Console.WriteLine($"{field},{op},{trial},{ms},{sum}");}
+ }}}
+}

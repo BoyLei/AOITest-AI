@@ -1,0 +1,48 @@
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#include <mach/arm/thread_status.h>
+#include <pthread.h>
+#include <time.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdatomic.h>
+#include <dlfcn.h>
+static thread_t target;
+static pthread_t sampler;
+static atomic_int active;
+static unsigned long lo,hi;
+typedef struct {unsigned long ns,pc[10];} sample;
+static sample logbuf[50000];static int n;
+static void *run(void *unused){
+ while(atomic_load(&active)&&n<50000){
+  usleep(400);
+  arm_thread_state64_t s;mach_msg_type_number_t cnt=ARM_THREAD_STATE64_COUNT;
+  unsigned long t=clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+  if(thread_get_state(target,ARM_THREAD_STATE64,(thread_state_t)&s,&cnt)!=KERN_SUCCESS)continue;
+  sample *x=&logbuf[n++]; x->ns=t;x->pc[0]=(unsigned long)arm_thread_state64_get_pc(s);
+  unsigned long f=arm_thread_state64_get_fp(s);
+  for(int j=1;j<10 && f>=lo && f<=hi-16 && !(f&7);j++){
+   unsigned long p[2];mach_vm_size_t size=0;
+   if(mach_vm_read_overwrite(mach_task_self(),f,16,(mach_vm_address_t)p,&size)!=KERN_SUCCESS || size!=16)break;
+   x->pc[j]=p[1]&0xffffffffffffUL;
+   if(p[0]<=f)break;
+   f=p[0];
+  }
+ }
+ return NULL;
+}
+void start84(){
+ target=pthread_mach_thread_np(pthread_self());
+ hi=(unsigned long)pthread_get_stackaddr_np(pthread_self());lo=hi-pthread_get_stacksize_np(pthread_self());
+ atomic_store(&active,1);pthread_create(&sampler,NULL,run,NULL);
+}
+void stop84(){
+ atomic_store(&active,0);pthread_join(sampler,NULL);
+ FILE *f=fopen("pc.csv","w");
+ for(int i=0;i<n;i++){
+  fprintf(f,"%lu",logbuf[i].ns);
+  for(int j=0;j<10 && logbuf[i].pc[j];j++)fprintf(f,",%lx",logbuf[i].pc[j]);
+  Dl_info info={0};dladdr((void*)logbuf[i].pc[0],&info);fprintf(f,",@%s:%s\n",info.dli_fname?info.dli_fname:"",info.dli_sname?info.dli_sname:"");
+ }
+ fclose(f);
+}

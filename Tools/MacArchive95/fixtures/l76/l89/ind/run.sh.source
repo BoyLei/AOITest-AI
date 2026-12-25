@@ -1,0 +1,7 @@
+set -eu
+ulimit -c 0
+dotnet build Probe/Consumer.csproj -c Release -p:ProbeName=Probe -p:NuGetAudit=false --configfile NuGet.Config >Probe.build || { head -7 Probe.build;exit 1; }
+cp Probe/bin/Release/net10.0/Probe.* A/
+shasum -a 256 A/*.dll >data/A.sha
+dotnet A/Probe.dll >data/raw.jsonl 2>data/stderr || { tail -2 data/raw.jsonl|cut -c1-190;head -c 300 data/stderr;exit 1; }
+tail -1 data/raw.jsonl

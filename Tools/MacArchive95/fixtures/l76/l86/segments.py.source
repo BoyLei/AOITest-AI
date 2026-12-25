@@ -1,0 +1,22 @@
+from pathlib import Path
+from collections import Counter
+import bisect
+for n in ['revA','revK']:
+ p=Path(n)
+ events=[v.split('|')for v in (p/'jit.csv').read_text().splitlines()]
+ tid=next(v[1]for v in events if 'MethodJittingStarted' in v[2] and v[7]in ('Turn','BenchmarkRunnerProgram'))
+ method={int(v[5]):(int(v[6]),v[10],v[8])for v in events if 'MethodLoadVerbose'in v[2]}
+ keys=sorted(method)
+ def lookup(x):
+  a=int(x,16);k=keys[bisect.bisect_right(keys,a)-1]
+  return method[k][1:]if k<=a<k+method[k][0]else ('?','0')
+ pc=[x.split(',')for x in (p/'pc.csv').read_text().splitlines()]
+ rows=[list(map(int,l.split(',')))for l in (p/'frame.csv').read_text().splitlines()if ',' in l][100:]
+ count=Counter();bounds=Counter()
+ for v in pc:
+  if not any(x[9]<=int(v[0])<=x[10]for x in rows):continue
+  s=[lookup(x)[0] for x in v[1:-1]]
+  bucket=next((x for x in s if x in ('TryTurnWithinWindow','TryTurn','TryTurnInside','SetPositionCore','PublicSetMotion','ValidateBatchGeometry','TryRetagFuture')),'other')
+  count[bucket]+=1
+  if 'IsApproximationCovered' in s or 'ComputeBounds' in s:bounds[(s[0],bucket)]+=1
+ print(n,sum(count.values()),count,bounds)

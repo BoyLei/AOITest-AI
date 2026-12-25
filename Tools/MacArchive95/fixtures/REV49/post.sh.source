@@ -1,0 +1,9 @@
+set -eu
+ulimit -c 0
+for v in A B;do
+ mkdir -p post/$v
+ cp ../AOITest-MacREV38/post/B/Post.* post/$v/
+ cp Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll post/$v/
+ dotnet post/$v/Post.dll B >post/$v.log
+ cmp post/A.log post/$v.log
+done

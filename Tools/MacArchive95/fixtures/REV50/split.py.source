@@ -1,0 +1,16 @@
+import json,csv,statistics as st
+r=[json.loads(l)for l in open('probe.jsonl')]
+assert len(r)==40
+w=csv.writer(open('slices.csv','w'));w.writerow(['mode','round','stage','calls','ms'])
+for a,b in zip(r[::2],r[1::2]):
+ assert sum(a['ticks'])==a['elapsed']
+ for i,name in enumerate(a['labels']+['unscoped']):
+  k=i if name!='unscoped' else 63
+  w.writerow([b['mode'],b['round'],name,a['calls'][k],a['ticks'][k]*1e3/a['hz']])
+for i,name in enumerate(r[0]['labels']+['unscoped']):
+ k=i if name!='unscoped' else 63
+ print(name,end=' ')
+ for m in ['straight','reverse']:
+  q=[a for a,b in zip(r[::2],r[1::2]) if b['mode']==m and b['round']>=0]
+  print(set(x['calls'][k] for x in q),round(st.mean(x['ticks'][k]*1e3/x['hz'] for x in q),3),end=' ')
+ print()

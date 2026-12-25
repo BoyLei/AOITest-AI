@@ -1,0 +1,15 @@
+set -eu
+ulimit -c 0
+mkdir data
+{ uname -m; dotnet --list-runtimes; git -C ../A rev-parse HEAD HEAD^{tree}; shasum -a256 Program.cs ../Build/A/bin/BenchmarkRunner/release/WorldSpatial.*.dll; } >freeze
+run(){
+ echo "$@"
+ date -u >>data/log
+ uptime >>data/log
+ dotnet bin/Release/net10.0/Cold.dll "$1" 17625 "$2" "$3" >"data/$2-$1-$4.csv" 2>"data/$2-$1-$4.bind"
+}
+for h in 200 500;do run $h moving negative neg;done
+for m in moving silent;do
+ for h in 200 500;do run $h $m audit audit;done
+ for k in 1-200 2-500 3-500 4-200;do run ${k#*-} $m timed ${k%-*};done
+done

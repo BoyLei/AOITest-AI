@@ -1,0 +1,15 @@
+import csv,statistics as st
+for k in ['a','b','c','d']:
+ e=[l.split('|') for l in open(k+'/jit.csv')]
+ tid=next(x[1] for x in e if x[2].startswith('MethodJittingStarted') and x[7]=='Turn')
+ frames=[list(map(int,x.split(',')))for x in open(k+'/frame.csv')if ','in x]
+ print(k,'thread',tid)
+ for m in ('ValidateBatchGeometry','ApplyEntityOperations'):
+  starts={}
+  for x in e:
+   if 'MethodJittingStarted' in x[2] and x[8]==m:starts[x[1]]=x
+   if 'MethodLoadVerbose' in x[2] and x[10]==m and x[1] in starts:
+    y=starts.pop(x[1])
+    a=int(y[0]);b=int(x[0])
+    ff=next((v[0] for v in frames if v[11]<=a and b<=v[11]+(v[10]-v[9])//100),None)
+    print(m,'foreground' if x[1]==tid else 'background','f',ff,'IL',y[6],'native',x[6],'flags',x[8],'ms',(b-a)/1e4)

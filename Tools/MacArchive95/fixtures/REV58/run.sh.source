@@ -1,0 +1,8 @@
+set -eu
+ulimit -c 0
+dotnet build test/Single.csproj -c Release -p:UseSharedCompilation=false >driver.log || { tail -8 driver.log;exit 1; }
+for v in A B;do mkdir -p raw/$v;cp test/bin/Release/net10.0/Single.* raw/$v/;cp Build/$v/bin/BenchmarkRunner/release/WorldSpatial.*.dll raw/$v/;shasum -a256 raw/$v/*.dll >raw/$v.sha;done
+for r in 1A 2B 3B 4A;do v=${r:1:1};i=0;if [[ $v == B ]];then i=256;fi
+ { date;uptime; } >raw/$r.env
+ dotnet raw/$v/Single.dll "$i" >raw/$r.jsonl 2>raw/$r.err || { tail -4 raw/$r.err;exit 1; }
+done

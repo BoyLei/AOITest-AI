@@ -1,0 +1,31 @@
+using System;
+using System.IO;
+using System.Runtime.Loader;
+using System.Diagnostics;
+using System.Security.Cryptography;
+
+/// <summary>仅在驱动进程退出时记录实际载入的程序集与时钟。</summary>
+internal static class StartupHook
+{
+    /// <summary>注册退出审计，不干预测量区间。</summary>
+    public static void Initialize()
+    {
+        AppDomain.CurrentDomain.ProcessExit += Record;
+    }
+
+    private static void Record(object sender, EventArgs args)
+    {
+        using StreamWriter output = new StreamWriter(Environment.GetEnvironmentVariable("BIND72"), true);
+        output.WriteLine($"GC {GC.CollectionCount(0)} {GC.CollectionCount(1)} {GC.CollectionCount(2)} pause100ns={GC.GetTotalPauseDuration().Ticks}");
+        output.WriteLine($"{Environment.ProcessId} {Stopwatch.Frequency} {AppContext.BaseDirectory}");
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic || !assembly.Location.StartsWith(AppContext.BaseDirectory, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            using Stream file = File.OpenRead(assembly.Location);
+            output.WriteLine($"{AssemblyLoadContext.GetLoadContext(assembly)?.Name} {assembly.ManifestModule.ModuleVersionId} {Convert.ToHexString(SHA256.HashData(file))} {assembly.Location}");
+        }
+    }
+}

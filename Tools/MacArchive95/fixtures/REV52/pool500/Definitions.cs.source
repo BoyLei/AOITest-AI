@@ -1,0 +1,255 @@
+#if A
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.ObserverChanges;
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Safety;
+using WorldSpatial.V1.Publication;
+using WorldSpatial.V1.StaticIndex;
+using WorldSpatial.V1.StaticObservers;
+
+namespace MotionReplica;
+
+/// <summary>A24 延迟发布批次中的单条已受理输入种类。</summary>
+internal enum PublicBatchKind
+{
+    Create,
+    Remove,
+    SetPosition,
+    SetMotion,
+    SetOrientation,
+    SetShape,
+    InvalidateMotion,
+    LayerCoverage,
+    RegisterObserver,
+    UpdateObserver,
+    RemoveObserver,
+    ImportStatic,
+    UnloadStatic
+}
+
+/// <summary>唯一受理序列的物理槽。原命令与位置段下标二选一，合并坐标不改变槽序。</summary>
+internal readonly struct PublicBatchSlot
+{
+    // 下标加一，默认槽不会误指向第一段坐标。
+    private readonly int positionToken;
+    public PublicBatchOperation Command { get; }
+    public int PositionIndex => positionToken - 1;
+    public PublicBatchKind Kind => positionToken != 0 ? PublicBatchKind.SetPosition : Command.Kind;
+
+    internal PublicBatchSlot(int positionIndex)
+    {
+        Command = null;
+        positionToken = checked(positionIndex + 1);
+    }
+
+    private PublicBatchSlot(PublicBatchOperation command)
+    {
+        Command = command;
+        positionToken = 0;
+    }
+
+    public static implicit operator PublicBatchSlot(PublicBatchOperation command)
+    {
+        return new PublicBatchSlot(command);
+    }
+}
+
+/// <summary>同一完整句柄的一段位置写。按值存放，扩容时不保留元素引用。</summary>
+internal readonly struct PublicPositionWrite
+{
+    public EntityHandle Entity { get; init; }
+    public Position Position { get; init; }
+    public int PositionWriteCount { get; }
+
+    internal PublicPositionWrite(EntityHandle entity, Position position, int count)
+    {
+        Entity = entity;
+        Position = position;
+        PositionWriteCount = count;
+    }
+}
+
+/// <summary>A24 的非位置命令。创建仍携带初始位置，换计划仍使用原命令池。</summary>
+internal sealed class PublicBatchOperation
+{
+    public PublicBatchKind Kind { get; init; }
+    private EntityHandle entity;
+
+    public EntityHandle Entity
+    {
+        get => entity;
+        init => entity = value;
+    }
+
+    public long EntityId { get; init; }
+    public Position Position { get; init; }
+
+    private MotionPlan plan;
+
+    public MotionPlan Plan
+    {
+        get => plan;
+        init => plan = value;
+    }
+
+    /// <summary>仅供尚未入队的换计划命令使用，完整覆盖含代次的句柄与运动计划。</summary>
+    internal void ResetMotion(EntityHandle handle, MotionPlan newPlan)
+    {
+        entity = handle;
+        plan = newPlan;
+    }
+
+    public Rotation Orientation { get; init; }
+    public ShapeConfig Shape { get; init; }
+    public BakedCell[] Coverage { get; init; }
+
+    /// <summary>仅观察者命令按需持有本条命令的句柄和视域，换计划命令池不持有此对象。</summary>
+    private sealed class ObserverData
+    {
+        internal ObserverHandle Handle;
+        internal ViewSpec View;
+    }
+
+    private ObserverData observerData;
+
+    public ObserverHandle Observer
+    {
+        get => observerData == null ? default : observerData.Handle;
+        init => (observerData ??= new ObserverData()).Handle = value;
+    }
+
+    public ViewSpec View
+    {
+        get => observerData == null ? default : observerData.View;
+        init => (observerData ??= new ObserverData()).View = value;
+    }
+
+    public long SceneId { get; init; }
+}
+#endif
+#if B
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Membership.LayerRouter;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.ObserverChanges;
+using WorldSpatial.V1.ObserverSubscriptions;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Prediction.Safety;
+using WorldSpatial.V1.Publication;
+using WorldSpatial.V1.StaticIndex;
+using WorldSpatial.V1.StaticObservers;
+
+namespace MotionReplica;
+
+/// <summary>A24 延迟发布批次中的单条已受理输入种类。</summary>
+internal enum PublicBatchKind
+{
+    Create,
+    Remove,
+    SetPosition,
+    SetMotion,
+    SetOrientation,
+    SetShape,
+    InvalidateMotion,
+    LayerCoverage,
+    RegisterObserver,
+    UpdateObserver,
+    RemoveObserver,
+    ImportStatic,
+    UnloadStatic
+}
+
+/// <summary>唯一受理序列的物理槽。位置和运动共用下标字段，合并坐标不改变槽序。</summary>
+internal readonly struct PublicBatchSlot
+{
+    // 位置用正数，运动用负数，零保留给对象命令。两个列表均按零基下标读写。
+    private readonly int token;
+    public PublicBatchOperation Command { get; }
+    public int PositionIndex => token - 1;
+    public int MotionIndex => ~token;
+    public PublicBatchKind Kind => token > 0 ? PublicBatchKind.SetPosition
+        : token < 0 ? PublicBatchKind.SetMotion : Command.Kind;
+
+    internal PublicBatchSlot(int positionIndex) : this(null, checked(positionIndex + 1)) { }
+
+    internal static PublicBatchSlot ForMotion(int index) => new(null, ~index);
+
+    private PublicBatchSlot(PublicBatchOperation command, int token = 0)
+    {
+        Command = command;
+        this.token = token;
+    }
+
+    public static implicit operator PublicBatchSlot(PublicBatchOperation command)
+    {
+        return new PublicBatchSlot(command);
+    }
+}
+
+/// <summary>同一完整句柄的一段位置写。按值存放，扩容时不保留元素引用。</summary>
+internal readonly struct PublicPositionWrite
+{
+    public EntityHandle Entity { get; init; }
+    public Position Position { get; init; }
+    public int PositionWriteCount { get; }
+
+    internal PublicPositionWrite(EntityHandle entity, Position position, int count)
+    {
+        Entity = entity;
+        Position = position;
+        PositionWriteCount = count;
+    }
+}
+
+internal readonly record struct PublicMotionWrite(EntityHandle Entity, MotionPlan Plan);
+
+/// <summary>除位置段和运动计划外的命令，创建仍携带初始位置。</summary>
+internal sealed class PublicBatchOperation
+{
+    public PublicBatchKind Kind { get; init; }
+    public EntityHandle Entity { get; init; }
+    public long EntityId { get; init; }
+    public Position Position { get; init; }
+    public Rotation Orientation { get; init; }
+    public ShapeConfig Shape { get; init; }
+    public BakedCell[] Coverage { get; init; }
+
+    /// <summary>仅观察者命令按需持有本条命令的句柄和视域。</summary>
+    private sealed class ObserverData
+    {
+        internal ObserverHandle Handle;
+        internal ViewSpec View;
+    }
+
+    private ObserverData observerData;
+
+    public ObserverHandle Observer
+    {
+        get => observerData == null ? default : observerData.Handle;
+        init => (observerData ??= new ObserverData()).Handle = value;
+    }
+
+    public ViewSpec View
+    {
+        get => observerData == null ? default : observerData.View;
+        init => (observerData ??= new ObserverData()).View = value;
+    }
+
+    public long SceneId { get; init; }
+}
+#endif

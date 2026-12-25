@@ -1,0 +1,44 @@
+from pathlib import Path
+import re
+for v in 'TU':
+ d=Path(v+'/Experiments/AOI/WorldSpatialV1')
+ def src(p):return Path(('A' if v=='T' else 'B')+str(p)[1:]).read_text()
+ p=d/'MovementInput/MovementInputStore.cs'
+ s=src(p).replace('        private readonly EntityHandleStore handles;', '''        public static readonly long[] Batch = new long[11*18];
+        public static readonly long[] Counts = new long[9];
+        public static void Stamp(int phase, MovementInputStore? store = null)
+        {
+            int i = phase * 18;
+            Batch[i++] = System.Diagnostics.Stopwatch.GetTimestamp();
+            Batch[i++] = GC.CollectionCount(0);
+            Batch[i++] = GC.CollectionCount(1);
+            Batch[i++] = GC.CollectionCount(2);
+            Batch[i++] = GC.GetAllocatedBytesForCurrentThread();
+            Batch[i++] = store?.stagedStates.EnsureCapacity(0) ?? -1;
+            Batch[i++] = store?.publishedStates.EnsureCapacity(0) ?? -1;
+            Batch[i++] = store != null && ReferenceEquals(store.stagedStates, store.publishedStates) ? 1 : 0;
+            Batch[i++] = store?.stagedStates.Count ?? -1;
+            Array.Copy(Counts,0,Batch,i,9);
+        }
+        private readonly EntityHandleStore handles;''')
+ for i,a in enumerate(['return publishedStates.TryGetValue(handle','return stagedStates.TryGetValue(handle','ref EntitySnapshot published =','ref EntitySnapshot previous =']):
+  s=s.replace(a,'Counts['+str(i)+']++; '+a)
+ s=s.replace('previous = state;', 'Counts[4]++; previous = state;')
+ s=re.sub(r'(stagedStates|WritableStates\(\))\[handle\] = state;',r'Counts[4]++; \1[handle] = state;',s)
+ s=s.replace(' publishedStates[handle] = state;', ' { Counts[5]++; publishedStates[handle] = state; }')
+ s=s.replace('stagedStates = new Dictionary<EntityHandle, EntitySnapshot>(publishedStates);','{ Counts[6]++; Counts[7] += publishedStates.Count; stagedStates = new Dictionary<EntityHandle, EntitySnapshot>(publishedStates); }')
+ s=re.sub(r'EntitySnapshot (previous|state) = stagedStates\[handle\];',r'Counts[8]++; EntitySnapshot \1 = stagedStates[handle];',s)
+ s=s.replace('if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||','Counts[8]++; if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||')
+ p.write_text(s)
+ p=d/'Integration/PublicFacade/PublicFacadeBatch.cs'
+ s=src(p)
+ for i,a in enumerate(['long oldVersion = publication.PublishedVersion;', 'ReserveForRegistrations(acceptedCreateCount);','if (!ApplyEntityOperations(', 'if (beginStatic != null)','DrainDueInto(dueItems);','if (!ProcessDueItems(', 'bool observerChanged = observerBatch'],2):
+  assert s.count(a)==1,a
+  s=s.replace(a,'MovementInputStore.Stamp('+str(i)+',movement);\n            '+a)
+ p.write_text(s)
+ p=d/'Benchmarks/Cloud/BenchmarkWorldRunner.cs'
+ s='using M61 = WorldSpatial.V1.MovementInput.MovementInputStore;\n'+src(p)
+ s=s.replace('long start = Stopwatch.GetTimestamp();','Array.Clear(M61.Counts); Array.Clear(M61.Batch); M61.Stamp(0); long start = Stopwatch.GetTimestamp();').replace('TickStatus tickStatus = world.Tick(plan.Tick);','M61.Stamp(1); TickStatus tickStatus = world.Tick(plan.Tick); M61.Stamp(9);').replace('sample.DurationTicks = durationTicks;', '''M61.Stamp(10);
+                    Console.Error.WriteLine($"Batch,{sample.FrameIndex},{plan.Tick},{string.Join(",",M61.Batch)}");
+                    sample.DurationTicks = durationTicks;''')
+ p.write_text(s)

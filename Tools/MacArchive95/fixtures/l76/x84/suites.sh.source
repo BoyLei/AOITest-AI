@@ -1,0 +1,15 @@
+set -eu
+for n in SelfTest Independent;do
+ mkdir "$n"
+ src=DynamicBackend/FatRegion/SelfTest
+ if test "$n" = Independent;then src=tests/Independent/A08;fi
+ cp ../A/Experiments/AOI/WorldSpatialV1/$src/Program.cs $n/
+ sed 's@<ImplicitUsings>enable</ImplicitUsings>@<Nullable>enable</Nullable>@' local/Bench.csproj >$n/$n.csproj
+ dotnet build $n/$n.csproj -c Release -m:1 --disable-build-servers --configfile ../NuGet.Config >$n.build || { tail -6 $n.build;exit 1; }
+ for v in A Y;do
+  cp $n/bin/Release/net10.0/$n.* $v/
+  dotnet $v/$n.dll >$v.$n.log
+  tail -1 $v.$n.log
+ done
+ cmp A.$n.log Y.$n.log
+done

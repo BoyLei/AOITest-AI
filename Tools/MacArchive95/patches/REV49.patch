@@ -1,0 +1,36 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+index 162647a183554bc17b1e8d546f5fe801cf651ee0..f9b8617b18e90b34fb40beeabd8a6cbdfc933ba1 100644
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -1084,9 +1084,16 @@ public sealed class SafetyWindowBook
+     // 只允许已核定的水平等速反转。将原窗口重锚至当前真实位置，之后每次采样都要核真实盒。
+     internal bool TryTurnWithinWindow(EntityHandle entity, in EntitySnapshot state, MotionPlan plan, long now)
+     {
+-        if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
+-            || !TryGetCurrentEntry(entity, out var entry) || entry.CheckActual
+-            || movement.TryGetPending(entity, out _)) return false;
++        if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)) return false;
++#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++        // 单写者。下方只读运动输入和更新后端区域，无回调或证书表增删。
++        ref var entry = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(certificates, entity.Slot);
++        if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref entry) || entry.Certificate.Entity != entity)
++            return false;
++#else
++        if (!TryGetCurrentEntry(entity, out var entry)) return false;
++#endif
++        if (entry.CheckActual || movement.TryGetPending(entity, out _)) return false;
+         var prior = entry.Certificate;
+         if (now <= prior.IssuedTick || now >= prior.ExpiresTick || prior.ExpiresTick != plan.ValidUntilTick
+             || prior.Plan.ValidUntilTick != prior.ExpiresTick || plan.Trust != MotionTrust.GuaranteedLinear
+@@ -1098,7 +1105,11 @@ public sealed class SafetyWindowBook
+         var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
+             StartPosition = state.Position, PoseVersion = state.PoseVersion,
+             Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
++#if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
++        entry = new CertificateEntry(updated, entry.CoveredFatBounds, true);
++#else
+         certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);
++#endif
+         return true;
+     }
+ 

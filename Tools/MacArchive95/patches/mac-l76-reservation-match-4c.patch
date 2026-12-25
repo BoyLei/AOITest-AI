@@ -1,0 +1,32 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index adcd029c02daa0ded92d27ef14b88069db190c8d..1718ebcf84f82f13b373d7b2f4eaa23a06e742b4 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -682,6 +682,13 @@ public sealed class FatRegionBackend
+         return true;
+     }
+ 
++    // 安全样本只消费预约修订号，仍经原构造校验身份、修订与到期值。
++    internal bool MatchesReservationRevision(EntityHandle entity, long revision)
++    {
++        return IsOwned(entity) && regions.TryGetValue(entity, out EntityRegion? region)
++            && MakeReservation(entity, region).Revision == revision;
++    }
++
+     /// <summary>核对票据是否是当前记录的有效预约；旧修订、错到期或已注销/新世代均返回 false。</summary>
+     public bool IsReservationCurrent(FatReservation reservation)
+     {
+diff --git a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+index 470ec2182974901f1d363291f545a4a5083ea36e..ba55e68408137089f1e8c782c7e9d918bf9b96f6 100644
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -549,8 +549,7 @@ public sealed class SafetyWindowBook
+                 ? MatchesCertificateGeometry(in snapshot, in certificate)
+                 : TryReadForMaintenance(entity, in certificate, out _);
+             // 刚从当前记录取得预约，直接核对证书引用的修订即可。
+-            bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
+-                reservation.Revision == certificate.ReservationRevision;
++            bool reservationMatches = backend.MatchesReservationRevision(entity, certificate.ReservationRevision);
+             bool onPath = IsOnPath(in certificate, position, nowTick, out bool exactPath);
+             if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
+                 ((exactPath && !entry.CheckActual) || IsApproximationCovered(in entry, position)))

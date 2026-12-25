@@ -1,0 +1,71 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Storage.Handles;
+int checks=0;
+void Check(bool ok,string why){if(!ok)throw new Exception(why);checks++;}
+var world=new WorldSession(461,7);
+var s=new EntityHandleStore(world,1);
+var h=Enumerable.Range(0,20).Select(i=>s.StageCreate(i+1,i)).ToArray();
+s.Commit();
+void Reject(EntityHandle e){
+ Check(!s.TryResolveWritable(e,out int r)&&r==-1&&!s.TryResolveCommitted(e,out _)&&!s.StageRemap(e,42)&&!s.StageRemove(e),"reject");
+}
+void Bad(){
+ foreach(var e in new[]{default,h[11] with{Owner=new WorldSession(462,7)},h[11] with{Owner=new WorldSession(461,8)},h[11] with{Generation=2},h[11] with{Generation=0},h[11] with{Slot=-1},h[11] with{Slot=int.MaxValue}})Reject(e);
+}
+Bad();
+Check(s.StageRemove(h[1])&&s.StageRemove(h[6]),"holes");s.Commit();
+Check(s.StageRemove(h[17]),"remove17");
+var same=s.StageCreate(18,77);
+Check(same.Slot==17&&same.Generation==2,"prefer same across hole");
+var low=s.StageCreate(99,1);Check(low.Slot==1,"lowest");
+Check(s.StageRemove(h[0]),"new hole below frontier");var zero=s.StageCreate(100,0);Check(zero.Slot==0,"rewind");
+Check(s.StageRemap(h[11],51)&&s.TryResolveCommitted(h[11],out var old)&&old==11&&s.TryResolveWritable(h[11],out var now)&&now==51,"views");Bad();
+s.AbortPending();Bad();Reject(same);Reject(low);Reject(zero);
+Check(s.TryResolveWritable(h[11],out var restored)&&restored==11,"remap rollback");
+var next=s.StageCreate(99,1);Check(next.Slot==1&&next.Generation==3,"abort preserved generation");
+var next6=s.StageCreate(100,6);Check(next6.Slot==6,"second hole");s.Commit();
+Check(s.StageRemove(h[4])&&s.StageRemove(h[18]),"pair");
+var reserved=s.StageCreate(300,4);var stolen=s.StageCreate(301,18);var replacement=s.StageCreate(19,20);
+Check(reserved.Slot==4&&stolen.Slot==18&&replacement.Slot==20,"occupied old slot never stolen");s.Commit();Reject(h[18]);
+for(int i=0;i<96;i++){
+ Check(s.StageRemove(next),"release");
+ var n=s.StageCreate(99,1);Check(n.Slot==1&&n.Generation==next.Generation+1,"rebirth");
+ s.Commit();Reject(next);next=n;
+}
+Console.WriteLine(JsonSerializer.Serialize(new{same,low,zero,next,next6,reserved,stolen,replacement,s.Count}));
+var limit=new EntityHandleStore(world,1,2);
+var p=limit.StageCreate(1,0);var q=limit.StageCreate(2,1);var u=limit.StageCreate(3,2);limit.Commit();
+Check(limit.StageRemove(p)&&limit.StageRemove(u),"limit holes");
+var u2=limit.StageCreate(3,2);Check(u2.Slot==2&&u2.Generation==2,"cap inclusive");limit.Commit();
+Check(limit.StageRemove(u2),"release capped");
+var alt=limit.StageCreate(3,2);Check(alt.Slot==0&&alt.Generation==2,"retired preferred slot");
+limit.AbortPending();Check(limit.TryResolveWritable(u2,out _)&&!limit.TryResolveWritable(alt,out _),"abort cap");
+Check(limit.StageRemove(u2),"re-release");var grown=limit.StageCreate(3,2);Check(grown.Slot==3&&grown.Generation==1,"retired all");limit.Commit();
+Console.WriteLine(JsonSerializer.Serialize(new{u2,alt,grown}));
+var f=new EntityHandleStore(world,1);
+var a=f.StageCreate(1,0);var b=f.StageCreate(2,1);f.Commit();
+var fi=typeof(EntityHandleStore).GetField("committedById",BindingFlags.NonPublic|BindingFlags.Instance);
+var cmp=new Once();var map=new Dictionary<long,int>((Dictionary<long,int>)fi.GetValue(f),cmp);cmp.Map=map;fi.SetValue(f,map);
+EntityHandle Queue(){
+ Check(f.StageRemove(a)&&f.StageRemap(b,0),"prepare");
+ var c=f.StageCreate(3,1);Check(c.Slot==a.Slot,"reserve");return c;
+}
+var failed=Queue();cmp.Armed=true;bool caught=false;
+try{f.Commit();}catch(Injected){caught=true;}
+Check(caught&&cmp.Fired&&f.Count==2&&f.TryFindById(1,out var orig)&&orig==a&&!f.TryFindById(3,out _)&&f.TryResolveWritable(a,out var ar)&&ar==0&&f.TryResolveWritable(b,out var br)&&br==1&&!f.TryResolveWritable(failed,out _),"real restore");
+var retry=Queue();f.Commit();Check(retry.Generation>failed.Generation&&f.TryFindById(3,out var final)&&final==retry&&!f.TryResolveWritable(a,out _)&&f.TryResolveWritable(b,out int moved)&&moved==0,"retry");
+Console.WriteLine(JsonSerializer.Serialize(new{failed,retry,cmp.Fired,checks,pass=true}));
+class Injected:Exception{}
+class Once:IEqualityComparer<long>{
+ public Dictionary<long,int> Map;public bool Armed,Fired;
+ public bool Equals(long x,long y)=>x==y;
+ public int GetHashCode(long key){
+ if(Armed&&!Fired&&key==3&&Map.Count==1&&!Map.ContainsKey(1)){Fired=true;throw new Injected();}
+ return key.GetHashCode();
+ }
+}

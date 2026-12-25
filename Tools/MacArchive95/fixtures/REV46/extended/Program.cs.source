@@ -1,0 +1,57 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+const int n=17625;
+const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance;
+int Size(Type t)=>(int)typeof(System.Runtime.CompilerServices.Unsafe).GetMethod("SizeOf").MakeGenericMethod(t).Invoke(null,null);
+long Storage(Array a){
+ if(a==null)return 0;
+ var t=a.GetType().GetElementType();
+ long b=(long)a.Length*Size(t);
+ if(t.IsArray)foreach(Array page in a)b+=Storage(page);
+ return b;
+}
+long Mem(PublicAoiWorld w){
+ object get(string k)=>typeof(PublicAoiWorld).GetField(k,flags)?.GetValue(w);
+ var map=get("validationTransforms");
+ if(map!=null)return Storage((Array)map.GetType().GetField("_entries",flags).GetValue(map))+Storage((Array)map.GetType().GetField("_buckets",flags).GetValue(map));
+ return Storage((Array)get("validationPages"))+Storage((Array)get("transformPages"));
+}
+using var w=new PublicAoiWorld(new WorldSession(33,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+80,PredictionEnabled=true,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+var ids=new EntityHandle[n];var positions=new Position[n];
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+for(int i=0;i<n;i++){
+ positions[i]=new Position(4+i%133*8,0,4+i/133*8);
+ ids[i]=w.Create(i+1,positions[i],shape);
+ if(i%256==255||i==n-1)if(w.Tick(i/256)!=TickStatus.Published)throw new Exception("init");
+}
+foreach(string mode in new[]{"sparse","different","same","mixed"}){
+ int count=mode=="sparse"?1763:n;
+ int[] slots=Enumerable.Range(0,count).Select(i=>mode=="same"?n-1:mode=="sparse"?i*10:i).ToArray();
+ var plan=new MotionPlan(new Position(-1,0,0),200,1,MotionTrust.GuaranteedLinear);
+ long old=Mem(w);
+ for(int round=-96;round<48;round++){
+  int ok=0;
+  long b=GC.GetAllocatedBytesForCurrentThread(),start=Stopwatch.GetTimestamp();
+  for(int j=0;j<count;j++){
+   int i=slots[j];var id=ids[i];var p=positions[i];
+   if(w.SetPosition(id,new Position(p.X+(j%2==0?.02:.03),0,p.Z))==WriteStatus.Queued)ok++;
+   if(mode=="mixed"){
+    if(w.SetMotion(id,plan)==WriteStatus.Queued)ok++;
+    if(w.SetPosition(id,p)==WriteStatus.Queued)ok++;
+   }
+  }
+  long end=Stopwatch.GetTimestamp(),bytes=GC.GetAllocatedBytesForCurrentThread()-b;
+  if(ok!=count*(mode=="mixed"?3:1)||w.PendingStagedCount!=ok)throw new Exception("queue");
+  long t=Stopwatch.GetTimestamp();w.AbortPending();long finish=Stopwatch.GetTimestamp();
+  if(w.PendingStagedCount!=0)throw new Exception("clear");
+  Console.WriteLine(JsonSerializer.Serialize(new{mode,count,round,ok,ms=Stopwatch.GetElapsedTime(start,end).TotalMilliseconds,clear=Stopwatch.GetElapsedTime(t,finish).TotalMilliseconds,bytes,old,mem=round==-16||round==31?Mem(w):-1}));
+ }
+}

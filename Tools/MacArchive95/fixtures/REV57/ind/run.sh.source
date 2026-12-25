@@ -1,0 +1,24 @@
+set -eu
+ulimit -c 0
+d=Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
+if cmp -s ../A/$d ../B/$d;then echo IDENTICAL;exit 2;fi
+for v in A B C;do
+ root=../$v
+ file="$root/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs"
+ shasum -a256 "$file" >data/$v.source.sha
+ cp "$file" src$v/
+ sed 's|<ProjectReference .*|<Reference Include="../A/WorldSpatial.Contracts.dll"/>|' "${file%/*}/WorldSpatial.Handles.csproj" >src$v/WorldSpatial.Handles.csproj
+ dotnet build src$v/WorldSpatial.Handles.csproj -c Release -p:NuGetAudit=false --configfile NuGet.Config >$v.build || { head $v.build;exit 1; }
+ cmp "$file" src$v/EntityHandleStore.cs
+ cp src$v/bin/Release/net10.0/WorldSpatial.Handles.dll "$v/"
+done
+dotnet build Probe/Consumer.csproj -c Release -p:ProbeName=Probe -p:NuGetAudit=false --configfile NuGet.Config >Probe.build || { head Probe.build;exit 1; }
+for v in A B C; do
+ cp Probe/bin/Release/net10.0/Probe.* "$v/"
+ shasum -a256 "$v"/*.dll >data/$v.sha
+ for p in ${SUITES:-Probe Growth Holes Independent ReplayOnly Mixed};do
+ arg=none; if [[ $p == Probe ]];then arg=$v;fi; if [[ $p == Mixed ]];then arg=B;fi
+ code=0;dotnet "$v/$p.dll" "$arg" > data/$p.$v.log 2>data/$p.$v.err||code=$?
+ echo "$code" >data/$p.$v.exit;tail -1 data/$p.$v.log|tail -c 100;head -c 180 data/$p.$v.err
+ done
+done

@@ -1,0 +1,22 @@
+import statistics as st,csv,json,math
+files="1A 2B 3D 4D 5B 6A 7DD".split()
+raw={i:list(map(json.loads,open('runs/'+i+'.jsonl'))) for i in files}
+def biz(L):return [{k:v for k,v in r.items() if k not in ('counts','ms','alloc','nestedMs')} for r in L]
+for k,x in raw.items():assert len(x)==751 and biz(x)==biz(raw['1A']),k
+print('Aligned 7x751')
+out=csv.writer(open('stats.csv','w'));out.writerow('mode phase arm n mean p50 p95 max alloc wins first second'.split())
+for m,p in dict.fromkeys((x['mode'],x['phase'])for x in raw['1A']if 'phase'in x):
+ for v in 'ABD':
+  a=[x for k,L in raw.items()if k[1:]==v for x in L if x.get('phase')==p and x['mode']==m and x['round']>=0]
+  t=[x['ms']for x in a];n=len(t)
+  if v=='A':base=t
+  row=[m,p,v,n,*[round(y,6)for y in [st.mean(t),st.median(t),sorted(t)[math.ceil(n*.95)-1],max(t),st.mean(x['alloc']for x in a),sum(x<y for x,y in zip(t,base)),st.mean(t[:n//2]),st.mean(t[n//2:])]]]
+  out.writerow(row)
+  if (p=='create' and v!='Z') or (m=='store' and v!='B') or m=='move':print(*row)
+w=csv.writer(open('visits.csv','w'));w.writerow('mode phase method old new'.split())
+for a,b in zip(list(map(json.loads,open('../AOITest-MacREV46/runs/8DA.jsonl'))),raw['7DD']):
+ if a['round']!=0 or 'phase' not in a:continue
+ for k in set(a['counts'])|set(b['counts']):
+  l=a['counts'].get(k,0);r=b['counts'].get(k,0)
+  if k=='scanVisits' or a['phase']=='create' and k=='SelectCreateSlot':print(a['mode'],k,l,r)
+  w.writerow([a['mode'],a['phase'],k,l,r])

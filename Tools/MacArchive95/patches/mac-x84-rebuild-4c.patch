@@ -1,0 +1,19 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+index adcd029c02daa0ded92d27ef14b88069db190c8d..a99e1d844098be9b51646e564e10bcd67960dfcd 100644
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -527,7 +527,13 @@ public sealed class FatRegionBackend
+         region.Shape = shape;
+         region.TightBounds = tightBounds;
+         region.FatBounds = rebuiltBounds;
+-        region.Cells = new HashSet<CellKey>(targetCells);
++        // Fill in array order without allocating the IEnumerable array enumerator.
++        var rebuiltCells = new HashSet<CellKey>(targetCells.Length);
++        for (int cellIndex = 0; cellIndex < targetCells.Length; cellIndex++)
++        {
++            rebuiltCells.Add(targetCells[cellIndex]);
++        }
++        region.Cells = rebuiltCells;
+         region.OrderedCells = targetCells;
+         RebuildCount++;
+ #if C2_ATOMIC_TEST

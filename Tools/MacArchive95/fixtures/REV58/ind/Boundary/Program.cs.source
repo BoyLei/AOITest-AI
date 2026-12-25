@@ -1,0 +1,62 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using P=WorldSpatial.C08.Host.Independent.Probe;
+using System.Security.Cryptography;
+using System.Text;
+int checks=0;
+void Need(bool ok,string reason){checks++;if(!ok)throw new Exception(reason);}
+PublicAoiWorld Fresh(int id)=>new PublicAoiWorld(new WorldSession(id,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=16,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+MotionPlan M(int r)=>new MotionPlan(new Position(r%2==0?.25:.5,0,0),200,r,MotionTrust.GuaranteedLinear);
+using var w=Fresh(581);using var u=Fresh(582);
+var p=P.Field<System.Collections.IList>(w,"motionOperations");
+var q=P.Field<System.Collections.IList>(u,"motionOperations");
+int Cap(System.Collections.IList l)=>(int)l.GetType().GetProperty("Capacity").GetValue(l);
+int init=args[0]=="B"?256:0;
+void State(string phase,int a,int b,int ca,int cb){
+ Console.WriteLine(JsonSerializer.Serialize(new{phase,p=p.Count,q=q.Count,pc=Cap(p),qc=Cap(q)}));
+ Need(p.Count==a&&q.Count==b&&Cap(p)==ca&&Cap(q)==cb,phase);
+}
+Need(!ReferenceEquals(p,q),"shared list");
+State("new",0,0,init,init);
+var h=w.Create(1,new Position(4,0,4),shape);
+var k=u.Create(1,new Position(4,0,4),shape);
+Need(w.Tick(0)==TickStatus.Published&&u.Tick(0)==TickStatus.Published,"initial");
+Need(w.SetMotion(k,M(1))==WriteStatus.InvalidHandle&&u.SetMotion(h,M(1))==WriteStatus.InvalidHandle,"wrong world");
+Need(w.SetMotion(h,M(0) with{VelocityPerSecond=new Position(double.NaN,0,0)})==WriteStatus.InvalidInput,"invalid");
+State("invalid",0,0,init,init);
+Need(u.SetMotion(k,M(1))==WriteStatus.Queued,"second");
+for(int i=1;i<=257;i++){
+ Need(w.SetMotion(h,M(i))==WriteStatus.Queued,"queue");
+ var entry=p[i-1];
+ Need((EntityHandle)entry.GetType().GetProperty("Entity").GetValue(entry)==h&&(MotionPlan)entry.GetType().GetProperty("Plan").GetValue(entry)==M(i),"order");
+ if(i==1)State("one",1,1,Math.Max(init,4),Math.Max(init,4));
+ if(i==256)State("limit",256,1,256,Math.Max(init,4));
+}
+State("expanded",257,1,512,Math.Max(init,4));
+Need(w.SetMotion(h,M(256))==WriteStatus.InvalidInput&&w.PendingStagedCount==257,"older");
+long issued=w.IssuedCertificateCount;
+Need(w.Tick(10)==TickStatus.Published&&w.IssuedCertificateCount-issued==257,"all commands");
+Need(w.TryGetAppointment(h,out var ap)&&w.TryGetPublishedEntity(h,out var x)&&x.Plan==M(257)&&ap.MotionRevision==257,"last");
+Need(u.TryGetPublishedEntity(k,out var y)&&!y.HasPlan&&u.PendingStagedCount==1,"isolation");
+State("publish",0,1,512,Math.Max(init,4));
+Need(w.SetMotion(h,M(1000))==WriteStatus.Queued,"before abort");w.AbortPending();
+State("abort",0,1,512,Math.Max(init,4));
+Need(w.TryGetAppointment(h,out var original)&&original==ap,"ticket unchanged");
+Need(w.SetMotion(h,M(258))==WriteStatus.Queued&&w.Tick(20)==TickStatus.Published,"retry");
+Need(w.SetMotion(h,M(259))==WriteStatus.Queued,"dispose pending");w.Dispose();
+State("disposed",0,1,0,Math.Max(init,4));
+bool caught=false;try{w.SetMotion(h,M(260));}catch(ObjectDisposedException){caught=true;}Need(caught,"disposed write");
+Need(u.Tick(10)==TickStatus.Published&&u.TryGetPublishedEntity(k,out var final)&&final.Plan==M(1),"survivor");
+Need(u.Tick(200)==TickStatus.Published&&u.ProcessedDueCount==1,"due");
+u.Dispose();State("both disposed",0,0,0,0);
+Console.WriteLine(JsonSerializer.Serialize(new{checks,pass=true}));

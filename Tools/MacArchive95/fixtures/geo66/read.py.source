@@ -1,0 +1,18 @@
+from pathlib import Path
+import statistics as st,json
+def read(r):
+ return [json.loads(l) for p in sorted(Path('raw',r).glob('*/round-*/trace.jsonl')) for l in p.read_text().splitlines()]
+a,b=read('L64d1A'),read('L66G')
+lines=[list(map(int,l.split(',')[1:])) for l in open('logs/L66G.stderr') if l.startswith('G66,')][44:]
+assert len(lines)==len(a)==len(b)==44
+for x,y,l in zip(a,b,lines):
+ assert x['tick']==l[0] and all(x[k]==y[k] for k in x if k not in ('durationTicks','allocatedBytes'))
+for t in (40,120,200,100,180):
+ print(t, 'unprobed baseline ms', [x['durationTicks']/1e6 for x in a if x['tick']==t])
+ r=[l[2:] for l in lines if l[0]==t]
+ print('extras',r[-1][30:])
+ for i,name in enumerate('placement B guard selectA sweepA containsA predictB extendP edge approxB'.split()):
+  j=i*3
+  if not r[-1][j]:continue
+  v=[round((l[j+2]-l[j+1])/1e6,4) for l in r]
+  print(name,r[-1][j],v,round(st.mean(v),4))

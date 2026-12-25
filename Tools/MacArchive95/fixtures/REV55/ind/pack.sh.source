@@ -1,0 +1,7 @@
+set -eu
+python3 verify.py
+for v in A B;do shasum -c data/$v.sha data/$v.source.sha >/dev/null;done
+shasum -a256 data/* >SHA256SUMS
+zip -q REV55-ind-data.zip data/* SHA256SUMS
+unzip -tq REV55-ind-data.zip
+shasum -a256 REV55-ind-data.zip

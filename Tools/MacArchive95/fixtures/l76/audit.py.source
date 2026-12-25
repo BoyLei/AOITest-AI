@@ -1,0 +1,19 @@
+import json,glob,statistics as st
+from pathlib import Path
+def get(name):
+ a=[json.loads(l) for p in sorted(glob.glob('raw/'+name+'/*/round-*/trace.jsonl')) for l in open(p)]
+ assert len(a)==44
+ return a
+def check(a):
+ return [{k:v for k,v in r.items() if k not in ('durationTicks','allocatedBytes')} for r in a]
+for g in [['1A','2B','3B','4A'],['5A','6C','7C','8A']]:
+ data=[get(k)for k in g]
+ assert all(check(r)==check(data[0]) for r in data)
+ print(g,'business equal')
+ for ts in [[40],[120],[40,120],[200],[80,140,160,180],[20,60,100],[0]]:
+  aa=[]
+  for u,v in [(0,3),(1,2)]:
+   rr=[x for x in data[u]+data[v] if x['tick'] in ts]
+   z=sorted(x['durationTicks']/1e6 for x in rr)
+   aa.append([st.mean(z),z[int(len(z)*.95-1e-8)],max(z),st.mean(x['allocatedBytes']for x in rr)])
+  print(ts,*(list(map(lambda n:round(n,5),a))for a in aa),[round(100*(b/a-1),2) for a,b in zip(*aa)])

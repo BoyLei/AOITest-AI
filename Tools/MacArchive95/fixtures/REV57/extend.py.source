@@ -1,0 +1,25 @@
+from pathlib import Path
+s=Path('../AOITest-MacREV55/Program.cs').read_text().replace('long n,same,full','long n,same,full,back,recovery').replace('Stats.n=Stats.same','Stats.n=Stats.back=Stats.recovery=Stats.same').replace('visits=Stats.n','visits=Stats.n+Stats.back+Stats.recovery,forward=Stats.n,back=Stats.back,recovery=Stats.recovery')
+s=s.replace('long a=GC.GetAllocatedBytesForCurrentThread();\n for(int i=0;i<stores.Length','long before=Heap();long a=GC.GetAllocatedBytesForCurrentThread();\n for(int i=0;i<stores.Length').replace('emptyStoreBytes={(b-a)/stores.Length}', 'emptyStoreBytes={(b-a)/stores.Length} retained={(Heap()-before)/2048.0}')
+s=s.replace(' static void Main(',''' static void RandomOps(int round,string mode){
+ var w=new EntityHandleStore(owner,N+512);var h=new EntityHandle[N+512];
+ for(int i=0;i<N;i++)h[i]=w.StageCreate(i+1,i);w.Commit();
+ var rng=new Random(91357);var sets=new int[8][];var orders=new int[8][];
+ for(int j=0;j<8;j++){var u=new HashSet<int>();while(u.Count<32)u.Add(rng.Next(N));sets[j]=u.ToArray();orders[j]=sets[j].Order().ToArray();}
+ long digest=1;Stats.n=Stats.back=Stats.recovery=Stats.same=Stats.full=0;
+ long a=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+ int id=100000;
+ for(int j=0;j<8;j++){
+  foreach(int slot in sets[j])if(!w.StageRemove(h[slot]))throw new Exception();
+  for(int k=0;k<32;k++){
+   int expected=orders[j][k];var q=w.StageCreate(id++,expected);
+   if(q.Slot!=expected||q.Generation<=h[expected].Generation)throw new Exception();
+   digest=unchecked(digest*31+q.Slot+q.Generation);if(mode=="random")h[expected]=q;
+  }
+  if(mode=="random")w.Commit();else w.AbortPending();
+ }
+ long e=Stopwatch.GetTimestamp(),b=GC.GetAllocatedBytesForCurrentThread();
+ Console.WriteLine(JsonSerializer.Serialize(new{mode,round,count=256,digest,visits=Stats.n+Stats.back+Stats.recovery,forward=Stats.n,back=Stats.back,recovery=Stats.recovery,same=Stats.same,full=Stats.full,ms=Stopwatch.GetElapsedTime(t,e).TotalMilliseconds,bytes=b-a,live=w.Count}));
+ }
+ static void Main(''').replace('Churn(i);foreach','Churn(i);RandomOps(i,"random");RandomOps(i,"abort");foreach')
+Path('Program.cs').write_text(s)

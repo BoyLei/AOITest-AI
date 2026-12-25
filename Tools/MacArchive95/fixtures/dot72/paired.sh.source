@@ -1,0 +1,22 @@
+set -eu
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_STARTUP_HOOKS="$PWD/audit/bin/Release/net10.0/Audit.dll"
+unset A22_ENVIRONMENT_CLASS
+for n in Cross71 dispersed simultaneous Steady Life59;do
+ for r in 1A 2B 3B 4A;do
+  v=${r: -1}
+  tag=$n$r
+  export BIND72="$PWD/logs/$tag.bind"
+  test ! -e "$BIND72"
+  echo "$tag"; { date -u; uptime; pmset -g therm || true; } >logs/$tag.host
+  case $n in
+   dispersed) bash run.sh "$tag";;
+   simultaneous) bash sync.sh "$tag";;
+   *) arg=(); if [[ $n = Cross71 ]];then arg=(15);fi
+    dotnet Build/$v/bin/$n/release/$n.dll "${arg[@]}" >logs/$tag.csv 2>logs/$tag.err;;
+  esac
+  grep -q "Build/$v/bin/.*/release/WorldSpatial.A24.dll" "$BIND72"
+  grep -q "Build/$v/bin/.*/release/WorldSpatial.A14.dll" "$BIND72"
+  date -u >>logs/$tag.host
+  echo "$tag" >> done.txt
+ done
+done

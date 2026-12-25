@@ -1,0 +1,109 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+
+int n=int.Parse(args[0]),warm=int.Parse(args[1]),reps=int.Parse(args[2]);
+var type=typeof(Position).Assembly.GetType("WorldSpatial.V1.Contracts.Rev33");
+Action Bind(string name)=>type?.GetMethod(name,BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static).CreateDelegate<Action>();
+Action reset=Bind("Reset"),dump=Bind("Dump");
+bool diagnostic=args[3]=="diag";
+if(diagnostic!=(reset!=null && dump!=null))throw new Exception("driver mismatch");
+string[] cases={"straight","reverse"};
+for(int round=-warm;round<reps;round++)
+{
+    int r=round+warm;
+    for(int j=0;j<cases.Length;j++)
+    {
+        int k=(j+r)%cases.Length;
+        foreach(int count in new[]{n})
+            Run(cases[k],count,round);
+    }
+}
+void Run(string mode,int count,int round)
+{
+    bool outside=mode.StartsWith("outside");
+    bool turn=mode!="straight"&&mode!="outside";
+    bool same=mode=="reverseSame";
+    void Check(bool ok,string why){if(!ok)throw new Exception($"{mode} {count} {round} {why}");}
+    using var w=new PublicAoiWorld(new WorldSession(33,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+80,PredictionEnabled=true,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+    var ids=new EntityHandle[n];
+    var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+    var forward=new MotionPlan(new Position(1,0,0),200,1,MotionTrust.GuaranteedLinear);
+    var reverse=new MotionPlan(new Position(-1,0,0),200,same?1:2,MotionTrust.GuaranteedLinear);
+    var positions=new Position[count];
+    long batches=0,changes=0;
+    w.Changed+=(observer,version,delta)=>{batches++;changes+=delta.Length;};
+    for(int i=0;i<n;i++)
+    {
+        double x=7.46+i%133*8,z=4.5+i/133*8;
+        ids[i]=w.Create(i+1,new Position(x,0,z),shape);
+        Check(ids[i]!=default,"create");
+        if(i<count)positions[i]=new Position(x+(outside?.40:.05),0,z);
+    }
+    for(int i=0;i<n;i++)Check(w.SetMotion(ids[i],forward)==WriteStatus.Queued,"plan");
+    foreach(int offset in new[]{0,67})
+    {
+        var o=w.RegisterObserver(new ViewSpec(new ViewRect(offset*8,0,(offset+66)*8-.001,527.999),new ViewRect(offset*8,0,(offset+70)*8-.001,559.999)));
+        Check(o!=default,"observer");
+    }
+    Check(w.Tick(0)==TickStatus.Published,"initial tick");
+    var before=new HostEntitySnapshot[count];
+    var a0=new EntityAppointment[count];
+    int inOld=0,endInOld=0;
+    for(int i=0;i<count;i++)
+    {
+        Check(w.TryGetPublishedEntity(ids[i],out before[i])&&before[i].RegisteredCells.Length==2&&before[i].HasCertificate&&before[i].Certificate.ExpiresTick==200,"old cert");
+        Check(w.TryGetAppointment(ids[i],out a0[i])&&a0[i].HasProviderTicket&&a0[i].DueTick==200,"old ticket");
+        Position p=positions[i];
+        if(before[i].FatBounds.Contains(ShapeGeometry.ComputeBounds(shape,p,Rotation.Identity)))inOld++;
+        if(before[i].FatBounds.Contains(ShapeGeometry.ComputeBounds(shape,new Position(p.X+(turn?-.15:.15),0,p.Z),Rotation.Identity)))endInOld++;
+    }
+    Check(inOld==(outside?0:count),"old bounds");
+    long pose0=w.PoseOnlySampleCount,recheck0=w.RecheckCount,build0=w.RebuildCount,issue0=w.IssuedCertificateCount,predict0=w.BoundaryPredictionCount;
+    long expand0=w.ExpansionCount,truncate0=w.TruncationCount,due0=w.ProcessedDueCount;
+    changes=batches=0;
+    int posOk=0,motionOk=0;
+    reset?.Invoke();
+    long b0=GC.GetAllocatedBytesForCurrentThread(),t0=Stopwatch.GetTimestamp();
+    for(int i=0;i<count;i++)if(w.SetPosition(ids[i],positions[i])==WriteStatus.Queued)posOk++;
+    long t1=Stopwatch.GetTimestamp(),b1=GC.GetAllocatedBytesForCurrentThread();
+    if(turn)for(int i=0;i<count;i++)if(w.SetMotion(ids[i],reverse)==WriteStatus.Queued)motionOk++;
+    long t2=Stopwatch.GetTimestamp(),b2=GC.GetAllocatedBytesForCurrentThread();
+    var status=w.Tick(50);
+    long t3=Stopwatch.GetTimestamp(),b3=GC.GetAllocatedBytesForCurrentThread();
+    dump?.Invoke();
+    Check(status==TickStatus.Published&&posOk==count&&motionOk==(turn?count:0),"admit");
+    int sameFat=0,sameCells=0,sameTicket=0,hasTicket=0,hasCert=0,fresh=0,sameRegionRevision=0;
+    object example=null;
+    for(int i=0;i<count;i++)
+    {
+        Check(w.TryGetPublishedEntity(ids[i],out var s)&&s.X==positions[i].X&&s.Z==positions[i].Z&&s.PoseVersion==before[i].PoseVersion+1,"position");
+        bool ticket=w.TryGetAppointment(ids[i],out var a),cert=w.TryGetCertificate(ids[i],out var c);
+        Check(ticket==cert&&cert==(!outside||turn),"cert ticket");
+        if(cert)
+        {
+            hasCert++;
+            Check(c.Plan==(turn?reverse:forward)&&c.ExpiresTick==200&&a.MotionRevision==c.MotionRevision&&a.DueTick==200&&a.HasProviderTicket,"deadline");
+            if(c.IssuedTick==50&&c.StartPosition==positions[i]&&c.ReservationRevision==s.ReservationRevision)fresh++;
+        }
+        if(ticket)hasTicket++;
+        if(ticket&&a.Ticket==a0[i].Ticket)sameTicket++;
+        if(s.FatBounds==before[i].FatBounds)sameFat++;
+        if(s.RegisteredCells.SequenceEqual(before[i].RegisteredCells))sameCells++;
+        if(s.ReservationRevision==before[i].ReservationRevision)sameRegionRevision++;
+        if(i==0)example=new{prior=before[i].FatBounds,actual=ShapeGeometry.ComputeBounds(shape,positions[i],Rotation.Identity),after=s.FatBounds,oldR=before[i].ReservationRevision,newR=s.ReservationRevision,oldA=a0[i].AppointmentRevision,newA=a.AppointmentRevision,issued=c.IssuedTick,expires=c.ExpiresTick,anchor=c.StartPosition};
+    }
+    Console.WriteLine(JsonSerializer.Serialize(new{mode,count,n,round,diagnostic,posOk,motionOk,inOld,endInOld,sameFat,sameCells,sameRegionRevision,hasTicket,hasCert,fresh,sameTicket,
+        pose=w.PoseOnlySampleCount-pose0,rechecks=w.RecheckCount-recheck0,rebuilds=w.RebuildCount-build0,issues=w.IssuedCertificateCount-issue0,predictions=w.BoundaryPredictionCount-predict0,
+        expansions=w.ExpansionCount-expand0,truncations=w.TruncationCount-truncate0,due=w.ProcessedDueCount-due0,changes,batches,
+        posMs=Stopwatch.GetElapsedTime(t0,t1).TotalMilliseconds,motionMs=Stopwatch.GetElapsedTime(t1,t2).TotalMilliseconds,tickMs=Stopwatch.GetElapsedTime(t2,t3).TotalMilliseconds,totalMs=Stopwatch.GetElapsedTime(t0,t3).TotalMilliseconds,
+        posBytes=b1-b0,motionBytes=b2-b1,tickBytes=b3-b2,totalBytes=b3-b0,example}));
+    Check(fresh==(turn?count:0)&&sameCells==count&&changes==0&&w.CallbackFailures.Count==0,"post");
+}

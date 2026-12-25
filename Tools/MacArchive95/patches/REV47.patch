@@ -1,0 +1,13 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs b/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
+index 65997d2acde624cbbad44787409bc23989160ad1..fec290f29959f27c30451d30564b6013e671fe29 100644
+--- a/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/Storage/Handles/EntityHandleStore.cs
+@@ -238,7 +238,7 @@ public sealed class EntityHandleStore
+             row = -1;
+             return false;
+         }
+-        if (working.TryGetValue(handle.Slot, out WorkingBinding current))
++        if (working.Count != 0 && working.TryGetValue(handle.Slot, out WorkingBinding current))
+         {
+             if (current.Handle != default && current.Handle == handle)
+             {

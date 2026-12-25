@@ -1,0 +1,14 @@
+import json,pathlib
+d=pathlib.Path("data")
+e=pathlib.Path("../../AOITest-MacREV43/ind/data")
+summary={}
+for p in "Boundary Check Fault Long Mixed Route".split():
+ a=(d/f"{p}.A.log").read_bytes()
+ assert a and a==(d/f"{p}.B.log").read_bytes(),p
+ for v in "AB":
+  assert (d/f"{p}.{v}.exit").read_text().strip()=="0" 
+  err=(d/f"{p}.{v}.err").read_bytes()
+  assert err==((e/"Route.B.err").read_bytes() if p=="Route" else b"")
+ summary[p]=dict(rows=len(a.splitlines()),equal=True,prior43B=None if p=="Boundary" else a==(e/f"{p}.B.log").read_bytes(),last=json.loads(a.splitlines()[-1]))
+print(summary)
+(d/'summary.json').write_text(json.dumps(summary,indent=2))

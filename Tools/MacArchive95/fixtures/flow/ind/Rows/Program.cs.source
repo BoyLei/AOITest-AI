@@ -1,0 +1,84 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.MovementInput;
+using System.Reflection;
+int checks=0,inspections=0;var counts=new List<int>();
+void Need(bool b,string why){checks++;if(!b)throw new Exception(why);}
+var owner=new WorldSession(641,1);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,2,3),0,0);
+Position Pos(int n)=>new Position(n,.25,-n);
+void Q(WriteStatus r)=>Need(r==WriteStatus.Queued,"queue");
+object F(object x,string f)=>x.GetType().GetField(f,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).GetValue(x);
+void Verify(MovementInputStore m,Dictionary<EntityHandle,Position> expected){
+ var s=F(m,"stagedStates");
+ foreach(var kv in expected)Need(m.TryGetLatest(kv.Key,out var snap)&&snap.Position==kv.Value,"latest");
+ if(args[0]!="D")return;
+ var rows=(Array)F(s,"rows");var index=(Dictionary<EntityHandle,int>)F(s,"displaced");int count=(int)F(s,"count");
+ if(count!=expected.Count||rows.Length>256)throw new Exception("growth/count");
+ int bad=0;var seen=new HashSet<EntityHandle>();
+ for(int i=0;i<rows.Length;i++){
+  var row=rows.GetValue(i);var h=(EntityHandle)F(row,"Entity");var snap=(EntitySnapshot)F(row,"State");
+  if(i>=count){if(h!=default||snap!=default)throw new Exception("unused");continue;}
+  if(!seen.Add(h)||expected[h]!=snap.Position)throw new Exception("row");
+  if(i==h.Slot){if(index.ContainsKey(h))throw new Exception("direct");}
+  else{bad++;if(index[h]!=i)throw new Exception("displaced");}
+ }
+ if(index.Count!=bad)throw new Exception("stale index");
+ counts.Add(index.Count);inspections++;
+}
+{
+ var m=new MovementInputStore(owner,1);
+ var exp=new Dictionary<EntityHandle,Position>();
+ var h=Enumerable.Range(0,65).Select(i=>m.Create(i+1,Pos(i),box)).ToArray();
+ m.Commit();
+ for(int i=0;i<h.Length;i++){Need(m.Handles.TryResolveCommitted(h[i],out int row)&&row==0,"same row");exp.Add(h[i],Pos(i));}
+ Verify(m,exp);
+ var old=h[1];Q(m.Remove(old));exp.Remove(old);Verify(m,exp);
+ h[1]=m.Create(2,Pos(777),box,int.MaxValue);exp.Add(h[1],Pos(777));
+ Need(h[1].Slot==1&&h[1].Generation>old.Generation&&m.SetPosition(old,Pos(0))==WriteStatus.InvalidHandle,"same id");Verify(m,exp);
+ Q(m.Remove(h[64]));exp.Remove(h[64]);Verify(m,exp);
+ m.Commit();Need(m.Handles.TryResolveCommitted(h[1],out var r)&&r==int.MaxValue,"large row");
+ var rng=new Random(6401);
+ for(int pass=0;pass<60;pass++){
+  var prev=new Dictionary<EntityHandle,Position>(exp);
+  var ordered=exp.Keys.OrderBy(x=>x.Slot).OrderBy(_=>rng.Next()).Take(16).ToArray();
+  foreach(var e in ordered){Q(m.Remove(e));exp.Remove(e);Verify(m,exp);}
+  for(int j=0;j<16;j++){
+   int id=200+pass*16+j;
+   var key=m.Create(id,Pos(id),box);
+   exp.Add(key,Pos(id));Verify(m,exp);
+   Q(m.SetPosition(key,Pos(-id)));exp[key]=Pos(-id);
+   Need(!m.TryGetPublished(key,out _),"before");
+  }
+  if(pass%3==0){m.AbortPending();exp=prev;}else m.Commit();
+  Verify(m,exp);
+  foreach(var kv in exp)Need(m.TryGetPublished(kv.Key,out var state)&&state.Position==kv.Value,"commit");
+  Console.WriteLine(JsonSerializer.Serialize(new{pass,rows=exp.OrderBy(k=>k.Key.Slot).Select(k=>new{k.Key,k.Value})}));
+ }
+}
+{
+ var m=new MovementInputStore(owner);m.BeginTransaction();
+ var exp=new Dictionary<EntityHandle,Position>();
+ var hs=new[]{new EntityHandle(owner,int.MaxValue,1),new EntityHandle(owner,1,1),new EntityHandle(owner,1,2),new EntityHandle(owner,1000000000,7),new EntityHandle(owner,0,1)};
+ foreach(var h in hs){var pos=Pos(exp.Count);Q(m.CreateReserved(h,pos,box));exp.Add(h,pos);Verify(m,exp);}
+ Need(m.SetPosition(new EntityHandle(owner,1,3),Pos(1))==WriteStatus.InvalidHandle,"wrong gen");
+ Need(m.SetPosition(new EntityHandle(new WorldSession(641,2),1,2),Pos(1))==WriteStatus.InvalidHandle,"session");
+ m.Commit();
+ foreach(var k in new[]{1,3,0,2,4}){
+  var h=hs[k];Q(m.SetPosition(h,Pos(790+k)));exp[h]=Pos(790+k);Verify(m,exp);
+  m.AbortPending();Need(m.TryGetPublished(h,out var state)&&state.Position==exp[h],"transaction retained");
+  Q(m.Remove(h));exp.Remove(h);m.Commit();Verify(m,exp);Need(!m.TryGetPublished(h,out _),"deleted");
+ }
+ m.EndTransaction();
+}
+if(args[0]=="D")System.IO.File.WriteAllText("data/invariants.json",JsonSerializer.Serialize(new{inspections,counts}));
+Console.WriteLine(JsonSerializer.Serialize(new{checks,pass=true}));

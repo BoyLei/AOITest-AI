@@ -1,0 +1,67 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+class Unit{
+ [DllImport("libSystem.B.dylib")]static extern int getrusage(int a,IntPtr b);
+ static IntPtr buf=Marshal.AllocHGlobal(1024);
+ static long Peak(){if(getrusage(0,buf)!=0)throw new Exception();return Marshal.ReadInt64(buf,32);}
+ static Process proc=Process.GetCurrentProcess();
+ static long Rss(){proc.Refresh();return proc.WorkingSet64;}
+ static long Live(){GC.Collect(2,GCCollectionMode.Forced,true,true);var x=GC.GetGCMemoryInfo();return x.HeapSizeBytes-x.FragmentedBytes;}
+ static readonly FieldInfo M=Field("motionOperations"),P=Field("pending");
+ static FieldInfo Field(string n)=>typeof(PublicAoiWorld).GetField(n,BindingFlags.Instance|BindingFlags.NonPublic);
+ static int Cap(FieldInfo f,PublicAoiWorld w)=>(int)f.FieldType.GetProperty("Capacity").GetValue(f.GetValue(w));
+ static int Count(FieldInfo f,PublicAoiWorld w)=>((System.Collections.IList)f.GetValue(w)).Count;
+ static int initial;
+ static object Make()=>new PublicAoiWorld(new WorldSession(33,1),DeadlineProviderKind.FishMMO);
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static void Empty(){
+  var a=new PublicAoiWorld[32];long start=Live(),rss=Rss(),b=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+  for(int i=0;i<a.Length;i++)a[i]=(PublicAoiWorld)Make();
+  double ms=Stopwatch.GetElapsedTime(t).TotalMilliseconds;long bytes=GC.GetAllocatedBytesForCurrentThread()-b,end=Live();
+  Console.WriteLine(JsonSerializer.Serialize(new{phase="empty",ms=ms/32,bytes=bytes/32,retained=(end-start)/32.0,rss0=rss,rss1=Rss(),pk=Peak(),mc=Cap(M,a[0]),pc=Cap(P,a[0])}));
+  foreach(var w in a)w.Dispose();
+ }
+ [MethodImpl(MethodImplOptions.NoInlining)]
+ static WeakReference Run(int n,bool chain){
+  using var w=new PublicAoiWorld(new WorldSession(33,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=n+80,PredictionEnabled=true,CellWidth=8,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+  if(Cap(M,w)!=initial||Cap(P,w)!=0)throw new Exception("start");
+  var ids=new EntityHandle[n];var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+  for(int i=0;i<n;i++)ids[i]=w.Create(i+1,new Position(7.46+i%133*8,0,4.5+i/133*8),shape);
+  if(w.Tick(0)!=TickStatus.Published)throw new Exception("init");
+  int tick=0;
+  foreach(int count in chain?new[]{16,n,16}:new[]{n}){
+   tick++;var plan=new MotionPlan(new Position(tick%2==0?1:-1,0,0),200,tick,MotionTrust.GuaranteedLinear);
+   int m0=Cap(M,w),p0=Cap(P,w);
+   long rss=Rss(),pk=Peak(),h=Live(),raw=GC.GetTotalMemory(false);
+   int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2);
+   long b=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+   for(int i=0;i<count;i++)if(w.SetMotion(ids[i],plan)!=WriteStatus.Queued)throw new Exception("write");
+   long e=Stopwatch.GetTimestamp(),bytes=GC.GetAllocatedBytesForCurrentThread()-b;
+   long raw1=GC.GetTotalMemory(false),pk1=Peak();
+   g0=GC.CollectionCount(0)-g0;g1=GC.CollectionCount(1)-g1;g2=GC.CollectionCount(2)-g2;
+   long rss1=Rss(),queued=Live();int mc=Cap(M,w),pc=Cap(P,w);
+   if(Count(M,w)!=count||Count(P,w)!=count||w.Tick(tick)!=TickStatus.Published||Count(M,w)!=0||Count(P,w)!=0||Cap(M,w)!=mc||Cap(P,w)!=pc)throw new Exception("tick");
+   for(int i=0;i<count;i++)if(!w.TryGetAppointment(ids[i],out var a)||!w.TryGetCertificate(ids[i],out var c)||c.Plan!=plan||!a.HasProviderTicket||a.MotionRevision!=tick||a.DueTick!=200)throw new Exception("ticket");
+   long afterSample=GC.GetTotalMemory(false),after=Live();
+   Console.WriteLine(JsonSerializer.Serialize(new{phase="motion",chain,n,tick,count,m0,p0,mc,pc,bytes,ms=Stopwatch.GetElapsedTime(t,e).TotalMilliseconds,g0,g1,g2,raw,raw1,afterSample,h,queued,after,rss,rss1,rss2=Rss(),pk,pk1,pk2=Peak()}));
+  }
+  w.Dispose();Console.WriteLine(JsonSerializer.Serialize(new{phase="disposed",chain,n,mc=Cap(M,w),pc=Cap(P,w)}));return new WeakReference(w);
+ }
+ static void Main(string[]args){
+ initial=int.Parse(args[0]);_=Rss();_=Peak();_=Live();_=Stopwatch.GetTimestamp();
+ using(var w=(PublicAoiWorld)Make()){if(Cap(M,w)!=initial)throw new Exception();_=Cap(P,w);}
+ Empty();Run(32,false);
+ foreach(int n in new[]{256,257,500,2000,5000,10000,17625,20000,-17625}){
+  var wr=Run(Math.Abs(n),n<0);long released=Live();if(wr.IsAlive)throw new Exception("root");
+  Console.WriteLine(JsonSerializer.Serialize(new{phase="released",n,released,rss=Rss(),pk=Peak()}));
+ }
+ }}

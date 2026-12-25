@@ -1,0 +1,20 @@
+import json,statistics as st,csv
+arms='1A 2B 3B 4A'.split()
+raw={a:[json.loads(x) for x in open('runs/'+a+'.jsonl')] for a in arms}
+def biz(rows):return [{k:v for k,v in r.items() if not k.endswith(('Ms','Bytes'))} for r in rows]
+for a,r in raw.items():
+ assert len(r)==48 and biz(r)==biz(raw['1A']),a
+print('192/192 aligned incl warmups')
+f=open('comparison.csv','w')
+w=csv.writer(f)
+w.writerow('count mode arm n mean p50 p95 max under5 bytes pos motion tick pair1 pair2 wins'.split())
+for n,m in dict.fromkeys((r['count'],r['mode']) for r in raw['1A']):
+ for v in 'AB':
+  rows=[r for a in arms if a.endswith(v) for r in raw[a] if r['round']>=0 and r['count']==n and r['mode']==m]
+  x=[r['totalMs'] for r in rows]
+  assert len(x)==10
+  if v=='A':base=x
+  metrics=[st.mean(x),st.median(x),max(x),max(x),sum(t<5 for t in x)]+[st.mean(r[k] for r in rows) for k in ('totalBytes','posMs','motionMs','tickMs')]+[st.mean(x[:5]),st.mean(x[5:]),sum(t<b for t,b in zip(x,base))]
+  line=[n,m,v,len(x)]+[round(t,4) for t in metrics]
+  w.writerow(line)
+  print(*line)

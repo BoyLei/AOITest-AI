@@ -1,0 +1,3 @@
+from pathlib import Path
+s=Path('inst.py').read_text().replace("Path('DB/","Path('DD/").replace('names=methods+extras',"names=methods+extras+['boundWrites','snapshotWrites']").replace("before('return oldSlot;'", "before('firstPossibleFree = nextFirstPossibleFree;',hit('boundWrites'))\nbefore('committedFirstPossibleFree = bound;',hit('snapshotWrites'))\nbefore('firstPossibleFree = slot;',hit('boundWrites'))\nbefore('return oldSlot;'")
+exec(s)

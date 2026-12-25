@@ -1,0 +1,20 @@
+import statistics as st, math,csv,json
+from pathlib import Path
+raw={p.stem:list(map(json.loads,p.read_text().splitlines()))for p in Path('raw').glob('*.jsonl')}
+assert len(raw)==6
+def iden(a):return [(x['mode'],x['count'],x['digest'],x['round'],x['live']) for x in a]
+for a in raw.values():assert len(a)==264 and iden(a)==iden(raw['1A'])
+f=csv.writer(open('metrics.csv','w'));f.writerow('mode ops arm samples ms median p95 max bytes firstMean secondMean'.split())
+for m in dict.fromkeys(x['mode']for x in raw['1A']):
+ z=[]
+ for v in 'ABC':
+  g=[x for k in sorted(raw)if k.endswith(v)for x in raw[k]if x['mode']==m and x['round']>=0];assert len(g)==20
+  t=[x['ms']for x in g]
+  row=[m,g[0]['count'],v,len(g),*[round(x,6)for x in (st.mean(t),st.median(t),sorted(t)[18],max(t),st.mean(x['bytes']for x in g),st.mean(t[:10]),st.mean(t[10:]))]]
+  f.writerow(row);z.append('/'.join(map(str,(row[4],row[7],row[8]))))
+ print(m,*z)
+for v in 'ABC':
+ mem=list(map(json.loads,open('raw/'+v+'.mem')))
+ for n in (0,10000,17625):
+  g=[x for x in mem if x['capacity']==n]
+  print(v,n,st.median(x['allocated'] for x in g),st.median(x['retained']for x in g))

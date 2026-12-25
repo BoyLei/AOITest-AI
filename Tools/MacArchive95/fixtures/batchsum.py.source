@@ -1,0 +1,44 @@
+import json, statistics as st,csv,sys
+from pathlib import Path
+def save(n,rows):
+ with open(n+'.csv','w') as f:
+  w=csv.DictWriter(f,fieldnames=rows[0]);w.writeheader();w.writerows(rows)
+def read(run):
+ d=next((Path('raw')/run).iterdir())
+ s=json.loads((d/'session.json').read_text())
+ assert s['status']=='CompletedLocal'
+ return [json.loads(l) for p in sorted(d.glob('round-*/trace.jsonl')) for l in p.read_text().splitlines()]
+phases='accept tickEnter preflight setupAdvance apply static drain processDue publishExit query'.split()
+names='gc0 gc1 gc2 alloc'.split()
+counters='pubRead latestRead admissionRef writeRef stagedWrite publishedWrite copies copiedRows otherRead'.split()
+frames=[]; segs=[]
+baseline=read('3B')
+for run in sys.argv[1:]:
+ raw=read(run)
+ log=[list(map(int,x.split(',')[1:])) for x in Path('logs/'+run+'.stderr').read_text().splitlines() if x.startswith('Batch,')]
+ assert len(log)==88 and len(raw)==44
+ for j,(d,e,line) in enumerate(zip(raw,baseline,log[44:])):
+  assert all(d[k]==e[k] for k in e if k not in ('durationTicks','allocatedBytes')),(run,j)
+  assert line[:2]==[d['frameIndex'],d['tick']]
+  marks=[line[2+i*18:2+(i+1)*18] for i in range(11)]
+  assert all(a[0]<=b[0] for a,b in zip(marks,marks[1:]))
+  base=dict(run=run,arm=run[-1],rep=j//11,t=d['tick'])
+  row=dict(**base,ms=d['durationTicks']/1e6,allocated=d['allocatedBytes'],due=d['processedDueDelta'],writes=d['inputSetPosition'])
+  for name,a,b in zip(phases,marks,marks[1:]):
+   row[name]=(b[0]-a[0])/1e6
+   segs.append(dict(**base,phase=name,ms=row[name],**{k:b[i]-a[i] for i,k in enumerate(names,1)},**dict(zip(['stagedCap','pubCap','shared','count'],b[5:9])),**{k:b[i]-a[i] for i,k in enumerate(counters,9)}))
+  row.update({k:marks[-1][i]-marks[0][i] for i,k in enumerate(names,1)})
+  row.update({k:marks[-1][i] for i,k in enumerate(counters,9)})
+  frames.append(row)
+save('batchFrames',frames);save('batchSegments',segs)
+for v in 'TU':
+ rs=[x for x in frames if x['arm']==v]
+ if not rs: continue
+ print(v,'copies',sum(x['copies'] for x in rs),'capacity',set((x['stagedCap'],x['pubCap'],x['shared']) for x in segs if x['arm']==v and x['stagedCap']>=0 and x['t']>0))
+ for ts in [[40,120],[160],[200]]:
+  r=[x for x in rs if x['t'] in ts];mx=max(r,key=lambda x:x['ms'])
+  print(ts,len(r),'mean',*[k+'='+str(round(st.mean(x[k] for x in r),4)) for k in ['ms']+phases], 'max',mx['ms'],mx['run'],mx['rep'],'gc',sum(x['gc0'] for x in r))
+  if ts==[160]:
+   print(mx)
+   for x in segs:
+    if x['run']==mx['run'] and x['rep']==mx['rep'] and x['t']==160 and x['phase'] in ['apply','processDue']: print(x)

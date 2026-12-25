@@ -1,0 +1,14 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineLayerPrecision.cs b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineLayerPrecision.cs
+index 88c5f43cae99ea8578240645c475779b7d9c98bd..969e75e869f1f977d60bdf111f1461ed410968d9 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineLayerPrecision.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineLayerPrecision.cs
+@@ -553,7 +553,8 @@ public sealed partial class DeadlineAoiHost
+         {
+             return true;
+         }
+-        Span<BakedCell> coverage = cells.Length == 1 ? stackalloc BakedCell[1] : new BakedCell[cells.Length];
++        Span<BakedCell> coverage = cells.Length == 1 ? stackalloc BakedCell[1]
++            : cells.Length == 2 ? stackalloc BakedCell[2] : new BakedCell[cells.Length];
+         for (int i = 0; i < coverage.Length; i++)
+         {
+ #if C2_ATOMIC_TEST

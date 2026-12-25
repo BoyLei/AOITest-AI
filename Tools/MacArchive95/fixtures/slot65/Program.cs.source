@@ -1,0 +1,73 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using WorldSpatial.V1.Storage.Handles;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Contracts;
+var owner=new WorldSession(65,1);
+var direct=args[0]=="S";
+var mode=args[1];
+int n=mode=="retired"?2048:17689;
+var ids=new EntityHandleStore(owner,0,mode=="retired"?1:long.MaxValue);
+var keys=new List<EntityHandle>();
+for(int i=0;i<n;i++){
+ var k=ids.StageCreate(i+1,i);
+ if(k.Slot!=i)throw new Exception();
+ if(mode=="retired" && i!=n-1){ids.AbortPending();continue;}
+ keys.Add(k);
+}
+ids.Commit();
+if(mode=="sparse"){
+ foreach(var k in keys)if(k.Slot%32!=0&&!ids.StageRemove(k))throw new Exception();
+ ids.Commit();keys.RemoveAll(k=>k.Slot%32!=0);
+}
+var input=keys.ToArray();
+var loop=input.Take(17625).ToArray();
+if(mode=="shuffle")new Random(65).Shuffle(loop);
+var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+var plan=new MotionPlan(new Position(.25,0,0),200,1,MotionTrust.GuaranteedLinear);
+EntitySnapshot Init(int i)=>new(new Position(i,0,0),Rotation.Identity,shape,true,plan,1,1);
+var warm=new Dictionary<EntityHandle,EntitySnapshot>();warm.Add(input[0],Init(0));warm.EnsureCapacity(0);
+_=GC.GetAllocatedBytesForCurrentThread();_=GC.GetTotalMemory(false);
+Cell[] cells=Array.Empty<Cell>();Dictionary<EntityHandle,EntitySnapshot> map=null;
+long start=GC.GetTotalMemory(true),peak=start,alloc=GC.GetAllocatedBytesForCurrentThread();
+int cap=0,prev=0;
+if(!direct)map=new();
+foreach(var h in input){
+ if(direct){
+  if(h.Slot>=cells.Length){
+   prev=cap;cap=Math.Max(h.Slot+1,Math.Max(4,cap*2));
+   var expanded=new Cell[cap];cells.CopyTo(expanded,0);
+   peak=Math.Max(peak,GC.GetTotalMemory(false));GC.KeepAlive(cells);cells=expanded;
+  }
+  cells[h.Slot]=new Cell{Generation=h.Generation,Value=Init(h.Slot)};
+ }else{
+  map.Add(h,Init(h.Slot));int c=map.EnsureCapacity(0);
+  if(c!=cap){prev=cap;cap=c;peak=Math.Max(peak,GC.GetTotalMemory(false));}
+ }
+}
+alloc=GC.GetAllocatedBytesForCurrentThread()-alloc;
+peak=Math.Max(peak,GC.GetTotalMemory(false));
+long kept=GC.GetTotalMemory(true)-start;
+Console.WriteLine($"# {mode} {args[0]} snapshot={Unsafe.SizeOf<EntitySnapshot>()} step={Unsafe.SizeOf<Cell>()} count={input.Length} max={input[^1].Slot} cap={cap} prev={prev} allocated={alloc} kept={kept} sampled={peak-start}");
+var timings=new long[32];long digest=0;
+for(int round=-16;round<32;round++){
+ long t=Stopwatch.GetTimestamp();
+ foreach(var h in loop){
+  if(direct){
+   if(h.Owner!=owner||(uint)h.Slot>=(uint)cells.Length||h.Generation<=0||cells[h.Slot].Generation!=h.Generation)throw new Exception();
+   ref var x=ref cells[h.Slot].Value;
+   digest+=x.PoseVersion+(long)x.Position.X+x.MotionPlan.Revision+(long)x.Shape.Size.X;
+   x=x with {Position=new Position(h.Slot+round,0,0),PoseVersion=x.PoseVersion+1};
+  }else{
+   ref var x=ref CollectionsMarshal.GetValueRefOrNullRef(map,h);
+   if(Unsafe.IsNullRef(ref x))throw new Exception();
+   digest+=x.PoseVersion+(long)x.Position.X+x.MotionPlan.Revision+(long)x.Shape.Size.X;
+   x=x with {Position=new Position(h.Slot+round,0,0),PoseVersion=x.PoseVersion+1};
+  }
+ }
+ long e=Stopwatch.GetTimestamp();if(round>=0)timings[round]=e-t;
+}
+GC.KeepAlive(cells);GC.KeepAlive(map);
+Console.WriteLine($"{digest} {Stopwatch.Frequency} "+string.Join(" ",timings));
+struct Cell{public long Generation;public EntitySnapshot Value;}

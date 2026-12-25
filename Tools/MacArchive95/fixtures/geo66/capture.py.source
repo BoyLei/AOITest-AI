@@ -1,0 +1,12 @@
+from pathlib import Path
+d=Path('G/Experiments/AOI/WorldSpatialV1')
+p=d/'DynamicBackend/FatRegion/FatRegionBackend.cs'
+s=p.read_text().replace('G66.c[34]++;','''{
+            G66.c[34]++;
+            if (nowTick==200 && G66.detail==null) G66.detail=$"slot={entity.Slot} old={region.LastPose.Position} new={pose.Position} shape={shape} previous={ob} translated={ob.MinX+dx:R},{ob.MaxX+dx:R},{ob.MinZ+dz:R},{ob.MaxZ+dz:R} rebuilt={tightBounds} fat={region.FatBounds} fatContainsActual={region.FatBounds.Contains(tightBounds)}";
+        }''')
+p.write_text(s)
+p=d/'Contracts/Public/Values.cs'
+p.write_text(p.read_text().replace('public static class G66 {','public static class G66 { public static string? detail;'))
+p=d/'Benchmarks/Cloud/BenchmarkWorldRunner.cs'
+p.write_text(p.read_text().replace('sample.DurationTicks = durationTicks;', 'if(G66.detail!=null){Console.Error.WriteLine(G66.detail);G66.detail=null;} sample.DurationTicks = durationTicks;'))

@@ -1,0 +1,10 @@
+from pathlib import Path
+for file in ('Prediction/Safety/SafetyWindowBook.cs','Integration/Deadline/DeadlineAoiHost.cs'):
+ p=Path('Experiments/AOI/WorldSpatialV1')/file
+ s=(Path('Z')/p).read_text()
+ a=s.index('internal SafetySampleResult ApplyOrdinarySampleFromSnapshot')
+ b=s.index('\n    }' if 'SafetyWindow' in file else '\n        }',a)
+ t=s[a:b].replace('internal SafetySampleResult','internal void').replace(' registeredBefore, bool hostStatusOnlyOnPose = false)',' registeredBefore, out SafetySampleResult result)').replace(' registeredBefore)',' registeredBefore, out SafetySampleResult result)').replace('out SafetySampleResult result, hostStatusOnlyOnPose);\n        return result;', 'out result, hostStatusOnlyOnPose: true);').replace('return inner.','inner.').replace('registeredBefore, hostStatusOnlyOnPose: true);','registeredBefore, out result);')
+ s=s[:a]+t+s[b:]
+ s=s.replace('result = safety.ApplyOrdinarySampleFromSnapshot','safety.ApplyOrdinarySampleFromSnapshot').replace('CellKey> registeredBefore);','CellKey> registeredBefore, out result);').replace('? SampleResult(SafetySampleStatus.PoseOnly)','? new SafetySampleResult { Status = SafetySampleStatus.PoseOnly }')
+ (Path('J')/p).write_bytes(s.replace('\n','\r\n').encode())

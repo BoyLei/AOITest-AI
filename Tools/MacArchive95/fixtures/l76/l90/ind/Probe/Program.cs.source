@@ -1,0 +1,62 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Text.Json;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+int n=0;
+void Check(bool b,string s){if(!b)throw new Exception(s);n++;}
+var owner=new WorldSession(90,1);
+var h=new EntityHandle(owner,1,2);
+var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+Position X(double x)=>new Position(x,0,4);
+RealPose P(EntityHandle e,double x,int v)=>new RealPose(e,X(x),Rotation.Identity,v,1);
+var a=new FatRegionBackend(owner,new CellMembershipIndex(owner),new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Coarse,8,.25,1000,200));
+const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+var borrow=typeof(FatRegionBackend).GetMethod("BorrowRegisteredCells",flags).CreateDelegate<Func<EntityHandle,ReadOnlyMemory<CellKey>>>(a);
+var combined=typeof(FatRegionBackend).GetMethod("ApplyActualWithBefore",flags)?.CreateDelegate<Combined>(a);
+Check(a.Register(h,P(h,8,1),box,null,0).Outcome==FatRegionOutcome.Registered,"seed");
+var saved=new List<(ReadOnlyMemory<CellKey>,CellKey[])>();
+int t=1;
+foreach(double x in new[]{8,40,-8,-8,4,16}){
+ var prior=borrow(h);var frozen=prior.ToArray();
+ var pose=P(h,x,++t);
+ ReadOnlyMemory<CellKey> before;
+ var result=combined==null?Legacy(h,pose,out before):combined(h,pose,box,t,out before);
+ Check(before.Equals(prior)&&before.Span.SequenceEqual(frozen),"old reference");
+ var after=borrow(h);bool same=after.Equals(before);
+ Check(same==(result.Outcome==FatRegionOutcome.Rechecked),"identity");
+ saved.Add((before,frozen));
+ Console.WriteLine(JsonSerializer.Serialize(new{x,before=frozen,after=after.ToArray(),same,result}));
+}
+FatRegionResult Legacy(EntityHandle e,RealPose p,out ReadOnlyMemory<CellKey> b){b=borrow(e);return a.ApplyActual(e,p,box,t);}
+foreach(var bad in new[]{new EntityHandle(owner,1,1),new EntityHandle(new WorldSession(91,1),1,2)}){
+ ReadOnlyMemory<CellKey> before;
+ var r=combined==null?Legacy(bad,P(bad,4,9),out before):combined(bad,P(bad,4,9),box,9,out before);
+ Check(before.IsEmpty&&r.Outcome==(bad.Generation==1?FatRegionOutcome.NotRegistered:FatRegionOutcome.InvalidHandle),"bad");
+}
+a.Remove(h);
+foreach(var (memory,keys) in saved)Check(memory.Span.SequenceEqual(keys),"preserve");
+foreach(bool sameTick in new[]{false,true}){
+ using var w=new PublicAoiWorld(owner,DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,SafetyMargin=.25,Layer=IndexLayer.Coarse,PredictionLimitTicks=200,TicksPerSecond=1000,VisibleTicks=200,PreloadTicks=300,ExternalTicks=500});
+ var o=w.RegisterObserver(new ViewSpec(new ViewRect(0,0,7.9,7.9),new ViewRect(0,0,7.9,7.9)));
+ var e=w.Create(1,X(4),box);
+ Check(w.SetMotion(e,new MotionPlan(new Position(1,0,0),1000,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued&&w.Tick(0)==TickStatus.Published,"init");
+ var events=new List<ZoneChange>();
+ w.Changed+=(ob,v,c)=>events.AddRange(c.ToArray());
+ Check(w.StageLayerCoverage(e,new[]{new BakedCell(4,0)})==WriteStatus.Queued,"overlay");
+ if(!sameTick)Check(w.Tick(100)==TickStatus.Published&&w.GetState(o,e)==Zone.Hidden,"hidden");
+ Check(w.Tick(200)==TickStatus.Published&&w.ProcessedDueCount==1,"due");
+ var zone=w.GetState(o,e);
+ Console.WriteLine(JsonSerializer.Serialize(new{sameTick,events,zone,w.ProcessedDueCount,w.LayerCoverageApplyCount}));
+ Check(zone==Zone.Visible&&events.Count==(sameTick?0:2)&&w.CallbackFailures.Count==0,"net");
+}
+Console.WriteLine("PASS "+n);
+delegate FatRegionResult Combined(EntityHandle h,RealPose pose,ShapeConfig s,long t,out ReadOnlyMemory<CellKey> before);

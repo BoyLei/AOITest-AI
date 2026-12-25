@@ -1,0 +1,4 @@
+using System.Runtime.Intrinsics;
+class Arm {
+ static Vector128<double> Pair(double a,double b,double w)=>Vector128.Floor(Vector128.Create(a,b)/Vector128.Create(w));
+}

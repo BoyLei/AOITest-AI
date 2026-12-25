@@ -1,0 +1,19 @@
+from pathlib import Path
+d=Path('B/Experiments/AOI/WorldSpatialV1')
+p=d/'DynamicBackend/FatRegion/FatRegionBackend.cs'
+def edit(p,a,b):
+ x=p.read_bytes()
+ def enc(s):return s.replace('\n','\r\n').encode() if b'\r\n' in x else s.encode()
+ assert x.count(enc(a))==1
+ p.write_bytes(x.replace(enc(a),enc(b)))
+k='    /// <summary>核对票据是否是当前记录的有效预约'
+edit(p,k,'''    // 安全样本只消费预约修订号，仍经原构造校验身份、修订与到期值。
+    internal bool MatchesReservationRevision(EntityHandle entity, long revision)
+    {
+        return IsOwned(entity) && regions.TryGetValue(entity, out EntityRegion? region)
+            && MakeReservation(entity, region).Revision == revision;
+    }
+
+'''+k)
+edit(d/'Prediction/Safety/SafetyWindowBook.cs','''backend.TryGetReservation(entity, out FatReservation reservation) &&
+                reservation.Revision == certificate.ReservationRevision''','''backend.MatchesReservationRevision(entity, certificate.ReservationRevision)''')

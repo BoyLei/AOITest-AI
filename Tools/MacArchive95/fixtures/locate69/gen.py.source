@@ -1,0 +1,31 @@
+import shutil
+from pathlib import Path
+shutil.copytree('A/Experiments/AOI','Q/Experiments/AOI')
+d=Path('Q/Experiments/AOI/WorldSpatialV1')
+p=d/'MovementInput/MovementInputStore.cs'
+s=p.read_text().replace('private readonly EntityHandleStore handles;', '''private readonly EntityHandleStore handles;
+        public static readonly long[] L = new long[42];
+        private static readonly bool audit=Environment.GetEnvironmentVariable("AUDIT69")=="1";
+        private static long T()=>System.Diagnostics.Stopwatch.GetTimestamp();
+        private static void Mark(int k,long a,long b,long e) { L[3*k]++;L[3*k+1]+=b-a;L[3*k+2]+=e-b; }
+        private static void Seen(int k,EntityHandle h,in EntitySnapshot v){
+          int j=18+4*k;
+          unchecked { L[j]=L[j]*1000003+h.GetHashCode();L[j+1]=L[j+1]*1000003+v.GetHashCode();L[j+2]+=v.PoseVersion;L[j+3]+=v.ShapeVersion; }
+        }''')
+def edit(x,y):
+ global s
+ assert s.count(x)==1,x
+ s=s.replace(x,y)
+for k,table in [(1,'publishedStates'),(2,'stagedStates')]:
+ x='return '+table+'.TryGetValue(handle, out state);'
+ edit(x,f'long a=T(),b=T();bool ok={x[7:]} Mark({k},a,b,T()); if(audit && ok) Seen({k},handle,in state);return ok;')
+for k,name,table in [(0,'published','publishedStates'),(3,'previous','stagedStates')]:
+ x=f'ref EntitySnapshot {name} = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef({table}, handle);'
+ edit(x,'long a=T(),b=T();'+x+f'Mark({k},a,b,T());if(audit&&!Unsafe.IsNullRef(ref {name}))Seen({k},handle,in {name});')
+edit('state = previous with\n                {\n                    Position = position,','long ca=T(),cb=T(); state = previous with\n                {\n                    Position = position,')
+edit('previous = state;\n#else','previous = state; Mark(5,ca,cb,T());\n#else')
+edit('if (transactionMode) publishedStates[handle] = state;\n            if (recordPending)','if (transactionMode) {long a=T(),b=T();publishedStates[handle] = state; Mark(4,a,b,T());if(audit)Seen(4,handle,in state);}\n            if (recordPending)')
+p.write_text(s)
+p=d/'Benchmarks/Cloud/BenchmarkWorldRunner.cs'
+p.write_text(p.read_text().replace('long start = Stopwatch.GetTimestamp();','var stats=WorldSpatial.V1.MovementInput.MovementInputStore.L;Array.Clear(stats);long start = Stopwatch.GetTimestamp();').replace('sample.DurationTicks = durationTicks;', '''Console.Error.WriteLine($"L69,{plan.Tick},{Stopwatch.Frequency},{string.Join(",",stats)}");
+                    sample.DurationTicks = durationTicks;'''))
