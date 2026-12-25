@@ -1,0 +1,48 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+index f0b0ebb..4f56603 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+@@ -91,8 +91,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
+                 || ticket.MotionRevision != state.MotionPlan.Revision || ticket.DueTick != next.ValidUntilTick
+                 || !ticket.HasProviderTicket || !dueBook.HasCurrentProviderTicket(ticket)
+                 || !inner.TryTurnWithinWindow(e,in state,next,dueBook.NowTick)) return WriteStatus.InvalidInput;
+-            if (movement.SetMotion(e,next) != WriteStatus.Queued) return WriteStatus.Conflict;
+-            movement.Commit();
++            if (movement.WriteAndCommitTurn(e,next) != WriteStatus.Queued) return WriteStatus.Conflict;
+             return dueBook.TryRetagFuture(ticket,next.Revision) ? WriteStatus.Queued : WriteStatus.Conflict;
+         }
+ 
+diff --git a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+index 501d526..6ffd3d7 100644
+--- a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+@@ -313,6 +313,20 @@ namespace WorldSpatial.V1.MovementInput
+ 
+         /// <summary>替换运动计划并标记 Motion 待维护；不修改当前实际坐标、朝向、体型或姿态版本。</summary>
+         public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
++            => WriteMotion(handle, plan, true);
++
++        // Only the closed reversal path commits immediately without a maintenance reader.
++        internal WriteStatus WriteAndCommitTurn(EntityHandle handle, MotionPlan plan)
++        {
++            if (transactionMode && pending.Count == 0 && pendingIndex.Count == 0 &&
++                pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0)
++                return WriteMotion(handle, plan, false);
++            WriteStatus result = SetMotion(handle, plan);
++            if (result == WriteStatus.Queued) Commit();
++            return result;
++        }
++
++        private WriteStatus WriteMotion(EntityHandle handle, MotionPlan plan, bool recordPending)
+         {
+             if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
+                 !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+@@ -330,7 +344,7 @@ namespace WorldSpatial.V1.MovementInput
+             };
+             stagedStates[handle] = state;
+             if (transactionMode) publishedStates[handle] = state;
+-            RecordPending(handle, MaintenanceReason.Motion, true, state);
++            if (recordPending) RecordPending(handle, MaintenanceReason.Motion, true, state);
+             return WriteStatus.Queued;
+         }
+ 

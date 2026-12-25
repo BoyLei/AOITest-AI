@@ -1,0 +1,288 @@
+--- a/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
++++ b/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
+@@ -1,3 +1,4 @@
++using Host66=WorldSpatial.V1.Integration.Deadline.DeadlineAoiHost;
+ using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+@@ -70,7 +71,7 @@
+             Machine = machine
+         };
+ 
+-        FrameSample[] samples = new FrameSample[fixture.Frames.Length];
++        long[,] probe66=new long[fixture.Frames.Length,52]; FrameSample[] samples = new FrameSample[fixture.Frames.Length];
+         for (int i = 0; i < samples.Length; i++)
+         {
+             samples[i] = new FrameSample
+@@ -174,7 +175,7 @@
+                     int rejected = 0;
+                     ulong operationDigest = A22Canon.FnvStart();
+ 
+-                    long start = Stopwatch.GetTimestamp();
++                    long g66=GC.GetTotalPauseDuration().Ticks,j66=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;long start = Stopwatch.GetTimestamp();
+                     long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                     for (int i = 0; i < plan.Operations.Length; i++)
+                     {
+@@ -289,7 +290,7 @@
+                         }
+                     }
+ 
+-                    TickStatus tickStatus = world.Tick(plan.Tick);
++                    long i66=Stopwatch.GetTimestamp();TickStatus tickStatus = world.Tick(plan.Tick);long o66=Stopwatch.GetTimestamp();
+                     operationDigest = A22Canon.FnvAdd(operationDigest, (long)tickStatus);
+                     int queryVisibleCalls = 0;
+                     int queryVisibleWritten = 0;
+@@ -334,6 +335,9 @@
+                     long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                     long end = Stopwatch.GetTimestamp();
+                     long durationTicks = end - start;
++                    for(int p66=0;p66<32;p66++)probe66[f,20+p66]=WorldSpatial.V1.DynamicBackend.FatRegion.S66.sum[p66];probe66[f,0]=plan.Tick;probe66[f,1]=start;probe66[f,2]=i66;
++                    for(int j=0;j<13;j++)probe66[f,3+j]=Host66.Budget66[j];
++                    probe66[f,16]=o66;probe66[f,17]=end;probe66[f,18]=GC.GetTotalPauseDuration().Ticks-g66;probe66[f,19]=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j66;
+ 
+                     sample.DurationTicks = durationTicks;
+                     sample.AllocatedBytes = allocatedAfter - allocatedBefore;
+@@ -502,6 +506,8 @@
+         string receiptPath = Path.Combine(runDirectory, "receipt.json");
+         File.WriteAllText(receiptPath, receipt.ToJson() + "\n", new UTF8Encoding(false));
+         WriteRunLog(Path.Combine(runDirectory, receipt.RunLogFile), receipt, samples, fixture, source, arm);
++        using(var w66=new StreamWriter(Path.Combine(runDirectory,"marks.csv"))){
++          for(int i=0;i<samples.Length;i++){for(int j=0;j<52;j++){if(j!=0)w66.Write(",");w66.Write(probe66[i,j]);}w66.WriteLine();}}
+         return receipt;
+     }
+ 
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+@@ -557,7 +557,7 @@
+             }
+             result = safety.ApplyOrdinarySample(entity, position, dueBook.NowTick, acceptedWriteCount);
+         }
+-        switch (result.Status)
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(8); switch (result.Status)
+         {
+             case SafetySampleStatus.PoseOnly:
+                 if (!explicitCoverage)
+@@ -1120,7 +1120,7 @@
+ 
+     private bool PublishMembershipChanges(List<CellDelta> changes)
+     {
+-        if (transactionStaging)
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(11); if (transactionStaging)
+         {
+             if (changes.Count == 0)
+             {
+@@ -1372,7 +1372,7 @@
+ 
+     private static List<CellDelta> DiffCells(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)
+     {
+-        List<CellDelta> changes = new();
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(10); List<CellDelta> changes = new();
+         AppendCellChanges(entity, before, after, changes);
+         return changes;
+     }
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineLayerPrecision.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineLayerPrecision.cs
+@@ -536,7 +536,7 @@
+     /// <summary>真实 A08 覆盖进入 A07；仅已接受的成员状态或合法显式覆盖可继续提交。</summary>
+     private bool SyncRouterFromA08(EntityHandle entity, bool allowReuse = true)
+     {
+-        if (layerStates.ContainsKey(entity))
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(9); if (layerStates.ContainsKey(entity))
+         {
+             return true;
+         }
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -513,8 +513,8 @@
+         RegistrationExtent rebuiltExtent = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin);
+         WorldBounds rebuiltBounds = rebuiltExtent.Bounds;
+         CellKey[] targetCells = FatCoverageRules.CellsForBox(rebuiltBounds, settings.Layer, settings.CellWidth);
+-        MembershipUpdate update = membership.SetMembership(entity, targetCells);
+-        if (!IsMembershipAccepted(update.Status))
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(4); MembershipUpdate update = membership.SetMembership(entity, targetCells);
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(5); if (!IsMembershipAccepted(update.Status))
+         {
+             return Failure(entity, MapMembershipFailure(update.Status));
+         }
+@@ -1354,3 +1354,11 @@
+         return order != 0 ? order : left.Z.CompareTo(right.Z);
+     }
+ }
++
++public static class S66 {
++ public static long[] sum=new long[32]; static bool active;static long last;static int part,sequence;
++ public static void Reset(){Array.Clear(sum,0,sum.Length);active=false;}
++ public static void Begin(){active=(++sequence%64)==0;if(active){sum[31]++;last=System.Diagnostics.Stopwatch.GetTimestamp();part=0;}}
++ public static void Step(int next){if(active){var t=System.Diagnostics.Stopwatch.GetTimestamp();sum[part]+=t-last;sum[part+14]++;last=t;part=next;}}
++ public static void End(){Step(13);active=false;}
++}
+\ No newline at end of file
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -1,3 +1,4 @@
++using Meter=WorldSpatial.V1.DynamicBackend.FatRegion.S66;
+ using System;
+ using System.Collections.Generic;
+ using WorldSpatial.V1.Contracts;
+@@ -266,6 +267,8 @@
+     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
+     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
+     /// </summary>
++    public static long[] Budget66=new long[13];
++    static void Stamp66(int i) { Budget66[i]=System.Diagnostics.Stopwatch.GetTimestamp(); }
+     internal bool ClosedWrite;
+     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
+         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
+@@ -273,7 +276,7 @@
+         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+     {
+         ThrowIfDisposed();
+-        long oldVersion = publication.PublishedVersion;
++        Stamp66(0); long oldVersion = publication.PublishedVersion;
+         long oldTick = dueBook.NowTick;
+         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
+         if (oldVersion == long.MaxValue || nowTick < oldTick
+@@ -282,7 +285,7 @@
+         {
+             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+         }
+-        ReserveForRegistrations(acceptedCreateCount);
++        Stamp66(1); ReserveForRegistrations(acceptedCreateCount);
+         int processedDue = 0;
+         int applied = 0;
+         bool staticChanged = false;
+@@ -294,15 +297,15 @@
+         subscriptions.OpenNotices();
+         dispatcher.OpenNotices();
+         {
+-            if (nowTick > oldTick)
++            Stamp66(2); if (nowTick > oldTick)
+             {
+                 dueBook.AdvanceTo(nowTick);
+             }
+-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
++            Meter.Reset(); Stamp66(3); if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            if (beginStatic != null)
++            Stamp66(4); if (beginStatic != null)
+             {
+                 StaticCommitStatus staticStatus = beginStatic();
+                 if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+@@ -311,31 +314,31 @@
+                 }
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+-            DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
++            Stamp66(5); DrainDueInto(dueItems);
++            Stamp66(6); if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
++            Stamp66(7); bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+             bool versionChanged = false;
+             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+-            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
++            Stamp66(8); CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
++            Stamp66(9); if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+-            movement.Handles.Commit();
++            Stamp66(10); movement.Handles.Commit();
+             movement.EndTransaction();
+             atomicHostActive = transactionStaging = safety.DirectHost = false;
+-            publication.FlushNotices();
++            Stamp66(11); publication.FlushNotices();
+             subscriptions.FlushNotices();
+             dispatcher.FlushNotices();
+-            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
++            Stamp66(12); return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+         }
+     }
+ 
+@@ -586,11 +589,11 @@
+                     break;
+                 case PublicBatchKind.SetPosition:
+                     PublicPositionWrite sample = positions[slot.PositionIndex];
+-                    if (SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount) != WriteStatus.Queued)
+-                    {
+-                        return false;
+-                    }
+-                    applied += sample.PositionWriteCount;
++                    Meter.Begin(); if (SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount) != WriteStatus.Queued)
++                    {
++                        return false;
++                    }
++                    Meter.End(); applied += sample.PositionWriteCount;
+                     stateChanged = true;
+                     break;
+                 case PublicBatchKind.SetMotion:
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -536,7 +536,7 @@
+         }
+ 
+         bool keepMotion = false;
+-        bool hasCurrentCertificate = TryGetCurrentEntry(entity, out CertificateEntry entry);
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(1); bool hasCurrentCertificate = TryGetCurrentEntry(entity, out CertificateEntry entry);
+         if (hasCurrentCertificate)
+         {
+             SafetyCertificate certificate = entry.Certificate;
+@@ -561,11 +561,11 @@
+                     return SampleResult(SafetySampleStatus.Conflict);
+                 }
+ 
+-                WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount,
++                global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(6); WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount,
+                     keepMotion: true, hasWorkingSnapshot: hasSnapshot);
+                 if (write == WriteStatus.Queued)
+                 {
+-                    PoseOnlySampleCount++;
++                    global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(12); PoseOnlySampleCount++;
+                     return new SafetySampleResult(
+                         SafetySampleStatus.PoseOnly,
+                         certificate,
+@@ -894,7 +894,7 @@
+         in EntitySnapshot workingSnapshot,
+         bool certificateKnownAbsent)
+     {
+-        if (movement.TryGetPending(entity, out _))
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(2); if (movement.TryGetPending(entity, out _))
+         {
+             RemoveCertificate(entity);
+             return SampleResult(SafetySampleStatus.Conflict);
+@@ -931,21 +931,21 @@
+             snapshot.Orientation,
+             snapshot.PoseVersion + acceptedWriteCount,
+             snapshot.ShapeVersion);
+-        FatRegionResult checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(3); FatRegionResult checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
+         if (IsBackendFailure(checkedActual.Outcome))
+         {
+             RejectedSampleCount++;
+             return SampleResult(SafetySampleStatus.RecheckRejected);
+         }
+ 
+-        WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount, keepMotion, hasSnapshot);
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(6); WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount, keepMotion, hasSnapshot);
+         if (write != WriteStatus.Queued)
+         {
+             RejectedSampleCount++;
+             return SampleResult(SafetySampleStatus.RecheckRejected);
+         }
+ 
+-        RecheckSampleCount++;
++        global::WorldSpatial.V1.DynamicBackend.FatRegion.S66.Step(7); RecheckSampleCount++;
+         if (keepMotion)
+         {
+             SafetyIssueResult issued = IssueCertificate(entity, nowTick);

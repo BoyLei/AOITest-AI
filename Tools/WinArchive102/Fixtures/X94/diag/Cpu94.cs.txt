@@ -1,0 +1,20 @@
+using System;
+using System.Runtime.InteropServices;
+static class Cpu94 {
+ [DllImport("kernel32")]static extern uint EnableThreadProfiling(IntPtr thread,uint flags,ulong mask,out IntPtr h);
+ [DllImport("kernel32")]static extern uint ReadThreadProfilingData(IntPtr h,uint flags,IntPtr buffer);
+ [DllImport("kernel32")]static extern uint DisableThreadProfiling(IntPtr h);
+ [DllImport("kernel32")]public static extern int GetCurrentThreadId();
+ [DllImport("kernel32")]static extern bool GetThreadTimes(IntPtr h,out long cr,out long ex,out long k,out long u);
+ [DllImport("kernel32")]static extern bool QueryThreadCycleTime(IntPtr h,out long c);
+ public static long Cycles(){if(!QueryThreadCycleTime(new IntPtr(-2),out var c))throw new Exception();return c;}
+ static readonly IntPtr b=Marshal.AllocHGlobal(288);
+ static IntPtr handle;
+ static long start;
+ static long Cpu(){if(!GetThreadTimes(new IntPtr(-2),out _,out _,out var k,out var u))throw new Exception();return k+u;}
+ public static void Begin(){Marshal.WriteInt16(b,288);Marshal.WriteByte(b,2,1);if(EnableThreadProfiling(new IntPtr(-2),1,0,out handle)!=0)throw new Exception();start=Cpu();}
+ public static (int,long,long) End(){
+ if(ReadThreadProfilingData(handle,1,b)!=0||DisableThreadProfiling(handle)!=0)throw new Exception();
+ return (Marshal.ReadInt32(b,4),Marshal.ReadInt64(b,8),Cpu()-start);
+ }
+}

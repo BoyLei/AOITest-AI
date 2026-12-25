@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.ObserverChanges;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+
+static class Audit
+{
+    static void Check(bool condition, string label)
+    {
+        if (!condition) throw new InvalidOperationException(label);
+    }
+
+    static void Order()
+    {
+        var method = typeof(DeadlineAoiHost).GetMethod("BuildMemberDeltas",BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new MissingMethodException("BuildMemberDeltas");
+        int cases=0;
+        void Verify(List<CellDelta> changes)
+        {
+            var original=changes.ToArray();
+            var actual=(CellMemberDelta[])method.Invoke(null,new object[]{changes});
+            Check(changes.SequenceEqual(original),"changed input");
+            changes.Clear();
+            var expected=original.GroupBy(x=>x.Cell).ToArray();
+            Check(expected.Length==actual.Length,"group count");
+            for(int i=0;i<actual.Length;i++)
+            {
+                var g=expected[i];
+                Check(g.Key==actual[i].Cell,"first appearance");
+                Check(actual[i].Added.SequenceEqual(g.Where(x=>x.Added).Select(x=>x.Entity).ToArray()),"added order or ownership");
+                Check(actual[i].Removed.SequenceEqual(g.Where(x=>!x.Added).Select(x=>x.Entity).ToArray()),"removed order or ownership");
+            }
+            cases++;
+        }
+        var owner=new WorldSession(72001,1);
+        var unique=new List<CellDelta>();
+        for(int i=0;i<256;i++)
+        {
+            var k=new CellKey((IndexLayer)(i%4),i/4-32,-7);
+            var h=new EntityHandle(owner,i%31,1+i/31);
+            unique.Add(new CellDelta(h,k,i%3==0));
+        }
+        Verify(new List<CellDelta>());
+        Verify(unique.Take(1).ToList());
+        Verify(unique.Skip(1).Take(1).ToList());
+        Verify(unique.ToList());
+        var late=unique.ToList();
+        late.Add(new CellDelta(new EntityHandle(owner,0,99),unique[0].Cell,false));
+        Verify(late);
+        var mixed=new List<CellDelta>();
+        for(int i=0;i<512;i++)
+        {
+            var h=new EntityHandle(new WorldSession(72001,1+i%2),i%9,1+i/9);
+            mixed.Add(new CellDelta(h,unique[(i*7)%13].Cell,i%5!=0));
+        }
+        mixed.Add(mixed[1]);
+        mixed.Add(new CellDelta(mixed[1].Entity,mixed[1].Cell,false));
+        Verify(mixed);
+        Console.WriteLine($"order cases={cases} unique=256 interleaved=514");
+    }
+
+    static void Main()
+    {
+        Order();
+        const int n=64;
+        using var w=new PublicAoiWorld(new WorldSession(72002,1),DeadlineProviderKind.FishMMO,
+            new DeadlineHostOptions{Capacity=512,CellWidth=8,PredictionEnabled=true});
+        var observers=new ObserverHandle[2];
+        for(int o=0;o<2;o++)
+        {
+            observers[o]=w.RegisterObserver(new ViewSpec(new ViewRect(8*o,0,8*o+7.999,7.999),
+                                                       new ViewRect(0,0,15.999,7.999)));
+            Check(observers[o]!=default,"observer");
+        }
+        var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+        var rows=new Dictionary<EntityHandle,int>();
+        var ids=new Dictionary<EntityHandle,long>();
+        static Position At(int c)=>new Position(8*c+4,0,4);
+        EntityHandle Add(long id,int c)
+        {
+            var h=w.Create(id,At(c),shape);
+            Check(h!=default,"create");
+            ids.Add(h,id);
+            rows.Add(h,c);
+            return h;
+        }
+        void Move(EntityHandle h,int c)
+        {
+            Check(w.SetPosition(h,At(c))==WriteStatus.Queued,"move");
+            rows[h]=c;
+        }
+        var handles=new EntityHandle[5,n];
+        for(int i=0;i<n;i++)
+            for(int j=0;j<5;j++) handles[j,i]=Add(1000+j*n+i,j<3?j:0);
+        Check(w.Tick(0)==TickStatus.Published,"initial");
+        static Zone Band(int o,int c)=>c==o?Zone.Visible:c==0||c==1?Zone.Preload:Zone.Hidden;
+        var scratch=new EntityHandle[512];
+        void Set(ReadCount r,IEnumerable<EntityHandle> want)
+        {
+            var expected=want.ToHashSet();
+            Check(r.Version==w.PublishedVersion && r.Status==ReadStatus.Complete &&
+                  r.Required==expected.Count && r.Written==expected.Count,"counts");
+            for(int i=0;i<r.Written;i++) Check(expected.Remove(scratch[i]),"member or duplicate");
+            Check(expected.Count==0,"missing member");
+        }
+        void Read(Dictionary<EntityHandle,int> snapshot)
+        {
+            foreach(var pair in ids)
+            {
+                bool live=snapshot.TryGetValue(pair.Key,out int c);
+                Check(w.TryFindById(pair.Value,out var current)==live && (!live || current==pair.Key),"id");
+                Check(w.TryGetPublishedEntity(pair.Key,out var st)==live,"liveness");
+                if(live) Check(st.Entity==pair.Key && st.X==At(c).X && st.Z==4 &&
+                    st.RegisteredCells.Length==1 && st.RegisteredCells[0]==new CellKey(IndexLayer.Coarse,c,0),"snapshot");
+                for(int o=0;o<2;o++)
+                    Check(w.GetState(observers[o],pair.Key)==(live?Band(o,c):Zone.NotFound),"zone");
+            }
+            for(int c=0;c<4;c++)
+                Set(w.ReadPublishedCell(new CellKey(IndexLayer.Coarse,c,0),scratch),snapshot.Where(p=>p.Value==c).Select(p=>p.Key));
+            for(int o=0;o<2;o++)
+            {
+                Set(w.GetVisible(observers[o],scratch),snapshot.Where(p=>Band(o,p.Value)==Zone.Visible).Select(p=>p.Key));
+                Set(w.GetPreload(observers[o],scratch),snapshot.Where(p=>Band(o,p.Value)==Zone.Preload).Select(p=>p.Key));
+            }
+        }
+        Read(rows);
+        var batches=new List<(ObserverHandle observer,long version,ZoneChange[] changes)>();
+        w.Changed+=(ObserverHandle observer,long version,ReadOnlySpan<ZoneChange> changes)=>
+            batches.Add((observer,version,changes.ToArray()));
+        void Commit(long tick,Dictionary<EntityHandle,int> prior,int count)
+        {
+            long v=w.PublishedVersion;
+            Read(prior);
+            Check(batches.Count==0,"early notice");
+            Check(w.Tick(tick)==TickStatus.Published && w.PublishedVersion==v+1,"commit");
+            Read(rows);
+            Check(w.CallbackFailures.Count==0 && w.ObserverSyncFailures==0 && w.PublishFailures==0,"failures");
+            Check(batches.Count==(count==0?0:2),"batch count");
+            for(int o=0;o<2;o++)
+            {
+                var expected=new HashSet<ZoneChange>();
+                foreach(var h in ids.Keys)
+                {
+                    var a=prior.TryGetValue(h,out int x)?Band(o,x):Zone.Hidden;
+                    var b=rows.TryGetValue(h,out int y)?Band(o,y):Zone.Hidden;
+                    if(a!=b)expected.Add(new ZoneChange(h,a,b));
+                }
+                Check(expected.Count==count,"oracle count");
+                if(count==0) continue;
+                var batch=batches.Single(b=>b.observer==observers[o]);
+                Check(batch.version==v+1 && batch.changes.Length==count,"batch metadata");
+                foreach(var change in batch.changes) Check(expected.Remove(change),"unexpected net change "+change);
+                Check(expected.Count==0,"missing change");
+            }
+            Console.WriteLine($"tick={tick} live={rows.Count} batches={batches.Count} changes={count*2}");
+            batches.Clear();
+        }
+        var old=new Dictionary<EntityHandle,int>(rows);
+        for(int i=0;i<n;i++)
+        {
+            Move(handles[0,i],1);
+            Move(handles[1,i],2);
+            Move(handles[2,i],0);
+            Move(handles[3,i],2);
+            Move(handles[3,i],0);
+            Check(w.Remove(handles[4,i])==WriteStatus.Queued,"remove");
+            rows.Remove(handles[4,i]);
+            Add(5000+i,0);
+        }
+        Commit(20,old,5*n);
+        old=new Dictionary<EntityHandle,int>(rows);
+        Move(handles[0,0],3);
+        Commit(40,old,1);
+        old=new Dictionary<EntityHandle,int>(rows);
+        Move(handles[3,0],1);
+        Move(handles[3,0],0);
+        Commit(60,old,0);
+        Console.WriteLine("AUDIT PASS");
+    }
+}

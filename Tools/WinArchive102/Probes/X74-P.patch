@@ -1,0 +1,153 @@
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicAoiWorld.cs
+@@ -679,7 +679,7 @@
+         {
+             staticObservers.Begin();
+             result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationCount, pendingRectangles);
+-            if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
++            DeadlineAoiHost.Stamp66(16); if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
+             if (result.Succeeded) {
+                 CompleteStaticDomain();
+                 host.ClosedWrite=false;
+@@ -696,14 +696,14 @@
+             ClearPendingState();
+             return TickStatus.Unchanged;
+         }
+-        hasTicked = true;
++        DeadlineAoiHost.Stamp66(17); hasTicked = true;
+         pending.Clear();
+-        pendingRectangles = null;
++        DeadlineAoiHost.Stamp66(18); pendingRectangles = null;
+         mergedPositionWriteCount = 0;
+         ClearTransforms();
+         positionOperations.Clear();
+         motionOperations.Clear();
+-        pendingObservers.Clear();
++        DeadlineAoiHost.Stamp66(19); pendingObservers.Clear();
+         pendingRemovedObservers.Clear();
+         for (int i = 0; i < reservedObservers.Count; i++)
+         {
+@@ -717,7 +717,7 @@
+             }
+         }
+         reservedObservers.Clear();
+-        DispatchNewBatches();
++        DeadlineAoiHost.Stamp66(20); DispatchNewBatches();
+         return result.VersionChanged ? TickStatus.Published : TickStatus.Unchanged;
+     }
+ 
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -266,6 +266,8 @@
+     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
+     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
+     /// </summary>
++    public static long[] Budget66=new long[21];
++    internal static void Stamp66(int i) { Budget66[i]=System.Diagnostics.Stopwatch.GetTimestamp(); }
+     internal bool ClosedWrite;
+     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
+         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
+@@ -273,7 +275,7 @@
+         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+     {
+         ThrowIfDisposed();
+-        long oldVersion = publication.PublishedVersion;
++        Stamp66(0); long oldVersion = publication.PublishedVersion;
+         long oldTick = dueBook.NowTick;
+         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
+         if (oldVersion == long.MaxValue || nowTick < oldTick
+@@ -282,7 +284,7 @@
+         {
+             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+         }
+-        ReserveForRegistrations(acceptedCreateCount);
++        Stamp66(1); ReserveForRegistrations(acceptedCreateCount);
+         int processedDue = 0;
+         int applied = 0;
+         bool staticChanged = false;
+@@ -294,15 +296,15 @@
+         subscriptions.OpenNotices();
+         dispatcher.OpenNotices();
+         {
+-            if (nowTick > oldTick)
++            Stamp66(2); if (nowTick > oldTick)
+             {
+                 dueBook.AdvanceTo(nowTick);
+             }
+-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
++            Stamp66(3); if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            if (beginStatic != null)
++            Stamp66(4); if (beginStatic != null)
+             {
+                 StaticCommitStatus staticStatus = beginStatic();
+                 if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+@@ -311,31 +313,31 @@
+                 }
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+-            DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
++            Stamp66(5); DrainDueInto(dueItems);
++            Stamp66(6); if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
++            Stamp66(7); bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+             bool versionChanged = false;
+             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+-            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
++            Stamp66(8); CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
++            Stamp66(9); if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+-            movement.Handles.Commit();
++            Stamp66(10); movement.Handles.Commit();
+             movement.EndTransaction();
+             atomicHostActive = transactionStaging = safety.DirectHost = false;
+-            publication.FlushNotices();
++            Stamp66(11); publication.FlushNotices();
+             subscriptions.FlushNotices();
+             dispatcher.FlushNotices();
+-            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
++            Stamp66(12); return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+         }
+     }
+ 
+@@ -359,7 +361,7 @@
+             return kind is PublicBatchKind.SetPosition or PublicBatchKind.SetMotion or PublicBatchKind.UpdateObserver;
+         }
+ 
+-        bool publishedOnly = false;
++        Stamp66(13);bool publishedOnly = false;
+         if (operations is List<PublicBatchSlot> batch && batch.Count > 0)
+         {
+             publishedOnly = CanUsePublishedGeometry(batch[0].Kind);
+@@ -372,7 +374,7 @@
+             }
+         }
+         // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
+-        Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly
++        Stamp66(14);Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly
+             ? null
+             : new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
+         HashSet<EntityHandle> removed = null;
+@@ -507,7 +509,7 @@
+                     break;
+             }
+         }
+-        return true;
++        Stamp66(15);return true;
+     }
+ 
+     private bool ResolveSimulated(EntityHandle entity, Dictionary<EntityHandle, SimulatedTransform> transforms,

@@ -1,0 +1,159 @@
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatCoverageRules.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatCoverageRules.cs
+@@ -75,11 +75,11 @@
+                 covered.Add(cell);
+             }
+         }
+-        return AreCellsCovered(covered, bounds, layer, cellWidth);
++        return AreCellsCovered(new CellLookup(covered), bounds, layer, cellWidth);
+     }
+ 
+     /// <summary>内部校验：显式集合必须逐格覆盖盒的全部闭区间格，不查外接矩形。</summary>
+-    internal static bool AreCellsCovered(HashSet<CellKey> covered, WorldBounds bounds, IndexLayer layer, double cellWidth)
++    internal static bool AreCellsCovered(CellLookup covered, WorldBounds bounds, IndexLayer layer, double cellWidth)
+     {
+         if (!bounds.IsValid || covered.Count == 0)
+         {
+@@ -90,7 +90,7 @@
+     }
+ 
+     /// <summary>内部校验：闭区间格索引矩形中的每一格都必须在集合中。</summary>
+-    internal static bool IsCellRangeCovered(HashSet<CellKey> covered, IndexLayer layer, int minX, int maxX, int minZ, int maxZ)
++    internal static bool IsCellRangeCovered(CellLookup covered, IndexLayer layer, int minX, int maxX, int minZ, int maxZ)
+     {
+         for (long x = minX; x <= maxX; x++)
+         {
+@@ -129,3 +129,32 @@
+         }
+     }
+ }
++
++internal readonly struct CellLookup
++{
++    private readonly CellKey first, second;
++    private readonly HashSet<CellKey>? many;
++    public int Count { get; }
++
++    internal CellLookup(HashSet<CellKey> keys) { many = keys; Count = keys.Count; }
++
++    // Only the unique sequence from CellsForBox can take this path.
++    internal CellLookup(CellKey[] keys)
++    {
++        Count = keys.Length;
++        if (Count > 2) many = new HashSet<CellKey>(keys);
++        else
++        {
++            if (Count > 0) first = keys[0];
++            if (Count == 2) second = keys[1];
++        }
++    }
++    internal bool Contains(CellKey key) => many != null ? many.Contains(key)
++        : (Count > 0 && first.Equals(key)) || (Count == 2 && second.Equals(key));
++    internal void CopyTo(CellKey[] target)
++    {
++        if (many != null) { many.CopyTo(target); return; }
++        if (Count > 0) target[0] = first;
++        if (Count == 2) target[1] = second;
++    }
++}
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -36,7 +36,7 @@
+             FatBounds = fatBounds;
+             TightBounds = tightBounds;
+             OrderedCells = cells;
+-            Cells = new HashSet<CellKey>(cells);
++            Cells = new CellLookup(cells);
+             LastPose = pose;
+             Shape = shape;
+             Plan = plan;
+@@ -49,7 +49,7 @@
+         public WorldBounds TightBounds { get; set; }
+ 
+         /// <summary>当前正式登记在 A06 的完整格集合 G；始终完整覆盖 A 与真实 B。</summary>
+-        public HashSet<CellKey> Cells { get; set; }
++        public CellLookup Cells { get; set; }
+ 
+         // 保留初建或重建时已排序的数组，只替换不原地写入，供位姿采样借读变更前的覆盖。
+         public CellKey[] OrderedCells { get; set; }
+@@ -98,7 +98,7 @@
+         private readonly EntityRegion? region;
+         private readonly WorldBounds fatBounds;
+         private readonly WorldBounds tightBounds;
+-        private readonly HashSet<CellKey>? cells;
++        private readonly CellLookup? cells;
+         private readonly CellKey[]? orderedCells;
+         private readonly RealPose pose;
+         private readonly ShapeConfig shape;
+@@ -127,7 +127,7 @@
+             EntityRegion previous = region ?? throw new InvalidOperationException("No original region to restore.");
+             previous.FatBounds = fatBounds;
+             previous.TightBounds = tightBounds;
+-            previous.Cells = cells!;
++            previous.Cells = cells!.Value;
+             previous.OrderedCells = orderedCells!;
+             previous.LastPose = pose;
+             previous.Shape = shape;
+@@ -527,7 +527,7 @@
+         region.Shape = shape;
+         region.TightBounds = tightBounds;
+         region.FatBounds = rebuiltBounds;
+-        region.Cells = new HashSet<CellKey>(targetCells);
++        region.Cells = new CellLookup(targetCells);
+         region.OrderedCells = targetCells;
+         RebuildCount++;
+ #if C2_ATOMIC_TEST
+@@ -886,7 +886,7 @@
+         return true;
+     }
+ 
+-    private WorldBounds TruncateToCovered(WorldBounds current, WorldBounds desired, HashSet<CellKey> covered)
++    private WorldBounds TruncateToCovered(WorldBounds current, WorldBounds desired, CellLookup covered)
+     {
+         WorldBounds result = current;
+         result = ExpandMinX(result, desired.MinX, covered);
+@@ -896,7 +896,7 @@
+         return result;
+     }
+ 
+-    private WorldBounds ExpandMinX(WorldBounds box, double desiredMinX, HashSet<CellKey> covered)
++    private WorldBounds ExpandMinX(WorldBounds box, double desiredMinX, CellLookup covered)
+     {
+         if (desiredMinX >= box.MinX)
+         {
+@@ -943,7 +943,7 @@
+         return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+     }
+ 
+-    private WorldBounds ExpandMaxX(WorldBounds box, double desiredMaxX, HashSet<CellKey> covered)
++    private WorldBounds ExpandMaxX(WorldBounds box, double desiredMaxX, CellLookup covered)
+     {
+         if (desiredMaxX <= box.MaxX)
+         {
+@@ -990,7 +990,7 @@
+         return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+     }
+ 
+-    private WorldBounds ExpandMinZ(WorldBounds box, double desiredMinZ, HashSet<CellKey> covered)
++    private WorldBounds ExpandMinZ(WorldBounds box, double desiredMinZ, CellLookup covered)
+     {
+         if (desiredMinZ >= box.MinZ)
+         {
+@@ -1037,7 +1037,7 @@
+         return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+     }
+ 
+-    private WorldBounds ExpandMaxZ(WorldBounds box, double desiredMaxZ, HashSet<CellKey> covered)
++    private WorldBounds ExpandMaxZ(WorldBounds box, double desiredMaxZ, CellLookup covered)
+     {
+         if (desiredMaxZ <= box.MaxZ)
+         {
+@@ -1084,7 +1084,7 @@
+         return FatCoverageRules.AreCellsCovered(covered, candidate, settings.Layer, settings.CellWidth) ? candidate : box;
+     }
+ 
+-    private double EarliestUncoveredSeconds(WorldBounds tightBounds, Position velocity, HashSet<CellKey> covered, double horizonSeconds)
++    private double EarliestUncoveredSeconds(WorldBounds tightBounds, Position velocity, CellLookup covered, double horizonSeconds)
+     {
+         if (velocity.X == 0 && velocity.Z == 0)
+         {

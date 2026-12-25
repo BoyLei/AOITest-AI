@@ -1,0 +1,18 @@
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -1093,6 +1093,7 @@
+                 return false;
+             }
+         }
++        long before62 = GC.GetAllocatedBytesForCurrentThread();
+         List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
+         for (int i = 0; i < netChanges.Length; i++)
+         {
+@@ -1101,6 +1102,7 @@
+ #endif
+             changes.Add(netChanges[i]);
+         }
++        long alloc62 = GC.GetAllocatedBytesForCurrentThread()-before62; Console.Error.WriteLine($"net62 {version} {netChanges.Length} {alloc62}");
+         CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
+         for (int i = 0; i < changes.Count; i++)
+         {

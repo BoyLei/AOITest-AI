@@ -1,0 +1,132 @@
+--- a/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/EntityDueBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Deadline/EntityDue/EntityDueBook.cs
+@@ -1232,17 +1232,29 @@
+         return true;
+     }
+ 
++    // The host owns the buffer until the batch has consumed the written prefix.
++    internal bool TryCollectPublicBatchIntoScratch(EntityDue[] scratch, out int written)
++    {
++        ThrowIfDisposed();
++        written = 0;
++        if (wheel == null || immediateSlots.Count != 0 || readyDue.Count != 0
++            || fired.Count > scratch.Length) return false;
++        written = CollectFired(null, scratch);
++        return true;
++    }
++
+     private static int CompareDue(EntityDue left, EntityDue right)
+     {
+         int time = left.DueTick.CompareTo(right.DueTick);
+         return time != 0 ? time : left.AppointmentRevision.CompareTo(right.AppointmentRevision);
+     }
+ 
+-    private void CollectFired(List<EntityDue> destination)
+-    {
+-        if (fired.Count == 0) return;
+-        int start = destination.Count;
+-        destination.EnsureCapacity(checked(start + fired.Count));
++    private int CollectFired(List<EntityDue>? destination, EntityDue[]? scratch = null)
++    {
++        if (fired.Count == 0) return 0;
++        int start = destination?.Count ?? 0;
++        int written = 0;
++        destination?.EnsureCapacity(checked(start + fired.Count));
+         pendingDue.EnsureCapacity(checked(pendingDue.Count + fired.Count));
+         // A slot replaced during input has a strictly newer revision, even after respawn.
+         // Reverse head insertion for one deadline. Mixed deadlines need the original total order.
+@@ -1259,12 +1271,27 @@
+             appointments.Remove(slot);
+             EntityDue due = new(current.Entity, current.MotionRevision, current.AppointmentRevision, current.DueTick);
+             pendingDue[slot] = due;
+-            if (ordered && destination.Count > start && CompareDue(destination[^1], due) > 0)
+-                ordered = false;
+-            destination.Add(due);
++            if (scratch != null)
++            {
++                if (ordered && written > 0 && CompareDue(scratch[written - 1], due) > 0)
++                    ordered = false;
++                scratch[written++] = due;
++            }
++            else
++            {
++                if (ordered && destination!.Count > start && CompareDue(destination[^1], due) > 0)
++                    ordered = false;
++                destination!.Add(due);
++            }
+         }
+         fired.Clear();
+-        if (!ordered) destination.Sort(start, destination.Count - start, DueOrder);
++        if (scratch != null)
++        {
++            if (!ordered) Array.Sort(scratch, 0, written, DueOrder);
++            return written;
++        }
++        if (!ordered) destination!.Sort(start, destination.Count - start, DueOrder);
++        return destination!.Count - start;
+     }
+ 
+     private static readonly IComparer<EntityDue> DueOrder = Comparer<EntityDue>.Create(CompareDue);
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -286,7 +286,6 @@
+         int processedDue = 0;
+         int applied = 0;
+         bool staticChanged = false;
+-        List<EntityDue> dueItems = new List<EntityDue>();
+         ClosedWrite = true;
+         atomicHostActive = transactionStaging = safety.DirectHost = true;
+         movement.BeginTransaction();
+@@ -311,8 +310,14 @@
+                 }
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+-            DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
++            List<EntityDue> dueItems = null;
++            if (!dueBook.TryCollectPublicBatchIntoScratch(dueScratch, out int dueCount))
++            {
++                dueItems = new List<EntityDue>();
++                DrainDueInto(dueItems);
++                dueCount = dueItems.Count;
++            }
++            if (!ProcessDueItems(dueItems, dueCount, nowTick, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+@@ -856,21 +861,21 @@
+         }
+     }
+ 
+-    private bool ProcessDueItems(List<EntityDue> dueItems, long tick, ref int processedDue)
+-    {
+-        if (dueItems.Count == 0)
++    private bool ProcessDueItems(List<EntityDue> dueItems, int dueCount, long tick, ref int processedDue)
++    {
++        if (dueCount == 0)
+         {
+             return true;
+         }
+ 
+         // 单次领取，每槽仅有一个有效待决项。
+         List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();
+-        for (int i = 0; i < dueItems.Count; i++)
++        for (int i = 0; i < dueCount; i++)
+         {
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.658", 1);
+ #endif
+-            EntityDue due = dueItems[i];
++            EntityDue due = dueItems == null ? dueScratch[i] : dueItems[i];
+             if (!dueBook.TryConsumePendingDue(due))
+             {
+                 continue;
+@@ -912,7 +917,7 @@
+             {
+                 if (touched.Count == 0)
+                 {
+-                    touched.EnsureCapacity(dueItems.Count - i);
++                    touched.EnsureCapacity(dueCount - i);
+                 }
+                 touched.Add((due.Entity, before));
+             }

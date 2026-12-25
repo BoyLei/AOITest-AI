@@ -1,0 +1,16 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+internal static class Probe95 {
+ static long[,] r=new long[256,24];public static int Row=-1;public static long routeStart;
+ static Probe95(){AppDomain.CurrentDomain.ProcessExit+=(_,__)=>{using var w=new StreamWriter("due95.csv");
+ w.WriteLine("tick,start,drained,done,end,due,samples,processed,expired,unproven,explicit,rechecked,touched,consume,handle,state,plan,before,actual,invalidate,issue,finish,tail,idleWithinFinish");
+ for(int i=0;i<=Row;i++){for(int j=0;j<24;j++){if(j>0)w.Write(",");w.Write(r[i,j]);}w.WriteLine();}};}
+ public static void Start(long tick){Row++;r[Row,0]=tick;r[Row,1]=Stopwatch.GetTimestamp();}
+ public static void Drained(int n){r[Row,2]=Stopwatch.GetTimestamp();r[Row,5]=n;}
+ public static void Done(int n){r[Row,3]=Stopwatch.GetTimestamp();r[Row,12]=n;}
+ public static void End(){r[Row,4]=Stopwatch.GetTimestamp();}
+ public static void Inc(int i){r[Row,i]++;}
+ public static bool BeforeRoute(){if(routeStart!=0)r[Row,23]+=Stopwatch.GetTimestamp()-routeStart;return true;}
+ public static void Mark(int i,ref long start){long now=Stopwatch.GetTimestamp();r[Row,13+i]+=now-start;start=now;}
+}

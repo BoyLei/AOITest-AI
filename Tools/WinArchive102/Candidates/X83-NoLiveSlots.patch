@@ -1,0 +1,14 @@
+--- a/Experiments/AOI/WorldSpatialV1/Observers/Subscriptions/ObserverSubscriptionRegistry.cs
++++ b/Experiments/AOI/WorldSpatialV1/Observers/Subscriptions/ObserverSubscriptionRegistry.cs
+@@ -563,6 +563,11 @@
+                 return WriteStatus.InvalidHandle;
+             }
+         }
++        // Reserved slots read current members on commit. Validate every handle first.
++        if (observerCount == 0)
++        {
++            return WriteStatus.Queued;
++        }
+         Dictionary<int, Dictionary<EntityHandle, Zone>> beforeBySlot = new();
+         bool anyChanged = false;
+         for (int i = 0; i < changes.Length; i++)

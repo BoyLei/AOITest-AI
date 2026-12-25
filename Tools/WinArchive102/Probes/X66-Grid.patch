@@ -1,0 +1,23 @@
+--- a/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
++++ b/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
+@@ -211,8 +211,20 @@
+     /// 把实体正式格集合原子更新为目标集合，只对差量新增与移除写真实桶；
+     /// 校验失败时索引、版本、计数和桶均保持调用前完整状态。
+     /// </summary>
++    static CellMembershipIndex? prev;static EntityHandle h;static CellKey k1,k2;
++    public static int calls,pairs,sameKeys,sameXZ;
++    public static void Reset66(){prev=null;calls=pairs=sameKeys=sameXZ=0;}
+     public MembershipUpdate SetMembership(EntityHandle entity, ReadOnlySpan<CellKey> targetCells)
+     {
++        calls++;
++        if(prev!=null && prev!=this && h==entity && targetCells.Length==2){
++            pairs++;
++            if(k1==targetCells[0]&&k2==targetCells[1])sameKeys++;
++            if(k1.X==targetCells[0].X&&k1.Z==targetCells[0].Z&&k2.X==targetCells[1].X&&k2.Z==targetCells[1].Z)sameXZ++;
++        }
++        prev=targetCells.Length==2?this:null;h=entity;
++        if(prev!=null){k1=targetCells[0];k2=targetCells[1];}
++
+         if (!IsOwned(entity))
+         {
+             return new MembershipUpdate(Version, MembershipChangeStatus.InvalidHandle, 0, 0);

@@ -1,0 +1,53 @@
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -273,7 +273,7 @@
+         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+     {
+         ThrowIfDisposed();
+-        long oldVersion = publication.PublishedVersion;
++        long start63=System.Diagnostics.Stopwatch.GetTimestamp(); long oldVersion = publication.PublishedVersion;
+         long oldTick = dueBook.NowTick;
+         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
+         if (oldVersion == long.MaxValue || nowTick < oldTick
+@@ -298,11 +298,11 @@
+             {
+                 dueBook.AdvanceTo(nowTick);
+             }
+-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
++            long apply63=System.Diagnostics.Stopwatch.GetTimestamp(); if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            if (beginStatic != null)
++            long done63=System.Diagnostics.Stopwatch.GetTimestamp(); Console.Error.WriteLine($"phase {nowTick} {apply63-start63} {done63-apply63}"); if (beginStatic != null)
+             {
+                 StaticCommitStatus staticStatus = beginStatic();
+                 if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -19,6 +19,7 @@
+ /// </summary>
+ public sealed class SafetyWindowBook
+ {
++    public static int checked63,accepted63;
+     private const double PositionTolerance = 1e-6;
+     private const double RotationNormTolerance = 1e-6;
+ 
+@@ -1085,7 +1086,7 @@
+     internal bool TryTurnWithinWindow(EntityHandle entity, in EntitySnapshot state, MotionPlan plan, long now)
+     {
+         if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
+-            || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && !IsApproximationCovered(in entry, state.Position))
++            || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && ++checked63>0 && !IsApproximationCovered(in entry, state.Position))
+             || movement.TryGetPending(entity, out _)) return false;
+         var prior = entry.Certificate;
+         if (now <= prior.IssuedTick || now >= prior.ExpiresTick || prior.ExpiresTick != plan.ValidUntilTick
+@@ -1095,7 +1096,7 @@
+             || !backend.TryTurnInside(entity, new RealPose(entity,state.Position,state.Orientation,state.PoseVersion,state.ShapeVersion),
+                 state.Shape,prior.Plan,plan,now,prior.ReservationRevision,entry.CoveredFatBounds,out var sweep))
+             return false;
+-        var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
++        accepted63++; var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
+             StartPosition = state.Position, PoseVersion = state.PoseVersion,
+             Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
+         certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);

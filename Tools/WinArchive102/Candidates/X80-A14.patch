@@ -1,0 +1,131 @@
+--- a/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
++++ b/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
+@@ -823,9 +823,9 @@
+ #if C2_ATOMIC_TEST
+                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.670", 1);
+ #endif
+-                if (!change.Added.Remove(entity))
+-                {
+-                    change.Removed.Add(entity);
++                if (change.Added?.Remove(entity) != true)
++                {
++                    (change.Removed ??= new HashSet<EntityHandle>()).Add(entity);
+                 }
+             }
+             foreach (EntityHandle entity in delta.Added)
+@@ -833,9 +833,9 @@
+ #if C2_ATOMIC_TEST
+                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.677", 1);
+ #endif
+-                if (!change.Removed.Remove(entity))
+-                {
+-                    change.Added.Add(entity);
++                if (change.Removed?.Remove(entity) != true)
++                {
++                    (change.Added ??= new HashSet<EntityHandle>()).Add(entity);
+                 }
+             }
+         }
+@@ -856,26 +856,32 @@
+                 continue;
+             }
+             MemberBand band = state.VisibleCells.Contains(pair.Key) ? MemberBand.Visible : MemberBand.PreloadOnly;
+-            foreach (EntityHandle entity in pair.Value.Removed)
+-            {
+-#if C2_ATOMIC_TEST
+-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.699", 1);
+-#endif
+-                if (members.Contains(entity))
+-                {
+-                    changes ??= new List<ObserverMemberChange>();
+-                    changes.Add(new ObserverMemberChange(pair.Key, entity, band, false));
+-                }
+-            }
+-            foreach (EntityHandle entity in pair.Value.Added)
+-            {
+-#if C2_ATOMIC_TEST
+-                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.707", 1);
+-#endif
+-                if (!members.Contains(entity))
+-                {
+-                    changes ??= new List<ObserverMemberChange>();
+-                    changes.Add(new ObserverMemberChange(pair.Key, entity, band, true));
++            if (pair.Value.Removed is { } removed)
++            {
++                foreach (EntityHandle entity in removed)
++                {
++#if C2_ATOMIC_TEST
++                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.699", 1);
++#endif
++                    if (members.Contains(entity))
++                    {
++                        changes ??= new List<ObserverMemberChange>();
++                        changes.Add(new ObserverMemberChange(pair.Key, entity, band, false));
++                    }
++                }
++            }
++            if (pair.Value.Added is { } added)
++            {
++                foreach (EntityHandle entity in added)
++                {
++#if C2_ATOMIC_TEST
++                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.707", 1);
++#endif
++                    if (!members.Contains(entity))
++                    {
++                        changes ??= new List<ObserverMemberChange>();
++                        changes.Add(new ObserverMemberChange(pair.Key, entity, band, true));
++                    }
+                 }
+             }
+         }
+@@ -1053,19 +1059,25 @@
+ #endif
+             if (net.TryGetValue(cell, out CellNetChange? change))
+             {
+-                foreach (EntityHandle entity in change.Removed)
+-                {
+-#if C2_ATOMIC_TEST
+-                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.847", 1);
+-#endif
+-                    copy.Remove(entity);
+-                }
+-                foreach (EntityHandle entity in change.Added)
+-                {
+-#if C2_ATOMIC_TEST
+-                    global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.851", 1);
+-#endif
+-                    copy.Add(entity);
++                if (change.Removed is { } removed)
++                {
++                    foreach (EntityHandle entity in removed)
++                    {
++#if C2_ATOMIC_TEST
++                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.847", 1);
++#endif
++                        copy.Remove(entity);
++                    }
++                }
++                if (change.Added is { } added)
++                {
++                    foreach (EntityHandle entity in added)
++                    {
++#if C2_ATOMIC_TEST
++                        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.851", 1);
++#endif
++                        copy.Add(entity);
++                    }
+                 }
+             }
+             return copy;
+@@ -1504,8 +1516,8 @@
+     /// <summary>单格净增删集合，用于抵消同批往返并去重身份。</summary>
+     private sealed class CellNetChange
+     {
+-        public HashSet<EntityHandle> Added { get; } = new();
+-        public HashSet<EntityHandle> Removed { get; } = new();
++        public HashSet<EntityHandle>? Added { get; set; }
++        public HashSet<EntityHandle>? Removed { get; set; }
+     }
+ 
+     /// <summary>一次发布版本计算出的单观察者替换状态、净变化批次和事件版本。</summary>

@@ -1,0 +1,154 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+index 8436d90..273722d 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -324,9 +324,17 @@ public sealed partial class DeadlineAoiHost
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+             CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+-            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
++            if (versionChanged)
+             {
+-                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
++                long version = publication.PublishedVersion;
++                bool synchronized = netChanges.Length != 0 && observerBatch == null && dispatcher.ObserverCount > 0
++                    && dispatcher.CanFilterCanonicalNet(version, netChanges.Length)
++                    ? SyncFilteredNetObservers(netChanges, version)
++                    : SyncBatchObservers(observerBatch, netChanges, version);
++                if (!synchronized)
++                {
++                    return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
++                }
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+             movement.Handles.Commit();
+@@ -1080,6 +1088,52 @@ public sealed partial class DeadlineAoiHost
+         return subscriptions.RemoveObserver(observer) == WriteStatus.Queued;
+     }
+ 
++    // Compatible isolated path for non-empty, continuous, unchanged observer subscriptions.
++    // Preserve A13's complete original input and A14's existing plan/commit/notice pipeline.
++    private bool SyncFilteredNetObservers(CellDelta[] netChanges, long version)
++    {
++        List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
++        for (int i = 0; i < netChanges.Length; i++)
++        {
++#if C2_ATOMIC_TEST
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.844", 1);
++#endif
++            changes.Add(netChanges[i]);
++        }
++        CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
++        for (int i = 0; i < changes.Count; i++)
++        {
++#if C2_ATOMIC_TEST
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.849", 1);
++#endif
++            CellDelta change = changes[i];
++            subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
++        }
++        if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
++        {
++            return false;
++        }
++        // A13 has already written, so a failure here uses the old A14 failure counts;
++        // never fall through and apply the same A13 changes again.
++        if (!dispatcher.TryFilterCanonicalNet(version, changes))
++        {
++            observerSyncFailures++;
++            PublishFailures++;
++            return false;
++        }
++        CellMemberDelta[] deltas = changes.Count == 0 ? Array.Empty<CellMemberDelta>() : BuildMemberDeltas(changes);
++        MemberDispatchStatus dispatch = dispatcher.ApplyVersionCore(version, deltas,
++            ReadOnlySpan<ObserverSubscriptionUpdate>.Empty, frozenSubscriptions: true);
++        if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
++        {
++            observerSyncFailures++;
++            PublishFailures++;
++            return false;
++        }
++        ReduceCurrentBatch(version);
++        return true;
++    }
++
+     private bool SyncBatchObservers(PreparedObserverBatch prepared, CellDelta[] netChanges, long version)
+     {
+         for (int i = 0; prepared != null && i < prepared.Removals.Count; i++)
+diff --git a/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs b/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
+index 00cbbb7..745790e 100644
+--- a/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
++++ b/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
+@@ -777,6 +777,72 @@ public sealed class ObserverChangeDispatcher
+         return handles;
+     }
+ 
++    // Only the closed public host's freshly published net may use this path. The count
++    // bound is a conservative cost gate, not a guarantee that the net will be sparse.
++    internal bool CanFilterCanonicalNet(long version, int netCount)
++    {
++        if (!deferNotices || scopeActive || notifying || readingSnapshot || version <= 0
++            || version <= LastPublishedVersion || netCount <= 0 || observers.Count == 0)
++        {
++            return false;
++        }
++        int remaining = netCount;
++        foreach (ObserverState state in observers.Values)
++        {
++            if (state.Version != version - 1 || state.CellMembers.Count >= remaining)
++            {
++                return false;
++            }
++            remaining -= state.CellMembers.Count;
++        }
++        return true;
++    }
++
++    // A13 has consumed the complete original list; only this private host-local copy is
++    // compacted. An empty subscribed bucket is still a relevant full cell key.
++    internal bool TryFilterCanonicalNet(long version, List<CellDelta> changes)
++    {
++        int count = changes.Count;
++        if (!CanFilterCanonicalNet(version, count))
++        {
++            return false;
++        }
++        for (int i = 0; i < count; i++)
++        {
++            if (!IsOwnedEntityHandle(changes[i].Entity))
++            {
++                return false;
++            }
++        }
++        int write = 0;
++        for (int i = 0; i < count; i++)
++        {
++            CellDelta change = changes[i];
++            foreach (ObserverState state in observers.Values)
++            {
++                if (!state.CellMembers.ContainsKey(change.Cell))
++                {
++                    continue;
++                }
++                if (write != i)
++                {
++                    changes[write] = change;
++                }
++                write++;
++                break;
++            }
++        }
++        if (write < count)
++        {
++            changes.RemoveRange(write, count - write);
++        }
++#if C2_ATOMIC_TEST
++        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.FilterObserverNet.A14", count);
++        global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.KeptObserverNet.A14", write);
++#endif
++        return true;
++    }
++
+     private bool TryNormalizeDeltas(ReadOnlySpan<CellMemberDelta> deltas, out Dictionary<CellKey, CellNetChange>? net)
+     {
+         Dictionary<CellKey, CellNetChange> result = new();

@@ -1,0 +1,31 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs b/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
+index 00cbbb7..4f0b4aa 100644
+--- a/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
++++ b/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
+@@ -1379,7 +1379,7 @@ public sealed class ObserverChangeDispatcher
+ 
+     private static int CompareCells(CellKey left, CellKey right)
+     {
+-        int byLayer = left.Layer.CompareTo(right.Layer);
++        int byLayer = ((int)left.Layer).CompareTo((int)right.Layer);
+         if (byLayer != 0)
+         {
+             return byLayer;
+@@ -1427,7 +1427,7 @@ public sealed class ObserverChangeDispatcher
+         {
+             return byCell;
+         }
+-        int byBand = left.Band.CompareTo(right.Band);
++        int byBand = ((int)left.Band).CompareTo((int)right.Band);
+         return byBand != 0 ? byBand : CompareEntities(left.Entity, right.Entity);
+     }
+ 
+@@ -1438,7 +1438,7 @@ public sealed class ObserverChangeDispatcher
+         {
+             return byCell;
+         }
+-        int byBand = left.Band.CompareTo(right.Band);
++        int byBand = ((int)left.Band).CompareTo((int)right.Band);
+         if (byBand != 0)
+         {
+             return byBand;

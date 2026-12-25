@@ -1,0 +1,98 @@
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+@@ -1027,6 +1027,7 @@
+         // 合法不可证明可以无证运行；当前实体的实际几何/状态冲突不能装作未签发。
+         return issued.Status == SafetyIssueStatus.Unproven
+             && (dueBook.IsCurrentSlotIdle(entity) || CancelCurrentAppointment(entity))
++            && Probe95.BeforeRoute()
+             && SyncRouterFromA08(entity);
+     }
+ 
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -311,11 +311,14 @@
+                 }
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
++            Probe95.Start(nowTick);
+             DrainDueInto(dueItems);
++            Probe95.Drained(dueItems.Count);
+             if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
++            Probe95.End();
+             bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+             bool versionChanged = false;
+@@ -870,40 +873,53 @@
+ #if C2_ATOMIC_TEST
+             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.658", 1);
+ #endif
++            bool sample = ((i + Probe95.Row) & 7) == 0;
++            long last95 = 0;
++            if(sample){Probe95.Inc(6);last95=System.Diagnostics.Stopwatch.GetTimestamp();}
+             EntityDue due = dueItems[i];
+             if (!dueBook.TryConsumePendingDue(due))
+             {
+                 continue;
+             }
++            if(sample) Probe95.Mark(0,ref last95);
+             if (!movement.Handles.TryResolveWritable(due.Entity, out _))
+             {
+                 continue;
+             }
++            if(sample) Probe95.Mark(1,ref last95);
+             if (!movement.TryGetLatest(due.Entity, out EntitySnapshot state))
+             {
+                 return false;
+             }
++            if(sample) Probe95.Mark(2,ref last95);
+             if (!state.HasMotionPlan || state.MotionPlan.Revision != due.MotionRevision)
+             {
+                 continue;
+             }
+             // 单轮每槽仅消费一次。保留初始观察格供显式覆盖失效、重建或重签后比较。
++            if(sample) Probe95.Mark(3,ref last95);
+             bool hadExplicitCoverage = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage);
+             ReadOnlyMemory<CellKey> before = hadExplicitCoverage
+                 ? coverage.ObserverCells
+                 : backend.BorrowRegisteredCells(due.Entity);
+             RealPose actual = ToRealPose(due.Entity, state);
++            if(sample) Probe95.Mark(4,ref last95);
+             FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
+             if (!IsActualAccepted(rechecked.Outcome))
+             {
+                 return false;
+             }
++            if(sample) Probe95.Mark(5,ref last95);
+             InvalidateExplicitCoverage(due.Entity);
++            if(sample) Probe95.Mark(6,ref last95);
+             SafetyIssueResult issued = safety.IssueCertificate(due.Entity, tick);
++            if(sample) Probe95.Mark(7,ref last95);
++            Probe95.routeStart=sample ? last95 : 0;
+             if (!FinishDueAppointment(due.Entity, issued))
+             {
+                 return false;
+             }
++            if(sample) Probe95.Mark(8,ref last95);
+             // 未换格且未重签时沿用原观察格。显式覆盖、重建、重签和故障钩子保留末格比较。
+ #if !C2_ATOMIC_TEST
+             if (hadExplicitCoverage || rechecked.Outcome != FatRegionOutcome.Rechecked
+@@ -916,9 +932,16 @@
+                 }
+                 touched.Add((due.Entity, before));
+             }
++            if(sample) Probe95.Mark(9,ref last95);
++            Probe95.Inc(7);
++            if(state.MotionPlan.ValidUntilTick<=tick)Probe95.Inc(8);
++            if(issued.Status==SafetyIssueStatus.Unproven)Probe95.Inc(9);
++            if(hadExplicitCoverage)Probe95.Inc(10);
++            if(rechecked.Outcome==FatRegionOutcome.Rechecked)Probe95.Inc(11);
+             processedDue++;
+             processedDueCount++;
+         }
++        Probe95.Done(touched.Count);
+         List<CellDelta> batchChanges = new List<CellDelta>();
+         for (int i = 0; i < touched.Count; i++)
+         {

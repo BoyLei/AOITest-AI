@@ -1,0 +1,30 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+class Transitions{
+ static void C(bool ok){if(!ok)throw new Exception("transition");}
+ static void Main(){
+ using var w=new PublicAoiWorld(new WorldSession(11577,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=512,CellWidth=8,PredictionEnabled=true});
+ ViewSpec V(int x)=>new ViewSpec(new ViewRect(x*8,0,x*8+7.99,7.99),new ViewRect(0,0,23.99,7.99));
+ Position P(int x)=>new Position(x*8+4,0,4);
+ var ob=w.RegisterObserver(V(0));
+ var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var h=w.Create(37,P(0),box);
+ C(w.Tick(0)==TickStatus.Published && w.GetState(ob,h)==Zone.Visible);
+ var log=new List<ZoneChange>();int batches=0;
+ w.Changed+=(ObserverHandle o,long version,ReadOnlySpan<ZoneChange> cs)=>{C(version==w.PublishedVersion);batches++;foreach(var x in cs){log.Add(x);Console.WriteLine($"{version} {o.Slot} {x.Entity.Slot} {x.Entity.Generation} {x.Old} {x.New}");}};
+ C(w.UpdateObserver(ob,V(1))==WriteStatus.Queued && w.SetPosition(h,P(1))==WriteStatus.Queued);
+ C(w.Tick(20)==TickStatus.Published && w.GetState(ob,h)==Zone.Visible && log.Count==0);
+ C(w.SetPosition(h,P(2))==WriteStatus.Queued && w.Tick(40)==TickStatus.Published);
+ C(w.GetState(ob,h)==Zone.Preload && batches==1 && log.Count==1 && log[0]==new ZoneChange(h,Zone.Visible,Zone.Preload));
+ C(w.Remove(h)==WriteStatus.Queued && w.Tick(60)==TickStatus.Published);
+ C(w.GetState(ob,h)==Zone.NotFound && log.Count==2 && log[1].Entity==h);
+ var next=w.Create(37,P(1),box);C(next!=default&&next!=h);
+ C(w.SetPosition(h,P(1))==WriteStatus.InvalidHandle);
+ C(w.Tick(80)==TickStatus.Published && w.GetState(ob,next)==Zone.Visible && log.Count==3 && log[2].Entity==next);
+ C(w.RemoveObserver(ob)==WriteStatus.Queued && w.SetPosition(next,P(2))==WriteStatus.Queued);
+ C(w.Tick(100)==TickStatus.Published && w.GetState(ob,next)==Zone.NotFound && w.CallbackFailures.Count==0 && w.ObserverSyncFailures==0 && w.PublishFailures==0);
+ Console.WriteLine("PASS");}}

@@ -1,0 +1,28 @@
+using System;
+using System.Reflection;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+class Edge {
+ static void Check(bool v){if(!v) throw new Exception("mismatch");}
+ static void Main(){
+ var shape=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+ var p=new MotionPlan(new Position(1,0,0),200,1,MotionTrust.GuaranteedLinear);
+ var m=new MovementInputStore(new WorldSession(117,3));
+ var h=m.Create(1,default,shape);m.Commit();
+ var api=m.GetType().GetMethod("WriteAndCommitTurn",BindingFlags.NonPublic|BindingFlags.Instance);
+ WriteStatus Do(EntityHandle e,MotionPlan x){
+ if(api!=null)return (WriteStatus)api.Invoke(m,new object[]{e,x});
+ var r=m.SetMotion(e,x); if(r==WriteStatus.Queued)m.Commit();return r;}
+ foreach(bool active in new[]{false,true}){
+ if(active)m.BeginTransaction();
+ Check(Do(h,p)==WriteStatus.Queued&&m.PendingCount==0);
+ Check(m.TryGetPublished(h,out var s)&&s.MotionPlan==p);
+ Check(m.SetPosition(h,new Position(3,2,1))==WriteStatus.Queued&&m.PendingCount==1);
+ Check(Do(default,p)==WriteStatus.InvalidHandle&&m.PendingCount==1);
+ Check(Do(h,new MotionPlan(new Position(double.NaN,0,0),200,1,MotionTrust.GuaranteedLinear))==WriteStatus.InvalidInput&&m.PendingCount==1);
+ Check(Do(h,p)==WriteStatus.Queued&&m.PendingCount==0);
+ Check(m.TryGetPublished(h,out s)&&s.Position==new Position(3,2,1)&&s.MotionPlan==p);
+ Check(m.SetMotion(h,p)==WriteStatus.Queued&&m.PendingCount==1);m.Commit();
+ Console.WriteLine($"PASS active={active} {s.PoseVersion}");
+ }
+ }} 

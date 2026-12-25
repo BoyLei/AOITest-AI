@@ -1,0 +1,48 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+index f0b0ebb..308ca78 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/Deadline/DeadlineAoiHost.cs
+@@ -1194,6 +1194,43 @@ public sealed partial class DeadlineAoiHost : IDisposable
+     }
+ 
+     private static CellMemberDelta[] BuildMemberDeltas(List<CellDelta> changes)
++    {
++        if (changes.Count == 0)
++        {
++            return Array.Empty<CellMemberDelta>();
++        }
++        // 每格只有一条净变化时，输入顺序已经是首次出现顺序。
++        // 出现重复完整格键即交回通用分组，保留同格多成员及增删顺序。
++        var seen = new HashSet<CellKey>();
++        for (int i = 0; i < changes.Count; i++)
++        {
++            if (!seen.Add(changes[i].Cell))
++            {
++                return GroupMemberDeltas(changes);
++            }
++        }
++
++        var deltas = new CellMemberDelta[changes.Count];
++        Span<EntityHandle> one = stackalloc EntityHandle[1];
++        for (int i = 0; i < changes.Count; i++)
++        {
++            CellDelta change = changes[i];
++            one[0] = change.Entity;
++#if C2_ATOMIC_TEST
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1029", 1);
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1045", 1);
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberAdds", change.Added ? 1 : 0);
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberRemoves", change.Added ? 0 : 1);
++#endif
++            // 构造函数同步复制跨度，不保留栈地址。
++            deltas[i] = change.Added
++                ? new CellMemberDelta(change.Cell, one, ReadOnlySpan<EntityHandle>.Empty)
++                : new CellMemberDelta(change.Cell, ReadOnlySpan<EntityHandle>.Empty, one);
++        }
++        return deltas;
++    }
++
++    private static CellMemberDelta[] GroupMemberDeltas(List<CellDelta> changes)
+     {
+         Dictionary<CellKey, List<EntityHandle>> added = new();
+         Dictionary<CellKey, List<EntityHandle>> removed = new();

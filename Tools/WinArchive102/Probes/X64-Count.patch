@@ -1,0 +1,214 @@
+--- a/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
++++ b/Experiments/AOI/WorldSpatialV1/MovementInput/MovementInputStore.cs
+@@ -12,7 +12,7 @@
+ {
+     /// <summary>单写者、单世界的实际值写入暂存与批内合并；维护唯一待维护身份、优先原因和最新真实值，不计算格登记或预测。</summary>
+     public sealed class MovementInputStore
+-    {
++    {public static int cTryGetPublished,cTryGetLatest,cContainsEntity,cTryGetPending,cWritePositionSnapshot,cSetMotion,cRecordPending,cClearPending,cCommit,cEmpty,cClearMotion,cPublish; public static void Reset64(){cTryGetPublished=0;cTryGetLatest=0;cContainsEntity=0;cTryGetPending=0;cWritePositionSnapshot=0;cSetMotion=0;cRecordPending=0;cClearPending=0;cCommit=0;cEmpty=0;cClearMotion=0;cPublish=0;} public static string Log64()=>$"TryGetPublished={cTryGetPublished} TryGetLatest={cTryGetLatest} ContainsEntity={cContainsEntity} TryGetPending={cTryGetPending} WritePositionSnapshot={cWritePositionSnapshot} SetMotion={cSetMotion} RecordPending={cRecordPending} ClearPending={cClearPending} Commit={cCommit} Empty={cEmpty} ClearMotion={cClearMotion} Publish={cPublish}";
+         private readonly EntityHandleStore handles;
+         private readonly Dictionary<EntityHandle, EntitySnapshot> publishedStates;
+         private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;
+@@ -85,7 +85,7 @@
+                 1,
+                 1);
+             stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            if (transactionMode) { cPublish++; publishedStates[handle] = state; }
+             RecordPending(handle, MaintenanceReason.Created, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -105,7 +105,7 @@
+ 
+         /// <summary>查询当前批内指定身份的待维护项；已合并时返回最新原因与真实值。</summary>
+         public bool TryGetPending(EntityHandle handle, out PendingMaintenance item)
+-        {
++        { cTryGetPending++;
+             if (pendingIndex.Count != 0 && pendingIndex.TryGetValue(handle, out int index))
+             {
+                 item = pending[index];
+@@ -141,7 +141,7 @@
+ 
+         /// <summary>按完整句柄判活。工作态查暂存表，发布态在安装期间仍以首次写入前的存在性为准。</summary>
+         internal bool ContainsEntity(EntityHandle handle, bool latest)
+-        {
++        { cContainsEntity++;
+             if (latest)
+             {
+                 return stagedStates.ContainsKey(handle);
+@@ -151,7 +151,7 @@
+ 
+         /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
+         public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
+-        {
++        { cTryGetPublished++;
+             return publishedStates.TryGetValue(handle, out state);
+         }
+ 
+@@ -195,7 +195,7 @@
+ 
+         /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
+         public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
+-        {
++        { cTryGetLatest++;
+             return stagedStates.TryGetValue(handle, out state);
+         }
+ 
+@@ -226,7 +226,7 @@
+                 1,
+                 1);
+             stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            if (transactionMode) { cPublish++; publishedStates[handle] = state; }
+             RecordPending(handle, MaintenanceReason.Created, true, state);
+             return handle;
+         }
+@@ -283,7 +283,7 @@
+                 PoseVersion = previous.PoseVersion + 1
+             };
+             stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            if (transactionMode) { cPublish++; publishedStates[handle] = state; }
+             RecordPending(handle, MaintenanceReason.Orientation, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -306,14 +306,14 @@
+                 ShapeVersion = previous.ShapeVersion + 1
+             };
+             stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            if (transactionMode) { cPublish++; publishedStates[handle] = state; }
+             RecordPending(handle, MaintenanceReason.Shape, true, state);
+             return WriteStatus.Queued;
+         }
+ 
+         /// <summary>替换运动计划并标记 Motion 待维护；不修改当前实际坐标、朝向、体型或姿态版本。</summary>
+         public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
+-        {
++        { cSetMotion++;
+             if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
+                 !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+             {
+@@ -329,8 +329,8 @@
+                 MotionPlan = plan
+             };
+             stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
+-            RecordPending(handle, MaintenanceReason.Motion, true, state);
++            if (transactionMode) { cPublish++; publishedStates[handle] = state; }
++            if(transactionMode && pending.Count==0 && pendingIndex.Count==0 && pending.Capacity>0 && pendingIndex.EnsureCapacity(0)>0) cEmpty++; RecordPending(handle, MaintenanceReason.Motion, true, state);
+             return WriteStatus.Queued;
+         }
+ 
+@@ -348,7 +348,7 @@
+                 MotionPlan = default
+             };
+             stagedStates[handle] = state;
+-            if (transactionMode) publishedStates[handle] = state;
++            if (transactionMode) { cPublish++; publishedStates[handle] = state; }
+             RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
+             return WriteStatus.Queued;
+         }
+@@ -376,7 +376,7 @@
+ 
+         private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount,
+             bool clearMotion, bool recordPending = true)
+-        {
++        { cWritePositionSnapshot++;
+             EntitySnapshot state;
+             {
+ #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+@@ -405,7 +405,7 @@
+                 stagedStates[handle] = state;
+ #endif
+             }
+-            if (transactionMode) publishedStates[handle] = state;
++            if (transactionMode) { cPublish++; publishedStates[handle] = state; }
+             if (recordPending)
+             {
+                 RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
+@@ -440,7 +440,7 @@
+         // Full33 closed host writes both stores inline. Direct standalone callers
+         // still stage until Commit and discard unpublished changes via AbortPending.
+         public void Commit()
+-        {
++        { cCommit++;
+             if (!transactionMode)
+             {
+                 handles.Commit();
+@@ -472,7 +472,7 @@
+         }
+ 
+         private void RecordPending(EntityHandle handle, MaintenanceReason reason, bool alive, EntitySnapshot state)
+-        {
++        { cRecordPending++;
+             if (pendingIndex.Count != 0 && pendingIndex.TryGetValue(handle, out int index))
+             {
+                 PendingMaintenance previous = pending[index];
+@@ -485,8 +485,8 @@
+         }
+ 
+         private void ClearPending()
+-        {
+-            pending.Clear();
++        { cClearPending++;
++            if(pending.Count==1 && pending[0].Reason==MaintenanceReason.Motion) cClearMotion++; pending.Clear();
+             pendingIndex.Clear();
+         }
+ 
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -18,7 +18,7 @@
+ /// 转向、变形、强制位移、失效、到期边界和旧代先撤销证书并以 A08 实际几何保守重核后才发布，不能证明即无窗口。
+ /// </summary>
+ public sealed class SafetyWindowBook
+-{
++{public static int cTryGetCurrentEntry,cMatchesCertificateGeometry,cIsOnPath,cTryTurnWithinWindow,cIsApproximationCovered; public static void Reset64(){cTryGetCurrentEntry=0;cMatchesCertificateGeometry=0;cIsOnPath=0;cTryTurnWithinWindow=0;cIsApproximationCovered=0;} public static string Log64()=>$"TryGetCurrentEntry={cTryGetCurrentEntry} MatchesCertificateGeometry={cMatchesCertificateGeometry} IsOnPath={cIsOnPath} TryTurnWithinWindow={cTryTurnWithinWindow} IsApproximationCovered={cIsApproximationCovered}";
+     private const double PositionTolerance = 1e-6;
+     private const double RotationNormTolerance = 1e-6;
+ 
+@@ -1009,7 +1009,7 @@
+     }
+ 
+     private static bool MatchesCertificateGeometry(in EntitySnapshot snapshot, in SafetyCertificate certificate)
+-    {
++    { cMatchesCertificateGeometry++;
+         return snapshot.Orientation == certificate.Orientation &&
+             snapshot.Shape == certificate.Shape &&
+             snapshot.ShapeVersion == certificate.ShapeVersion &&
+@@ -1036,7 +1036,7 @@
+     }
+ 
+     private bool IsOnPath(in SafetyCertificate certificate, Position position, long nowTick, out bool exactPath)
+-    {
++    { cIsOnPath++;
+         exactPath = false;
+         if (nowTick < certificate.IssuedTick)
+         {
+@@ -1062,7 +1062,7 @@
+ 
+     /// <summary>非精确路径须额外证明当前实际B被签发时真实G覆盖的A包含；绝不把扫掠外接矩形当作G。</summary>
+     private static bool IsApproximationCovered(in CertificateEntry entry, Position position)
+-    {
++    { cIsApproximationCovered++;
+         if (!entry.CoveredFatBounds.IsValid)
+         {
+             return false;
+@@ -1083,7 +1083,7 @@
+     /// <summary>直接按槽取候选后必须核对其完整世代，旧柄不能读或撤新代证书。</summary>
+     // 只允许已核定的水平等速反转。将原窗口重锚至当前真实位置，之后每次采样都要核真实盒。
+     internal bool TryTurnWithinWindow(EntityHandle entity, in EntitySnapshot state, MotionPlan plan, long now)
+-    {
++    { cTryTurnWithinWindow++;
+         if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
+             || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && !IsApproximationCovered(in entry, state.Position))
+             || movement.TryGetPending(entity, out _)) return false;
+@@ -1103,7 +1103,7 @@
+     }
+ 
+     private bool TryGetCurrentEntry(EntityHandle entity, out CertificateEntry entry)
+-    {
++    { cTryGetCurrentEntry++;
+         if (certificates.TryGetValue(entity.Slot, out entry) && entry.Certificate.Entity == entity)
+         {
+             return true;

@@ -1,0 +1,23 @@
+using System;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Ports;
+using WorldSpatial.V1.Membership.Delta;
+class Neg{
+ static void Check(bool c,string s){if(!c)throw new Exception(s);Console.WriteLine(s);}
+ static void Main(){
+ var owner=new WorldSession(9,17);var e=new EntityHandle(owner,0,1);var n=new EntityHandle(owner,0,2);
+ var i=new CellMembershipIndex(owner);var j=new CellMembershipIndex(owner);
+ var c=new CellKey(IndexLayer.Coarse,0,0);var f=new CellKey(IndexLayer.Fine,0,0);var g=new CellKey(IndexLayer.Fine,1,0);
+ i.SetMembership(e,new[]{c});j.SetMembership(e,new[]{g});Check(i.Version==j.Version,"matching version different old cells");
+ var m=i.SetMembership(e,new[]{f});Check(m.AddedCount==1&&m.RemovedCount==1,"same XZ layer change");
+ var r=i.SetMembership(e,new[]{f,g});var s=j.SetMembership(e,new[]{f,g});
+ Check(i.Version!=j.Version&&r.AddedCount==1&&s.AddedCount==1,"same target divergent versions");
+ long v=i.Version;
+ Check(i.SetMembership(n,new[]{g}).Status==MembershipChangeStatus.Conflict,"live slot");
+ Check(i.SetMembership(new EntityHandle(new WorldSession(9,18),0,1),new[]{g}).Status==MembershipChangeStatus.InvalidHandle,"foreign session");
+ Check(i.SetMembership(e,new[]{g,g}).Status==MembershipChangeStatus.InvalidInput&&i.Version==v,"duplicate");
+ i.ClearMembership(e);Check(i.SetMembership(n,new[]{f,g}).AddedCount==2,"rebirth");
+ Check(i.SetMembership(e,new[]{f,g}).Status==MembershipChangeStatus.StaleGeneration,"stale");
+ Check(WorldConventions.ClosedAxisCells(7,8,8)==(0,1)&&WorldConventions.ClosedAxisCells(7,8,16)==(0,0),"width");
+ Check(WorldConventions.ClosedAxisCells(7,Math.BitDecrement(8d),8)==(0,0)&&WorldConventions.ClosedAxisCells(-0.01,0,8)==(-1,0),"edge");
+ }}

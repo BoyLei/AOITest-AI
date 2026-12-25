@@ -1,0 +1,78 @@
+using System;
+using System.Collections;
+using System.Reflection;
+using System.Linq;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.DynamicBackend.FatRegion;
+using WorldSpatial.V1.Geometry;
+using WorldSpatial.V1.Membership.Delta;
+using WorldSpatial.V1.Ports;
+class Audit {
+ static void C(bool ok,string msg){if(!ok)throw new Exception(msg);}
+ static ShapeConfig Box(double r)=>new(ShapeKind.Box,default,new Position(2*r,1,2*r),0,0);
+ static RealPose P(EntityHandle e,double x,int v)=>new(e,new Position(x,0,4),Rotation.Identity,v,v);
+ static void Run(double x,double r,int count){
+  WorldSession w=new(61,3);EntityHandle h=new(w,1,1),next=new(w,1,2);
+  CellMembershipIndex m=new(w);
+  var b=new FatRegionBackend(w,m,new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Fine,8,0,1000,200));
+  C(b.Register(h,P(h,x,1),Box(r),null,0).Outcome==FatRegionOutcome.Registered,"register");
+  var borrowed=b.ReadRegisteredCells(h);
+  var keys=borrowed.ToArray();
+  C(keys.Length==count && keys.Distinct().Count()==count,"count");
+  C(b.TryGetSnapshot(h,out var snap)&&snap.RegisteredCells.SequenceEqual(keys),"snapshot");
+  C(b.ApplyActual(h,P(h,x,2),Box(r),1).Outcome==FatRegionOutcome.Rechecked,"retain");
+  var res=b.ApplyActual(h,P(h,-36,3),Box(.5),2);
+  C(res.Outcome==FatRegionOutcome.Rebuilt&&res.RemovedCells==count&&res.AddedCells==1,"cross");
+  C(borrowed.SequenceEqual(keys)&&b.ReadRegisteredCells(h)[0]==new CellKey(IndexLayer.Fine,-5,0),"old");
+  var buf=new EntityHandle[2];
+  foreach(var k in keys)C(m.ReadCell(k,buf).Written==0,"stale bucket");
+  C(b.Register(next,P(next,x,1),Box(r),null,3).Outcome==FatRegionOutcome.MembershipRejected,"conflict");
+  C(b.Remove(h).Outcome==FatRegionOutcome.Removed && m.EntityCount==0,"remove");
+  C(b.Register(next,P(next,x,1),Box(r),null,4).Outcome==FatRegionOutcome.Registered,"new");
+  C(b.ApplyActual(h,P(h,x,4),Box(r),5).Outcome==FatRegionOutcome.NotRegistered,"stale");
+  foreach(var k in keys)C(m.ReadCell(k,buf).Written==1&&buf[0]==next,"reborn");
+  Console.WriteLine($"BUS count={count} version={m.Version} added={m.BucketAdds} removed={m.BucketRemoves} generation={next.Generation}");
+ }
+#if C2_ATOMIC_TEST
+ sealed class Fault:Exception{}
+ static bool Probe(double x,double r,int count,bool seed){
+  WorldSession w=new(62,4);EntityHandle h=new(w,1,1);
+  CellMembershipIndex m=new(w);
+  var b=new FatRegionBackend(w,m,new OnDemandGeometry(),new FatRegionSettings(IndexLayer.Fine,8,0,1000,200));
+  C(b.Register(h,P(h,x,1),Box(r),null,0).Outcome==FatRegionOutcome.Registered,"init");
+  var keys=b.ReadRegisteredCells(h).ToArray();
+  C(b.TryGetSnapshot(h,out var old),"initial");
+  var t=typeof(FatRegionBackend);const BindingFlags F=BindingFlags.Instance|BindingFlags.NonPublic;
+  void Call(string name)=>t.GetMethod(name,F).Invoke(b,null);
+  Call("BeginSpatialTransaction");
+  if(seed){
+   var rows=(IDictionary)t.GetField("regions",F).GetValue(b);
+   t.GetMethod("RememberRegion",F).Invoke(b,new object[]{h,rows[h]});
+  }
+  Action<string> fail=s=>{if(s=="actual-rebuild")throw new Fault();};
+  t.GetProperty("AfterRegionWrite",F).SetValue(b,fail);
+  bool hit=false;
+  try {b.ApplyActual(h,P(h,-36,2),Box(.5),1);}catch(Fault){hit=true;}
+  C(hit,"injection");
+  Call("RollbackSpatialTransaction");
+  bool region=b.TryGetSnapshot(h,out var post)&&post.RegisteredCells.SequenceEqual(keys)&&post.Pose==old.Pose&&post.Reservation==old.Reservation&&post.Shape==old.Shape&&post.FatBounds==old.FatBounds&&b.ReadRegisteredCells(h).SequenceEqual(keys);
+  var buf=new EntityHandle[2];
+  bool buckets=m.ReadCell(new CellKey(IndexLayer.Fine,-5,0),buf).Written==0;
+  foreach(var k in keys)buckets&=m.ReadCell(k,buf).Written==1&&buf[0]==h;
+  Console.WriteLine($"FAULT count={count} manualA08={seed} injected={hit} region={region} buckets={buckets} rebuilds={b.RebuildCount}");
+  if(seed)C(region,"explicit region restore");
+  return region&&buckets;
+ }
+#endif
+ static int Main(){
+  bool ok=true;
+  foreach(var e in new[]{(4d,.5,1),(8d,.5,2),(4d,8d,9)}){
+   Run(e.Item1,e.Item2,e.Item3);
+#if C2_ATOMIC_TEST
+   ok &= Probe(e.Item1,e.Item2,e.Item3,false);
+   Probe(e.Item1,e.Item2,e.Item3,true);
+#endif
+  }
+  return ok?0:2;
+ }
+}

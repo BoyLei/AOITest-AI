@@ -1,0 +1,151 @@
+diff --git a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+index 8436d90..3e0c12d 100644
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -1130,11 +1130,20 @@ public sealed partial class DeadlineAoiHost
+             }
+             pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, cells, update.Diff));
+         }
+-        // A13 已校验全部实体。两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
+-        CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
+-            ? Array.Empty<CellMemberDelta>()
+-            : BuildMemberDeltas(changes);
+-        MemberDispatchStatus dispatch = dispatcher.ApplyVersionCore(version, deltas, pendingUpdates.ToArray(), frozenSubscriptions: true);
++        // A13 已校验全部实体。只有封闭公开提交、无订阅操作、连续观察者版本才借读本拍真实唯一净差。
++        MemberDispatchStatus dispatch;
++        if (prepared == null && pendingUpdates.Count == 0 && dispatcher.CanBorrowCanonicalNet(version, netChanges))
++        {
++            dispatch = dispatcher.ApplyCanonicalVersion(version, netChanges);
++        }
++        else
++        {
++            // 两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
++            CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
++                ? Array.Empty<CellMemberDelta>()
++                : BuildMemberDeltas(changes);
++            dispatch = dispatcher.ApplyVersionCore(version, deltas, pendingUpdates.ToArray(), frozenSubscriptions: true);
++        }
+         if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
+         {
+             observerSyncFailures++;
+diff --git a/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs b/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
+index 00cbbb7..17b4a81 100644
+--- a/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
++++ b/Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs
+@@ -438,6 +438,38 @@ public sealed class ObserverChangeDispatcher
+     /// <summary>仅当宿主独占本批订阅且快照源读取版本时不会调用外部代码，才可复用已校验的进入格。</summary>
+     internal MemberDispatchStatus ApplyVersionCore(long version, ReadOnlySpan<CellMemberDelta> deltas,
+         ReadOnlySpan<ObserverSubscriptionUpdate> subscriptionUpdates, bool frozenSubscriptions)
++    {
++        return ApplyVersionInternal(version, deltas, subscriptionUpdates, frozenSubscriptions, default, false);
++    }
++
++    // Only the closed public host may borrow its freshly published unique (cell, entity) net.
++    // Any other phase or observer version uses the original normalization/snapshot path.
++    internal bool CanBorrowCanonicalNet(long version, ReadOnlySpan<CellDelta> net)
++    {
++        if (!deferNotices || scopeActive || notifying || readingSnapshot || version <= 0
++            || version <= LastPublishedVersion || net.IsEmpty || observers.Count == 0)
++        {
++            return false;
++        }
++        foreach (ObserverState state in observers.Values)
++        {
++            if (state.Version != version - 1)
++            {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    internal MemberDispatchStatus ApplyCanonicalVersion(long version, ReadOnlySpan<CellDelta> net)
++    {
++        return ApplyVersionInternal(version, ReadOnlySpan<CellMemberDelta>.Empty,
++            ReadOnlySpan<ObserverSubscriptionUpdate>.Empty, true, net, true);
++    }
++
++    private MemberDispatchStatus ApplyVersionInternal(long version, ReadOnlySpan<CellMemberDelta> deltas,
++        ReadOnlySpan<ObserverSubscriptionUpdate> subscriptionUpdates, bool frozenSubscriptions,
++        ReadOnlySpan<CellDelta> canonicalNet, bool borrowCanonical)
+     {
+         if (notifying || readingSnapshot)
+         {
+@@ -451,7 +483,27 @@ public sealed class ObserverChangeDispatcher
+         {
+             return MemberDispatchStatus.Unchanged;
+         }
+-        if (!TryNormalizeDeltas(deltas, out Dictionary<CellKey, CellNetChange>? net) || net is null)
++        Dictionary<CellKey, CellNetChange>? net = null;
++        if (borrowCanonical)
++        {
++            if (!subscriptionUpdates.IsEmpty || !CanBorrowCanonicalNet(version, canonicalNet))
++            {
++                return MemberDispatchStatus.InvalidInput;
++            }
++            // Real canonical input is unique by complete cell/handle. Preserve the old ownership
++            // check for all entries, including a legitimate removal of an old generation.
++            foreach (ref readonly CellDelta change in canonicalNet)
++            {
++                if (!IsOwnedEntityHandle(change.Entity))
++                {
++                    return MemberDispatchStatus.InvalidInput;
++                }
++            }
++#if C2_ATOMIC_TEST
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.CanonicalObserverNet.A14", canonicalNet.Length);
++#endif
++        }
++        else if (!TryNormalizeDeltas(deltas, out net) || net is null)
+         {
+             return MemberDispatchStatus.InvalidInput;
+         }
+@@ -634,11 +686,12 @@ public sealed class ObserverChangeDispatcher
+                     {
+                         SubscriptionCellSet cells = update.Cells!;
+                         Dictionary<CellKey, HashSet<EntityHandle>>? map = snapshots.TryGetValue(handle, out Dictionary<CellKey, HashSet<EntityHandle>>? foundMap) ? foundMap : null;
+-                        next = BuildMergedState(old, cells, map, net, version);
++                        next = BuildMergedState(old, cells, map, net!, version);
+                     }
+                     else
+                     {
+-                        ObserverMemberChange[] delta = PlanDelta(old, net);
++                        ObserverMemberChange[] delta = borrowCanonical
++                            ? PlanCanonicalDelta(old, canonicalNet) : PlanDelta(old, net!);
+                         plans.Add(new ObserverPlan(handle, old, delta, MemberFlowKind.Delta, version, false));
+                         continue;
+                     }
+@@ -843,6 +896,33 @@ public sealed class ObserverChangeDispatcher
+         return true;
+     }
+ 
++    // Same final relation predicate and ordering as PlanDelta. The source span is borrowed only
++    // during this synchronous plan; no reference escapes into observer state or pending notices.
++    private static ObserverMemberChange[] PlanCanonicalDelta(ObserverState state, ReadOnlySpan<CellDelta> net)
++    {
++        List<ObserverMemberChange>? changes = null;
++        foreach (ref readonly CellDelta change in net)
++        {
++#if C2_ATOMIC_TEST
++            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("New.Visit.CanonicalObserverDelta.A14", 1);
++#endif
++            if (!state.CellMembers.TryGetValue(change.Cell, out HashSet<EntityHandle>? members)
++                || members.Contains(change.Entity) == change.Added)
++            {
++                continue;
++            }
++            MemberBand band = state.VisibleCells.Contains(change.Cell) ? MemberBand.Visible : MemberBand.PreloadOnly;
++            changes ??= new List<ObserverMemberChange>();
++            changes.Add(new ObserverMemberChange(change.Cell, change.Entity, band, change.Added));
++        }
++        if (changes is null)
++        {
++            return Array.Empty<ObserverMemberChange>();
++        }
++        changes.Sort(CompareMemberChanges);
++        return changes.ToArray();
++    }
++
+     private static ObserverMemberChange[] PlanDelta(ObserverState state, Dictionary<CellKey, CellNetChange> net)
+     {
+         List<ObserverMemberChange>? changes = null;

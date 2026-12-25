@@ -1,0 +1,38 @@
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -19,6 +19,13 @@
+ /// </summary>
+ public sealed class SafetyWindowBook
+ {
++    private EntityHandle last65;
++    private CertificateEntry prior65;
++    private Position pos65;
++    private long tick65, version65;
++    private bool exact65;
++    public static int seen65, coherent65, exactCount65, actual65;
++
+     private const double PositionTolerance = 1e-6;
+     private const double RotationNormTolerance = 1e-6;
+ 
+@@ -566,6 +573,8 @@
+                 if (write == WriteStatus.Queued)
+                 {
+                     PoseOnlySampleCount++;
++                    last65=entity; prior65=entry; pos65=position; tick65=nowTick;
++                    version65=snapshot.PoseVersion+acceptedWriteCount; exact65=exactPath;
+                     return new SafetySampleResult(
+                         SafetySampleStatus.PoseOnly,
+                         certificate,
+@@ -1087,6 +1096,12 @@
+         if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
+             || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && !IsApproximationCovered(in entry, state.Position))
+             || movement.TryGetPending(entity, out _)) return false;
++        seen65++;
++        if (last65==entity && tick65==now && pos65==state.Position && version65==state.PoseVersion
++            && prior65.Certificate.Equals(entry.Certificate) && prior65.CoveredFatBounds==entry.CoveredFatBounds
++            && prior65.CheckActual==entry.CheckActual && MatchesCertificateGeometry(in state,entry.Certificate))
++        { coherent65++; if(exact65)exactCount65++; if(entry.CheckActual)actual65++; }
++        last65=default;
+         var prior = entry.Certificate;
+         if (now <= prior.IssuedTick || now >= prior.ExpiresTick || prior.ExpiresTick != plan.ValidUntilTick
+             || prior.Plan.ValidUntilTick != prior.ExpiresTick || plan.Trust != MotionTrust.GuaranteedLinear

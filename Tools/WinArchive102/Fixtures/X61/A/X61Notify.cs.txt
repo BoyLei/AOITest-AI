@@ -1,0 +1,91 @@
+using System;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+
+internal static class X61Notify
+{
+    static int checks;
+    static void C(bool pass,string note){if(!pass)throw new InvalidOperationException(note);checks++;}
+    static void Q(WriteStatus s)=>C(s==WriteStatus.Queued,"queue "+s);
+    static Position P(int x)=>new(x,0,4);
+    static Zone Z(int mask,int k)=>(mask&(1<<k))!=0?Zone.Visible:Zone.Hidden;
+    static void Run(bool reverse,bool prediction)
+    {
+        using var w=new PublicAoiWorld(new WorldSession(6101,1+(reverse?1:0)+(prediction?2:0)),DeadlineProviderKind.FishMMO,
+            new DeadlineHostOptions{Capacity=64,CellWidth=8,SafetyMargin=.25,PredictionEnabled=prediction,TicksPerSecond=1000,PredictionLimitTicks=200});
+        var o=new ObserverHandle[4];
+        for(int k=0;k<4;k++)o[k]=w.RegisterObserver(new ViewSpec(new ViewRect(k*8,0,k*8+7.999,7.999),new ViewRect(k*8,400,k*8+7.999,407.999)));
+        var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+        var wide=new ShapeConfig(ShapeKind.Box,default,new Position(17,1,1),0,0);
+        var h=new[]{w.Create(101,P(4),box),w.Create(102,P(8),box),w.Create(103,P(12),wide)};
+        C(w.Tick(0)==TickStatus.Published,"setup");
+        int[] prev={1,3,7},next=prev;
+        int seen=0,last=-1,items=0,frame=0;
+        void States(int[] masks){
+            for(int i=0;i<3;i++)for(int k=0;k<4;k++)
+                if(masks[i]!=0)C(w.GetState(o[k],h[i])==Z(masks[i],k),"state "+frame+"/"+i+"/"+k);
+        }
+        States(prev);
+        Console.WriteLine($"BUS reverse={reverse} prediction={prediction}");
+        w.Changed+=(who,v,delta)=>{
+            int k=Array.IndexOf(o,who);
+            C(k>=0 && k>last && v==w.PublishedVersion && w.NowTick==frame,"order/version");
+            last=k;seen|=1<<k;
+            int j=0;
+            for(int i=0;i<3;i++){
+                Zone before=Z(prev[i],k),after=Z(next[i],k);
+                if(before==after)continue;
+                C(j<delta.Length && delta[j].Entity==h[i] && delta[j].Old==before && delta[j].New==after,"net delta");
+                if(next[i]!=0)C(w.GetState(who,h[i])==after,"callback state");
+                Console.WriteLine($"BUS t={frame} v={v} o={k} j={j} h={h[i].Slot}/{h[i].Generation} {before}>{after}");
+                items++;j++;
+            }
+            C(j!=0 && j==delta.Length,"extra delta");
+        };
+        void Commit(int[] masks,int[] xs){
+            next=masks;seen=0;last=-1;frame++;
+            int want=0;for(int i=0;i<3;i++)want|=prev[i]^next[i];
+            long ver=w.PublishedVersion;
+            C(w.Tick(frame)==TickStatus.Published && w.PublishedVersion==ver+1,"commit");
+            C(seen==want && w.CallbackFailures.Count==0 && w.PendingStagedCount==0 && w.PublishFailures==0 && w.ObserverSyncFailures==0 && w.AppointmentFailures==0,"notifications "+frame+" got="+seen+" expected="+want);
+            States(next);
+            for(int i=0;i<3;i++){
+                if(next[i]==0){C(!w.TryGetPublishedEntity(h[i],out _),"removed");continue;}
+                C(w.TryGetPublishedEntity(h[i],out var s) && s.Entity==h[i] && s.X==xs[i],"pose");
+                int mask=0;
+                foreach(var cell in s.RegisteredCells){C(cell.X>=0 && cell.X<4,"cell");mask|=1<<(int)cell.X;}
+                C(mask==next[i],"registered mask "+mask+" expected="+next[i]);
+            }
+            int count=items;
+            C(w.Tick(frame)==TickStatus.Unchanged && count==items && w.PublishedVersion==ver+1,"no replay");
+            prev=next;
+        }
+        void Move(int[] xs,int[] masks){
+            for(int j=0;j<3;j++){
+                int i=reverse?2-j:j;
+                Q(w.SetPosition(h[i],P(52)));
+                Q(w.SetPosition(h[i],P(xs[i])));
+            }
+            States(prev);Commit(masks,xs);
+        }
+        Move(new[]{20,16,20},new[]{4,6,14});
+        Move(new[]{20,16,20},new[]{4,6,14});
+        Move(new[]{4,8,12},new[]{1,3,7});
+        EntityHandle old=h[0];
+        Q(w.StageRemove(old));C(w.SetPosition(old,P(28))==WriteStatus.InvalidHandle,"pending death");
+        Commit(new[]{0,3,7},new[]{0,8,12});
+        h[0]=w.Create(104,P(28),box);
+        C(h[0].Slot==old.Slot && h[0].Generation>old.Generation,"reuse");
+        C(w.SetPosition(old,P(4))==WriteStatus.InvalidHandle,"stale");
+        Commit(new[]{8,3,7},new[]{28,8,12});
+        C(!w.TryGetPublishedEntity(old,out _),"old generation");
+        Console.WriteLine($"BUS items={items} version={w.PublishedVersion} t={w.NowTick}");
+    }
+    static void Main(){
+        foreach(bool p in new[]{false,true})foreach(bool r in new[]{false,true})Run(r,p);
+        Console.WriteLine($"PASS X61Notify checks={checks}");
+    }
+}

@@ -1,0 +1,74 @@
+--- a/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
++++ b/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
+@@ -14,6 +14,14 @@
+ /// <summary>单个臂×轮次的真实 PublicAoiWorld 整帧运行器：固定脚本、真实 FishMMO provider、逐帧原始记录与独立预期核对。</summary>
+ public static class BenchmarkWorldRunner
+ {
++    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
++    static extern bool QueryThreadCycleTime(System.IntPtr thread, out ulong cycles);
++    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
++    static extern uint GetCurrentThreadId();
++    static ulong Cycles(){
++        if(!QueryThreadCycleTime(new System.IntPtr(-2),out var c))throw new InvalidOperationException();
++        return c;
++    }
+     public const string RunnerVersion = "A22-WorldRunner-v2";
+ 
+     /// <summary>执行一次非空基准运行，写入 trace.jsonl、receipt.json、run.log 并返回回执。</summary>
+@@ -70,6 +78,7 @@
+             Machine = machine
+         };
+ 
++        long[,] probe = new long[fixture.Frames.Length,20];
+         FrameSample[] samples = new FrameSample[fixture.Frames.Length];
+         for (int i = 0; i < samples.Length; i++)
+         {
+@@ -174,6 +183,12 @@
+                     int rejected = 0;
+                     ulong operationDigest = A22Canon.FnvStart();
+ 
++                    long pause0=GC.GetTotalPauseDuration().Ticks;
++                    int g0=GC.CollectionCount(0),g1=GC.CollectionCount(1),g2=GC.CollectionCount(2);
++                    long j0=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;
++                    long ja=System.Runtime.JitInfo.GetCompilationTime(false).Ticks;
++                    long m0=System.Runtime.JitInfo.GetCompiledMethodCount(true);
++                    Cpu94.Begin();ulong c0=Cycles();
+                     long start = Stopwatch.GetTimestamp();
+                     long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                     for (int i = 0; i < plan.Operations.Length; i++)
+@@ -289,7 +304,9 @@
+                         }
+                     }
+ 
++                    long ji=System.Runtime.JitInfo.GetCompilationTime(true).Ticks; ulong c1=Cycles(); long inputEnd=Stopwatch.GetTimestamp();
+                     TickStatus tickStatus = world.Tick(plan.Tick);
++                    long tickEnd=Stopwatch.GetTimestamp(); ulong c2=Cycles(); long je=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;
+                     operationDigest = A22Canon.FnvAdd(operationDigest, (long)tickStatus);
+                     int queryVisibleCalls = 0;
+                     int queryVisibleWritten = 0;
+@@ -334,6 +351,14 @@
+                     long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                     long end = Stopwatch.GetTimestamp();
+                     long durationTicks = end - start;
++                    (probe[f,17],probe[f,18],probe[f,19])=Cpu94.End();probe[f,0]=plan.Tick;probe[f,1]=durationTicks;probe[f,2]=inputEnd-start;
++                    probe[f,3]=tickEnd-inputEnd;probe[f,4]=end-tickEnd;probe[f,5]=(long)(Cycles()-c0);
++                    probe[f,10]=start;probe[f,11]=GetCurrentThreadId();
++                    probe[f,12]=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j0;
++                    probe[f,13]=System.Runtime.JitInfo.GetCompiledMethodCount(true)-m0;
++                    probe[f,14]=(long)(c2-c1);probe[f,15]=System.Runtime.JitInfo.GetCompilationTime(false).Ticks-ja;probe[f,16]=je-ji;
++                    probe[f,6]=GC.GetTotalPauseDuration().Ticks-pause0;
++                    probe[f,7]=GC.CollectionCount(0)-g0;probe[f,8]=GC.CollectionCount(1)-g1;probe[f,9]=GC.CollectionCount(2)-g2;
+ 
+                     sample.DurationTicks = durationTicks;
+                     sample.AllocatedBytes = allocatedAfter - allocatedBefore;
+@@ -502,6 +527,10 @@
+         string receiptPath = Path.Combine(runDirectory, "receipt.json");
+         File.WriteAllText(receiptPath, receipt.ToJson() + "\n", new UTF8Encoding(false));
+         WriteRunLog(Path.Combine(runDirectory, receipt.RunLogFile), receipt, samples, fixture, source, arm);
++        using(var w=new StreamWriter(Path.Combine(runDirectory,"probe.csv"))){
++            w.WriteLine("tick,total,input,tickCost,read,cycles,pause100ns,g0,g1,g2,qpc,tid,jit100ns,methods,tickCycles,allJit100ns,tickJit100ns,switches,waitbits,cpu100ns");
++            for(int i=0;i<samples.Length;i++){for(int j=0;j<20;j++){if(j!=0)w.Write(",");w.Write(probe[i,j]);}w.WriteLine();}
++        }
+         return receipt;
+     }
+ 

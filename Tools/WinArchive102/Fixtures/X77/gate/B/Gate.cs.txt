@@ -1,0 +1,31 @@
+using System;
+using System.Collections.Generic;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+using System.IO;
+class Gate{
+ static void C(bool ok){if(!ok)throw new Exception("transition");}
+ static void Main(){
+ using var w=new PublicAoiWorld(new WorldSession(11577,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=512,CellWidth=8,PredictionEnabled=true});
+
+ ViewSpec V(int x){var r=new ViewRect(x*8,0,x*8+7.99,7.99);return new ViewSpec(r,r);}
+ Position P(int x)=>new Position(x*8+4,0,4);
+ var ob=w.RegisterObserver(V(0));
+ var h=w.Create(37,P(10),new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0));
+ C(w.Tick(0)==TickStatus.Published&&w.GetState(ob,h)==Zone.Hidden);
+ long v=w.PublishedVersion;
+ var log=new List<ZoneChange>();int batches=0;long version=0;
+ w.Changed+=(ObserverHandle o,long ver,ReadOnlySpan<ZoneChange> cs)=>{C(o==ob);batches++;version=ver;foreach(var q in cs)log.Add(q);};
+ File.WriteAllText("gate.txt","");
+ C(w.SetPosition(h,P(20))==WriteStatus.Queued&&w.Tick(20)==TickStatus.Published);
+ C(w.PublishedVersion==v+1&&w.GetState(ob,h)==Zone.Hidden&&batches==0);
+ var lines=File.ReadAllLines("gate.txt");foreach(var l in lines)Console.WriteLine(l);
+ C(lines.Length==4&&lines[0]=="A13 2"&&lines[3]==$"A14 {v+1} 2 0");
+ C(new HashSet<string>{lines[1],lines[2]}.SetEquals(new[]{$"{new CellKey(IndexLayer.Coarse,10,0)}|{h}|False",$"{new CellKey(IndexLayer.Coarse,20,0)}|{h}|True"}));
+ C(w.UpdateObserver(ob,V(20))==WriteStatus.Queued&&w.Tick(40)==TickStatus.Published);
+ C(w.PublishedVersion==v+2&&version==v+2&&w.GetState(ob,h)==Zone.Visible&&batches==1&&log.Count==1&&log[0]==new ZoneChange(h,Zone.Hidden,Zone.Visible));
+ C(w.CallbackFailures.Count==0&&w.ObserverSyncFailures==0&&w.PublishFailures==0);
+ Console.WriteLine($"PASS v{v+1} hidden no notice, v{version} Hidden->Visible once");}}

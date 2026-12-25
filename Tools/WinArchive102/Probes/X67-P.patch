@@ -1,0 +1,98 @@
+--- a/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
++++ b/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
+@@ -1,3 +1,4 @@
++using M=WorldSpatial.V1.Membership.Delta.CellMembershipIndex;
+ using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+@@ -70,7 +71,7 @@
+             Machine = machine
+         };
+ 
+-        FrameSample[] samples = new FrameSample[fixture.Frames.Length];
++        int[,] cnt=new int[fixture.Frames.Length,2]; FrameSample[] samples = new FrameSample[fixture.Frames.Length];
+         for (int i = 0; i < samples.Length; i++)
+         {
+             samples[i] = new FrameSample
+@@ -174,7 +175,7 @@
+                     int rejected = 0;
+                     ulong operationDigest = A22Canon.FnvStart();
+ 
+-                    long start = Stopwatch.GetTimestamp();
++                    M.calls=M.diffs=0;long start = Stopwatch.GetTimestamp();
+                     long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                     for (int i = 0; i < plan.Operations.Length; i++)
+                     {
+@@ -333,7 +334,7 @@
+ 
+                     long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                     long end = Stopwatch.GetTimestamp();
+-                    long durationTicks = end - start;
++                    long durationTicks = end - start;cnt[f,0]=M.calls;cnt[f,1]=M.diffs;
+ 
+                     sample.DurationTicks = durationTicks;
+                     sample.AllocatedBytes = allocatedAfter - allocatedBefore;
+@@ -502,6 +503,7 @@
+         string receiptPath = Path.Combine(runDirectory, "receipt.json");
+         File.WriteAllText(receiptPath, receipt.ToJson() + "\n", new UTF8Encoding(false));
+         WriteRunLog(Path.Combine(runDirectory, receipt.RunLogFile), receipt, samples, fixture, source, arm);
++        using(var wc=new StreamWriter(Path.Combine(runDirectory,"counts.csv"))){for(int i=0;i<samples.Length;i++)wc.WriteLine($"{cnt[i,0]},{cnt[i,1]}");}
+         return receipt;
+     }
+ 
+--- a/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
++++ b/Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs
+@@ -211,8 +211,44 @@
+     /// 把实体正式格集合原子更新为目标集合，只对差量新增与移除写真实桶；
+     /// 校验失败时索引、版本、计数和桶均保持调用前完整状态。
+     /// </summary>
++    public static int calls,diffs,pairs,matches,ver,full;public static bool capture;
++    static CellMembershipIndex? last;static EntityHandle h;static CellKey old,a,b,plus;static long v;
++    static List<(HashSet<CellKey> before,CellKey[] keys,HashSet<CellKey> after)> rows=new();
++    static bool eq(CellKey x,CellKey y)=>x.X==y.X&&x.Z==y.Z;
++    public static void Begin67(){last=null;calls=diffs=pairs=matches=ver=full=0;capture=true;rows.Clear();}
++    void Record67(EntityHandle e,HashSet<CellKey>? prev, ReadOnlySpan<CellKey> keys){
++      if(prev==null||prev.Count!=1||keys.Length!=2||scratchAdded.Count!=1||scratchRemoved.Count!=0){last=null;return;}
++      var it=prev.GetEnumerator();it.MoveNext();var p=it.Current;
++      if(last!=null&&last!=this&&e==h){
++       pairs++;if(v==Version)ver++;
++       if(old==p&&a==keys[0]&&b==keys[1])full++;
++       if(eq(old,p)&&eq(a,keys[0])&&eq(b,keys[1])&&eq(plus,scratchAdded[0]))matches++;
++       rows.Add((new HashSet<CellKey>(prev),keys.ToArray(),new HashSet<CellKey>(scratchTarget)));
++       last=null;
++      }else{last=this;h=e;old=p;a=keys[0];b=keys[1];plus=scratchAdded[0];v=Version;}
++    }
++    public static void End67(){
++      capture=false;Console.Error.WriteLine($"pair {calls} {diffs} {pairs} {matches} {ver} {full} {old.Layer} {rows[0].keys[0].Layer}");
++      if(rows.Count!=17625)throw new Exception();
++    }
++    public static void Replay(){
++      var dest=new HashSet<CellKey>();var add=new List<CellKey>();var rem=new List<CellKey>();
++      for(int r=0;r<52;r++)for(int step=0;step<3;step++){
++       int mode=r%2==0?step:2-step;int sum=0;
++       long start=System.Diagnostics.Stopwatch.GetTimestamp();
++       foreach(var row in rows){
++        if(mode!=2&&!CellDeltaRules.TryCollectSet(row.keys,dest))throw new Exception();
++        if(mode==0)sum+=dest.Count;
++        else sum+=CellDeltaRules.Compute(row.before,mode==2?row.after:dest,add,rem)+add.Count+rem.Count;
++       }
++       long dt=System.Diagnostics.Stopwatch.GetTimestamp()-start;
++       if(sum!=35250)throw new Exception();
++       Console.Error.WriteLine($"cost {r} {mode} {dt} {sum} {System.Diagnostics.Stopwatch.Frequency}");
++      }
++    }
+     public MembershipUpdate SetMembership(EntityHandle entity, ReadOnlySpan<CellKey> targetCells)
+     {
++        calls++;
+         if (!IsOwned(entity))
+         {
+             return new MembershipUpdate(Version, MembershipChangeStatus.InvalidHandle, 0, 0);
+@@ -232,7 +268,7 @@
+         {
+             return new MembershipUpdate(Version, MembershipChangeStatus.InvalidInput, 0, 0);
+         }
+-        CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);
++        CellDeltaRules.Compute(oldCells ?? emptyCells, scratchTarget, scratchAdded, scratchRemoved);diffs++;if(capture)Record67(entity,oldCells,targetCells);
+         int addedCount = scratchAdded.Count;
+         int removedCount = scratchRemoved.Count;
+         if (addedCount == 0 && removedCount == 0)

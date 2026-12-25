@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+class D {
+ static void C(bool v,string name){if(!v)throw new Exception(name);}
+ static WorldSession owner=new(982,1);
+ static EntityHandle H(int i,long g=1)=>new(owner,i,g);
+ static EntityDueBook Book(int n=16,bool thin=true)=>new(owner,DeadlineProviderKind.FishMMO,n,0,256,thin);
+ static EntityDue poison=new(H(999),-1,-1,-1);
+ static void Check(int n,bool mixed,int r){
+  using var b=Book(n+4);
+  EntityDue[] buf=new EntityDue[n+1];buf[n]=poison;
+  for(int i=0;i<n;i++)b.Arm(H(i),i+1,mixed?180-i%4:180);
+  b.AdvanceTo(180);
+  long al=GC.GetAllocatedBytesForCurrentThread(),t=Stopwatch.GetTimestamp();
+#if SCRATCH
+  bool ok=b.TryCollectPublicBatchIntoScratch(buf,out int count);
+#else
+  var list=new List<EntityDue>();bool ok=b.TryCollectPublicBatch(list);int count=list.Count;
+#endif
+  long ticks=Stopwatch.GetTimestamp()-t,alloc=GC.GetAllocatedBytesForCurrentThread()-al;
+  C(ok&&count==n&&buf[n]==poison,"length/tail");
+#if !SCRATCH
+  list.CopyTo(buf);
+#endif
+  ulong hash=0;
+  for(int i=0;i<n;i++){
+   var x=buf[i];int id=x.Entity.Slot;
+   C(x.Entity==H(id)&&x.MotionRevision==id+1&&x.DueTick==(mixed?180-id%4:180)&&x.AppointmentRevision==id+1,"identity");
+   C(i==0||buf[i-1].DueTick<x.DueTick||buf[i-1].DueTick==x.DueTick&&buf[i-1].AppointmentRevision<x.AppointmentRevision,"order");
+   C(b.TryConsumePendingDue(x)&&!b.TryConsumePendingDue(x),"once");
+   hash=unchecked(hash*31+(ulong)id);
+  }
+  Console.WriteLine($"{r},{mixed},{ticks},{alloc},{count},{hash}");
+ }
+ static void Boundary(){
+  var dst=new EntityDue[8];Array.Fill(dst,poison);
+  using var b=Book();using var normal=Book(16,false);
+#if SCRATCH
+  C(b.TryCollectPublicBatchIntoScratch(dst,out int n)&&n==0&&dst[0]==poison,"empty");
+  C(!normal.TryCollectPublicBatchIntoScratch(dst,out n)&&n==0&&dst[0]==poison,"nonthin");
+#endif
+  for(int i=0;i<8;i++)b.Arm(H(i),i+1,5);
+  b.AdvanceTo(5);
+#if SCRATCH
+  var small=new EntityDue[]{poison};
+  C(!b.TryCollectPublicBatchIntoScratch(small,out n)&&n==0&&small[0]==poison,"short");
+#endif
+  var l=new List<EntityDue>();C(b.TryCollectPublicBatch(l)&&l.Count==8,"fallback");
+  b.Arm(H(0,2),10,9);C(!b.TryConsumePendingDue(l[0]),"old gen");
+  b.AdvanceTo(9);
+#if SCRATCH
+  C(b.TryCollectPublicBatchIntoScratch(dst,out n)&&n==1&&dst[0].Entity==H(0,2)&&b.TryConsumePendingDue(dst[0]),"new gen");
+  using var now=Book();now.Arm(H(0),1,0);C(!now.TryCollectPublicBatchIntoScratch(dst,out n)&&n==0,"immediate");
+  using var ready=Book();ready.Arm(H(1),1,2);ready.AdvanceTo(2);ready.DrainDueForDecision(Array.Empty<EntityDue>());
+  C(!ready.TryCollectPublicBatchIntoScratch(dst,out n)&&n==0,"ready");
+#endif
+ }
+ static void Main(){
+  Boundary();Console.WriteLine("r,mixed,ticks,alloc,count,hash");
+  foreach(bool mixed in new[]{false,true})for(int r=-5;r<16;r++)Check(17625,mixed,r);
+ }
+}

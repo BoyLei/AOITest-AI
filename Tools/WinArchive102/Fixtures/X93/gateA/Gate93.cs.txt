@@ -1,0 +1,59 @@
+using System;
+using System.Reflection;
+using AOITest.Research.Deadlines;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+public class Forward:DispatchProxy {
+ public object inner;public int calls;
+ protected override object Invoke(MethodInfo m,object[] a){calls++;return m.Invoke(inner,a);}
+}
+class Gate{
+ static void C(bool b,string t){if(!b)throw new Exception(t);}
+ static EntityDue[] buf=new EntityDue[8];
+ static void Proxy(){
+  using var b=new EntityDueBook(new WorldSession(994,1),DeadlineProviderKind.FishMMO,8);
+  var field=typeof(EntityDueBook).GetField("scheduler",BindingFlags.NonPublic|BindingFlags.Instance);
+  var p=DispatchProxy.Create<IAoiDeadlineScheduler,Forward>();var ctl=(Forward)(object)p;ctl.inner=field.GetValue(b);
+  var h=new EntityHandle(new WorldSession(994,1),0,1);
+  b.Arm(h,1,8);b.AdvanceTo(8);field.SetValue(b,p);
+#if SCRATCH
+  int before=ctl.calls;C(!b.TryCollectPublicBatchIntoScratch(buf,out int n)&&n==0&&before==ctl.calls,"proxy");
+#endif
+  b.DrainDueForDecision(buf);C(buf[0].Entity==h&&b.TryConsumePendingDue(buf[0]),"fallback");
+  Console.WriteLine("proxy fallback ok");
+ }
+ static void World(){
+  PublicAoiWorld W(int id)=>new(new WorldSession(id,1),DeadlineProviderKind.FishMMO,new DeadlineHostOptions{Capacity=32,CellWidth=8,PredictionEnabled=true});
+  using var a=W(741);using var b=W(742);
+  var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+  EntityHandle Seed(PublicAoiWorld w){
+   var h=w.Create(11,new Position(4,0,4),box);
+   C(w.SetMotion(h,new MotionPlan(new Position(.125,0,0),4001,1,MotionTrust.GuaranteedLinear))==WriteStatus.Queued,"motion");
+   C(w.Tick(0)==TickStatus.Published,"initial");return h;
+  }
+  var x=Seed(a);var y=Seed(b);
+  EntityDue[] Scratch(PublicAoiWorld w){
+   var f=BindingFlags.Instance|BindingFlags.NonPublic;
+   var host=typeof(PublicAoiWorld).GetField("host",f).GetValue(w);
+   return (EntityDue[])host.GetType().GetField("dueScratch",f).GetValue(host);
+  }
+  var sa=Scratch(a);var sb=Scratch(b);C(sa!=sb,"alias");
+  var poison=new EntityDue(x,-1,-1,-1);Array.Fill(sa,poison);Array.Fill(sb,poison);
+  var far=new ViewRect(24,24,31.99,31.99);var obs=a.RegisterObserver(new ViewSpec(far,far));C(a.Tick(1)==TickStatus.Published&&a.GetState(obs,x)==Zone.Hidden,"far");int calls=0;bool re=false;
+  a.Changed+=(ObserverHandle o,long v,ReadOnlySpan<ZoneChange> cs)=>{calls++;re=a.Tick(201)==TickStatus.Reentrant;throw new ApplicationException("injected callback");};
+  var view=new ViewRect(0,0,7.999,7.999);C(a.UpdateObserver(obs,new ViewSpec(view,view))==WriteStatus.Queued,"move");
+  C(a.Tick(200)==TickStatus.Published&&a.ProcessedDueCount==1&&a.GetState(obs,x)==Zone.Visible,"tick a");
+  Console.WriteLine($"{calls} {re} {a.CallbackFailures.Count}");C(calls==1&&re&&a.CallbackFailures.Count==1,"callback");
+  C(sb[0]==poison&&sa[1]==poison&&b.ProcessedDueCount==0,"tail");
+#if SCRATCH
+  C(sa[0].Entity==x&&sa[0].DueTick==200,"prefix");
+#endif
+  C(a.Tick(200)==TickStatus.Unchanged&&a.ProcessedDueCount==1,"again");
+  C(b.Tick(200)==TickStatus.Published&&b.ProcessedDueCount==1&&sb[1]==poison,"tick b");
+  Console.WriteLine("dual world callback reentry exception and tail ok");
+ }
+ static void Main(){World();Proxy();}
+}

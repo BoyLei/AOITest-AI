@@ -1,0 +1,382 @@
+--- a/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
++++ b/Experiments/AOI/WorldSpatialV1/Benchmarks/Cloud/BenchmarkWorldRunner.cs
+@@ -1,3 +1,4 @@
++using Host66=WorldSpatial.V1.Integration.Deadline.DeadlineAoiHost;
+ using System;
+ using System.Collections.Generic;
+ using System.Diagnostics;
+@@ -70,7 +71,7 @@
+             Machine = machine
+         };
+ 
+-        FrameSample[] samples = new FrameSample[fixture.Frames.Length];
++        long[,] probe66=new long[fixture.Frames.Length,68]; FrameSample[] samples = new FrameSample[fixture.Frames.Length];
+         for (int i = 0; i < samples.Length; i++)
+         {
+             samples[i] = new FrameSample
+@@ -174,7 +175,7 @@
+                     int rejected = 0;
+                     ulong operationDigest = A22Canon.FnvStart();
+ 
+-                    long start = Stopwatch.GetTimestamp();
++                    long g66=GC.GetTotalPauseDuration().Ticks,j66=System.Runtime.JitInfo.GetCompilationTime(true).Ticks;long start = Stopwatch.GetTimestamp();
+                     long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                     for (int i = 0; i < plan.Operations.Length; i++)
+                     {
+@@ -289,7 +290,7 @@
+                         }
+                     }
+ 
+-                    TickStatus tickStatus = world.Tick(plan.Tick);
++                    long i66=Stopwatch.GetTimestamp();TickStatus tickStatus = world.Tick(plan.Tick);long o66=Stopwatch.GetTimestamp();
+                     operationDigest = A22Canon.FnvAdd(operationDigest, (long)tickStatus);
+                     int queryVisibleCalls = 0;
+                     int queryVisibleWritten = 0;
+@@ -334,6 +335,9 @@
+                     long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+                     long end = Stopwatch.GetTimestamp();
+                     long durationTicks = end - start;
++                    for(int p66=0;p66<48;p66++)probe66[f,20+p66]=WorldSpatial.V1.DynamicBackend.FatRegion.S68.sum[p66];probe66[f,0]=plan.Tick;probe66[f,1]=start;probe66[f,2]=i66;
++                    for(int j=0;j<13;j++)probe66[f,3+j]=Host66.Budget66[j];
++                    probe66[f,16]=o66;probe66[f,17]=end;probe66[f,18]=GC.GetTotalPauseDuration().Ticks-g66;probe66[f,19]=System.Runtime.JitInfo.GetCompilationTime(true).Ticks-j66;
+ 
+                     sample.DurationTicks = durationTicks;
+                     sample.AllocatedBytes = allocatedAfter - allocatedBefore;
+@@ -502,6 +506,8 @@
+         string receiptPath = Path.Combine(runDirectory, "receipt.json");
+         File.WriteAllText(receiptPath, receipt.ToJson() + "\n", new UTF8Encoding(false));
+         WriteRunLog(Path.Combine(runDirectory, receipt.RunLogFile), receipt, samples, fixture, source, arm);
++        using(var w66=new StreamWriter(Path.Combine(runDirectory,"marks.csv"))){
++          for(int i=0;i<samples.Length;i++){for(int j=0;j<68;j++){if(j!=0)w66.Write(",");w66.Write(probe66[i,j]);}w66.WriteLine();}}
+         return receipt;
+     }
+ 
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -397,7 +397,7 @@
+         {
+             return Failure(entity, FatRegionOutcome.InvalidInput);
+         }
+-        if (!regions.TryGetValue(entity, out EntityRegion? region))
++        if (!Find68(entity, out EntityRegion? region))
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+@@ -457,7 +457,7 @@
+         {
+             return Failure(entity, FatRegionOutcome.InvalidInput);
+         }
+-        if (!regions.TryGetValue(entity, out EntityRegion? region))
++        if (!Find68(entity, out EntityRegion? region))
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+@@ -559,12 +559,12 @@
+         {
+             return Failure(entity, FatRegionOutcome.InvalidInput);
+         }
+-        if (!regions.TryGetValue(entity, out EntityRegion? region))
++        if (!Find68(entity, out EntityRegion? region))
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+         region.Plan = null;
+-        region.ReservationRevision++;
++        S68.Hit(9);region.ReservationRevision++;
+         region.NextCheckTick = nowTick;
+         InvalidationCount++;
+ #if C2_ATOMIC_TEST
+@@ -591,7 +591,7 @@
+         {
+             return Failure(entity, FatRegionOutcome.InvalidHandle);
+         }
+-        if (!regions.TryGetValue(entity, out EntityRegion? region))
++        if (!Find68(entity, out EntityRegion? region))
+         {
+             return Failure(entity, FatRegionOutcome.NotRegistered);
+         }
+@@ -622,19 +622,19 @@
+     /// <summary>借读当前正式覆盖；重建只替换数组，先前取得的跨度仍表示原版本。</summary>
+     public ReadOnlySpan<CellKey> ReadRegisteredCells(EntityHandle entity)
+     {
+-        return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlySpan<CellKey>.Empty;
++        return Find68(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlySpan<CellKey>.Empty;
+     }
+ 
+     /// <summary>仅供批内保存首触时的登记格。重建和回滚都只替换数组引用，不会改写已借出的格。</summary>
+     internal ReadOnlyMemory<CellKey> BorrowRegisteredCells(EntityHandle entity)
+     {
+-        return regions.TryGetValue(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlyMemory<CellKey>.Empty;
++        return Find68(entity, out EntityRegion? region) ? region.OrderedCells : ReadOnlyMemory<CellKey>.Empty;
+     }
+ 
+     /// <summary>同一完整句柄的登记格按层、X、Z 有序且仅整体替换。公开快照仍单独复制。</summary>
+     internal bool TryBorrowForPrediction(EntityHandle entity, out PredictionRegion proof)
+     {
+-        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
++        if (!IsOwned(entity) || !Find68(entity, out EntityRegion? region))
+         {
+             proof = default;
+             return false;
+@@ -647,7 +647,7 @@
+     /// <summary>读取指定实体的只读快照；句柄不属于本世界或未登记返回 false。</summary>
+     public bool TryGetSnapshot(EntityHandle entity, out FatRegionSnapshot snapshot)
+     {
+-        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
++        if (!IsOwned(entity) || !Find68(entity, out EntityRegion? region))
+         {
+             snapshot = null!;
+             return false;
+@@ -671,9 +671,10 @@
+     }
+ 
+     /// <summary>读取当前预约票据；未登记或无效句柄返回 false。</summary>
++    private bool Find68(EntityHandle h,out EntityRegion? r){ S68.Hit(0);return regions.TryGetValue(h,out r); }
+     public bool TryGetReservation(EntityHandle entity, out FatReservation reservation)
+-    {
+-        if (!IsOwned(entity) || !regions.TryGetValue(entity, out EntityRegion? region))
++    {S68.Hit(1);
++        if (!IsOwned(entity) || !Find68(entity, out EntityRegion? region))
+         {
+             reservation = default;
+             return false;
+@@ -685,7 +686,7 @@
+     /// <summary>核对票据是否是当前记录的有效预约；旧修订、错到期或已注销/新世代均返回 false。</summary>
+     public bool IsReservationCurrent(FatReservation reservation)
+     {
+-        if (!IsOwned(reservation.Entity) || !regions.TryGetValue(reservation.Entity, out EntityRegion? region))
++        if (!IsOwned(reservation.Entity) || !Find68(reservation.Entity, out EntityRegion? region))
+         {
+             return false;
+         }
+@@ -698,7 +699,7 @@
+         MotionPlan plan, long tick, long revision, WorldBounds fat, out WorldBounds sweep)
+     {
+         sweep = default;
+-        if (!IsOwned(entity) || !regions.TryGetValue(entity, out var region)
++        if (!IsOwned(entity) || !Find68(entity, out var region)
+             || region.OrderedCells.Length == 0 || region.OrderedCells[0].Layer != settings.Layer
+             || region.Plan != old || region.Shape != shape || region.LastPose.ShapeVersion != pose.ShapeVersion
+             || region.LastPose.Orientation != pose.Orientation || region.ReservationRevision != revision
+@@ -742,7 +743,7 @@
+     private bool Reschedule(EntityRegion region, long nowTick, out ExpansionKind expansion, out long dueTick)
+     {
+         expansion = ExpansionKind.None;
+-        region.ReservationRevision++;
++        S68.Hit(9);region.ReservationRevision++;
+         if (region.Plan is not MotionPlan plan || !TryGetHorizonSeconds(plan, nowTick, out long horizonTicks, out double horizonSeconds))
+         {
+             region.NextCheckTick = nowTick;
+@@ -1354,3 +1355,12 @@
+         return order != 0 ? order : left.Z.CompareTo(right.Z);
+     }
+ }
++
++public static class S68{
++ public static long[] sum=new long[48];static bool active,scope;static int seq;static long last;
++ public static void Reset(){Array.Clear(sum,0,48);scope=active=false;}
++ public static void Begin(){scope=true;active=++seq%37==0;sum[47]++;if(active)last=System.Diagnostics.Stopwatch.GetTimestamp();}
++ public static void Hit(int i){if(scope)sum[i]++;}
++ public static void Stamp(int i){if(active){long x=System.Diagnostics.Stopwatch.GetTimestamp();sum[16+i]+=x-last;sum[31+i]++;last=x;}}
++ public static void End(){Stamp(13);active=scope=false;}
++}
+\ No newline at end of file
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -1,3 +1,4 @@
++using Meter=WorldSpatial.V1.DynamicBackend.FatRegion.S68;
+ using System;
+ using System.Collections.Generic;
+ using WorldSpatial.V1.Contracts;
+@@ -266,6 +267,8 @@
+     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
+     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
+     /// </summary>
++    public static long[] Budget66=new long[13];
++    static void Stamp66(int i) { Budget66[i]=System.Diagnostics.Stopwatch.GetTimestamp(); }
+     internal bool ClosedWrite;
+     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
+         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
+@@ -273,7 +276,7 @@
+         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+     {
+         ThrowIfDisposed();
+-        long oldVersion = publication.PublishedVersion;
++        Stamp66(0); long oldVersion = publication.PublishedVersion;
+         long oldTick = dueBook.NowTick;
+         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
+         if (oldVersion == long.MaxValue || nowTick < oldTick
+@@ -282,7 +285,7 @@
+         {
+             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+         }
+-        ReserveForRegistrations(acceptedCreateCount);
++        Stamp66(1); ReserveForRegistrations(acceptedCreateCount);
+         int processedDue = 0;
+         int applied = 0;
+         bool staticChanged = false;
+@@ -294,15 +297,15 @@
+         subscriptions.OpenNotices();
+         dispatcher.OpenNotices();
+         {
+-            if (nowTick > oldTick)
++            Stamp66(2); if (nowTick > oldTick)
+             {
+                 dueBook.AdvanceTo(nowTick);
+             }
+-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
++            Meter.Reset(); Stamp66(3); if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            if (beginStatic != null)
++            Stamp66(4); if (beginStatic != null)
+             {
+                 StaticCommitStatus staticStatus = beginStatic();
+                 if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+@@ -311,31 +314,31 @@
+                 }
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+-            DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
++            Stamp66(5); DrainDueInto(dueItems);
++            Stamp66(6); if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
++            Stamp66(7); bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+             bool versionChanged = false;
+             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+-            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
++            Stamp66(8); CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
++            Stamp66(9); if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+-            movement.Handles.Commit();
++            Stamp66(10); movement.Handles.Commit();
+             movement.EndTransaction();
+             atomicHostActive = transactionStaging = safety.DirectHost = false;
+-            publication.FlushNotices();
++            Stamp66(11); publication.FlushNotices();
+             subscriptions.FlushNotices();
+             dispatcher.FlushNotices();
+-            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
++            Stamp66(12); return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+         }
+     }
+ 
+@@ -586,11 +589,11 @@
+                     break;
+                 case PublicBatchKind.SetPosition:
+                     PublicPositionWrite sample = positions[slot.PositionIndex];
+-                    if (SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount) != WriteStatus.Queued)
+-                    {
+-                        return false;
+-                    }
+-                    applied += sample.PositionWriteCount;
++                    Meter.Begin(); if (SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount) != WriteStatus.Queued)
++                    {
++                        return false;
++                    }
++                    Meter.End(); applied += sample.PositionWriteCount;
+                     stateChanged = true;
+                     break;
+                 case PublicBatchKind.SetMotion:
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -1,3 +1,4 @@
++using M68=WorldSpatial.V1.DynamicBackend.FatRegion.S68;
+ using System;
+ using System.Collections.Generic;
+ using WorldSpatial.V1.Contracts;
+@@ -536,8 +537,8 @@
+         }
+ 
+         bool keepMotion = false;
+-        bool hasCurrentCertificate = TryGetCurrentEntry(entity, out CertificateEntry entry);
+-        if (hasCurrentCertificate)
++        M68.Stamp(0);bool hasCurrentCertificate = TryGetCurrentEntry(entity, out CertificateEntry entry);
++        M68.Stamp(1);if (hasCurrentCertificate)
+         {
+             SafetyCertificate certificate = entry.Certificate;
+             if (nowTick < certificate.IssuedTick)
+@@ -545,27 +546,27 @@
+                 return SampleResult(SafetySampleStatus.InvalidInput);
+             }
+ 
+-            bool geometryMatches = hasSnapshot
++            M68.Hit(hasSnapshot?3:4);bool geometryMatches = hasSnapshot
+                 ? MatchesCertificateGeometry(in snapshot, in certificate)
+                 : TryReadForMaintenance(entity, in certificate, out _);
+             // 刚从当前记录取得预约，直接核对证书引用的修订即可。
+-            bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
++            M68.Stamp(2);bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
+                 reservation.Revision == certificate.ReservationRevision;
+-            bool onPath = IsOnPath(in certificate, position, nowTick, out bool exactPath);
+-            if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
++            M68.Stamp(3);bool onPath = IsOnPath(in certificate, position, nowTick, out bool exactPath);
++            M68.Stamp(4);M68.Hit(exactPath?5:6);if(reservationMatches)M68.Hit(7);if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
+                 ((exactPath && !entry.CheckActual) || IsApproximationCovered(in entry, position)))
+             {
+-                if (movement.TryGetPending(entity, out _))
++                M68.Stamp(5);if (movement.TryGetPending(entity, out _))
+                 {
+                     RemoveCertificate(entity);
+                     return SampleResult(SafetySampleStatus.Conflict);
+                 }
+ 
+-                WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount,
++                M68.Stamp(6);WriteStatus write = movement.WriteAndCommitSample(entity, position, acceptedWriteCount,
+                     keepMotion: true, hasWorkingSnapshot: hasSnapshot);
+                 if (write == WriteStatus.Queued)
+                 {
+-                    PoseOnlySampleCount++;
++                    M68.Stamp(7);M68.Hit(10);PoseOnlySampleCount++;
+                     return new SafetySampleResult(
+                         SafetySampleStatus.PoseOnly,
+                         certificate,
+@@ -583,7 +584,7 @@
+         }
+ 
+         // PoseOnly 不消费登记格。重核前必须先借读，再撤证和写入可能替换格数组的 A08。
+-        if (captureRegisteredCells)
++        M68.Stamp(8);if (captureRegisteredCells)
+         {
+ #if NET7_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+             registeredBefore = backend.ReadRegisteredCells(entity);
+@@ -593,7 +594,7 @@
+ #endif
+         }
+         // 封闭事务首查无本代证书时，到正常撤证点之间只有只读查询，期间没有回调。
+-        return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
++        M68.Stamp(9);return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
+             certificateKnownAbsent: hasSnapshot && !hasCurrentCertificate);
+     }
+ 
+@@ -1063,7 +1064,7 @@
+     /// <summary>非精确路径须额外证明当前实际B被签发时真实G覆盖的A包含；绝不把扫掠外接矩形当作G。</summary>
+     private static bool IsApproximationCovered(in CertificateEntry entry, Position position)
+     {
+-        if (!entry.CoveredFatBounds.IsValid)
++        M68.Hit(8);if (!entry.CoveredFatBounds.IsValid)
+         {
+             return false;
+         }
+@@ -1104,7 +1105,7 @@
+ 
+     private bool TryGetCurrentEntry(EntityHandle entity, out CertificateEntry entry)
+     {
+-        if (certificates.TryGetValue(entity.Slot, out entry) && entry.Certificate.Entity == entity)
++        M68.Hit(2);if (certificates.TryGetValue(entity.Slot, out entry) && entry.Certificate.Entity == entity)
+         {
+             return true;
+         }

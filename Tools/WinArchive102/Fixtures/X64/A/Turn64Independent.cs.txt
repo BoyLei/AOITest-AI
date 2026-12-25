@@ -1,0 +1,86 @@
+using System;
+using System.Globalization;
+using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.Deadline;
+using WorldSpatial.V1.Deadline.EntityDue;
+using WorldSpatial.V1.Integration.Deadline;
+using WorldSpatial.V1.Integration.PublicFacade;
+using WorldSpatial.V1.Ports;
+
+internal static class Turn64Independent
+{
+    const double V=.78125;
+    static int checks;
+    static void C(bool pass,string name){if(!pass)throw new InvalidOperationException(name);checks++;}
+    static void Q(WriteStatus status)=>C(status==WriteStatus.Queued,"queue "+status);
+    static Position P(double x)=>new(x,0,4);
+    static MotionPlan M(double v,long revision,long end=200)=>new(new Position(v,0,0),end,revision,MotionTrust.GuaranteedLinear);
+    static void Run(bool reverse)
+    {
+        using var w=new PublicAoiWorld(new WorldSession(6410,reverse?2:1),DeadlineProviderKind.FishMMO,
+            new DeadlineHostOptions{Capacity=128,CellWidth=8,PredictionEnabled=true,SafetyMargin=.25,TicksPerSecond=1000,PredictionLimitTicks=200});
+        var box=new ShapeConfig(ShapeKind.Box,default,new Position(1,1,1),0,0);
+        var o=w.RegisterObserver(new ViewSpec(new ViewRect(0,0,7.999,7.999),new ViewRect(0,400,7.999,407.999)));
+        var h=w.Create(101,P(4),box);
+        var peer=w.Create(102,P(20),box);
+        var mover=w.Create(103,P(12),box);
+        int errors=0,notifications=0;
+        void Commit(long t){
+            long b=w.PublishedVersion;
+            C(w.Tick(t)==TickStatus.Published && w.PublishedVersion==b+1 && w.NowTick==t,"publish "+t);
+            C(w.PendingStagedCount==0 && w.PublishFailures==0 && w.AppointmentFailures==0 && w.ObserverSyncFailures==0 && w.CallbackFailures.Count==errors,"failures "+t);
+            Console.WriteLine($"BUS reverse={reverse} t={t} version={w.PublishedVersion} due={w.ProcessedDueCount} notices={notifications} errors={errors}");
+        }
+        EntityAppointment Ticket(EntityHandle e,double x,MotionPlan p){
+            C(w.TryGetPublishedEntity(e,out var s)&&s.Entity==e&&s.X==x&&s.HasPlan&&s.Plan==p,"published "+w.NowTick);
+            C(w.TryGetCertificate(e,out var c)&&c.Entity==e&&c.Plan==p&&c.StartPosition==P(x)&&c.ExpiresTick==p.ValidUntilTick,"certificate "+w.NowTick);
+            C(w.TryGetAppointment(e,out var a)&&a.Entity==e&&a.HasProviderTicket&&a.DueTick==p.ValidUntilTick&&a.MotionRevision==p.Revision,"ticket "+w.NowTick);
+            Console.WriteLine($"BUS {e.Slot}/{e.Generation} x={s.X:R} pose={s.PoseVersion} vx={p.VelocityPerSecond.X:R} revision={a.MotionRevision} appt={a.AppointmentRevision} deadline={a.DueTick}");
+            return a;
+        }
+        Q(w.SetMotion(h,M(V,1)));Q(w.SetMotion(peer,M(V,1)));Commit(0);
+        var initial=Ticket(h,4,M(V,1));
+        w.Changed+=(who,version,changes)=>{if(w.NowTick==80)throw new ApplicationException("expected subscriber failure");};
+        w.Changed+=(who,version,changes)=>{
+            C(who==o && version==w.PublishedVersion && changes.Length==1,"envelope");
+            var ch=changes[0];
+            C(ch.Entity==(w.NowTick==80?mover:h),"changed entity");
+            C(w.NowTick==80?ch.Old==Zone.Hidden&&ch.New==Zone.Visible:ch.Old==Zone.Visible&&ch.New==Zone.Hidden,"change");
+            Console.WriteLine($"BUS notice={w.NowTick} slot={ch.Entity.Slot} {ch.Old}>{ch.New}");
+            notifications++;
+        };
+        C(w.SetPosition(h,P(double.NaN))==WriteStatus.InvalidInput && w.SetMotion(h,M(double.PositiveInfinity,2))==WriteStatus.InvalidInput,"nonfinite");
+        C(w.SetMotion(default,M(-V,2))==WriteStatus.InvalidHandle && w.PendingStagedCount==0,"invalid handle");
+        Q(w.SetPosition(h,P(4.03125)));Q(w.SetMotion(h,M(-V,2)));w.AbortPending();
+        C(w.PendingStagedCount==0&&Ticket(h,4,M(V,1))==initial,"abort");
+        for(int i=1;i<=2;i++){
+            double x=i==1?4.03125:4;
+            var p=M(i==1?-V:V,i+1);
+            if(i==2 && reverse)Q(w.SetPosition(mover,P(4)));
+            Q(w.SetPosition(h,P(x)));Q(w.SetMotion(h,p));
+            C(w.SetMotion(h,M(V,i))==WriteStatus.InvalidInput,"older revision");
+            if(i==2 && !reverse)Q(w.SetPosition(mover,P(4)));
+            C(w.TryGetAppointment(h,out var old)&&old.MotionRevision==i,"staged visibility");
+            errors=i-1;Commit(40*i);
+            C(Ticket(h,x,p)==(initial with {MotionRevision=p.Revision}),"preserve provider ticket");
+            C(notifications==i-1&&w.GetState(o,h)==Zone.Visible,"quiet turn");
+        }
+        C(w.Tick(79)==TickStatus.Backwards && w.Tick(80)==TickStatus.Unchanged && w.ProcessedDueCount==0,"clock");
+        Q(w.SetPosition(h,P(4.09375)));Q(w.SetMotion(h,M(-V,4,360)));
+        Commit(200);
+        var replacement=Ticket(h,4.09375,M(-V,4,360));
+        C(replacement.AppointmentRevision>initial.AppointmentRevision && w.ProcessedDueCount==1 && !w.TryGetAppointment(peer,out _),"only untouched peer expires");
+        Q(w.StageRemove(h));C(w.SetMotion(h,M(V,5,360))==WriteStatus.InvalidHandle,"pending removal");
+        Commit(210);
+        C(notifications==2&&!w.TryGetPublishedEntity(h,out _)&&!w.TryGetAppointment(h,out _)&&!w.TryGetCertificate(h,out _),"dead");
+        var fresh=w.Create(101,P(28),box);
+        C(fresh!=default&&fresh.Slot==h.Slot&&fresh.Generation>h.Generation,"same id recycled");
+        C(w.SetPosition(h,P(4))==WriteStatus.InvalidHandle&&w.SetMotion(h,M(-V,6,360))==WriteStatus.InvalidHandle,"stale");
+        Q(w.SetMotion(fresh,M(V,1,400)));Commit(220);
+        var live=Ticket(fresh,28,M(V,1,400));
+        C(w.Tick(360)==TickStatus.Unchanged && w.ProcessedDueCount==1 && w.TryGetAppointment(fresh,out var current)&&current==live,"old ticket cannot fire");
+        Commit(400);
+        C(w.ProcessedDueCount==2 && w.Tick(400)==TickStatus.Unchanged && notifications==2,"no replay");
+    }
+    static void Main(){CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;Run(false);Run(true);Console.WriteLine($"PASS Turn64Independent checks={checks}");}
+}

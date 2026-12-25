@@ -1,0 +1,129 @@
+--- a/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
++++ b/Experiments/AOI/WorldSpatialV1/Integration/PublicFacade/PublicFacadeBatch.cs
+@@ -266,6 +266,9 @@
+     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
+     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
+     /// </summary>
++    public static long[] Budget66=new long[13];
++    public static long[] Stages71=new long[60];
++    static void Stamp66(int i){Stages71[3*i]=System.Diagnostics.Stopwatch.GetTimestamp();Stages71[3*i+1]=GC.GetAllocatedBytesForCurrentThread();Stages71[3*i+2]=GC.GetTotalPauseDuration().Ticks;}
+     internal bool ClosedWrite;
+     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
+         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
+@@ -273,7 +276,7 @@
+         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+     {
+         ThrowIfDisposed();
+-        long oldVersion = publication.PublishedVersion;
++        Stamp66(0); long oldVersion = publication.PublishedVersion;
+         long oldTick = dueBook.NowTick;
+         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
+         if (oldVersion == long.MaxValue || nowTick < oldTick
+@@ -282,7 +285,7 @@
+         {
+             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+         }
+-        ReserveForRegistrations(acceptedCreateCount);
++        Stamp66(1); ReserveForRegistrations(acceptedCreateCount);
+         int processedDue = 0;
+         int applied = 0;
+         bool staticChanged = false;
+@@ -294,15 +297,15 @@
+         subscriptions.OpenNotices();
+         dispatcher.OpenNotices();
+         {
+-            if (nowTick > oldTick)
++            Stamp66(2); if (nowTick > oldTick)
+             {
+                 dueBook.AdvanceTo(nowTick);
+             }
+-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
++            Stamp66(3); if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            if (beginStatic != null)
++            Stamp66(4); if (beginStatic != null)
+             {
+                 StaticCommitStatus staticStatus = beginStatic();
+                 if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+@@ -311,31 +314,31 @@
+                 }
+                 staticChanged = staticStatus == StaticCommitStatus.Changed;
+             }
+-            DrainDueInto(dueItems);
+-            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
++            Stamp66(5); DrainDueInto(dueItems);
++            Stamp66(6); if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
++            Stamp66(7); bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+             bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+             bool versionChanged = false;
+             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+-            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+-            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
++            Stamp66(8); CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
++            Stamp66(9); if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
+             {
+                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+             }
+             // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+-            movement.Handles.Commit();
++            Stamp66(10); movement.Handles.Commit();
+             movement.EndTransaction();
+             atomicHostActive = transactionStaging = safety.DirectHost = false;
+-            publication.FlushNotices();
++            Stamp66(11); publication.FlushNotices();
+             subscriptions.FlushNotices();
+             dispatcher.FlushNotices();
+-            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
++            Stamp66(12); return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
+         }
+     }
+ 
+@@ -1093,7 +1096,7 @@
+                 return false;
+             }
+         }
+-        List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
++        Stamp66(13); List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
+         for (int i = 0; i < netChanges.Length; i++)
+         {
+ #if C2_ATOMIC_TEST
+@@ -1110,7 +1113,7 @@
+             CellDelta change = changes[i];
+             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
+         }
+-        if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
++        Stamp66(14); if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
+         {
+             return false;
+         }
+@@ -1131,10 +1134,10 @@
+             pendingUpdates.Add(new ObserverSubscriptionUpdate(observer, cells, update.Diff));
+         }
+         // A13 已校验全部实体。两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
+-        CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
++        Stamp66(15); CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
+             ? Array.Empty<CellMemberDelta>()
+             : BuildMemberDeltas(changes);
+-        MemberDispatchStatus dispatch = dispatcher.ApplyVersionCore(version, deltas, pendingUpdates.ToArray(), frozenSubscriptions: true);
++        Stamp66(16); MemberDispatchStatus dispatch = dispatcher.ApplyVersionCore(version, deltas, pendingUpdates.ToArray(), frozenSubscriptions: true);
+         if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
+         {
+             observerSyncFailures++;
+@@ -1172,7 +1175,7 @@
+                 return false;
+             }
+         }
+-        ReduceCurrentBatch(version);
++        Stamp66(17); ReduceCurrentBatch(version);
+         return true;
+     }
+ }

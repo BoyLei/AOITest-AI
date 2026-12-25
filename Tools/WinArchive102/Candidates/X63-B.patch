@@ -1,0 +1,73 @@
+--- a/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
++++ b/Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/FatRegionBackend.cs
+@@ -695,7 +695,7 @@
+ 
+     // 多格须证明同层登记完整覆盖原抗抖盒及按当前位姿重选的外盒。
+     internal bool TryTurnInside(EntityHandle entity, RealPose pose, ShapeConfig shape, MotionPlan old,
+-        MotionPlan plan, long tick, long revision, WorldBounds fat, out WorldBounds sweep)
++        MotionPlan plan, long tick, long revision, WorldBounds fat, bool hasCheckedTight, in WorldBounds checkedTight, out WorldBounds sweep)
+     {
+         sweep = default;
+         if (!IsOwned(entity) || !regions.TryGetValue(entity, out var region)
+@@ -705,7 +705,8 @@
+             || region.NextCheckTick != plan.ValidUntilTick || region.FatBounds != fat
+             || !TryGetHorizonSeconds(plan, tick, out long ticks, out double seconds)
+             || ticks != region.NextCheckTick - tick) return false;
+-        WorldBounds tight = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
++        // A10 checked the actual pose against the matching certificate shape and orientation in this call.
++        WorldBounds tight = hasCheckedTight ? checkedTight : ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+         sweep = SweepBounds(tight, plan.VelocityPerSecond, seconds);
+         if (!tight.IsValid || !sweep.IsValid || !fat.Contains(tight) || !fat.Contains(sweep)) return false;
+         double width = settings.CellWidth;
+--- a/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
++++ b/Experiments/AOI/WorldSpatialV1/Prediction/Safety/SafetyWindowBook.cs
+@@ -553,7 +553,7 @@
+                 reservation.Revision == certificate.ReservationRevision;
+             bool onPath = IsOnPath(in certificate, position, nowTick, out bool exactPath);
+             if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
+-                ((exactPath && !entry.CheckActual) || IsApproximationCovered(in entry, position)))
++                ((exactPath && !entry.CheckActual) || IsApproximationCovered(in entry, position, out _)))
+             {
+                 if (movement.TryGetPending(entity, out _))
+                 {
+@@ -1061,8 +1061,9 @@
+     }
+ 
+     /// <summary>非精确路径须额外证明当前实际B被签发时真实G覆盖的A包含；绝不把扫掠外接矩形当作G。</summary>
+-    private static bool IsApproximationCovered(in CertificateEntry entry, Position position)
+-    {
++    private static bool IsApproximationCovered(in CertificateEntry entry, Position position, out WorldBounds bounds)
++    {
++        bounds = default;
+         if (!entry.CoveredFatBounds.IsValid)
+         {
+             return false;
+@@ -1071,7 +1072,7 @@
+         try
+         {
+             SafetyCertificate certificate = entry.Certificate;
+-            WorldBounds bounds = ShapeGeometry.ComputeBounds(certificate.Shape, position, certificate.Orientation);
++            bounds = ShapeGeometry.ComputeBounds(certificate.Shape, position, certificate.Orientation);
+             return bounds.IsValid && entry.CoveredFatBounds.Contains(bounds);
+         }
+         catch (ArgumentException)
+@@ -1084,8 +1085,9 @@
+     // 只允许已核定的水平等速反转。将原窗口重锚至当前真实位置，之后每次采样都要核真实盒。
+     internal bool TryTurnWithinWindow(EntityHandle entity, in EntitySnapshot state, MotionPlan plan, long now)
+     {
++        WorldBounds checkedTight = default;
+         if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
+-            || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && !IsApproximationCovered(in entry, state.Position))
++            || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && !IsApproximationCovered(in entry, state.Position, out checkedTight))
+             || movement.TryGetPending(entity, out _)) return false;
+         var prior = entry.Certificate;
+         if (now <= prior.IssuedTick || now >= prior.ExpiresTick || prior.ExpiresTick != plan.ValidUntilTick
+@@ -1093,7 +1095,7 @@
+             || prior.Plan.Trust != MotionTrust.GuaranteedLinear || !MatchesCertificateGeometry(in state, in prior)
+             || state.PoseVersion <= prior.PoseVersion || !IsOnPath(in prior, state.Position, now, out bool exact) || !exact
+             || !backend.TryTurnInside(entity, new RealPose(entity,state.Position,state.Orientation,state.PoseVersion,state.ShapeVersion),
+-                state.Shape,prior.Plan,plan,now,prior.ReservationRevision,entry.CoveredFatBounds,out var sweep))
++                state.Shape,prior.Plan,plan,now,prior.ReservationRevision,entry.CoveredFatBounds,entry.CheckActual,in checkedTight,out var sweep))
+             return false;
+         var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
+             StartPosition = state.Position, PoseVersion = state.PoseVersion,

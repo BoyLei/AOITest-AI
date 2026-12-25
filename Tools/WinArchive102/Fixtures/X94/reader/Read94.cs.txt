@@ -1,0 +1,31 @@
+using System;using System.IO;using System.Linq;using System.Collections.Generic;
+using Microsoft.Diagnostics.NETCore.Client;
+using Microsoft.Diagnostics.Tracing;
+using Microsoft.Diagnostics.Tracing.Etlx;
+using Microsoft.Diagnostics.Tracing.Parsers.Clr;
+using System.Diagnostics.Tracing;
+if(args.Length==2){
+ var c=new DiagnosticsClient(int.Parse(args[1]));
+ using var s=c.StartEventPipeSession(new[]{new EventPipeProvider("Microsoft-DotNETCore-SampleProfiler",EventLevel.Informational,0), new EventPipeProvider("Microsoft-Windows-DotNETRuntime",EventLevel.Verbose,0x11)},true,128);
+ using var fs=File.Create(args[0]+".nettrace");
+ var t=s.EventStream.CopyToAsync(fs); c.ResumeRuntime();await t;return;
+}
+var name=args[0];
+using var log=new TraceLog(TraceLog.CreateFromEventPipeDataFile(name+".nettrace",name+".etlx",new TraceLogOptions()));
+Console.WriteLine("lost="+log.EventsLost);
+using var output=File.CreateText(name+".tsv");
+var counts=new Dictionary<string,int>();
+foreach(var e in log.Events){
+ var n=e.EventName;
+ counts[n]=counts.GetValueOrDefault(n)+1;
+ if(e.ProviderName.Contains("SampleProfiler"))n="S";
+ else if(e is GCAllocationTickTraceData a)n="A:"+a.AllocationAmount64+":"+a.TypeName;
+ else if(e is GCStartTraceData g)n="G:"+g.Depth+":"+g.Reason;
+ else if(e is MethodJittingStartedTraceData jit)n="J:"+jit.MethodNamespace+"."+jit.MethodName;
+ else if(e is MethodLoadUnloadVerboseTraceData ml)n="L:"+ml.OptimizationTier+":"+ml.MethodNamespace+"."+ml.MethodName;
+ else if(!n.StartsWith("GC/Suspend")&&!n.StartsWith("GC/Restart")&&!n.StartsWith("GC/Stop"))continue;
+ var names=new List<string>();
+ for(var cs=e.CallStack();cs!=null;cs=cs.Caller)names.Add(cs.CodeAddress.Method?.FullMethodName?.Split('(')[0]??"?");
+ output.WriteLine($"{e.TimeStampQPC}\t{e.ThreadID}\t{n}\t{string.Join('|',names)}");
+}
+foreach(var kv in counts.OrderByDescending(k=>k.Value).Take(12))Console.WriteLine(kv);
