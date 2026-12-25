@@ -535,7 +535,8 @@ public sealed class SafetyWindowBook
         }
 
         bool keepMotion = false;
-        if (TryGetCurrentEntry(entity, out CertificateEntry entry))
+        bool hasCurrentCertificate = TryGetCurrentEntry(entity, out CertificateEntry entry);
+        if (hasCurrentCertificate)
         {
             SafetyCertificate certificate = entry.Certificate;
             if (nowTick < certificate.IssuedTick)
@@ -590,7 +591,9 @@ public sealed class SafetyWindowBook
             registeredBefore = backend.BorrowRegisteredCells(entity);
 #endif
         }
-        return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot);
+        // 封闭事务首查无本代证书时，到正常撤证点之间只有只读查询，期间没有回调。
+        return RecheckAndPublish(entity, position, nowTick, keepMotion, acceptedWriteCount, hasSnapshot, in snapshot,
+            certificateKnownAbsent: hasSnapshot && !hasCurrentCertificate);
     }
 
     /// <summary>
@@ -609,7 +612,7 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidInput);
         }
 
-        return RecheckAndPublish(entity, position, nowTick, false, 1, false, default);
+        return RecheckAndPublish(entity, position, nowTick, false, 1, false, default, certificateKnownAbsent: false);
     }
 
     /// <summary>
@@ -887,7 +890,8 @@ public sealed class SafetyWindowBook
         bool keepMotion,
         int acceptedWriteCount,
         bool hasSnapshot,
-        in EntitySnapshot workingSnapshot)
+        in EntitySnapshot workingSnapshot,
+        bool certificateKnownAbsent)
     {
         if (movement.TryGetPending(entity, out _))
         {
@@ -906,7 +910,10 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidHandle);
         }
 
-        RemoveCertificate(entity);
+        if (!certificateKnownAbsent)
+        {
+            RemoveCertificate(entity);
+        }
         if (!keepMotion)
         {
             FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
