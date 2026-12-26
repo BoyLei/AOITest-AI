@@ -111,13 +111,15 @@ internal sealed class AuthorityEntry
     }
 
     /// <summary>真实位置写入与显式静止确认共用相同锚点、三轴误差与时基。</summary>
-    internal bool OnTrajectory(in Position p, long tick, long rate)
+    internal bool OnTrajectory(in Position p, long tick, long rate) =>
+        OnTrajectory(in p, tick, rate, in Anchor, LastPlan.Value.VelocityPerSecond, PlanTick);
+
+    internal static bool OnTrajectory(in Position p, long tick, long rate, in Position anchor, Position v, long planTick)
     {
-        double seconds = (tick - PlanTick) / (double)rate;
-        Position v = LastPlan.Value.VelocityPerSecond;
-        return Math.Abs(p.X - (Anchor.X + v.X * seconds)) <= 1e-6 &&
-            Math.Abs(p.Y - (Anchor.Y + v.Y * seconds)) <= 1e-6 &&
-            Math.Abs(p.Z - (Anchor.Z + v.Z * seconds)) <= 1e-6;
+        double seconds = (tick - planTick) / (double)rate;
+        return Math.Abs(p.X - (anchor.X + v.X * seconds)) <= 1e-6 &&
+            Math.Abs(p.Y - (anchor.Y + v.Y * seconds)) <= 1e-6 &&
+            Math.Abs(p.Z - (anchor.Z + v.Z * seconds)) <= 1e-6;
     }
 }
 

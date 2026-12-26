@@ -45,6 +45,8 @@ public interface IAuthorityReader
     AuthorityDirectory ReadDirectory(AuthorityClock clock);
     AuthorityView[] ReadObservers(AuthorityDirectory directory);
     AuthorityProof ReadSource(AuthorityDirectory directory, AuthoritySource source);
+    /// <summary>缺失、未知或仅有旧缓存时返回 false。true 表示独立目录已确证本拍全部实态。
+    /// Plan 为空明确表示当前无有效计划，有值表示以 Point 和本拍目标时刻重新确证的计划。</summary>
     bool TryReadBackup(AuthorityDirectory directory, AuthoritySource source, EntityHandle entity, out AuthorityBackup value);
 }
 
@@ -182,34 +184,56 @@ public sealed partial class PublicAoiWorld
         return true;
     }
 
-    /// <summary>接管前只读本批受理顺序。每个待交接的完整柄只认最后一条成功计划命令。</summary>
+    /// <summary>接管前只读本批受理顺序。只对待交接的完整柄核对计划及后续实际落点。</summary>
     internal void VerifyRecoveryPlans(List<AuthorityBackup> backups, long target)
     {
         const int Unchanged = -2;
         const int Invalidated = -1;
-        var last = new Dictionary<EntityHandle, int>(backups.Count);
+        var last = new Dictionary<EntityHandle, (int Motion, int Point, int Anchor, bool Deviated)>(backups.Count);
         foreach (AuthorityBackup backup in backups)
         {
-            last.Add(backup.Entity, Unchanged);
+            last.Add(backup.Entity, (Unchanged, -1, -1, false));
         }
         foreach (PublicBatchSlot slot in pending)
         {
-            if (slot.Kind == PublicBatchKind.SetMotion)
+            // 成功计划受理前已按原序还原冷段。位置只看真实提交槽的末值，忽略被合并的中间写。
+            if (slot.Kind == PublicBatchKind.SetPosition)
+            {
+                PublicPositionWrite sample = positionOperations[slot.PositionIndex];
+                if (!last.TryGetValue(sample.Entity, out var row))
+                {
+                    continue;
+                }
+                if (row.Motion >= 0 && !row.Deviated)
+                {
+                    MotionPlan plan = motionOperations[row.Motion].Plan;
+                    if (plan.Trust == MotionTrust.GuaranteedLinear && plan.ValidUntilTick > target)
+                    {
+                        Position anchor = RecoveryAnchor(sample.Entity, row.Anchor);
+                        row.Deviated = !AuthorityEntry.OnTrajectory(sample.Position, target, ticksPerSecond,
+                            in anchor, plan.VelocityPerSecond, target);
+                    }
+                }
+                row.Point = slot.PositionIndex;
+                last[sample.Entity] = row;
+            }
+            else if (slot.Kind == PublicBatchKind.SetMotion)
             {
                 EntityHandle h = motionOperations[slot.MotionIndex].Entity;
-                if (last.ContainsKey(h))
+                if (last.TryGetValue(h, out var row))
                 {
-                    last[h] = slot.MotionIndex;
+                    last[h] = (slot.MotionIndex, row.Point, row.Point, false);
                 }
             }
-            else if (slot.Kind == PublicBatchKind.InvalidateMotion && last.ContainsKey(slot.Command.Entity))
+            else if (slot.Kind == PublicBatchKind.InvalidateMotion && last.TryGetValue(slot.Command.Entity, out var prior))
             {
-                last[slot.Command.Entity] = Invalidated;
+                last[slot.Command.Entity] = (Invalidated, prior.Point, -1, false);
             }
         }
         foreach (AuthorityBackup backup in backups)
         {
-            int index = last[backup.Entity];
+            var row = last[backup.Entity];
+            int index = row.Motion;
             if (index == Unchanged)
             {
                 AuthorityEntry entry = authority.Active(backup.Entity);
@@ -226,8 +250,25 @@ public sealed partial class PublicAoiWorld
                     expected = plan;
                 }
             }
-            AuthorityLedger.Require(backup.Plan == expected, "Recovery conflicts with accepted motion");
+            // 偏轨已使原锚失效。独立目录可明确无计划，或以当前实点和本拍时刻重新确证同值计划。
+            AuthorityLedger.Require(backup.Plan == expected || (row.Deviated && !backup.Plan.HasValue),
+                "Recovery conflicts with accepted motion");
         }
+    }
+
+    private Position RecoveryAnchor(EntityHandle h, int index)
+    {
+        if (index >= 0)
+        {
+            return positionOperations[index].Position;
+        }
+        AuthorityEntry entry = authority.Active(h);
+        if (entry.Born)
+        {
+            return entry.Initial;
+        }
+        AuthorityLedger.Require(host.ReadAuthority(h, out Position point, out _, out _, out _), "Missing previous identity");
+        return point;
     }
 
     private WriteStatus CheckAuthority(AuthorityFrame frame, EntityHandle h, out AuthorityEntry entry)
