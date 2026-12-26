@@ -1199,7 +1199,7 @@ public sealed class ObserverSubscriptionRegistry
                 changes.Add(new ZoneChange(entity, pair.Value, now));
             }
         }
-        changes.Sort(CompareZoneChanges);
+        OrderChanges(changes);
 #if C2_ATOMIC_TEST
         var x07Copied = changes.ToArray();
         global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.Return.ObserverSubscriptionRegistry.1002", x07Copied.Length);
@@ -1207,6 +1207,19 @@ public sealed class ObserverSubscriptionRegistry
 #else
         return changes.ToArray();
 #endif
+    }
+
+    /// <summary>仅在变化严格递增时跳过排序，遇到逆序或等键仍按原列表排序。</summary>
+    private static void OrderChanges(List<ZoneChange> changes)
+    {
+        for (int i = 1; i < changes.Count; i++)
+        {
+            if (CompareZoneChanges(changes[i - 1], changes[i]) >= 0)
+            {
+                changes.Sort(CompareZoneChanges);
+                return;
+            }
+        }
     }
 
     private static int CompareZoneChanges(ZoneChange left, ZoneChange right)

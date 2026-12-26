@@ -543,7 +543,7 @@ public sealed class ObserverZoneReducer
         {
             Array.Sort(orderedStates, CompareState);
         }
-        Array.Sort(orderedChanges, CompareChange);
+        OrderChanges(changes, orderedChanges);
         return new ZoneBatchResult(orderedStates, orderedChanges);
     }
 
@@ -604,6 +604,56 @@ public sealed class ObserverZoneReducer
     {
         int order = CompareObserver(left.Observer, right.Observer);
         return order != 0 ? order : CompareEntity(left.Entity, right.Entity);
+    }
+
+    /// <summary>在已有输出数组中直接整理小批变化。并列时先还原输入，保留原排序的等键顺序。</summary>
+    private static void OrderChanges(List<ObserverZoneChange> changes, ObserverZoneChange[] orderedChanges)
+    {
+        const int insertionLimit = 32;
+        if (orderedChanges.Length <= insertionLimit)
+        {
+            if (TryOrderSmallChanges(orderedChanges))
+            {
+                return;
+            }
+
+            changes.CopyTo(orderedChanges);
+        }
+
+        Array.Sort(orderedChanges, CompareChange);
+    }
+
+    /// <summary>保持已插入的前缀严格递增，遇到与前缀相等的键即交回原排序。</summary>
+    private static bool TryOrderSmallChanges(ObserverZoneChange[] changes)
+    {
+        for (int i = 1; i < changes.Length; i++)
+        {
+            ObserverZoneChange item = changes[i];
+            int j = i;
+            while (j > 0)
+            {
+                int order = CompareChange(changes[j - 1], item);
+                if (order == 0)
+                {
+                    return false;
+                }
+
+                if (order < 0)
+                {
+                    break;
+                }
+
+                changes[j] = changes[j - 1];
+                j--;
+            }
+
+            if (j != i)
+            {
+                changes[j] = item;
+            }
+        }
+
+        return true;
     }
 
     private static int CompareChange(ObserverZoneChange left, ObserverZoneChange right)
