@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Deadline;
 using WorldSpatial.V1.Deadline.EntityDue;
@@ -908,6 +909,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
     /// <summary>专用世界清理可续做。先断开成员派发，清除交付批，最后释放实际时间轮。</summary>
     private void ReleaseDirectHost()
     {
+        // 保留外层首错，并确保退订或清队失败时仍尝试释放时间轮。
+        ExceptionDispatchInfo wheelFailure = null;
         try
         {
             if (!flowDetached)
@@ -931,10 +934,18 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             if (!wheelReleased)
             {
-                dueBook.Dispose();
-                wheelReleased = true;
+                try
+                {
+                    dueBook.Dispose();
+                    wheelReleased = true;
+                }
+                catch (Exception error)
+                {
+                    wheelFailure = ExceptionDispatchInfo.Capture(error);
+                }
             }
         }
+        wheelFailure?.Throw();
         disposed = true;
     }
 

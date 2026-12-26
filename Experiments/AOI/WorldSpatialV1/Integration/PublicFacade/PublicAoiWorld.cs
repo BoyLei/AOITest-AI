@@ -1739,6 +1739,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     /// <summary>无论世界清理进行到何处，宿主都必须收到释放。已完成的项目不重做。</summary>
     private void ReleaseDirectWorld()
     {
+        // 清理本身可能处在外层的异常处理器内，不能让宿主次错从 finally 直接逸出。
+        ExceptionDispatchInfo hostFailure = null;
         try
         {
             if (!callbacksCleared)
@@ -1802,10 +1804,18 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             if (!hostReleased)
             {
-                host.Dispose();
-                hostReleased = true;
+                try
+                {
+                    host.Dispose();
+                    hostReleased = true;
+                }
+                catch (Exception error)
+                {
+                    hostFailure = ExceptionDispatchInfo.Capture(error);
+                }
             }
         }
+        hostFailure?.Throw();
         // 不调用未交付流的 Flush。全部清理完成后放弃宿主及其剩余私有工作缓冲。
         host = null;
         diagnostics.Retire(firstFault != null);
