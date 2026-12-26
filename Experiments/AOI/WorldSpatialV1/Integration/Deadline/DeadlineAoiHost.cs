@@ -167,6 +167,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return inner.TryGetCertificate(entity, out certificate);
         }
 
+#if AOI_INTEREST_R2
+        /// <summary>交回自主时读取本次写入后的证书，公开查询仍只读发布版。</summary>
+        internal bool TryGetWorkingCertificate(EntityHandle entity, out SafetyCertificate certificate)
+        {
+            return inner.TryGetWorkingCertificate(entity, out certificate);
+        }
+#endif
+
         internal long TickBeforeTransaction { get; private set; }
 
         internal void BeginCertificateTransaction()

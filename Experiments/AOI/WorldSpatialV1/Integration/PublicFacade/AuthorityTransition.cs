@@ -127,9 +127,25 @@ public sealed partial class DeadlineAoiHost
                 }
                 if (backup.Plan is MotionPlan plan)
                 {
-                    // 无输入且有效承诺相同的热体保留原票及绝对期，按原时序真实到期。
-                    if ((!state.HasMotionPlan || state.MotionPlan != plan) &&
-                        host.PublicSetMotion(h, plan) != WriteStatus.Queued)
+                    bool setMotion = !state.HasMotionPlan || state.MotionPlan != plan;
+                    long now = host.NowTick;
+                    // 无输入的可信保持沿用原票。组内其他实体的输入不能证明本柄有新实点。
+                    if (!setMotion && !wasCold &&
+                        (!backup.Hold || (e.Seen != null && ReferenceEquals(e.Seen, e.Channel.Packet)) ||
+                            (e.PlanTick == now && e.EffectiveAt(now) && e.LastPlan == plan)) &&
+                        host.safety.TryGetWorkingCertificate(h, out var certificate) &&
+                        certificate.Entity == h && certificate.Plan == plan &&
+                        certificate.IssuedTick <= now && now < certificate.ExpiresTick)
+                    {
+                        // 独立来源以当前实点重新承诺，旧证仅在同一物理轨点上才能直接沿用。
+                        double seconds = (now - certificate.IssuedTick) / (double)host.options.TicksPerSecond;
+                        Position start = certificate.StartPosition;
+                        Position velocity = certificate.VelocityPerSecond;
+                        setMotion = state.Position.X != start.X + velocity.X * seconds ||
+                            state.Position.Y != start.Y + velocity.Y * seconds ||
+                            state.Position.Z != start.Z + velocity.Z * seconds;
+                    }
+                    if (setMotion && host.PublicSetMotion(h, plan) != WriteStatus.Queued)
                     {
                         return false;
                     }
