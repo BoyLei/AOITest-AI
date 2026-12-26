@@ -419,6 +419,49 @@ public sealed partial class DeadlineAoiHost
     }
 
 #if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+    /// <summary>逐槽确认位置下标，不按列表长度推定命令类型或冷段展开次序。</summary>
+    private static bool HasOrderedPositions(List<PublicBatchSlot> slots)
+    {
+        int index = 0;
+        foreach (ref readonly PublicBatchSlot slot in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(slots))
+        {
+            if (slot.Kind != PublicBatchKind.SetPosition || slot.PositionIndex != index)
+            {
+                return false;
+            }
+
+            index++;
+        }
+
+        return true;
+    }
+
+    /// <summary>同一条已发布点流预检共用一次完整会话和代次查找。</summary>
+    private sealed partial class InterestPartition
+    {
+        /// <summary>仅在顺序纯位置批中调用。热实体仍校验已发布完整键，普通和超域实体回到完整几何校验。</summary>
+        internal bool ValidateOrderedPositions(List<PublicPositionWrite> positions)
+        {
+            foreach (ref readonly PublicPositionWrite sample in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(positions))
+            {
+                EntityHandle entity = sample.Entity;
+                if (Contains(entity) && MeasuredGrid.Supports(sample.Position))
+                {
+                    if (!entries[entity.Slot].Cold && !host.movement.ContainsEntity(entity, latest: false))
+                    {
+                        return false;
+                    }
+                }
+                else if (!host.ValidatePublishedPoint(in sample))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
     /// <summary>只认全位置前缀和全删建尾部。冷点展开后位置下标可能乱序，仍按命令槽读取。</summary>
     private static bool HasLifecycleTail(List<PublicBatchSlot> slots, int split)
     {
@@ -486,6 +529,12 @@ public sealed partial class DeadlineAoiHost
         bool publishedOnly = false;
         if (operations is List<PublicBatchSlot> batch && batch.Count > 0)
         {
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+            if (!compact && PointFirst && positions.Count == batch.Count && operations.GetType() == typeof(List<PublicBatchSlot>) && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large && HasOrderedPositions(batch))
+            {
+                return interest.ValidateOrderedPositions(positions);
+            }
+#endif
             publishedOnly = CanUsePublishedGeometry(batch[0].Kind);
             for (int i = batch.Count - 1; publishedOnly && i > 0; i--)
             {
