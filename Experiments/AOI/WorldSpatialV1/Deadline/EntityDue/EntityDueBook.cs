@@ -599,13 +599,14 @@ public sealed class EntityDueBook : IDisposable
 
         if (!appointments.TryGetValue(entity.Slot, out SlotAppointment existing))
         {
-            if (pendingDue.TryGetValue(entity.Slot, out EntityDue pending) && pending.Entity == entity
+            bool hasPending = pendingDue.TryGetValue(entity.Slot, out EntityDue pending);
+            if (hasPending && pending.Entity == entity
                 && motionRevision < pending.MotionRevision)
             {
                 reason = DueFailureReason.TokenMismatch;
                 return new DueUpdateResult(DueUpdateStatus.StaleMotion, default);
             }
-            return ScheduleNew(entity, motionRevision, dueTick, watermark, out reason);
+            return ScheduleNew(entity, motionRevision, dueTick, watermark, hasPending, out reason);
         }
 
         if (existing.Entity != entity)
@@ -1097,6 +1098,7 @@ public sealed class EntityDueBook : IDisposable
         long motionRevision,
         long dueTick,
         long watermark,
+        bool hasPending,
         out DueFailureReason reason)
     {
         reason = DueFailureReason.None;
@@ -1114,7 +1116,8 @@ public sealed class EntityDueBook : IDisposable
         }
 
         if (wheel != null)
-            return ArmWheel(entity, motionRevision, dueTick, revision, false, out reason);
+            return ArmWheel(entity, motionRevision, dueTick, revision, false, out reason,
+                !hasPending && watermark == entity.Generation);
         ReserveImmediateSlot(entity.Slot, dueTick <= NowTick);
         DeadlineTicket ticket = default;
         if (dueTick > NowTick)
@@ -1192,7 +1195,7 @@ public sealed class EntityDueBook : IDisposable
 
     // Public-world slots are dense and world-local. Only future appointments enter the wheel.
     private DueUpdateResult ArmWheel(EntityHandle entity, long motion, long due, long revision,
-        bool replacing, out DueFailureReason reason)
+        bool replacing, out DueFailureReason reason, bool sameGenerationWithoutPending = false)
     {
         int slot = entity.Slot;
         reason = DueFailureReason.None;
@@ -1215,8 +1218,17 @@ public sealed class EntityDueBook : IDisposable
             wheel!.Cancel(slot);
         }
         SlotAppointment updated = new(entity, motion, revision, due, ticket);
-        SetAppointment(slot, updated);
-        if (!replacing) SetWatermark(slot, entity.Generation);
+        // 单写者。内置轮只写物理票，Arm 已确认同代水位、无旧预约和待决项。
+        // 没有立即项时只需新增预约，不再复查待决字典或覆写相同水位。
+        if (sameGenerationWithoutPending && due > clock && immediateIndex.Count == 0 && wheel is FishDeadlineWheel)
+        {
+            appointments[slot] = updated;
+        }
+        else
+        {
+            SetAppointment(slot, updated);
+            if (!replacing) SetWatermark(slot, entity.Generation);
+        }
         appointmentSequence = revision;
         return new DueUpdateResult(replacing ? DueUpdateStatus.Rescheduled : DueUpdateStatus.Scheduled,
             Snapshot(updated));
