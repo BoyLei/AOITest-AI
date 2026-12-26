@@ -545,9 +545,10 @@ public sealed class SafetyWindowBook
         }
 
         bool keepMotion = false;
-        bool hasCurrentCertificate = TryGetCurrentEntry(entity, out CertificateEntry entry);
-        if (hasCurrentCertificate)
+        bool hasCurrentCertificate = false;
+        if (certificates.Count != 0 && TryGetCurrentEntry(entity, out CertificateEntry entry))
         {
+            hasCurrentCertificate = true;
             SafetyCertificate certificate = entry.Certificate;
             if (nowTick < certificate.IssuedTick)
             {
