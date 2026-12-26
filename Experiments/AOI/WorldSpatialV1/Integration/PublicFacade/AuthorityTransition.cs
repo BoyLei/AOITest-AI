@@ -21,7 +21,7 @@ public sealed partial class DeadlineAoiHost
 
     private sealed partial class InterestPartition
     {
-        internal bool HasGuard => width == 1;
+        internal bool HasGuard => !PointFirst && width == 1;
 
         internal void CheckObservers(PreparedObserverBatch batch)
         {

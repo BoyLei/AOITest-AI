@@ -25,9 +25,58 @@ public sealed partial class PublicAoiWorld
     /// <summary>仅可在首次写入前启用。宽度按米向可见及预加载格外扩，保留实际登记重叠。</summary>
     public bool EnableMeasuredInterest(bool completeObservers, double width = 1)
     {
+        return EnableInterestMode(completeObservers, width, false, false);
+    }
+
+    /// <summary>显式坐标流。所有观察者都已登记。冷实体不依赖外部源续租，没新点即保留最后实点。</summary>
+    public bool EnablePointInterest(bool completeObservers, double width = 1, bool coldGridRegistration = false)
+    {
+        return width >= 1 && width <= 2 && EnableInterestMode(completeObservers, width, true, coldGridRegistration);
+    }
+
+    /// <summary>本实验可选的轻量冷中心格开关。无论是否开启，冷体最新实点都保留。</summary>
+    public bool ColdGridRegistration => host.ColdGridRegistration;
+
+    /// <summary>创建固定体型、恒等朝向、仅由坐标驱动的实体。身份、受理和发布仍使用原批。</summary>
+    public EntityHandle CreatePoint(long entityId, Position point, ShapeConfig shape)
+    {
+        ThrowIfDisposed();
+        if (!host.PointFirst || externalReadDepth != 0 || !IsValidShape(shape) ||
+            Math.Abs(shape.LocalCenter.X) > 512 || Math.Abs(shape.LocalCenter.Y) > 512 ||
+            Math.Abs(shape.LocalCenter.Z) > 512 || shape.Size.X > 1024 || shape.Size.Y > 1024 ||
+            shape.Size.Z > 1024 || shape.Radius > 512 || shape.Height > 1024)
+        {
+            return default;
+        }
+        EntityHandle entity = Create(entityId, point, shape);
+        if (entity != default)
+        {
+            pending[pending.Count - 1].Command.Measured = true;
+            pendingMeasured.Add(entity);
+        }
+        return entity;
+    }
+
+    /// <summary>显式提交只在所处操作次序真实入带时适用的计划。冷实体不持有历史计划。</summary>
+    public WriteStatus OfferPointMotion(EntityHandle handle, MotionPlan plan)
+    {
+        ThrowIfDisposed();
+        if (externalReadDepth != 0 || !host.PointFirst)
+        {
+            return WriteStatus.Conflict;
+        }
+        if (!host.PublicIsWritableEntity(handle) || !IsPositionStream(handle))
+        {
+            return WriteStatus.InvalidHandle;
+        }
+        return QueueAuthorizedMotion(handle, plan);
+    }
+
+    private bool EnableInterestMode(bool completeObservers, double width, bool pointFirst, bool coldGridRegistration)
+    {
         ThrowIfDisposed();
         if (!completeObservers || externalReadDepth != 0 || dispatchDepth != 0 || hasTicked || acceptedBeforeClear
-            || pending.Count != 0 || pendingMeasured != null || !host.EnableInterest(width))
+            || pending.Count != 0 || pendingMeasured != null || !host.EnableInterest(width, pointFirst, coldGridRegistration))
         {
             return false;
         }

@@ -184,6 +184,18 @@ public sealed partial class DeadlineAoiHost
     /// <summary>校验给定实际位姿/体型能否映射到有限动态格索引，不改变任何状态。</summary>
     internal bool PublicCanPlace(Position position, ShapeConfig shape, Rotation orientation)
     {
+#if AOI_INTEREST_R2
+        // 固定宽度 8、余量 .25 的受限坐标流。每轴远小于 2^14 格，未实算冷体包围盒。
+        if (PointFirst && MeasuredGrid.Supports(in position) && orientation == Rotation.Identity
+            && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large
+            && ShapeGeometry.IsValidShape(shape)
+            && Math.Abs(shape.LocalCenter.X) <= 512 && Math.Abs(shape.LocalCenter.Y) <= 512
+            && Math.Abs(shape.LocalCenter.Z) <= 512 && shape.Size.X <= 1024 && shape.Size.Y <= 1024
+            && shape.Size.Z <= 1024 && shape.Radius <= 512 && shape.Height <= 1024)
+        {
+            return true;
+        }
+#endif
         if (CanProveSimplePlacement(in position, in shape, in orientation))
         {
             return true;
@@ -312,7 +324,7 @@ public sealed partial class DeadlineAoiHost
         dispatcher.OpenNotices();
         {
 #if AOI_INTEREST_R2
-            bool reconcile = interest != null && interest.Prepare(observerBatch);
+            bool reconcile = interest != null && interest.Prepare(observerBatch, acceptedRectangles);
 #if AOI_INTEREST_R2 && W1_SCOPE
         Authority?.Scope.Steps.Add("prepare");
 #endif
@@ -722,6 +734,7 @@ public sealed partial class DeadlineAoiHost
                     PublicMotionWrite motion = motions[slot.MotionIndex];
     #if AOI_INTEREST_R2
                 if ((Authority != null ? interest.SetPlan(motion.Entity, motion.Plan) :
+                    PointFirst ? interest.OfferMotion(motion.Entity, motion.Plan) :
                     PublicSetMotion(motion.Entity, motion.Plan)) != WriteStatus.Queued)
 #else
                 if (PublicSetMotion(motion.Entity, motion.Plan) != WriteStatus.Queued)
