@@ -544,10 +544,19 @@ public sealed partial class DeadlineAoiHost
                 return false;
             }
             ref Entry entry = ref entries[slot];
-            if (!entry.Cold || entry.Pending || entry.Generation != h.Generation || !MeasuredGrid.Supports(in point))
+            if (!entry.Cold || entry.Pending || entry.Generation != h.Generation)
             {
                 return false;
             }
+            Position acceptedPoint = point;
+            if (!MeasuredGrid.Supports(in acceptedPoint))
+            {
+                return false;
+            }
+            // 先填未计入批次的空槽。段表扩容成功后才置 Pending 并推进 count。
+            ref ColdPosition sample = ref staged[count];
+            sample.Point = acceptedPoint;
+            sample.Slot = slot;
             if (regularCount != 0)
             {
                 if (runCount != 0 && runs[runCount - 1].BeforeRegularCount == regularCount)
@@ -559,9 +568,6 @@ public sealed partial class DeadlineAoiHost
                     StartRun(regularCount);
                 }
             }
-            ref ColdPosition sample = ref staged[count];
-            sample.Point = point;
-            sample.Slot = slot;
             entry.Pending = true;
             count++;
             return true;
