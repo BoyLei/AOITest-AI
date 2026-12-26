@@ -418,6 +418,29 @@ public sealed partial class DeadlineAoiHost
         public Position Position;
     }
 
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+    /// <summary>只认全位置前缀和全删建尾部。冷点展开后位置下标可能乱序，仍按命令槽读取。</summary>
+    private static bool HasLifecycleTail(List<PublicBatchSlot> slots, int split)
+    {
+        for (int i = slots.Count - 1; i >= split; i--)
+        {
+            if (slots[i].Command?.Kind is not (PublicBatchKind.Remove or PublicBatchKind.Create))
+            {
+                return false;
+            }
+        }
+        for (int i = 0; i < split; i++)
+        {
+            PublicBatchSlot slot = slots[i];
+            if (slot.Command != null || slot.PositionIndex < 0 || slot.Kind != PublicBatchKind.SetPosition)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+#endif
+
     private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
         int transformCapacityHint,
         out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
@@ -457,12 +480,32 @@ public sealed partial class DeadlineAoiHost
                 publishedOnly = CanUsePublishedGeometry(batch[i].Kind);
             }
         }
-        // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
+        int simulationStart = 0;
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        if (!publishedOnly && !compact && PointFirst && positions.Count > 0 && operations.Count > positions.Count
+            && operations.GetType() == typeof(List<PublicBatchSlot>)
+            && HasLifecycleTail((List<PublicBatchSlot>)operations, positions.Count))
+        {
+            // 位置不改身份、形状或朝向。尾部只检查移除身份和新建几何，不读旧位置。
+            simulationStart = positions.Count;
+            for (int i = 0; i < simulationStart; i++)
+            {
+                PublicPositionWrite sample = positions[operations[i].PositionIndex];
+                if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
+                    || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+                {
+                    return false;
+                }
+            }
+            transformCapacityHint = Math.Min(transformCapacityHint, operations.Count - simulationStart);
+        }
+#endif
+        // 删建沿用原命令序号、预留行和完整代次校验。其余混批从头模拟。
         Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly
             ? null
             : new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
         HashSet<EntityHandle> removed = null;
-        for (int i = 0; i < operations.Count; i++)
+        for (int i = simulationStart; i < operations.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);

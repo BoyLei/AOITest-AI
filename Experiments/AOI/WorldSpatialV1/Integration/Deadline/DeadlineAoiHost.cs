@@ -600,7 +600,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     return WriteStatus.Queued;
                 }
                 return SyncRouterFromA08(entity)
-                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
+                    && PublishPositionDelta(entity, before, ReadObserverCells(entity))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
@@ -1385,6 +1385,45 @@ public sealed partial class DeadlineAoiHost : IDisposable
 #endif
         }
         return cells;
+    }
+
+    /// <summary>出盒重核后，事务内直接按有序格差暂存，遇首个失败停止。事务外保留原发布流程。</summary>
+    private bool PublishPositionDelta(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)
+    {
+        if (!transactionStaging)
+        {
+            return PublishMembershipChanges(DiffCells(entity, before, after));
+        }
+        // 两侧均按层、X、Z 排序且唯一；归并时只报告真正离开或进入的格。
+        int i = 0;
+        int j = 0;
+        while (i < before.Length || j < after.Length)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1173", 1);
+#endif
+            int order = i == before.Length ? 1 : j == after.Length ? -1 : CompareCells(before[i], after[j]);
+            if (order < 0)
+            {
+                if (publication.Stage(new CellDelta(entity, before[i++], false)) != WriteStatus.Queued)
+                {
+                    return false;
+                }
+            }
+            else if (order > 0)
+            {
+                if (publication.Stage(new CellDelta(entity, after[j++], true)) != WriteStatus.Queued)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                i++;
+                j++;
+            }
+        }
+        return true;
     }
 
     private static List<CellDelta> DiffCells(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)

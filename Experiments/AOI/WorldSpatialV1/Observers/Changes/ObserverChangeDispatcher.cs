@@ -642,7 +642,14 @@ public sealed class ObserverChangeDispatcher
                         plans.Add(new ObserverPlan(handle, old, delta, MemberFlowKind.Delta, version, false));
                         continue;
                     }
-                    ObserverMemberChange[] mergedChanges = BuildNetChanges(old, next);
+                    ObserverMemberChange[] mergedChanges =
+#if !C2_ATOMIC_TEST
+                        frozenSubscriptions && deferNotices && !scopeActive && deltas.IsEmpty && net.Count == 0
+                            && update.Diff is SubscriptionDiff diff
+                        ? BuildViewOnlyChanges(old, next, diff)
+                        :
+#endif
+                        BuildNetChanges(old, next);
                     plans.Add(new ObserverPlan(handle, next, mergedChanges, MemberFlowKind.Delta, version, false));
                     continue;
                 }
@@ -1284,6 +1291,37 @@ public sealed class ObserverChangeDispatcher
         return changes.ToArray();
 #endif
     }
+
+#if !C2_ATOMIC_TEST
+    // 仅在连续版本且原 DiffMatches 已通过、没有成员变化时读取真正转移的格。
+    private static ObserverMemberChange[] BuildViewOnlyChanges(ObserverState before, ObserverState after, SubscriptionDiff diff)
+    {
+        if (diff.IsEmpty) return Array.Empty<ObserverMemberChange>();
+        var changes = new List<ObserverMemberChange>();
+        for (int i = 0; i < diff.Count; i++)
+        {
+            CellKey cell = diff.Changes[i].Cell;
+            if (before.CellMembers.TryGetValue(cell, out var oldMembers))
+            {
+                MemberBand band = before.VisibleCells.Contains(cell) ? MemberBand.Visible : MemberBand.PreloadOnly;
+                foreach (EntityHandle h in oldMembers)
+                {
+                    changes.Add(new ObserverMemberChange(cell, h, band, false));
+                }
+            }
+            if (after.CellMembers.TryGetValue(cell, out var newMembers))
+            {
+                MemberBand band = after.VisibleCells.Contains(cell) ? MemberBand.Visible : MemberBand.PreloadOnly;
+                foreach (EntityHandle h in newMembers)
+                {
+                    changes.Add(new ObserverMemberChange(cell, h, band, true));
+                }
+            }
+        }
+        changes.Sort(CompareMemberChanges);
+        return changes.ToArray();
+    }
+#endif
 
     /// <summary>双向比较已按格去重的成员。换带时旧关系移出、新关系加入，净变化仍按原规则排序。</summary>
     private static ObserverMemberChange[] BuildNetChanges(ObserverState before, ObserverState after)
