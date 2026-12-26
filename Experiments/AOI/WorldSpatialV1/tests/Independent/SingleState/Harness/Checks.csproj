@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <AoiRoot Condition="'$(AoiRoot)' == ''">../../../..</AoiRoot>
+    <DefineConstants Condition="'$(Candidate)' == 'true'">$(DefineConstants);CANDIDATE</DefineConstants>
+    <DefineConstants Condition="'$(ProbeBuild)' == 'true'">$(DefineConstants);SINGLE_PROBE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Checks.cs" />
+    <Compile Include="Api.cs" />
+    <Compile Include="Dispatch.cs" />
+    <Compile Include="Faults.cs" />
+    <Compile Include="ProbeTests.cs" Condition="'$(ProbeBuild)' == 'true'" />
+    <Compile Include="AdmissionTests.cs" Condition="'$(ProbeBuild)' == 'true'" />
+    <Compile Include="ClosedWriteTests.cs" Condition="'$(ProbeBuild)' == 'true'" />
+    <Compile Include="DispatchFaultTests.cs" Condition="'$(ProbeBuild)' == 'true'" />
+    <ProjectReference Include="$(AoiRoot)/Integration/PublicFacade/WorldSpatial.A24.csproj" />
+  </ItemGroup>
+</Project>
