@@ -44,6 +44,8 @@ namespace WorldSpatial.V1.MovementInput
             {
                 throw new InvalidOperationException();
             }
+            if (pages != null) throw new InvalidOperationException();
+            pages = new Directory<Directory<Directory<Page>>>();
             publishedStates = stagedStates;
         }
 
@@ -83,7 +85,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            if (stagedStates.ContainsKey(handle))
+            if (InWork(handle))
             {
                 return WriteStatus.Conflict;
             }
@@ -95,7 +97,7 @@ namespace WorldSpatial.V1.MovementInput
                 default,
                 1,
                 1);
-            stagedStates[handle] = state;
+            Store(handle, in state);
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
                 publishedStates[handle] = state;
@@ -158,15 +160,15 @@ namespace WorldSpatial.V1.MovementInput
         {
             if (latest)
             {
-                return stagedStates.ContainsKey(handle);
+                return InWork(handle);
             }
-            return publishedStates.ContainsKey(handle);
+            return pages == null ? publishedStates.ContainsKey(handle) : Find(handle) != null;
         }
 
         /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
         public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
         {
-            return publishedStates.TryGetValue(handle, out state);
+            return pages == null ? publishedStates.TryGetValue(handle, out state) : ReadSlot(handle, out state);
         }
 
         /// <summary>仅在当前方法内借读已发布快照所需的受理字段，不向调用方暴露引用。</summary>
@@ -175,6 +177,25 @@ namespace WorldSpatial.V1.MovementInput
         {
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
             {
+                if (pages != null)
+                {
+                    Page? page = Find(handle);
+                    if (page != null)
+                    {
+                        int i = handle.Slot & 127;
+                        ref Body body = ref page.Bodies[i];
+                        position = page.Live[i].Point;
+                        shape = body.Shape;
+                        orientation = body.Orientation;
+                        motionRevision = page.Live[i].Planned ? body.Motion.Revision : null;
+                        return true;
+                    }
+                    position = default;
+                    shape = default;
+                    orientation = Rotation.Identity;
+                    motionRevision = null;
+                    return false;
+                }
                 ref EntitySnapshot published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);
                 if (!Unsafe.IsNullRef(ref published))
                 {
@@ -210,7 +231,7 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
         public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
         {
-            return stagedStates.TryGetValue(handle, out state);
+            return pages == null ? stagedStates.TryGetValue(handle, out state) : ReadSlot(handle, out state);
         }
 
         /// <summary>暂存创建；非法位置、非法体型、重复活体业务 ID 或无效行返回默认 Handle，不产生待维护项。</summary>
@@ -239,7 +260,7 @@ namespace WorldSpatial.V1.MovementInput
                 default,
                 1,
                 1);
-            stagedStates[handle] = state;
+            Store(handle, in state);
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
                 publishedStates[handle] = state;
@@ -259,8 +280,14 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
-            EntitySnapshot state = stagedStates[handle];
-            stagedStates.Remove(handle);
+            EntitySnapshot state = Current(handle);
+            if (pages == null) stagedStates.Remove(handle);
+            else
+            {
+                Page page = Find(handle)!;
+                page.Live[handle.Slot & 127] = default;
+                page.Bodies[handle.Slot & 127] = default;
+            }
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
                 publishedStates.Remove(handle);
@@ -296,13 +323,13 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = Current(handle);
             EntitySnapshot state = previous with
             {
                 Orientation = orientation,
                 PoseVersion = previous.PoseVersion + 1
             };
-            stagedStates[handle] = state;
+            Store(handle, in state);
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
                 publishedStates[handle] = state;
@@ -322,13 +349,13 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = Current(handle);
             EntitySnapshot state = previous with
             {
                 Shape = shape,
                 ShapeVersion = previous.ShapeVersion + 1
             };
-            stagedStates[handle] = state;
+            Store(handle, in state);
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
                 publishedStates[handle] = state;
@@ -341,7 +368,7 @@ namespace WorldSpatial.V1.MovementInput
         public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
         {
             if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
-                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+                !TryGetLatest(handle, out EntitySnapshot previous))
             {
                 return WriteStatus.InvalidHandle;
             }
@@ -354,7 +381,7 @@ namespace WorldSpatial.V1.MovementInput
                 HasMotionPlan = true,
                 MotionPlan = plan
             };
-            stagedStates[handle] = state;
+            Store(handle, in state);
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
                 publishedStates[handle] = state;
@@ -370,13 +397,13 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = Current(handle);
             EntitySnapshot state = previous with
             {
                 HasMotionPlan = false,
                 MotionPlan = default
             };
-            stagedStates[handle] = state;
+            Store(handle, in state);
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
                 publishedStates[handle] = state;
@@ -409,13 +436,33 @@ namespace WorldSpatial.V1.MovementInput
         private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount,
             bool clearMotion, bool recordPending = true)
         {
+            if (pages != null)
+            {
+                Page? page = Find(handle);
+                if (page == null) return WriteStatus.InvalidHandle;
+                if (acceptedWriteCount <= 0 || !IsFinite(position)) return WriteStatus.InvalidInput;
+                int i = handle.Slot & 127;
+                ref Pose pose = ref page.Live[i];
+                long version = pose.Version + acceptedWriteCount;
+                pose.Point = position;
+                pose.Version = version;
+                if (clearMotion && pose.Planned)
+                {
+                    pose.Planned = false;
+                    page.Bodies[i].Motion = default;
+                }
+                if (recordPending)
+                    RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position,
+                        true, page.Snapshot(i));
+                return WriteStatus.Queued;
+            }
             EntitySnapshot state;
             {
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
                 ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
                 if (Unsafe.IsNullRef(ref previous))
 #else
-                if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+                if (!TryGetLatest(handle, out EntitySnapshot previous))
 #endif
                 {
                     return WriteStatus.InvalidHandle;
@@ -434,7 +481,7 @@ namespace WorldSpatial.V1.MovementInput
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
                 previous = state;
 #else
-                stagedStates[handle] = state;
+                Store(handle, in state);
 #endif
             }
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
@@ -525,13 +572,78 @@ namespace WorldSpatial.V1.MovementInput
             pendingIndex.Clear();
         }
 
+        // 只在封闭 PointFirst 世界持有一份实体。31 位非负槽分为 8/8/8/7，按创建分配。
+        private sealed class Directory<T> where T : class
+        {
+            internal readonly T?[] Slots = new T?[256];
+        }
+        private struct Pose
+        {
+            internal long Generation, Version;
+            internal Position Point;
+            internal bool Planned;
+        }
+        private struct Body
+        {
+            internal Rotation Orientation;
+            internal ShapeConfig Shape;
+            internal MotionPlan Motion;
+            internal long ShapeVersion;
+        }
+        private sealed class Page
+        {
+            internal readonly Pose[] Live = new Pose[128];
+            internal readonly Body[] Bodies = new Body[128];
+            internal EntitySnapshot Snapshot(int i)
+            {
+                ref Body b = ref Bodies[i];
+                return new EntitySnapshot(Live[i].Point, b.Orientation, b.Shape, Live[i].Planned,
+                    b.Motion, Live[i].Version, b.ShapeVersion);
+            }
+        }
+        private Directory<Directory<Directory<Page>>>? pages;
+        private Page? Find(EntityHandle h)
+        {
+            int s = h.Slot;
+            if (s < 0 || h.Generation <= 0 || h.Owner != handles.Owner) return null;
+            Page? page = pages!.Slots[s >> 23]?.Slots[(s >> 15) & 255]?.Slots[(s >> 7) & 255];
+            return page != null && page.Live[s & 127].Generation == h.Generation ? page : null;
+        }
+        private bool InWork(EntityHandle h) => pages == null ? stagedStates.ContainsKey(h) : Find(h) != null;
+        private bool ReadSlot(EntityHandle h, out EntitySnapshot value)
+        {
+            Page? page = Find(h);
+            value = page == null ? default : page.Snapshot(h.Slot & 127);
+            return page != null;
+        }
+        private EntitySnapshot Current(EntityHandle h) =>
+            pages == null ? stagedStates[h] : Find(h)!.Snapshot(h.Slot & 127);
+        private void Store(EntityHandle h, in EntitySnapshot value)
+        {
+            if (pages == null)
+            {
+                stagedStates[h] = value;
+                return;
+            }
+            int s = h.Slot;
+            var upper = pages.Slots[s >> 23] ??= new Directory<Directory<Page>>();
+            var lower = upper.Slots[(s >> 15) & 255] ??= new Directory<Page>();
+            Page page = lower.Slots[(s >> 7) & 255] ??= new Page();
+            int i = s & 127;
+            if (page.Live[i].Generation != 0 && page.Live[i].Generation != h.Generation)
+                throw new InvalidOperationException("Occupied point slot");
+            page.Bodies[i] = new Body { Orientation = value.Orientation, Shape = value.Shape,
+                Motion = value.MotionPlan, ShapeVersion = value.ShapeVersion };
+            page.Live[i] = new Pose { Generation = h.Generation, Planned = value.HasMotionPlan, Point = value.Position, Version = value.PoseVersion };
+        }
+
         private bool IsLive(EntityHandle handle)
         {
             if (transactionMode)
             {
-                return stagedStates.ContainsKey(handle);
+                return InWork(handle);
             }
-            return handles.TryResolveWritable(handle, out _) && stagedStates.ContainsKey(handle);
+            return handles.TryResolveWritable(handle, out _) && InWork(handle);
         }
 
         private static bool IsFinite(Position position)
