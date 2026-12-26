@@ -106,6 +106,12 @@ public readonly record struct WorldBounds
         {
             throw new ArgumentOutOfRangeException(nameof(margin));
         }
+        return ExpandValidated(margin);
+    }
+
+    /// <summary>调用方已校验原盒及非负有限余量。按原运算顺序扩边，仍验证结果是否溢出。</summary>
+    internal WorldBounds ExpandValidated(double margin)
+    {
         WorldBounds result = new WorldBounds(
             MinX - margin,
             MinY - margin,

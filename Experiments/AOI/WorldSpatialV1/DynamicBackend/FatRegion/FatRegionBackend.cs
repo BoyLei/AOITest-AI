@@ -496,7 +496,8 @@ public sealed class FatRegionBackend
         }
 #endif
         RecheckCount++;
-        WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tight, settings.SafetyMargin).Bounds;
+        // Contains 已验证同一紧盒，入口已确认固定余量，此处不需要姿态版本键。
+        WorldBounds candidate = geometry.FinishCoveredRegistration(in tight, settings.SafetyMargin);
         bool covered;
         if (region.Cells.Count == 1)
         {
