@@ -69,7 +69,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
         private readonly MovementInputStore movement;
         private readonly FatRegionBackend backend;
         private readonly SafetyWindowBook inner;
-        internal bool DirectHost {set=>inner.DirectHost=value;}
+        internal bool DirectHost
+        {
+            get => inner.DirectHost;
+            set => inner.DirectHost = value;
+        }
         private readonly bool predictionEnabled;
 
         public SafetyGate(EntityDueBook dueBook, MovementInputStore movement, FatRegionBackend backend, SafetyWindowBook inner, bool predictionEnabled)
@@ -273,12 +277,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private long processedDueCount;
     private long observerSyncFailures;
     private bool disposed;
+    private readonly bool directPositions;
+    private bool flowDetached;
+    private bool hostQueuesCleared;
+    private bool wheelReleased;
 
     /// <summary>创建真实装配的 A23 宿主；配置校验失败、字段非法或依赖构造失败立即抛出参数异常。</summary>
     public DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options = null)
         : this(owner, provider, options, false) { }
 
-    internal DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options, bool publicWheel)
+    internal DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options,
+        bool publicWheel, bool directPositions = false)
     {
         if (owner.WorldId <= 0 || owner.SessionId <= 0)
         {
@@ -309,7 +318,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
         settings = new FatRegionSettings(this.options.Layer, this.options.CellWidth, this.options.SafetyMargin,
             this.options.TicksPerSecond, predictionWindow);
         backend = new FatRegionBackend(owner, membership, geometry, settings);
-        movement = new MovementInputStore(owner, this.options.Capacity);
+        if (directPositions && !publicWheel)
+        {
+            throw new ArgumentException("Direct positions require a public world.", nameof(directPositions));
+        }
+        this.directPositions = directPositions;
+        movement = new MovementInputStore(owner, this.options.Capacity, directPositions);
         denseRows = new DenseHandleRows(movement.Handles, this.options.Capacity);
         var safetyWindows = new SafetyWindowBook(owner, movement, backend, regions);
         dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes, publicWheel);
@@ -879,11 +893,49 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return;
         }
+        if (directPositions)
+        {
+            ReleaseDirectHost();
+            return;
+        }
         disposed = true;
         dispatcher.PreparedMemberFlow -= OnMemberFlow;
         ClearHostPendingOperations();
         publishedBatches.Clear();
         dueBook.Dispose();
+    }
+
+    /// <summary>专用世界清理可续做。先断开成员派发，清除交付批，最后释放实际时间轮。</summary>
+    private void ReleaseDirectHost()
+    {
+        try
+        {
+            if (!flowDetached)
+            {
+                dispatcher.PreparedMemberFlow -= OnMemberFlow;
+                flowDetached = true;
+            }
+            if (!hostQueuesCleared)
+            {
+                ClearHostPendingOperations();
+                if (publication.HasPending)
+                {
+                    publication.AbortPending();
+                }
+                preparedBatches.Clear();
+                publishedBatches.Clear();
+                hostQueuesCleared = true;
+            }
+        }
+        finally
+        {
+            if (!wheelReleased)
+            {
+                dueBook.Dispose();
+                wheelReleased = true;
+            }
+        }
+        disposed = true;
     }
 
     /// <summary>检查真实调度器能否继续服务；零请求不会预留空间，退休后不允许 Tick 以正常状态早退。</summary>

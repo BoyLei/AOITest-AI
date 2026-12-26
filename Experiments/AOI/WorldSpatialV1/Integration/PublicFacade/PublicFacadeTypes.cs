@@ -4,6 +4,49 @@ using WorldSpatial.V1.Storage.Rows;
 
 namespace WorldSpatial.V1.Integration.PublicFacade;
 
+#if NET10_0_OR_GREATER && !UNITY_5_3_OR_NEWER && !C2_ATOMIC_TEST && !C2_STATIC_TEST
+/// <summary>仅实验专用世界可使用的同步坐标整拍结果。只有 Published 表示已完成派发。</summary>
+public enum DirectPositionStatus
+{
+    Invalid,
+    WrongMode,
+    Reentrant,
+    NotInitialized,
+    Backwards,
+    Unchanged,
+    Pending,
+    LengthMismatch,
+    Empty,
+    InvalidItem,
+    VersionExhausted,
+    Published
+}
+
+/// <summary>通过一次有序预检报告首个错误项。整批原因及默认结果均不指向任意输入项。</summary>
+public readonly struct DirectPositionResult
+{
+    private readonly int index;
+
+    internal DirectPositionResult(DirectPositionStatus status)
+    {
+        Status = status;
+        index = -1;
+        Reason = null;
+    }
+
+    internal DirectPositionResult(int index, WriteStatus reason)
+    {
+        Status = DirectPositionStatus.InvalidItem;
+        this.index = index;
+        Reason = reason;
+    }
+
+    public DirectPositionStatus Status { get; }
+    public int Index => Status == DirectPositionStatus.InvalidItem ? index : -1;
+    public WriteStatus? Reason { get; }
+}
+#endif
+
 /// <summary>外部回调异常隔离后保留的单条诊断记录：观察者、发布版本与错误摘要。</summary>
 public readonly record struct CallbackFailure
 {
@@ -34,7 +77,31 @@ public readonly record struct CallbackFailure
 /// </summary>
 public sealed class PublicFacadeDiagnostics
 {
-    private readonly PublicAoiWorld world;
+    private PublicAoiWorld world;
+    private bool failed;
+
+    // 诊断对象可能由外部长期保存。专用世界释放完成时切断其对所有域的强引用。
+    internal void Retire(bool failed)
+    {
+        this.failed = failed;
+        world = null;
+    }
+
+    private PublicAoiWorld Readable
+    {
+        get
+        {
+            if (world != null)
+            {
+                return world.Readable;
+            }
+            if (failed)
+            {
+                throw new InvalidOperationException("Diagnostics for a failed world are unavailable.");
+            }
+            throw new ObjectDisposedException(nameof(PublicAoiWorld));
+        }
+    }
 
     internal PublicFacadeDiagnostics(PublicAoiWorld world)
     {
@@ -42,18 +109,18 @@ public sealed class PublicFacadeDiagnostics
     }
 
     /// <summary>当前密集热行连续数量（有效下标为 [0, DenseRowCount)）。</summary>
-    public int DenseRowCount => world.DenseRowCount;
+    public int DenseRowCount => Readable.DenseRowCount;
 
     /// <summary>累计发生的密集行尾换次数。</summary>
-    public long DenseTailSwapCount => world.DenseTailSwapCount;
+    public long DenseTailSwapCount => Readable.DenseTailSwapCount;
 
     /// <summary>尾行改绑失败累计次数（公开可达路径应为 0）；大于 0 表示热行诊断不再完整，应按失败处理。</summary>
-    public long DenseRemapFailureCount => world.DenseRemapFailureCount;
+    public long DenseRemapFailureCount => Readable.DenseRemapFailureCount;
 
     /// <summary>读取指定活体稳定身份的当前密集热行下标；旧代、已注销或异世界返回 false。</summary>
     public bool TryGetDenseRow(EntityHandle handle, out HotRow row)
     {
-        if (world.TryGetDenseRowIndex(handle, out int denseIndex))
+        if (Readable.TryGetDenseRowIndex(handle, out int denseIndex))
         {
             row = new HotRow(handle, denseIndex);
             return true;
@@ -65,21 +132,21 @@ public sealed class PublicFacadeDiagnostics
     /// <summary>读取指定连续热行下标对应的稳定身份；越界或空槽返回 false。</summary>
     public bool TryGetDenseHandle(int denseIndex, out EntityHandle handle)
     {
-        return world.TryGetDenseHandleAt(denseIndex, out handle);
+        return Readable.TryGetDenseHandleAt(denseIndex, out handle);
     }
 
     /// <summary>A13 观察者登记累计读取格成员的次数，用于核验单查/批读不扫描全世界。</summary>
-    public long SubscriptionCellReads => world.SubscriptionCellReads;
+    public long SubscriptionCellReads => Readable.SubscriptionCellReads;
 
     /// <summary>等待在下一个前进 Tick 应用的排队写数量（含回调内写入与待发布创建）。</summary>
-    public int QueuedWriteCount => world.QueuedWriteCount;
+    public int QueuedWriteCount => Readable.QueuedWriteCount;
 
     /// <summary>当前仍被外部回调借用的 A20 缓冲租约数；回调返回后应为 0。</summary>
-    public int ActiveCallbackLeaseCount => world.ActiveCallbackLeaseCount;
+    public int ActiveCallbackLeaseCount => Readable.ActiveCallbackLeaseCount;
 
     /// <summary>已交付外部回调的观察者批次累计数。</summary>
-    public long CallbackBatchCount => world.CallbackBatchCount;
+    public long CallbackBatchCount => Readable.CallbackBatchCount;
 
     /// <summary>已交付外部回调的净变化条目累计数。</summary>
-    public long CallbackChangeCount => world.CallbackChangeCount;
+    public long CallbackChangeCount => Readable.CallbackChangeCount;
 }

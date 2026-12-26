@@ -262,11 +262,56 @@ public sealed partial class DeadlineAoiHost
         movement.AbortPending();
     }
 
+    internal bool ClosedWrite;
+
+    /// <summary>停用后只丢弃预留，不再经由已拒绝业务访问的宿主入口。</summary>
+    internal void DiscardObserverReservation(ObserverHandle observer)
+    {
+        subscriptions.ReleaseReservedObserver(observer);
+    }
+
+    internal void DiscardReservations()
+    {
+        movement.AbortPending();
+    }
+
+#if NET10_0_OR_GREATER && !UNITY_5_3_OR_NEWER && !C2_ATOMIC_TEST && !C2_STATIC_TEST
+    /// <summary>封闭写只可在两组待办、维护、交付和所有域的宿主标志均空闲时进入。</summary>
+    internal bool CanAdvancePositions => directPositions && !ClosedWrite && !atomicHostActive
+        && !transactionStaging && !safety.DirectHost && !batchApplying && atomicDomains == AtomicDomain.None
+        && liveBefore.Count == 0 && layerBefore.Count == 0 && !movement.HasOpenWork
+        && pendingOps.Count == 0 && pendingMotionRevisions.Count == 0 && !publication.HasPending
+        && preparedBatches.Count == 0 && publishedBatches.Count == 0;
+
+    internal bool TryReadPlacement(EntityHandle handle, out ShapeConfig shape, out Rotation rotation, out long poseVersion)
+    {
+        return movement.TryReadPlacement(handle, out shape, out rotation, out poseVersion);
+    }
+
+    /// <summary>只接受已完成整批预检的稳定输入。原序写权威实体，不建立命令批或身份事务。</summary>
+    internal void ApplyPositions(long nowTick, ReadOnlySpan<EntityHandle> handles, ReadOnlySpan<Position> positions)
+    {
+        List<EntityDue> dueItems = new();
+        BeginPublicWrite(nowTick, dueBook.NowTick, false);
+        for (int i = 0; i < handles.Length; i++)
+        {
+            if (SetPositionCore(handles[i], positions[i], 1) != WriteStatus.Queued)
+            {
+                throw new InvalidOperationException("A validated position could not be applied.");
+            }
+        }
+        PublicBatchTickResult result = FinishPublicWrite(nowTick, dueItems, handles.Length, true, false, null, null);
+        if (!result.Succeeded || !result.VersionChanged)
+        {
+            throw new InvalidOperationException("Direct position publication failed.");
+        }
+    }
+#endif
+
     /// <summary>
     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
-    internal bool ClosedWrite;
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
@@ -283,60 +328,77 @@ public sealed partial class DeadlineAoiHost
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
         }
         ReserveForRegistrations(acceptedCreateCount);
-        int processedDue = 0;
         int applied = 0;
         bool staticChanged = false;
         List<EntityDue> dueItems = new List<EntityDue>();
+        BeginPublicWrite(nowTick, oldTick, true);
+        if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
+        {
+            return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+        }
+        if (beginStatic != null)
+        {
+            StaticCommitStatus staticStatus = beginStatic();
+            if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
+            {
+                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+            }
+            staticChanged = staticStatus == StaticCommitStatus.Changed;
+        }
+        return FinishPublicWrite(nowTick, dueItems, applied, entityChanged, staticChanged, operations, observerBatch);
+    }
+
+    /// <summary>封住读取、开启净通知并前推时钟。只有兼容批需要批内身份与姿态维护。</summary>
+    private void BeginPublicWrite(long nowTick, long oldTick, bool compatibility)
+    {
         ClosedWrite = true;
         atomicHostActive = transactionStaging = safety.DirectHost = true;
-        movement.BeginTransaction();
+        if (compatibility)
+        {
+            movement.BeginTransaction();
+        }
         publication.OpenNotices();
         subscriptions.OpenNotices();
         dispatcher.OpenNotices();
+        if (nowTick > oldTick)
         {
-            if (nowTick > oldTick)
-            {
-                dueBook.AdvanceTo(nowTick);
-            }
-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
-            {
-                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
-            }
-            if (beginStatic != null)
-            {
-                StaticCommitStatus staticStatus = beginStatic();
-                if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
-                {
-                    return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
-                }
-                staticChanged = staticStatus == StaticCommitStatus.Changed;
-            }
-            DrainDueInto(dueItems);
-            if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
-            {
-                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
-            }
-            bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
-            bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
-            bool versionChanged = false;
-            if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
-            {
-                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
-            }
-            CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
-            if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
-            {
-                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
-            }
-            // 所有真实可失败的数据写入及归约均已成功；身份安装是最终可见提交点，过去的票据/时钟还可在此前恢复。
+            dueBook.AdvanceTo(nowTick);
+        }
+    }
+
+    /// <summary>两条路径共用真实到期、格差发布、观察者归约和通知。直写没有待安装的身份。</summary>
+    private PublicBatchTickResult FinishPublicWrite(long nowTick, List<EntityDue> dueItems, int applied,
+        bool entityChanged, bool staticChanged, IReadOnlyList<PublicBatchSlot> operations, PreparedObserverBatch observerBatch)
+    {
+        int processedDue = 0;
+        long oldVersion = publication.PublishedVersion;
+        DrainDueInto(dueItems);
+        if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
+        {
+            return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+        }
+        bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
+        bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+        bool versionChanged = false;
+        if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
+        {
+            return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+        }
+        CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+        if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
+        {
+            return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+        }
+        if (operations != null)
+        {
             movement.Handles.Commit();
             movement.EndTransaction();
-            atomicHostActive = transactionStaging = safety.DirectHost = false;
-            publication.FlushNotices();
-            subscriptions.FlushNotices();
-            dispatcher.FlushNotices();
-            return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
         }
+        atomicHostActive = transactionStaging = safety.DirectHost = false;
+        publication.FlushNotices();
+        subscriptions.FlushNotices();
+        dispatcher.FlushNotices();
+        return new PublicBatchTickResult(true, versionChanged, processedDue, applied, publication.PublishedVersion);
     }
 
     private struct SimulatedTransform
