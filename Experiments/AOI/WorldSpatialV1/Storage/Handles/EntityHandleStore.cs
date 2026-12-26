@@ -249,7 +249,7 @@ public sealed class EntityHandleStore
             row = -1;
             return false;
         }
-        if (working.TryGetValue(handle.Slot, out WorkingBinding current))
+        if (working.Count != 0 && working.TryGetValue(handle.Slot, out WorkingBinding current))
         {
             if (current.Handle != default && current.Handle == handle)
             {
