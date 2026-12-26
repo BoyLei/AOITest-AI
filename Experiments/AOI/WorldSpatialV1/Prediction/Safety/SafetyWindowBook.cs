@@ -504,6 +504,35 @@ public sealed class SafetyWindowBook
         return ApplyOrdinarySample(entity, position, nowTick, 1);
     }
 
+#if AOI_INTEREST_R2
+    /// <summary>仅无证无计划的真实点流可用。返回 false 表示尚未更改任何状态，已写后失败绝不重走普通链。</summary>
+    internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, long nowTick, int count,
+        in EntitySnapshot state, out WriteStatus result)
+    {
+        result = WriteStatus.Conflict;
+        if (!DirectHost || state.HasMotionPlan || !IsOwned(entity) || count <= 0 || nowTick < 0 ||
+            !IsFinite(position) || certificates.ContainsKey(entity.Slot) || movement.TryGetPending(entity, out _))
+        {
+            return false;
+        }
+        RealPose pose = new RealPose(entity, position, state.Orientation, state.PoseVersion + count, state.ShapeVersion);
+        if (!backend.TryMoveCoveredUnit(entity, in pose, state.Shape, nowTick))
+        {
+            return false;
+        }
+        if (movement.WriteAndCommitSample(entity, position, count, keepMotion: false, hasWorkingSnapshot: true) == WriteStatus.Queued)
+        {
+            RecheckSampleCount++;
+            result = WriteStatus.Queued;
+        }
+        else
+        {
+            RejectedSampleCount++;
+        }
+        return true;
+    }
+#endif
+
     /// <summary>普通坐标段仅实际维护末值一次，保留原逻辑姿态版本增量。</summary>
     internal SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
     {

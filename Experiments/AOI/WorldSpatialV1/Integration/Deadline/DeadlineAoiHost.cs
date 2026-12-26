@@ -96,6 +96,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return dueBook.TryRetagFuture(ticket,next.Revision) ? WriteStatus.Queued : WriteStatus.Conflict;
         }
 
+#if AOI_INTEREST_R2
+        /// <summary>只在已有同代时钟记录且既无活票也无待裁决票时进入。</summary>
+        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, in EntitySnapshot state,
+            out WriteStatus result)
+        {
+            result = WriteStatus.Conflict;
+            return dueBook.IsCurrentSlotIdle(entity) &&
+                inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, in state, out result);
+        }
+#endif
+
         public int CertificateCount => inner.CertificateCount;
 
         public long IssuedCertificateCount => inner.IssuedCertificateCount;
@@ -534,7 +545,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
     }
 
     /// <summary>按同一已受理坐标段的末值维护一次，真实 A03 版本推进保留受理次数。</summary>
-    private WriteStatus SetPositionCore(EntityHandle entity, Position position, int acceptedWriteCount)
+    private WriteStatus SetPositionCore(EntityHandle entity, Position position, int acceptedWriteCount,
+        bool stablePoint = false)
     {
         ThrowIfDisposed();
         if (!TryGetMaintenanceEntity(entity, out EntitySnapshot snapshot))
@@ -542,6 +554,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return WriteStatus.InvalidHandle;
         }
         bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
+#if AOI_INTEREST_R2
+        if (stablePoint && transactionStaging && atomicHostActive && !explicitCoverage &&
+            layerRouter.TryGetRoute(entity, out _) &&
+            safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, in snapshot, out WriteStatus resultStatus))
+        {
+            return resultStatus;
+        }
+#endif
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : default;
         SafetySampleResult result;
         if (atomicHostActive)

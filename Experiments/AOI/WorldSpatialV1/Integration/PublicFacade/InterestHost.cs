@@ -135,6 +135,8 @@ public sealed partial class DeadlineAoiHost
         private Dictionary<int, CellKey> wideCodes;
         private readonly record struct PointBand(double L, double R, double B, double T, int X0, int X1, int Z0, int Z1);
         private readonly List<PointBand> bands;
+        // 仅改可见范围时预载并集仍可能不变，不能以未扫带代替本拍未操作视野。
+        private bool stableObserver;
         private bool pointSweep;
 
         private readonly Dictionary<ObserverHandle, (ViewRect Visible, ViewRect Preload)> rectangles;
@@ -388,7 +390,7 @@ public sealed partial class DeadlineAoiHost
                 entry.Unapplied = sample.PositionWriteCount;
                 return WriteStatus.Queued;
             }
-            WriteStatus result = host.SetPositionCore(h, p, sample.PositionWriteCount);
+            WriteStatus result = host.SetPositionCore(h, p, sample.PositionWriteCount, stableObserver);
             if (result == WriteStatus.Queued)
             {
                 points[slot] = p;
@@ -659,6 +661,7 @@ public sealed partial class DeadlineAoiHost
         internal bool Prepare(PreparedObserverBatch batch,
             IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> accepted)
         {
+            stableObserver = batch == null;
             pointSweep = false;
             if (batch == null)
             {

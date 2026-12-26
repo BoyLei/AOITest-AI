@@ -465,6 +465,69 @@ public sealed class FatRegionBackend
     public long RegistrationScalarCount => geometry.RegistrationScalarCount;
 
 #if AOI_INTEREST_R2
+    /// <summary>无计划单位盒在旧外盒内时，原格逐体不变。仍按本拍更新两盒、姿态和两次预约修订。</summary>
+    internal bool TryMoveCoveredUnit(EntityHandle entity, in RealPose pose, in ShapeConfig shape, long nowTick)
+    {
+        if (settings.CellWidth != 8 || settings.SafetyMargin != .25 || pose.Orientation != Rotation.Identity ||
+            pose.PoseVersion < 0 || pose.ShapeVersion < 0 || shape.Kind != ShapeKind.Box ||
+            shape.LocalCenter != default || shape.Size != new Position(1, 1, 1) ||
+            !regions.TryGetValue(entity, out EntityRegion? region) || region.Plan.HasValue ||
+            region.LastPose.Orientation != pose.Orientation || region.LastPose.ShapeVersion != pose.ShapeVersion ||
+            region.Shape != shape || region.Cells.Count == 0)
+        {
+            return false;
+        }
+        Position point = pose.Position;
+        WorldBounds tight = new WorldBounds(point.X - .5, point.Y - .5, point.Z - .5,
+            point.X + .5, point.Y + .5, point.Z + .5);
+        if (!region.FatBounds.Contains(tight))
+        {
+            return false;
+        }
+
+        // 对齐失效、重核的现有回调及计数。旧预约立即作废，外盒未必仍能按原余量平移。
+        region.ReservationRevision++;
+        region.NextCheckTick = nowTick;
+        InvalidationCount++;
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("invalidate");
+        }
+#endif
+        RecheckCount++;
+        WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tight, settings.SafetyMargin).Bounds;
+        bool covered;
+        if (region.Cells.Count == 1)
+        {
+            // 已有点流限定八米格。二的整数次幂乘格号精确，上边界是下一格，闭盒贴边也不能通过。
+            CellKey key = region.OrderedCells[0];
+            double x = key.X * settings.CellWidth;
+            double z = key.Z * settings.CellWidth;
+            covered = key.Layer == settings.Layer && candidate.MinX >= x && candidate.MaxX < x + settings.CellWidth &&
+                candidate.MinZ >= z && candidate.MaxZ < z + settings.CellWidth;
+        }
+        else
+        {
+            covered = FatCoverageRules.AreCellsCovered(region.Cells, candidate, settings.Layer, settings.CellWidth);
+        }
+        region.LastPose = pose;
+        region.Shape = shape;
+        region.TightBounds = tight;
+        if (covered)
+        {
+            region.FatBounds = candidate;
+        }
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("actual-fat");
+        }
+#endif
+        region.ReservationRevision++;
+        return true;
+    }
+
     /// <summary>重新接入实测单位体的历史登记格。只在转入热区时执行，不创建运动证据。</summary>
     internal bool RestoreMeasuredCells(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick, CellKey[] cells)
     {
