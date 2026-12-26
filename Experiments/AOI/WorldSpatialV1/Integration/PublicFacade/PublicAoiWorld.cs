@@ -22,6 +22,9 @@ namespace WorldSpatial.V1.Integration.PublicFacade;
 public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisposable
 {
     private readonly DeadlineAoiHost host;
+#if AOI_INTEREST_R2
+    private readonly bool pointBatchLayer;
+#endif
     private readonly StaticSpatialIndex staticIndex;
     private readonly ScratchBufferPool<ZoneChange> callbackPool;
     private readonly List<PublicBatchSlot> pending = new();
@@ -93,6 +96,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     {
         DeadlineHostOptions effective = hostOptions ?? new DeadlineHostOptions();
         host = new DeadlineAoiHost(owner, provider, effective, publicWheel: true);
+#if AOI_INTEREST_R2
+        pointBatchLayer = effective.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large;
+#endif
         try
         {
             staticIndex = new StaticSpatialIndex(owner, staticMaxBucketCells);
@@ -378,7 +384,35 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         return QueueMeasuredPosition(handle, position);
     }
 
-    private WriteStatus QueueMeasuredPosition(EntityHandle handle, Position position)
+    /// <summary>固定点流按顺序受理。首错停止，已成功的前缀保留，公开读取仍只看已发布版本。</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    public WriteStatus SetPointPositions(ReadOnlySpan<EntityHandle> handles, ReadOnlySpan<Position> points, out int accepted)
+    {
+        accepted = 0;
+        ThrowIfDisposed();
+        if (externalReadDepth != 0 || !host.PointFirst || authority != null)
+        {
+            return WriteStatus.Conflict;
+        }
+        if (handles.Length != points.Length)
+        {
+            return WriteStatus.InvalidInput;
+        }
+        // 单写者同步受理，无外部回调。逐点仍校验完整柄、工作批状态、坐标和累计容量。
+        for (int i = 0; i < handles.Length; i++)
+        {
+            WriteStatus status = QueueMeasuredPosition(in handles[i], in points[i], pointBatchLayer);
+            if (status != WriteStatus.Queued)
+            {
+                return status;
+            }
+            accepted = i + 1;
+        }
+        return WriteStatus.Queued;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private WriteStatus QueueMeasuredPosition(in EntityHandle handle, in Position position, bool fixedPointBatch = false)
     {
         // 空普通队列没有合并写。混排用物理槽作锚，达上限仍由原入口先判断错误身份。
         int regular = pending.Count;
@@ -387,10 +421,10 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.Queued;
         }
-        return QueueRegularPosition(handle, position);
+        return QueueRegularPosition(handle, position, fixedPointBatch);
     }
 
-    private WriteStatus QueueRegularPosition(EntityHandle handle, Position position)
+    private WriteStatus QueueRegularPosition(EntityHandle handle, Position position, bool fixedPointBatch)
     {
 #endif
         if (!host.PublicIsWritableEntity(handle))
@@ -423,9 +457,10 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
 
 #if AOI_INTEREST_R2
-        // 仅已发布、固定单位盒、限定坐标域、有效首写。其他情况仍用完整几何校验。
+        // 点流体型创建时已限域且禁止改形与转向。只对已发布点流纯首写复用该结论，
+        // 混写、重复、超域、尚未发布及普通实体照旧补读完整变换。
         if (slot.Batch != validationBatch && slot.Batch != -validationBatch
-            && host.IsCold(handle) && MeasuredGrid.Supports(in position))
+            && (fixedPointBatch ? host.IsMeasured(handle) : host.IsCold(handle)) && MeasuredGrid.Supports(in position))
         {
             slot.Index = QueuePositionOperation(handle, position);
             slot.Batch = validationBatch;
