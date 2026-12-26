@@ -451,6 +451,23 @@ public sealed class ObserverChangeDispatcher
         {
             return MemberDispatchStatus.Unchanged;
         }
+#if !C2_ATOMIC_TEST
+        // 封闭宿主仅有一位连续观察者且两种输入都为空。保留原快照源读取，成功后只推进版本。
+        if (frozenSubscriptions && deferNotices && !scopeActive && deltas.IsEmpty && subscriptionUpdates.IsEmpty
+            && observers.Count == 1 && LastPublishedVersion == version - 1)
+        {
+            foreach (var single in observers)
+            {
+                if (single.Value.Version == version - 1)
+                {
+                    _ = ReadSourceVersion();
+                    single.Value.Version = version;
+                    LastPublishedVersion = version;
+                    return MemberDispatchStatus.Applied;
+                }
+            }
+        }
+#endif
         if (!TryNormalizeDeltas(deltas, out Dictionary<CellKey, CellNetChange>? net) || net is null)
         {
             return MemberDispatchStatus.InvalidInput;
