@@ -1,0 +1,63 @@
+{
+  "caseId": "subtick.near.integer.below",
+  "failures": [
+    "{\u0022id\u0022:\u0022subtick.near.integer.below.horizon\u0022,\u0022expected\u0022:499,\u0022actual\u0022:500}",
+    "{\u0022id\u0022:\u0022subtick.near.integer.below.nextCheckTick\u0022,\u0022expected\u0022:499,\u0022actual\u0022:500}",
+    "{\u0022id\u0022:\u0022subtick.near.integer.below.sweep.maxX\u0022,\u0022expected\u0022:true,\u0022actual\u0022:false}"
+  ],
+  "request": {
+    "NowTick": 0,
+    "TicksPerSecond": 1000,
+    "Position": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0
+    },
+    "Orientation": {
+      "X": 0,
+      "Y": 0,
+      "Z": 0,
+      "W": 1
+    },
+    "Shape": {
+      "Kind": 0,
+      "LocalCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Size": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "Radius": 0,
+      "Height": 0
+    },
+    "Plan": {
+      "VelocityPerSecond": {
+        "X": 1.0000000005,
+        "Y": 0,
+        "Z": 0
+      },
+      "ValidUntilTick": 100000,
+      "Revision": 1,
+      "Trust": 1
+    },
+    "CellWidth": 1,
+    "registeredCells": [
+      "-1,-1",
+      "-1,0",
+      "0,-1",
+      "0,0"
+    ],
+    "WorldLimitTicks": 2000,
+    "Regions": {
+      "VisibleTicks": 9223372036854775807,
+      "PreloadTicks": 9223372036854775807,
+      "ExternalTicks": 9223372036854775807,
+      "StrictestTicks": 9223372036854775807
+    },
+    "ExistingNextCheckTick": null
+  }
+}

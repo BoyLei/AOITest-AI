@@ -1,0 +1,19 @@
+COMMAND: dotnet $CSharpGateDll 14.0 Experiments/AOI/WorldSpatialV1/Storage/Rows/ColdShapeRow.cs Experiments/AOI/WorldSpatialV1/Storage/Rows/DynamicRowStore.cs Experiments/AOI/WorldSpatialV1/Storage/Rows/HotRow.cs Experiments/AOI/WorldSpatialV1/Storage/Rows/SelfTest/Program.cs Experiments/AOI/WorldSpatialV1/tests/Independent/A02/Program.cs
+EXIT=0
+STDOUT:
+Checked C# files: 5; violations: 0
+
+STDERR:
+
+COMMAND: dotnet run --project Tools/CSharpStyleGate -- .
+EXIT=1
+STDOUT:
+Owned C# files: 60; violations: 4
+
+STDERR:
+./Assets/AOITest/Core/AoiPerformanceStats.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiCameraBucketRegression.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiFrustumBenchmarkEditor.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiMovingBenchmarkEditor.cs: formatting, braces or explicit accessibility violation
+
+NOTE: 4 violations are pre-existing in untouched Assets files (baseline f853a43); A02 introduces none. CSharpGate 14.0 directly checked all 5 A02 product/self-test/independent C# files with 0 violations.

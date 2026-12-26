@@ -1,0 +1,8 @@
+UTC=2026-12-21T17:06:14.4359150Z Unity=2022.3.62f3c1 Metal
+PASS 003→004.2→003 no fake state/lease deltas; duplicate LateUpdate no second commit
+PASS 004.2 real late multi-Flush plus last pending event; create4, prefetch2/cache4 budget
+PASS same-grid camera yaw updates exact visibility without bucket rescans
+PASS late death/respawn old handle rejected, secondary observer snapshot/close leaves main leases intact
+PASS actual OnDisable aborts open version, resume processes authority and rebuilds without losing pending event
+Assertions=6757
+PASS

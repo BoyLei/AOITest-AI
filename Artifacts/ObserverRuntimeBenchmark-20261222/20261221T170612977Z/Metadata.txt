@@ -1,0 +1,4 @@
+Unity=2022.3.62f3c1 / Metal
+GC allocated bytes calibrated=False
+GC pause API=False
+Actual Unity production index/observer/lease/GameObject publication; no GPU render timing; 003 live skip when no work, 004 per-frame sealed history; two independent observations, only main presentation lease.

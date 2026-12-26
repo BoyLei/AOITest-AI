@@ -1,0 +1,306 @@
+--- a/Assets/AOITest/Core/AoiRegistry.cs
++++ b/Assets/AOITest/Core/AoiRegistry.cs
+@@ -4,7 +4,7 @@
+ 
+ namespace AOITest
+ {
+-    // IDs index immutable bodies. Query clears results and returns a conservative superset.
++    // 候选 ID 是 Bounds 数组槽号；Query 清空调用方结果后填入候选。
+     /// <summary>
+     /// 定义只返回保守候选 ID 的可替换空间查询接口。
+     /// </summary>
+@@ -21,6 +21,7 @@
+     /// </summary>
+     public static class AoiRegistry
+     {
++        // 按适配器类型替换工厂，避免同类重复登记；每次 Create 调用工厂创建候选；工厂需返回独立实例。
+         private static readonly Dictionary<Type, Func<IAoiCandidate>> factories = new Dictionary<Type, Func<IAoiCandidate>>();
+         public static void Register(Func<IAoiCandidate> factory)
+         {
+@@ -51,7 +52,7 @@
+                 a.Sort(2, a.Count - 2, Comparer<IAoiCandidate>.Create((x, y) => string.CompareOrdinal(x.Name, y.Name)));
+             }
+ 
+-            // Preserve the six existing dropdown indices and append the experimental grid.
++            // 保留原六种算法的下拉索引，新实验网格追加在末尾。
+             if (includeIncremental)
+             {
+                 a.Add(new IncrementalLooseGridCandidate(incrementalFineCell));
+@@ -70,7 +71,9 @@
+         private bool[] active;
+         public string Name => "Linear baseline";
+ 
++        // 密集的活动槽列表；查询只扫描存活实体，注销通过反向索引交换尾元素。
+         private readonly List<int> activeSlots = new List<int>();
++        // 目录槽号→activeSlots 内位置，-1 表示死亡。交换尾元素后需同步反向位置。
+         private int[] activeIndices;
+         public void Build(Bounds[] bodies) => Build(bodies, null);
+         public void Build(Bounds[] bodies, bool[] active)
+@@ -110,6 +113,7 @@
+                 return;
+             }
+ 
++            // 完整掩码模式仍须逐槽比较死亡/重生，不是事件增量更新。
+             if (active != null)
+             {
+                 for (int slot = 0; slot < active.Length; slot++)
+@@ -171,13 +175,18 @@
+     /// </summary>
+     public sealed class GridCandidate : IActiveAoiCandidate
+     {
++        // 固定世界原点的 8m XZ 网格；与上层九宫格观察区域尺寸无关。
+         private const float Cell = 8;
++        // 一个实体 Bounds 可覆盖多个格，每格仅保存槽号。
+         private Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
+         private Bounds[] items;
+         private bool[] active;
++        // 同一实体可能从多个桶命中；查询代号实现跨桶 O(1) 去重。
+         private int[] seen;
+         private int epoch;
++        // 用 floor 而不是强转整数，保证负坐标落入正确的世界格。
+         private static int Bucket(float v) => Mathf.FloorToInt(v / Cell);
++        // 将两个有符号格坐标的位模式打包为唯一 64 位键，避免负 Z 符号扩展破坏 X。
+         private static long Key(int x, int z) => ((long)x << 32) | (uint)z;
+         public string Name => "XZ fixed-grid";
+ 
+@@ -243,6 +252,7 @@
+                 var oldMax = items[id].max;
+                 var newMin = updated[id].min;
+                 var newMax = updated[id].max;
++                // 闭区间覆盖允许边缘保守纳入相邻格，实际 Bounds 相交在查询阶段验证。
+                 int oldLeft = Bucket(oldMin.x), oldRight = Bucket(oldMax.x);
+                 int oldBottom = Bucket(oldMin.z), oldTop = Bucket(oldMax.z);
+                 int newLeft = Bucket(newMin.x), newRight = Bucket(newMax.x);
+@@ -258,6 +268,7 @@
+                     {
+                         if (!isAlive || x < newLeft || x > newRight || z < newBottom || z > newTop)
+                         {
++                            // 旧基准使用 List.Remove 线性查找，非新松散网格的反向槽 O(1) 删除。
+                             grid[Key(x, z)].Remove(id);
+                         }
+                     }
+--- a/Assets/AOITest/Core/EntityData.cs
++++ b/Assets/AOITest/Core/EntityData.cs
+@@ -47,8 +47,8 @@
+         public static AoiConfig Default => new AoiConfig(200, 1.5f, 1.2f, .2f, .5f, 10, 2, 30);
+     }
+ 
+-    // Static capsule logic. Index is a dense table key, EntityId is the durable domain ID.
+-    // Root position is on the ground; Center and Bounds describe the capsule view.
++    // 目录槽是密集数组索引，可复用；EntityId 标识本次实体生命，重生时分配新 ID。
++    // Position 是地面根坐标；Center/Bounds 为胶囊的真实包围盒。
+     /// <summary>
+     /// 表示测试实体的独立逻辑数据以及胶囊包围盒。
+     /// </summary>
+@@ -92,12 +92,16 @@
+     /// </summary>
+     internal sealed class EntityCatalog
+     {
++        // 唯一权威实体数据表；空间索引只镜像 Bounds，不拥有实体生命周期。
+         private readonly EntityData[] data;
+         private readonly bool[] active;
++        // 世界内单调递增身份，避免复用槽接收上一生命的迟到动作。
+         private long nextEntityId;
+         public int AliveCount { get; private set; }
++        // 成功修改权威目录后递增，用于上层判断目录是否发生过实际变更。
+         public long Revision { get; private set; }
+ 
++        /// <summary>同步通知槽号、当前生命 ID、真实 Bounds 与存活状态；状态先提交再通知。</summary>
+         public event Action<int, long, Bounds, bool> Changed;
+         public int Count => data.Length;
+ 
+--- a/Assets/AOITest/Core/IncrementalLooseGridCandidate.cs
++++ b/Assets/AOITest/Core/IncrementalLooseGridCandidate.cs
+@@ -54,13 +54,19 @@
+         private sealed class Entry
+         {
+             public readonly int Slot;
++            // 本槽最高已接受的身份代次；死亡也保留墓碑，拒绝同代重登记及更旧事件。
+             public long Generation;
+             public bool Alive;
++            // Body 是精确查询的真实镜像；Fat 是用于登记的膨胀区域，Body 留在 Fat 内通常无需移动桶，换代或缩小触发降层除外。
+             public Bounds Body, Fat;
++            // 任意活动槽只属于细层、粗层或大对象层之一；-1 表示尚未登记。
+             public int Layer = -1;
++            // 反向位置：大对象列表和活动列表各自密集，通过交换尾部元素删除。
+             public int LargeSlot = -1;
+             public int ActiveSlot = -1;
++            // 查询批次去重标记，与实体身份 Generation 无关。
+             public int Stamp;
++            // 当前覆盖格→桶内位置；删除或交换桶成员必须同时维护此反向映射。
+             public readonly Dictionary<CellKey, int> Members = new Dictionary<CellKey, int>();
+             public Entry(int slot)
+             {
+@@ -83,17 +89,25 @@
+         }
+ 
+         private const int FineLayer = 0, CoarseLayer = 1, LargeLayer = 2;
++        // 两层共享固定世界原点，粗格为细格四倍。fatMargin 是索引松散余量，不是 AOI 显影缓冲。
+         private readonly float fineCell, coarseCell, fatMargin;
++        // 升层允许的覆盖格数大于降层阈值，避免大小在阈值附近反复变化导致重登记。
+         private readonly int finePromoteCells, fineDemoteCells, coarsePromoteCells, coarseDemoteCells;
++        // 包含死槽墓碑；活动实体单独存放在 activeEntries，巨范围 fallback 不扫描历史死槽。
+         private readonly Dictionary<int, Entry> entries = new Dictionary<int, Entry>();
+         private readonly List<Entry> activeEntries = new List<Entry>();
++        // pending 覆盖为同槽最终合法事件；dirty 仅记录第一次入队的槽号，Flush 每槽处理一次。
+         private readonly Dictionary<int, Pending> pending = new Dictionary<int, Pending>();
+         private readonly List<int> dirty = new List<int>();
++        // 桶仅引用同一 Entry，不复制实体 Bounds；空桶退回池，降低跨格移动的分配。
+         private readonly Dictionary<CellKey, List<Entry>> buckets = new Dictionary<CellKey, List<Entry>>();
+         private readonly Stack<List<Entry>> freeBuckets = new Stack<List<Entry>>();
++        // 超过粗格展开预算的大对象独立登记一次，查询按实际或虚拟格范围验证。
+         private readonly List<Entry> large = new List<Entry>();
++        // 删除时先收集键，避免遍历 Members 的同时修改字典。
+         private readonly List<CellKey> removedCells = new List<CellKey>();
+         private int epoch;
++        // -1 为直接事件模式；旧快照入口必须先 Build，且快照槽数固定。
+         private int snapshotLength = -1;
+         public string Name => "Incremental Loose XZ Grid (fine/coarse)";
+         public int ActiveCount => activeEntries.Count;
+@@ -168,6 +182,7 @@
+                 previousAlive = entry.Alive;
+             }
+ 
++            // 先比较未发布动作，再比较已发布墓碑；杜绝同帧死亡后旧事件使实体复活。
+             if (generation < previousGeneration || generation == previousGeneration && !previousAlive)
+             {
+                 RejectedEvents++;
+@@ -224,11 +239,13 @@
+                 if (!entry.Alive)
+                 {
+                     entry.Alive = true;
++                    // 死槽可能跨越 epoch 回绕，复活时不能继承历史查询标记。
+                     entry.Stamp = 0;
+                     entry.ActiveSlot = activeEntries.Count;
+                     activeEntries.Add(entry);
+                     Reindex(entry);
+                 }
++                // 仅真实 Bounds 越出松散区、换代或实际缩小可降层时重登记；否则仅更新 Body。
+                 else if (replaced || !Contains(entry.Fat, entry.Body) || shrank && CanDemote(entry))
+                 {
+                     Reindex(entry);
+@@ -297,6 +314,7 @@
+             return Range(fat, fineCell).Fits(fineDemoteCells) || entry.Layer == LargeLayer && Range(fat, coarseCell).Fits(coarseDemoteCells);
+         }
+ 
++        /// <summary>根据新松散区域选择唯一层；原层不变时仅增删覆盖格差集。</summary>
+         private void Reindex(Entry entry)
+         {
+             LastReindexedCount++;
+@@ -304,6 +322,7 @@
+             CellRange fine = Range(fat, fineCell);
+             CellRange coarse = Range(fat, coarseCell);
+             int oldLayer = entry.Layer;
++            // 已升层的对象必须达到更低覆盖格数才能降层；未升层对象允许较高阈值。
+             int fineLimit = oldLayer == CoarseLayer || oldLayer == LargeLayer ? fineDemoteCells : finePromoteCells;
+             int coarseLimit = oldLayer == LargeLayer ? coarseDemoteCells : coarsePromoteCells;
+             int layer = fine.Fits(fineLimit) ? FineLayer : coarse.Fits(coarseLimit) ? CoarseLayer : LargeLayer;
+@@ -377,6 +396,7 @@
+             List<Entry> bucket = buckets[key];
+             int index = entry.Members[key];
+             int lastIndex = bucket.Count - 1;
++            // 交换尾元素 O(1) 删除，别忘了更新被移动成员的反向位置（包括自己恰在尾部）。
+             Entry moved = bucket[lastIndex];
+             bucket[index] = moved;
+             moved.Members[key] = index;
+@@ -500,6 +520,7 @@
+             }
+         }
+ 
++        // 每个实体最多精判一次；格子/Fat 只是索引保守粗筛，不能代替实际三维 Bounds。
+         private void Visit(Entry entry, Bounds volume, List<int> results)
+         {
+             if (entry.Stamp == epoch)
+--- a/Assets/AOITest/Core/SelectedAoi.cs
++++ b/Assets/AOITest/Core/SelectedAoi.cs
+@@ -9,22 +9,33 @@
+     /// </summary>
+     internal sealed class SelectedAoi
+     {
++        // 每个世界持有一份算法适配器实例；切换只更换查询入口，不改变逻辑实体身份。
+         private readonly List<IAoiCandidate> options;
++        // 最近一次传统 Query 返回的逻辑目录槽号，不是跨重生稳定的 EntityId。
+         private readonly List<int> ids;
++        // 记录各索引是否已按当前快照构建；事件模式单独维护当前候选，退出时使旧索引失效。
+         private readonly bool[] built;
++        // 槽号→最近命中的查询代号，Zone 可 O(1) 判断本轮候选，不必每次清空整张表。
+         private readonly int[] marks;
+         private AoiConfig Config => entities.Config;
+ 
++        // 适配器查询/对照所用 Bounds 快照，EntityCatalog 才是实体位置及生存状态的权威。
+         private Bounds[] bodies;
++        // 快照模式的存活掩码，null 表示全部槽存活；事件模式直接读取目录状态。
+         private bool[] active;
++        // 与 ids/marks 对应的最近一次传统查询区间，独立对照测试使用。
+         private Bounds queryVolume;
+         private readonly EntityCatalog entities;
++        // epoch 为查询批次标记（不是实体代次），index 为当前适配器在 options 中的位置。
+         private int epoch, index;
++        // 实时模式允许事件增量；历史 benchmark 可选快照模式，避免混用两种更新口径。
+         private readonly bool preferEvents;
++        // 非空代表已订阅目录事件；切换/销毁必须解绑，不能再接收旧世界变更。
+         private IncrementalLooseGridCandidate eventCandidate;
+         private bool trackViewDeaths;
+         private readonly List<int> viewDeaths = new List<int>();
+         public IReadOnlyList<int> ViewDeaths => viewDeaths;
++        // 已登记 Bounds 的保守高度带，仅向外扩张，切入事件模式时重置。用于相机候选包络。
+         public float MinEventY { get; private set; }
+         public float MaxEventY { get; private set; }
+ 
+@@ -68,6 +79,7 @@
+         public int Queries { get; private set; }
+ 
+         public void ClearIndexUpdateTiming() => IndexUpdateMs = 0;
++        /// <summary>选择有效适配器；退出事件模式时先发布待处理事件，再废弃其他旧索引。</summary>
+         public bool Select(int i)
+         {
+             if (i < 0 || i >= Count)
+@@ -90,6 +102,7 @@
+             if (nextEvents != null && eventCandidate != nextEvents)
+             {
+                 long start = Stopwatch.GetTimestamp();
++                // 初次切入事件模式要重读权威目录；之后仅处理目录 Changed 事件。
+                 nextEvents.ResetEvents();
+                 MinEventY = float.PositiveInfinity;
+                 MaxEventY = float.NegativeInfinity;
+@@ -168,6 +181,7 @@
+         }
+ 
+         public void ClearViewDeaths() => viewDeaths.Clear();
++        // 同一目录槽可能重生；generation 来自新实体 ID，用来拒绝旧身份事件。
+         private void OnEntityChanged(int slot, long generation, Bounds body, bool alive)
+         {
+             bodies[slot] = body;
+@@ -202,6 +216,7 @@
+         }
+ 
+         public void Update(Bounds[] updated) => Update(updated, null);
++        /// <summary>应用完整快照；仅当前索引被更新，事件模式禁止混入快照。</summary>
+         public void Update(Bounds[] updated, bool[] active)
+         {
+             if (eventCandidate != null)
+@@ -233,6 +248,7 @@
+             IndexUpdateMs = AoiDemo.Elapsed(start);
+         }
+ 
++        /// <summary>旧圆形/九宫格模式的包围盒候选查询，并发布本轮命中标记。</summary>
+         public void Query(Vector2 center)
+         {
+             Vector2 anchor = UsesGrid ? GridCenter(center, Config) : center;
+@@ -243,6 +259,7 @@
+             QueryMs = AoiDemo.Elapsed(start);
+             Queries++;
+             start = Stopwatch.GetTimestamp();
++            // 极少发生的计数回绕：清除旧批次，避免历史标记误当本轮命中。
+             if (epoch == int.MaxValue)
+             {
+                 System.Array.Clear(marks, 0, marks.Length);
+@@ -297,7 +314,7 @@
+ 
+         public static Vector2 GridCenter(Vector2 center, AoiConfig config)
+         {
+-            // Canonical cell index in unrounded thirds of 20m; preserves exact 20m boundaries.
++            // 使用双精度计算未舍入的三等分格宽，避免 20m 等整边界受浮点舍入影响。
+             double cell = config.Inner * 2.0 / 3.0;
+             return new Vector2((float)((System.Math.Floor(center.x / cell) + .5) * cell), (float)((System.Math.Floor(center.y / cell) + .5) * cell));
+         }

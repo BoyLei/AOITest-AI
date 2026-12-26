@@ -1,0 +1,101 @@
+{
+  "execution": "future-mandatory-not-run-by-C00",
+  "cases": [
+    {
+      "id": "P-C04.scale.17689.same",
+      "size": 17689,
+      "mode": "same",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 4422,
+      "rescheduleCount": 4422,
+      "expectedDelivered": 13267,
+      "drainBuffer": 17
+    },
+    {
+      "id": "P-C04.scale.17689.spread",
+      "size": 17689,
+      "mode": "spread",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 4422,
+      "rescheduleCount": 4422,
+      "expectedDelivered": 13267,
+      "drainBuffer": 17
+    },
+    {
+      "id": "P-C04.scale.50000.same",
+      "size": 50000,
+      "mode": "same",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 12500,
+      "rescheduleCount": 12500,
+      "expectedDelivered": 37500,
+      "drainBuffer": 17
+    },
+    {
+      "id": "P-C04.scale.50000.spread",
+      "size": 50000,
+      "mode": "spread",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 12500,
+      "rescheduleCount": 12500,
+      "expectedDelivered": 37500,
+      "drainBuffer": 17
+    },
+    {
+      "id": "P-C04.scale.100000.same",
+      "size": 100000,
+      "mode": "same",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 25000,
+      "rescheduleCount": 25000,
+      "expectedDelivered": 75000,
+      "drainBuffer": 17
+    },
+    {
+      "id": "P-C04.scale.100000.spread",
+      "size": 100000,
+      "mode": "spread",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 25000,
+      "rescheduleCount": 25000,
+      "expectedDelivered": 75000,
+      "drainBuffer": 17
+    },
+    {
+      "id": "P-C04.scale.200000.same",
+      "size": 200000,
+      "mode": "same",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 50000,
+      "rescheduleCount": 50000,
+      "expectedDelivered": 150000,
+      "drainBuffer": 17
+    },
+    {
+      "id": "P-C04.scale.200000.spread",
+      "size": 200000,
+      "mode": "spread",
+      "initialCapacity": 2,
+      "spokes": 256,
+      "seed": 20261224,
+      "cancelCount": 50000,
+      "rescheduleCount": 50000,
+      "expectedDelivered": 150000,
+      "drainBuffer": 17
+    }
+  ]
+}

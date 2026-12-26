@@ -1,0 +1,64 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace AoiVisionValidation
+{
+    [InitializeOnLoad]
+    public static class VisionCameraBatch
+    {
+        private const string StateKey = "AoiVisionValidation.ResultPath";
+        private static double _deadline;
+
+        static VisionCameraBatch()
+        {
+            EditorApplication.playModeStateChanged += Changed;
+            if (SessionState.GetString(StateKey, "") != "") {
+                _deadline = EditorApplication.timeSinceStartup + 75;
+                EditorApplication.update += Timeout;
+            }
+        }
+
+        public static void Run()
+        {
+            var path = Argument("-visionResult");
+            if (string.IsNullOrEmpty(path)) throw new ArgumentException("Specify -visionResult <absolute-path>.");
+            SessionState.SetString(StateKey, path);
+            _deadline = EditorApplication.timeSinceStartup + 75;
+            EditorApplication.update -= Timeout;
+            EditorApplication.update += Timeout;
+            EditorApplication.isPlaying = true;
+        }
+
+        private static string Argument(string name)
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+
+        private static void Changed(PlayModeStateChange change)
+        {
+            if (change != PlayModeStateChange.EnteredPlayMode || SessionState.GetString(StateKey, "") == "") return;
+            VisionCameraProbe.Finished += Finish;
+            new GameObject("Vision Real Camera PlayMode Regression").AddComponent<VisionCameraProbe>();
+        }
+
+        private static void Timeout()
+        {
+            if (EditorApplication.timeSinceStartup >= _deadline)
+                Finish("BLOCKED", "75s timeout reaching/rendering Play Mode; inspect Editor log.");
+        }
+
+        private static void Finish(string status, string details)
+        {
+            string path = SessionState.GetString(StateKey, "");
+            if (path == "") return;
+            File.WriteAllText(path, status + "\n" + details + "\n");
+            SessionState.EraseString(StateKey);
+            EditorApplication.update -= Timeout;
+            EditorApplication.Exit(status == "PASS" ? 0 : status == "BLOCKED" ? 2 : 1);
+        }
+    }
+}

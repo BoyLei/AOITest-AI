@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><AssemblyName>M1.Reference</AssemblyName></PropertyGroup><ItemGroup><Compile Include="../frozen/ReferenceDeadlineScheduler.cs" /><ProjectReference Include="../port/Port.csproj"/></ItemGroup></Project>

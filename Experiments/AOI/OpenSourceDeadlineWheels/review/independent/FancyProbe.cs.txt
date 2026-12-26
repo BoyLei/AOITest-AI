@@ -1,0 +1,34 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Diagnostics;
+using FH;
+class Driver{
+ static int checks;
+ static void Check(bool p,string s){checks++;if(!p)throw new Exception(s);}
+ static void Main(){
+  // Upstream itself, no adapter. Tick at deadline 12 vs 13 for one item scheduled for 12.
+  var raw=TimerWheelGroup.Create<int>(0,1,new int[]{64,64,64,64}); var rr=new List<TimerWheelItem<int>>();
+  raw.AddTimer(12,7);raw.Tick(12,rr);Console.WriteLine("raw_due12_fired12="+rr.Count);Check(rr.Count==0,"raw mismatch expected");raw.Tick(13,rr);Check(rr.Count==1&&rr[0].UserData==7,"raw13");
+  foreach(int n in new[]{17689,1000000}){Run(n, false);Run(n,true);}
+  // Accelerated boundary diagnostic (not throughput): just before upstream 32-bit ID wraps to sentinel.
+  var f=typeof(TimeWheelId).GetField("S_ID_GEN",BindingFlags.Static|BindingFlags.NonPublic);int saved=(int)f.GetValue(null);f.SetValue(null,-1);var raw2=TimerWheelGroup.Create<int>(0,1,new int[]{64,64,64,64});var z=raw2.AddTimer(12,8);Check(z==0&&raw2.Count==1,"wrap sentinel");Console.WriteLine("upstream forced ID boundary: live timer returned reserved invalid ID zero");f.SetValue(null,saved);
+  Console.WriteLine("PASS assertions="+checks);
+ }
+ static void Run(int n,bool dense){
+  var x=new FancyArm(n);var list=new List<int>(n); var due=new int[n]; var seen=new byte[n];var counts=new int[1050];int d,expected=0,emits=0;
+  uint r=0xc0ffeeu; var sw=Stopwatch.StartNew();long alloc=GC.GetAllocatedBytesForCurrentThread();
+  for(int i=0;i<n;i++){r^=r<<13;r^=r>>17;r^=r<<5;d=dense?12:(int)(r%1025)+1;due[i]=d;x.Arm(i,d);
+   if((i&3)==0){Check(x.Cancel(i),"cancel");Check(!x.Cancel(i),"cancel twice");due[i]=0;}
+   else if((i&3)==1){due[i]=dense?12:1+(d+191)%1025;x.Arm(i,due[i]);}
+   else if((i&7)==2){Check(x.Cancel(i),"death");due[i]=dense?12:1+(d+383)%1025;x.Arm(i,due[i]);}
+   if(due[i]!=0){counts[due[i]]++;expected++;}
+  }
+  long armB=GC.GetAllocatedBytesForCurrentThread()-alloc;double armMs=sw.Elapsed.TotalMilliseconds;sw.Restart();long t0=GC.GetAllocatedBytesForCurrentThread(),clock=0;long[] per=new long[dense?14:1026];int active=0;
+  for(int t=1;t<=per.Length;t++){list.Clear();long a=Stopwatch.GetTimestamp();x.Advance(t,list);long v=Stopwatch.GetTimestamp()-a;clock+=v;per[t-1]=v;if(list.Count>0)active++;
+   Check(counts[t]==list.Count,"count due/tick");
+   for(int j=0;j<list.Count;j++){var id=list[j];Check(seen[id]++==0&&due[id]==t,"exact deadline");emits++;}
+  }
+  long drainB=GC.GetAllocatedBytesForCurrentThread()-t0; Check(emits==expected,"expected emits");Array.Sort(per);Console.WriteLine($"trace n={n}, dense={dense}, adds/sets={n}, delivered={emits}, active_ticks={active}, build_ms={armMs:F3}, build_alloc={armB}, drain_ms={1000.0*clock/Stopwatch.Frequency:F3}, p95_ms={1000.0*per[(int)Math.Ceiling(per.Length*.95)-1]/Stopwatch.Frequency:F6}, max_ms={1000.0*per[per.Length-1]/Stopwatch.Frequency:F6}, drain_alloc_incl_monitor={drainB}");
+ }
+}

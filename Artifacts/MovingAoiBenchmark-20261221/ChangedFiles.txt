@@ -1,0 +1,17 @@
+Assets/AOITest/Core/AoiDemo.cs
+Assets/AOITest/Core/AoiDemo.UI.cs
+Assets/AOITest/Core/AoiDemo.Benchmark.cs
+Assets/AOITest/Core/AoiPerformanceStats.cs
+Assets/AOITest/Core/EntityMotion.cs
+Assets/AOITest/Core/EntityData.cs
+Assets/AOITest/Core/SelectedAoi.cs
+Assets/AOITest/Core/CapsuleLeases.cs
+Assets/AOITest/Core/AoiPresentation.cs
+Assets/AOITest/Core/CapsuleGameObjects.cs
+Assets/AOITest/Core/IAoiMovingCandidate.cs
+Assets/AOITest/Core/AoiRegistry.cs
+Assets/AOITest/TestMirror/MirrorGridCandidate.cs
+Assets/AOITest/TestHorizon/HorizonGridCandidate.cs
+Assets/AOITest/TestNetOctree/NetOctreeCandidate.cs
+Assets/AOITest/TestUnityOctree/UnityOctreeCandidate.cs
+Assets/Editor/AOITest/AoiMovingBenchmarkEditor.cs

@@ -1,0 +1,2017 @@
+scenario,repeat,metric,aggregation,rank,route,algorithm,value,0042_vs_route_percent_positive_0042_faster
+1,0,event_index_ms,mean,1,1,XZ fixed-grid,0.00160833333,-338.60
+1,0,event_index_ms,mean,2,4,NetOctree,0.0017375,-306.00
+1,0,event_index_ms,mean,3,5,UnityOctree,0.00190333333,-270.62
+1,0,event_index_ms,mean,4,3,Mirror Grid2D (rectangular adapter),0.00217333333,-224.58
+1,0,event_index_ms,mean,5,2,Horizon WorldGrid (adapter only),0.00230833333,-205.60
+1,0,event_index_ms,mean,6,0,Linear baseline,0.00402583333,-75.22
+1,0,event_index_ms,mean,7,7,004.2-history,0.00705416667,0.00
+1,0,event_index_ms,mean,8,6,003-camera-buckets,0.0087,18.92
+1,0,event_index_ms,P95,1,1,XZ fixed-grid,0.0028,-435.71
+1,0,event_index_ms,P95,2,5,UnityOctree,0.0028,-435.71
+1,0,event_index_ms,P95,3,4,NetOctree,0.0029,-417.24
+1,0,event_index_ms,P95,4,0,Linear baseline,0.0046,-226.09
+1,0,event_index_ms,P95,5,2,Horizon WorldGrid (adapter only),0.0046,-226.09
+1,0,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),0.0053,-183.02
+1,0,event_index_ms,P95,7,6,003-camera-buckets,0.0061,-145.90
+1,0,event_index_ms,P95,8,7,004.2-history,0.015,0.00
+1,0,event_index_ms,P99,1,1,XZ fixed-grid,0.0037,-940.54
+1,0,event_index_ms,P99,2,4,NetOctree,0.0089,-332.58
+1,0,event_index_ms,P99,3,5,UnityOctree,0.0114,-237.72
+1,0,event_index_ms,P99,4,0,Linear baseline,0.0116,-231.90
+1,0,event_index_ms,P99,5,2,Horizon WorldGrid (adapter only),0.0139,-176.98
+1,0,event_index_ms,P99,6,3,Mirror Grid2D (rectangular adapter),0.0227,-69.60
+1,0,event_index_ms,P99,7,7,004.2-history,0.0385,0.00
+1,0,event_index_ms,P99,8,6,003-camera-buckets,0.1877,79.49
+1,0,observer_canonicalize_ms,mean,1,5,UnityOctree,0.000455833333,-5155.76
+1,0,observer_canonicalize_ms,mean,2,2,Horizon WorldGrid (adapter only),0.00051,-4597.55
+1,0,observer_canonicalize_ms,mean,3,4,NetOctree,0.000519166667,-4514.61
+1,0,observer_canonicalize_ms,mean,4,1,XZ fixed-grid,0.000521666667,-4492.49
+1,0,observer_canonicalize_ms,mean,5,6,003-camera-buckets,0.000524166667,-4470.59
+1,0,observer_canonicalize_ms,mean,6,0,Linear baseline,0.000525833333,-4456.10
+1,0,observer_canonicalize_ms,mean,7,3,Mirror Grid2D (rectangular adapter),0.000541666667,-4322.92
+1,0,observer_canonicalize_ms,mean,8,7,004.2-history,0.0239575,0.00
+1,0,observer_canonicalize_ms,P95,1,0,Linear baseline,0.0007,-8142.86
+1,0,observer_canonicalize_ms,P95,2,2,Horizon WorldGrid (adapter only),0.0007,-8142.86
+1,0,observer_canonicalize_ms,P95,3,4,NetOctree,0.0007,-8142.86
+1,0,observer_canonicalize_ms,P95,4,5,UnityOctree,0.0007,-8142.86
+1,0,observer_canonicalize_ms,P95,5,6,003-camera-buckets,0.0007,-8142.86
+1,0,observer_canonicalize_ms,P95,6,1,XZ fixed-grid,0.0008,-7112.50
+1,0,observer_canonicalize_ms,P95,7,3,Mirror Grid2D (rectangular adapter),0.0008,-7112.50
+1,0,observer_canonicalize_ms,P95,8,7,004.2-history,0.0577,0.00
+1,0,observer_canonicalize_ms,P99,1,0,Linear baseline,0.0008,-27012.50
+1,0,observer_canonicalize_ms,P99,2,5,UnityOctree,0.0008,-27012.50
+1,0,observer_canonicalize_ms,P99,3,6,003-camera-buckets,0.0008,-27012.50
+1,0,observer_canonicalize_ms,P99,4,1,XZ fixed-grid,0.0009,-24000.00
+1,0,observer_canonicalize_ms,P99,5,2,Horizon WorldGrid (adapter only),0.0009,-24000.00
+1,0,observer_canonicalize_ms,P99,6,4,NetOctree,0.0009,-24000.00
+1,0,observer_canonicalize_ms,P99,7,3,Mirror Grid2D (rectangular adapter),0.001,-21590.00
+1,0,observer_canonicalize_ms,P99,8,7,004.2-history,0.2169,0.00
+1,0,e2e_ms,mean,1,1,XZ fixed-grid,0.00213,-1355.95
+1,0,e2e_ms,mean,2,4,NetOctree,0.00225666667,-1274.22
+1,0,e2e_ms,mean,3,5,UnityOctree,0.00235916667,-1214.52
+1,0,e2e_ms,mean,4,3,Mirror Grid2D (rectangular adapter),0.002715,-1042.23
+1,0,e2e_ms,mean,5,2,Horizon WorldGrid (adapter only),0.00281833333,-1000.35
+1,0,e2e_ms,mean,6,0,Linear baseline,0.00455166667,-581.33
+1,0,e2e_ms,mean,7,6,003-camera-buckets,0.00922416667,-236.20
+1,0,e2e_ms,mean,8,7,004.2-history,0.0310116667,0.00
+1,0,e2e_ms,P95,1,5,UnityOctree,0.0034,-1932.35
+1,0,e2e_ms,P95,2,4,NetOctree,0.0035,-1874.29
+1,0,e2e_ms,P95,3,1,XZ fixed-grid,0.0036,-1819.44
+1,0,e2e_ms,P95,4,0,Linear baseline,0.0052,-1228.85
+1,0,e2e_ms,P95,5,2,Horizon WorldGrid (adapter only),0.0052,-1228.85
+1,0,e2e_ms,P95,6,3,Mirror Grid2D (rectangular adapter),0.0058,-1091.38
+1,0,e2e_ms,P95,7,6,003-camera-buckets,0.0066,-946.97
+1,0,e2e_ms,P95,8,7,004.2-history,0.0691,0.00
+1,0,e2e_ms,P99,1,1,XZ fixed-grid,0.0043,-5134.88
+1,0,e2e_ms,P99,2,4,NetOctree,0.0095,-2269.47
+1,0,e2e_ms,P99,3,5,UnityOctree,0.0121,-1760.33
+1,0,e2e_ms,P99,4,0,Linear baseline,0.0122,-1745.08
+1,0,e2e_ms,P99,5,2,Horizon WorldGrid (adapter only),0.0145,-1452.41
+1,0,e2e_ms,P99,6,3,Mirror Grid2D (rectangular adapter),0.0235,-857.87
+1,0,e2e_ms,P99,7,6,003-camera-buckets,0.1885,-19.42
+1,0,e2e_ms,P99,8,7,004.2-history,0.2251,0.00
+1,1,event_index_ms,mean,1,2,Horizon WorldGrid (adapter only),0.00329833333,-4967.91
+1,1,event_index_ms,mean,2,3,Mirror Grid2D (rectangular adapter),0.00441166667,-3688.97
+1,1,event_index_ms,mean,3,4,NetOctree,0.00448166667,-3629.79
+1,1,event_index_ms,mean,4,0,Linear baseline,0.00469666667,-3459.05
+1,1,event_index_ms,mean,5,1,XZ fixed-grid,0.00508916667,-3184.56
+1,1,event_index_ms,mean,6,6,003-camera-buckets,0.00603,-2672.08
+1,1,event_index_ms,mean,7,5,UnityOctree,0.0072175,-2215.99
+1,1,event_index_ms,mean,8,7,004.2-history,0.167156667,0.00
+1,1,event_index_ms,P95,1,2,Horizon WorldGrid (adapter only),0.0037,-491.89
+1,1,event_index_ms,P95,2,3,Mirror Grid2D (rectangular adapter),0.006,-265.00
+1,1,event_index_ms,P95,3,4,NetOctree,0.0065,-236.92
+1,1,event_index_ms,P95,4,0,Linear baseline,0.0071,-208.45
+1,1,event_index_ms,P95,5,5,UnityOctree,0.0073,-200.00
+1,1,event_index_ms,P95,6,1,XZ fixed-grid,0.008,-173.75
+1,1,event_index_ms,P95,7,6,003-camera-buckets,0.0105,-108.57
+1,1,event_index_ms,P95,8,7,004.2-history,0.0219,0.00
+1,1,event_index_ms,P99,1,2,Horizon WorldGrid (adapter only),0.0138,-216.67
+1,1,event_index_ms,P99,2,3,Mirror Grid2D (rectangular adapter),0.0198,-120.71
+1,1,event_index_ms,P99,3,1,XZ fixed-grid,0.0349,-25.21
+1,1,event_index_ms,P99,4,6,003-camera-buckets,0.0359,-21.73
+1,1,event_index_ms,P99,5,7,004.2-history,0.0437,0.00
+1,1,event_index_ms,P99,6,0,Linear baseline,0.0602,27.41
+1,1,event_index_ms,P99,7,4,NetOctree,0.0688,36.48
+1,1,event_index_ms,P99,8,5,UnityOctree,0.2182,79.97
+1,1,observer_canonicalize_ms,mean,1,2,Horizon WorldGrid (adapter only),0.000743333333,-5676.46
+1,1,observer_canonicalize_ms,mean,2,0,Linear baseline,0.0007625,-5531.26
+1,1,observer_canonicalize_ms,mean,3,3,Mirror Grid2D (rectangular adapter),0.000774166667,-5446.39
+1,1,observer_canonicalize_ms,mean,4,4,NetOctree,0.000789166667,-5340.97
+1,1,observer_canonicalize_ms,mean,5,6,003-camera-buckets,0.000943333333,-4451.77
+1,1,observer_canonicalize_ms,mean,6,1,XZ fixed-grid,0.00141083333,-2943.47
+1,1,observer_canonicalize_ms,mean,7,5,UnityOctree,0.00539583333,-695.77
+1,1,observer_canonicalize_ms,mean,8,7,004.2-history,0.0429383333,0.00
+1,1,observer_canonicalize_ms,P95,1,2,Horizon WorldGrid (adapter only),0.0009,-8477.78
+1,1,observer_canonicalize_ms,P95,2,5,UnityOctree,0.0009,-8477.78
+1,1,observer_canonicalize_ms,P95,3,6,003-camera-buckets,0.0009,-8477.78
+1,1,observer_canonicalize_ms,P95,4,0,Linear baseline,0.0011,-6918.18
+1,1,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),0.0011,-6918.18
+1,1,observer_canonicalize_ms,P95,6,4,NetOctree,0.0013,-5838.46
+1,1,observer_canonicalize_ms,P95,7,1,XZ fixed-grid,0.0014,-5414.29
+1,1,observer_canonicalize_ms,P95,8,7,004.2-history,0.0772,0.00
+1,1,observer_canonicalize_ms,P99,1,2,Horizon WorldGrid (adapter only),0.0009,-22411.11
+1,1,observer_canonicalize_ms,P99,2,0,Linear baseline,0.0015,-13406.67
+1,1,observer_canonicalize_ms,P99,3,3,Mirror Grid2D (rectangular adapter),0.0015,-13406.67
+1,1,observer_canonicalize_ms,P99,4,4,NetOctree,0.0017,-11817.65
+1,1,observer_canonicalize_ms,P99,5,6,003-camera-buckets,0.0106,-1811.32
+1,1,observer_canonicalize_ms,P99,6,1,XZ fixed-grid,0.0182,-1013.19
+1,1,observer_canonicalize_ms,P99,7,5,UnityOctree,0.0801,-152.93
+1,1,observer_canonicalize_ms,P99,8,7,004.2-history,0.2026,0.00
+1,1,e2e_ms,mean,1,2,Horizon WorldGrid (adapter only),0.00404166667,-5098.23
+1,1,e2e_ms,mean,2,3,Mirror Grid2D (rectangular adapter),0.00518583333,-3951.33
+1,1,e2e_ms,mean,3,4,NetOctree,0.00527083333,-3885.99
+1,1,e2e_ms,mean,4,0,Linear baseline,0.00545916667,-3748.48
+1,1,e2e_ms,mean,5,1,XZ fixed-grid,0.0065,-3132.23
+1,1,e2e_ms,mean,6,6,003-camera-buckets,0.00697333333,-2912.83
+1,1,e2e_ms,mean,7,5,UnityOctree,0.0126133333,-1565.66
+1,1,e2e_ms,mean,8,7,004.2-history,0.210095,0.00
+1,1,e2e_ms,P95,1,2,Horizon WorldGrid (adapter only),0.0051,-1719.61
+1,1,e2e_ms,P95,2,3,Mirror Grid2D (rectangular adapter),0.0074,-1154.05
+1,1,e2e_ms,P95,3,4,NetOctree,0.0077,-1105.19
+1,1,e2e_ms,P95,4,0,Linear baseline,0.0083,-1018.07
+1,1,e2e_ms,P95,5,1,XZ fixed-grid,0.0117,-693.16
+1,1,e2e_ms,P95,6,6,003-camera-buckets,0.0146,-535.62
+1,1,e2e_ms,P95,7,5,UnityOctree,0.0195,-375.90
+1,1,e2e_ms,P95,8,7,004.2-history,0.0928,0.00
+1,1,e2e_ms,P99,1,2,Horizon WorldGrid (adapter only),0.0146,-2239.73
+1,1,e2e_ms,P99,2,3,Mirror Grid2D (rectangular adapter),0.0204,-1574.51
+1,1,e2e_ms,P99,3,1,XZ fixed-grid,0.0355,-862.25
+1,1,e2e_ms,P99,4,6,003-camera-buckets,0.0366,-833.33
+1,1,e2e_ms,P99,5,0,Linear baseline,0.061,-460.00
+1,1,e2e_ms,P99,6,4,NetOctree,0.0695,-391.51
+1,1,e2e_ms,P99,7,5,UnityOctree,0.229,-49.17
+1,1,e2e_ms,P99,8,7,004.2-history,0.3416,0.00
+1,2,event_index_ms,mean,1,5,UnityOctree,0.003185,-368.52
+1,2,event_index_ms,mean,2,0,Linear baseline,0.0034075,-337.93
+1,2,event_index_ms,mean,3,2,Horizon WorldGrid (adapter only),0.00366333333,-307.35
+1,2,event_index_ms,mean,4,1,XZ fixed-grid,0.00409166667,-264.70
+1,2,event_index_ms,mean,5,3,Mirror Grid2D (rectangular adapter),0.00413583333,-260.81
+1,2,event_index_ms,mean,6,4,NetOctree,0.00467916667,-218.91
+1,2,event_index_ms,mean,7,6,003-camera-buckets,0.0053325,-179.84
+1,2,event_index_ms,mean,8,7,004.2-history,0.0149225,0.00
+1,2,event_index_ms,P95,1,3,Mirror Grid2D (rectangular adapter),0.0035,-588.57
+1,2,event_index_ms,P95,2,0,Linear baseline,0.0049,-391.84
+1,2,event_index_ms,P95,3,4,NetOctree,0.0062,-288.71
+1,2,event_index_ms,P95,4,1,XZ fixed-grid,0.0068,-254.41
+1,2,event_index_ms,P95,5,5,UnityOctree,0.0068,-254.41
+1,2,event_index_ms,P95,6,2,Horizon WorldGrid (adapter only),0.0071,-239.44
+1,2,event_index_ms,P95,7,6,003-camera-buckets,0.009,-167.78
+1,2,event_index_ms,P95,8,7,004.2-history,0.0241,0.00
+1,2,event_index_ms,P99,1,5,UnityOctree,0.0117,-306.84
+1,2,event_index_ms,P99,2,3,Mirror Grid2D (rectangular adapter),0.012,-296.67
+1,2,event_index_ms,P99,3,6,003-camera-buckets,0.0131,-263.36
+1,2,event_index_ms,P99,4,0,Linear baseline,0.0146,-226.03
+1,2,event_index_ms,P99,5,1,XZ fixed-grid,0.0181,-162.98
+1,2,event_index_ms,P99,6,2,Horizon WorldGrid (adapter only),0.0184,-158.70
+1,2,event_index_ms,P99,7,7,004.2-history,0.0476,0.00
+1,2,event_index_ms,P99,8,4,NetOctree,0.0717,33.61
+1,2,observer_canonicalize_ms,mean,1,5,UnityOctree,0.000709166667,-5922.80
+1,2,observer_canonicalize_ms,mean,2,4,NetOctree,0.00074,-5671.85
+1,2,observer_canonicalize_ms,mean,3,3,Mirror Grid2D (rectangular adapter),0.000755833333,-5550.94
+1,2,observer_canonicalize_ms,mean,4,0,Linear baseline,0.0009125,-4580.73
+1,2,observer_canonicalize_ms,mean,5,1,XZ fixed-grid,0.000930833333,-4488.54
+1,2,observer_canonicalize_ms,mean,6,6,003-camera-buckets,0.00109666667,-3794.68
+1,2,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),0.00204416667,-1989.44
+1,2,observer_canonicalize_ms,mean,8,7,004.2-history,0.0427116667,0.00
+1,2,observer_canonicalize_ms,P95,1,6,003-camera-buckets,0.0008,-9112.50
+1,2,observer_canonicalize_ms,P95,2,3,Mirror Grid2D (rectangular adapter),0.0009,-8088.89
+1,2,observer_canonicalize_ms,P95,3,5,UnityOctree,0.0009,-8088.89
+1,2,observer_canonicalize_ms,P95,4,0,Linear baseline,0.001,-7270.00
+1,2,observer_canonicalize_ms,P95,5,4,NetOctree,0.001,-7270.00
+1,2,observer_canonicalize_ms,P95,6,2,Horizon WorldGrid (adapter only),0.0015,-4813.33
+1,2,observer_canonicalize_ms,P95,7,1,XZ fixed-grid,0.0016,-4506.25
+1,2,observer_canonicalize_ms,P95,8,7,004.2-history,0.0737,0.00
+1,2,observer_canonicalize_ms,P99,1,5,UnityOctree,0.0009,-24377.78
+1,2,observer_canonicalize_ms,P99,2,3,Mirror Grid2D (rectangular adapter),0.001,-21930.00
+1,2,observer_canonicalize_ms,P99,3,6,003-camera-buckets,0.001,-21930.00
+1,2,observer_canonicalize_ms,P99,4,4,NetOctree,0.0015,-14586.67
+1,2,observer_canonicalize_ms,P99,5,1,XZ fixed-grid,0.0018,-12138.89
+1,2,observer_canonicalize_ms,P99,6,0,Linear baseline,0.0032,-6784.37
+1,2,observer_canonicalize_ms,P99,7,2,Horizon WorldGrid (adapter only),0.0269,-718.96
+1,2,observer_canonicalize_ms,P99,8,7,004.2-history,0.2203,0.00
+1,2,e2e_ms,mean,1,5,UnityOctree,0.00389416667,-1380.01
+1,2,e2e_ms,mean,2,0,Linear baseline,0.00432,-1234.12
+1,2,e2e_ms,mean,3,3,Mirror Grid2D (rectangular adapter),0.00489166667,-1078.21
+1,2,e2e_ms,mean,4,1,XZ fixed-grid,0.0050225,-1047.52
+1,2,e2e_ms,mean,5,4,NetOctree,0.00541916667,-963.52
+1,2,e2e_ms,mean,6,2,Horizon WorldGrid (adapter only),0.0057075,-909.80
+1,2,e2e_ms,mean,7,6,003-camera-buckets,0.00642916667,-796.45
+1,2,e2e_ms,mean,8,7,004.2-history,0.0576341667,0.00
+1,2,e2e_ms,P95,1,3,Mirror Grid2D (rectangular adapter),0.0045,-2022.22
+1,2,e2e_ms,P95,2,0,Linear baseline,0.0064,-1392.19
+1,2,e2e_ms,P95,3,4,NetOctree,0.0076,-1156.58
+1,2,e2e_ms,P95,4,5,UnityOctree,0.0076,-1156.58
+1,2,e2e_ms,P95,5,1,XZ fixed-grid,0.0085,-1023.53
+1,2,e2e_ms,P95,6,2,Horizon WorldGrid (adapter only),0.0103,-827.18
+1,2,e2e_ms,P95,7,6,003-camera-buckets,0.0103,-827.18
+1,2,e2e_ms,P95,8,7,004.2-history,0.0955,0.00
+1,2,e2e_ms,P99,1,5,UnityOctree,0.0125,-2509.60
+1,2,e2e_ms,P99,2,3,Mirror Grid2D (rectangular adapter),0.0129,-2428.68
+1,2,e2e_ms,P99,3,1,XZ fixed-grid,0.0192,-1598.96
+1,2,e2e_ms,P99,4,0,Linear baseline,0.0216,-1410.19
+1,2,e2e_ms,P99,5,6,003-camera-buckets,0.0229,-1324.45
+1,2,e2e_ms,P99,6,2,Horizon WorldGrid (adapter only),0.0295,-1005.76
+1,2,e2e_ms,P99,7,4,NetOctree,0.0725,-349.93
+1,2,e2e_ms,P99,8,7,004.2-history,0.3262,0.00
+1,all,event_index_ms,mean,1,2,Horizon WorldGrid (adapter only),0.00309,-1940.27
+1,all,event_index_ms,mean,2,3,Mirror Grid2D (rectangular adapter),0.00357361111,-1664.17
+1,all,event_index_ms,mean,3,1,XZ fixed-grid,0.00359638889,-1652.99
+1,all,event_index_ms,mean,4,4,NetOctree,0.00363277778,-1635.43
+1,all,event_index_ms,mean,5,0,Linear baseline,0.00404333333,-1459.22
+1,all,event_index_ms,mean,6,5,UnityOctree,0.00410194444,-1436.94
+1,all,event_index_ms,mean,7,6,003-camera-buckets,0.0066875,-842.72
+1,all,event_index_ms,mean,8,7,004.2-history,0.0630444444,0.00
+1,all,event_index_ms,P95,1,3,Mirror Grid2D (rectangular adapter),0.0053,-313.21
+1,all,event_index_ms,P95,2,2,Horizon WorldGrid (adapter only),0.0059,-271.19
+1,all,event_index_ms,P95,3,0,Linear baseline,0.006,-265.00
+1,all,event_index_ms,P95,4,5,UnityOctree,0.006,-265.00
+1,all,event_index_ms,P95,5,4,NetOctree,0.0061,-259.02
+1,all,event_index_ms,P95,6,1,XZ fixed-grid,0.0066,-231.82
+1,all,event_index_ms,P95,7,6,003-camera-buckets,0.009,-143.33
+1,all,event_index_ms,P95,8,7,004.2-history,0.0219,0.00
+1,all,event_index_ms,P99,1,1,XZ fixed-grid,0.0181,-155.25
+1,all,event_index_ms,P99,2,2,Horizon WorldGrid (adapter only),0.0184,-151.09
+1,all,event_index_ms,P99,3,3,Mirror Grid2D (rectangular adapter),0.0227,-103.52
+1,all,event_index_ms,P99,4,5,UnityOctree,0.03,-54.00
+1,all,event_index_ms,P99,5,6,003-camera-buckets,0.0359,-28.69
+1,all,event_index_ms,P99,6,0,Linear baseline,0.0415,-11.33
+1,all,event_index_ms,P99,7,7,004.2-history,0.0462,0.00
+1,all,event_index_ms,P99,8,4,NetOctree,0.0688,32.85
+1,all,observer_canonicalize_ms,mean,1,4,NetOctree,0.000682777778,-5251.06
+1,all,observer_canonicalize_ms,mean,2,3,Mirror Grid2D (rectangular adapter),0.000690555556,-5190.79
+1,all,observer_canonicalize_ms,mean,3,0,Linear baseline,0.000733611111,-4880.27
+1,all,observer_canonicalize_ms,mean,4,6,003-camera-buckets,0.000854722222,-4174.59
+1,all,observer_canonicalize_ms,mean,5,1,XZ fixed-grid,0.000954444444,-3727.97
+1,all,observer_canonicalize_ms,mean,6,2,Horizon WorldGrid (adapter only),0.00109916667,-3223.96
+1,all,observer_canonicalize_ms,mean,7,5,UnityOctree,0.00218694444,-1570.63
+1,all,observer_canonicalize_ms,mean,8,7,004.2-history,0.0365358333,0.00
+1,all,observer_canonicalize_ms,P95,1,5,UnityOctree,0.0008,-9012.50
+1,all,observer_canonicalize_ms,P95,2,6,003-camera-buckets,0.0009,-8000.00
+1,all,observer_canonicalize_ms,P95,3,0,Linear baseline,0.001,-7190.00
+1,all,observer_canonicalize_ms,P95,4,2,Horizon WorldGrid (adapter only),0.001,-7190.00
+1,all,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),0.001,-7190.00
+1,all,observer_canonicalize_ms,P95,6,4,NetOctree,0.001,-7190.00
+1,all,observer_canonicalize_ms,P95,7,1,XZ fixed-grid,0.0015,-4760.00
+1,all,observer_canonicalize_ms,P95,8,7,004.2-history,0.0729,0.00
+1,all,observer_canonicalize_ms,P99,1,5,UnityOctree,0.001,-21930.00
+1,all,observer_canonicalize_ms,P99,2,3,Mirror Grid2D (rectangular adapter),0.0015,-14586.67
+1,all,observer_canonicalize_ms,P99,3,4,NetOctree,0.0015,-14586.67
+1,all,observer_canonicalize_ms,P99,4,0,Linear baseline,0.0017,-12858.82
+1,all,observer_canonicalize_ms,P99,5,1,XZ fixed-grid,0.0018,-12138.89
+1,all,observer_canonicalize_ms,P99,6,2,Horizon WorldGrid (adapter only),0.002,-10915.00
+1,all,observer_canonicalize_ms,P99,7,6,003-camera-buckets,0.0095,-2218.95
+1,all,observer_canonicalize_ms,P99,8,7,004.2-history,0.2203,0.00
+1,all,e2e_ms,mean,1,2,Horizon WorldGrid (adapter only),0.00418916667,-2277.09
+1,all,e2e_ms,mean,2,3,Mirror Grid2D (rectangular adapter),0.00426416667,-2235.28
+1,all,e2e_ms,mean,3,4,NetOctree,0.00431555556,-2207.47
+1,all,e2e_ms,mean,4,1,XZ fixed-grid,0.00455083333,-2088.18
+1,all,e2e_ms,mean,5,0,Linear baseline,0.00477694444,-1984.60
+1,all,e2e_ms,mean,6,5,UnityOctree,0.00628888889,-1483.43
+1,all,e2e_ms,mean,7,6,003-camera-buckets,0.00754222222,-1220.30
+1,all,e2e_ms,mean,8,7,004.2-history,0.0995802778,0.00
+1,all,e2e_ms,P95,1,3,Mirror Grid2D (rectangular adapter),0.0062,-1374.19
+1,all,e2e_ms,P95,2,5,UnityOctree,0.0069,-1224.64
+1,all,e2e_ms,P95,3,0,Linear baseline,0.0073,-1152.05
+1,all,e2e_ms,P95,4,4,NetOctree,0.0075,-1118.67
+1,all,e2e_ms,P95,5,2,Horizon WorldGrid (adapter only),0.0076,-1102.63
+1,all,e2e_ms,P95,6,1,XZ fixed-grid,0.0082,-1014.63
+1,all,e2e_ms,P95,7,6,003-camera-buckets,0.0104,-778.85
+1,all,e2e_ms,P95,8,7,004.2-history,0.0914,0.00
+1,all,e2e_ms,P99,1,3,Mirror Grid2D (rectangular adapter),0.0235,-1288.09
+1,all,e2e_ms,P99,2,1,XZ fixed-grid,0.0238,-1270.59
+1,all,e2e_ms,P99,3,2,Horizon WorldGrid (adapter only),0.0285,-1044.56
+1,all,e2e_ms,P99,4,0,Linear baseline,0.0424,-669.34
+1,all,e2e_ms,P99,5,6,003-camera-buckets,0.0543,-500.74
+1,all,e2e_ms,P99,6,4,NetOctree,0.0695,-369.35
+1,all,e2e_ms,P99,7,5,UnityOctree,0.0835,-290.66
+1,all,e2e_ms,P99,8,7,004.2-history,0.3262,0.00
+2,0,event_index_ms,mean,1,0,Linear baseline,1.82563417,-365.69
+2,0,event_index_ms,mean,2,1,XZ fixed-grid,3.32038667,-156.05
+2,0,event_index_ms,mean,3,3,Mirror Grid2D (rectangular adapter),3.39765167,-150.23
+2,0,event_index_ms,mean,4,5,UnityOctree,5.630975,-50.98
+2,0,event_index_ms,mean,5,2,Horizon WorldGrid (adapter only),6.0555925,-40.40
+2,0,event_index_ms,mean,6,4,NetOctree,6.34432917,-34.01
+2,0,event_index_ms,mean,7,6,003-camera-buckets,8.25745417,-2.96
+2,0,event_index_ms,mean,8,7,004.2-history,8.5018525,0.00
+2,0,event_index_ms,P95,1,0,Linear baseline,2.0058,-686.52
+2,0,event_index_ms,P95,2,1,XZ fixed-grid,3.868,-307.86
+2,0,event_index_ms,P95,3,3,Mirror Grid2D (rectangular adapter),4.1283,-282.15
+2,0,event_index_ms,P95,4,2,Horizon WorldGrid (adapter only),6.6943,-135.66
+2,0,event_index_ms,P95,5,5,UnityOctree,8.2091,-92.18
+2,0,event_index_ms,P95,6,4,NetOctree,11.784,-33.88
+2,0,event_index_ms,P95,7,6,003-camera-buckets,14.0434,-12.34
+2,0,event_index_ms,P95,8,7,004.2-history,15.7761,0.00
+2,0,event_index_ms,P99,1,1,XZ fixed-grid,5.2079,-280.78
+2,0,event_index_ms,P99,2,3,Mirror Grid2D (rectangular adapter),5.4789,-261.94
+2,0,event_index_ms,P99,3,0,Linear baseline,8.5272,-132.56
+2,0,event_index_ms,P99,4,2,Horizon WorldGrid (adapter only),8.8071,-125.16
+2,0,event_index_ms,P99,5,7,004.2-history,19.8305,0.00
+2,0,event_index_ms,P99,6,5,UnityOctree,26.193,24.29
+2,0,event_index_ms,P99,7,4,NetOctree,34.5666,42.63
+2,0,event_index_ms,P99,8,6,003-camera-buckets,51.4814,61.48
+2,0,observer_canonicalize_ms,mean,1,1,XZ fixed-grid,7.737855,-351.28
+2,0,observer_canonicalize_ms,mean,2,3,Mirror Grid2D (rectangular adapter),7.875205,-343.41
+2,0,observer_canonicalize_ms,mean,3,2,Horizon WorldGrid (adapter only),8.95303583,-290.02
+2,0,observer_canonicalize_ms,mean,4,0,Linear baseline,9.8318425,-255.16
+2,0,observer_canonicalize_ms,mean,5,5,UnityOctree,10.0749642,-246.59
+2,0,observer_canonicalize_ms,mean,6,4,NetOctree,10.7088417,-226.08
+2,0,observer_canonicalize_ms,mean,7,7,004.2-history,34.9190758,0.00
+2,0,observer_canonicalize_ms,mean,8,6,003-camera-buckets,45.2006592,22.75
+2,0,observer_canonicalize_ms,P95,1,3,Mirror Grid2D (rectangular adapter),8.4283,-470.44
+2,0,observer_canonicalize_ms,P95,2,2,Horizon WorldGrid (adapter only),9.9912,-381.21
+2,0,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,10.5046,-357.69
+2,0,observer_canonicalize_ms,P95,4,5,UnityOctree,10.9208,-340.25
+2,0,observer_canonicalize_ms,P95,5,0,Linear baseline,11.5608,-315.88
+2,0,observer_canonicalize_ms,P95,6,4,NetOctree,19.2676,-149.53
+2,0,observer_canonicalize_ms,P95,7,7,004.2-history,48.0788,0.00
+2,0,observer_canonicalize_ms,P95,8,6,003-camera-buckets,80.3826,40.19
+2,0,observer_canonicalize_ms,P99,1,3,Mirror Grid2D (rectangular adapter),9.5174,-683.14
+2,0,observer_canonicalize_ms,P99,2,2,Horizon WorldGrid (adapter only),13.3843,-456.88
+2,0,observer_canonicalize_ms,P99,3,1,XZ fixed-grid,14.5211,-413.28
+2,0,observer_canonicalize_ms,P99,4,4,NetOctree,21.341,-249.25
+2,0,observer_canonicalize_ms,P99,5,0,Linear baseline,31.2749,-138.32
+2,0,observer_canonicalize_ms,P99,6,7,004.2-history,74.5342,0.00
+2,0,observer_canonicalize_ms,P99,7,5,UnityOctree,78.5811,5.15
+2,0,observer_canonicalize_ms,P99,8,6,003-camera-buckets,104.235,28.49
+2,0,e2e_ms,mean,1,1,XZ fixed-grid,11.0582417,-292.66
+2,0,e2e_ms,mean,2,3,Mirror Grid2D (rectangular adapter),11.2728567,-285.18
+2,0,e2e_ms,mean,3,0,Linear baseline,11.6574767,-272.47
+2,0,e2e_ms,mean,4,2,Horizon WorldGrid (adapter only),15.0086283,-189.31
+2,0,e2e_ms,mean,5,5,UnityOctree,15.7059392,-176.46
+2,0,e2e_ms,mean,6,4,NetOctree,17.0531708,-154.62
+2,0,e2e_ms,mean,7,7,004.2-history,43.4209283,0.00
+2,0,e2e_ms,mean,8,6,003-camera-buckets,53.4581133,18.78
+2,0,e2e_ms,P95,1,3,Mirror Grid2D (rectangular adapter),12.398,-400.61
+2,0,e2e_ms,P95,2,1,XZ fixed-grid,14.0901,-340.49
+2,0,e2e_ms,P95,3,0,Linear baseline,14.6015,-325.06
+2,0,e2e_ms,P95,4,2,Horizon WorldGrid (adapter only),16.147,-284.38
+2,0,e2e_ms,P95,5,5,UnityOctree,19.0669,-225.51
+2,0,e2e_ms,P95,6,4,NetOctree,29.4258,-110.92
+2,0,e2e_ms,P95,7,7,004.2-history,62.0656,0.00
+2,0,e2e_ms,P95,8,6,003-camera-buckets,84.9957,26.98
+2,0,e2e_ms,P99,1,3,Mirror Grid2D (rectangular adapter),13.4799,-542.45
+2,0,e2e_ms,P99,2,1,XZ fixed-grid,18.0375,-380.12
+2,0,e2e_ms,P99,3,2,Horizon WorldGrid (adapter only),23.3037,-271.62
+2,0,e2e_ms,P99,4,0,Linear baseline,37.0675,-133.63
+2,0,e2e_ms,P99,5,4,NetOctree,69.3767,-24.83
+2,0,e2e_ms,P99,6,7,004.2-history,86.6021,0.00
+2,0,e2e_ms,P99,7,5,UnityOctree,99.1558,12.66
+2,0,e2e_ms,P99,8,6,003-camera-buckets,135.6409,36.15
+2,1,event_index_ms,mean,1,6,003-camera-buckets,7.92435583,-4.98
+2,1,event_index_ms,mean,2,7,004.2-history,8.31932583,0.00
+2,1,event_index_ms,mean,3,0,Linear baseline,9.40285,11.52
+2,1,event_index_ms,mean,4,3,Mirror Grid2D (rectangular adapter),19.5020125,57.34
+2,1,event_index_ms,mean,5,1,XZ fixed-grid,21.4926042,61.29
+2,1,event_index_ms,mean,6,5,UnityOctree,27.3572967,69.59
+2,1,event_index_ms,mean,7,4,NetOctree,30.99644,73.16
+2,1,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),35.2877217,76.42
+2,1,event_index_ms,P95,1,0,Linear baseline,14.6942,-2.75
+2,1,event_index_ms,P95,2,7,004.2-history,15.0989,0.00
+2,1,event_index_ms,P95,3,6,003-camera-buckets,16.3862,7.86
+2,1,event_index_ms,P95,4,3,Mirror Grid2D (rectangular adapter),27.5956,45.29
+2,1,event_index_ms,P95,5,1,XZ fixed-grid,29.1449,48.19
+2,1,event_index_ms,P95,6,5,UnityOctree,40.5881,62.80
+2,1,event_index_ms,P95,7,4,NetOctree,44.0853,65.75
+2,1,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),52.3587,71.16
+2,1,event_index_ms,P99,1,6,003-camera-buckets,20.6617,-26.69
+2,1,event_index_ms,P99,2,7,004.2-history,26.1771,0.00
+2,1,event_index_ms,P99,3,1,XZ fixed-grid,35.5869,26.44
+2,1,event_index_ms,P99,4,3,Mirror Grid2D (rectangular adapter),36.403,28.09
+2,1,event_index_ms,P99,5,0,Linear baseline,36.4326,28.15
+2,1,event_index_ms,P99,6,5,UnityOctree,51.3368,49.01
+2,1,event_index_ms,P99,7,2,Horizon WorldGrid (adapter only),61.6151,57.52
+2,1,event_index_ms,P99,8,4,NetOctree,78.785,66.77
+2,1,observer_canonicalize_ms,mean,1,7,004.2-history,34.3447967,0.00
+2,1,observer_canonicalize_ms,mean,2,6,003-camera-buckets,41.1436633,16.52
+2,1,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,45.046825,23.76
+2,1,observer_canonicalize_ms,mean,4,5,UnityOctree,49.4101583,30.49
+2,1,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),50.1170792,31.47
+2,1,observer_canonicalize_ms,mean,6,0,Linear baseline,58.9563908,41.75
+2,1,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),59.0384275,41.83
+2,1,observer_canonicalize_ms,mean,8,4,NetOctree,60.2029117,42.95
+2,1,observer_canonicalize_ms,P95,1,7,004.2-history,46.964,0.00
+2,1,observer_canonicalize_ms,P95,2,6,003-camera-buckets,55.6799,15.65
+2,1,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,60.9234,22.91
+2,1,observer_canonicalize_ms,P95,4,3,Mirror Grid2D (rectangular adapter),64.0297,26.65
+2,1,observer_canonicalize_ms,P95,5,5,UnityOctree,67.8818,30.82
+2,1,observer_canonicalize_ms,P95,6,0,Linear baseline,75.6675,37.93
+2,1,observer_canonicalize_ms,P95,7,4,NetOctree,75.8316,38.07
+2,1,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),81.0205,42.03
+2,1,observer_canonicalize_ms,P99,1,7,004.2-history,53.6247,0.00
+2,1,observer_canonicalize_ms,P99,2,1,XZ fixed-grid,64.6295,17.03
+2,1,observer_canonicalize_ms,P99,3,6,003-camera-buckets,66.7763,19.70
+2,1,observer_canonicalize_ms,P99,4,3,Mirror Grid2D (rectangular adapter),70.6125,24.06
+2,1,observer_canonicalize_ms,P99,5,5,UnityOctree,76.6794,30.07
+2,1,observer_canonicalize_ms,P99,6,0,Linear baseline,87.583,38.77
+2,1,observer_canonicalize_ms,P99,7,4,NetOctree,89.4706,40.06
+2,1,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),114.5676,53.19
+2,1,e2e_ms,mean,1,7,004.2-history,42.6641225,0.00
+2,1,e2e_ms,mean,2,6,003-camera-buckets,49.0680192,13.05
+2,1,e2e_ms,mean,3,1,XZ fixed-grid,66.5394292,35.88
+2,1,e2e_ms,mean,4,0,Linear baseline,68.3592408,37.59
+2,1,e2e_ms,mean,5,3,Mirror Grid2D (rectangular adapter),69.6190917,38.72
+2,1,e2e_ms,mean,6,5,UnityOctree,76.767455,44.42
+2,1,e2e_ms,mean,7,4,NetOctree,91.1993517,53.22
+2,1,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),94.3261492,54.77
+2,1,e2e_ms,P95,1,7,004.2-history,57.5217,0.00
+2,1,e2e_ms,P95,2,6,003-camera-buckets,65.3427,11.97
+2,1,e2e_ms,P95,3,3,Mirror Grid2D (rectangular adapter),85.6352,32.83
+2,1,e2e_ms,P95,4,1,XZ fixed-grid,85.8311,32.98
+2,1,e2e_ms,P95,5,0,Linear baseline,85.9111,33.05
+2,1,e2e_ms,P95,6,5,UnityOctree,99.791,42.36
+2,1,e2e_ms,P95,7,4,NetOctree,119.2887,51.78
+2,1,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),125.7612,54.26
+2,1,e2e_ms,P99,1,6,003-camera-buckets,74.0781,-7.73
+2,1,e2e_ms,P99,2,7,004.2-history,79.8018,0.00
+2,1,e2e_ms,P99,3,1,XZ fixed-grid,90.9745,12.28
+2,1,e2e_ms,P99,4,3,Mirror Grid2D (rectangular adapter),96.1484,17.00
+2,1,e2e_ms,P99,5,0,Linear baseline,98.7387,19.18
+2,1,e2e_ms,P99,6,5,UnityOctree,110.4147,27.73
+2,1,e2e_ms,P99,7,2,Horizon WorldGrid (adapter only),136.9834,41.74
+2,1,e2e_ms,P99,8,4,NetOctree,178.9738,55.41
+2,2,event_index_ms,mean,1,6,003-camera-buckets,7.51512917,-14.64
+2,2,event_index_ms,mean,2,7,004.2-history,8.61560167,0.00
+2,2,event_index_ms,mean,3,0,Linear baseline,9.6272225,10.51
+2,2,event_index_ms,mean,4,3,Mirror Grid2D (rectangular adapter),21.9857792,60.81
+2,2,event_index_ms,mean,5,1,XZ fixed-grid,23.7796275,63.77
+2,2,event_index_ms,mean,6,5,UnityOctree,26.5861558,67.59
+2,2,event_index_ms,mean,7,4,NetOctree,30.2923408,71.56
+2,2,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),32.9474883,73.85
+2,2,event_index_ms,P95,1,6,003-camera-buckets,12.2198,-25.36
+2,2,event_index_ms,P95,2,0,Linear baseline,15.292,-0.17
+2,2,event_index_ms,P95,3,7,004.2-history,15.3183,0.00
+2,2,event_index_ms,P95,4,1,XZ fixed-grid,34.7028,55.86
+2,2,event_index_ms,P95,5,3,Mirror Grid2D (rectangular adapter),34.9886,56.22
+2,2,event_index_ms,P95,6,5,UnityOctree,38.5846,60.30
+2,2,event_index_ms,P95,7,2,Horizon WorldGrid (adapter only),42.447,63.91
+2,2,event_index_ms,P95,8,4,NetOctree,48.7186,68.56
+2,2,event_index_ms,P99,1,0,Linear baseline,21.5621,-31.09
+2,2,event_index_ms,P99,2,6,003-camera-buckets,24.7355,-14.27
+2,2,event_index_ms,P99,3,7,004.2-history,28.2654,0.00
+2,2,event_index_ms,P99,4,5,UnityOctree,43.3358,34.78
+2,2,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),45.0347,37.24
+2,2,event_index_ms,P99,6,2,Horizon WorldGrid (adapter only),47.9645,41.07
+2,2,event_index_ms,P99,7,1,XZ fixed-grid,56.1565,49.67
+2,2,event_index_ms,P99,8,4,NetOctree,56.6819,50.13
+2,2,observer_canonicalize_ms,mean,1,7,004.2-history,34.21466,0.00
+2,2,observer_canonicalize_ms,mean,2,6,003-camera-buckets,40.2771225,15.05
+2,2,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,46.6218517,26.61
+2,2,observer_canonicalize_ms,mean,4,5,UnityOctree,49.2813975,30.57
+2,2,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),53.2855083,35.79
+2,2,observer_canonicalize_ms,mean,6,0,Linear baseline,56.4456458,39.38
+2,2,observer_canonicalize_ms,mean,7,4,NetOctree,57.7894533,40.79
+2,2,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),58.6093408,41.62
+2,2,observer_canonicalize_ms,P95,1,7,004.2-history,47.7294,0.00
+2,2,observer_canonicalize_ms,P95,2,6,003-camera-buckets,51.6721,7.63
+2,2,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,63.6208,24.98
+2,2,observer_canonicalize_ms,P95,4,5,UnityOctree,67.8033,29.61
+2,2,observer_canonicalize_ms,P95,5,0,Linear baseline,70.0271,31.84
+2,2,observer_canonicalize_ms,P95,6,3,Mirror Grid2D (rectangular adapter),73.7777,35.31
+2,2,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),76.5851,37.68
+2,2,observer_canonicalize_ms,P95,8,4,NetOctree,84.3309,43.40
+2,2,observer_canonicalize_ms,P99,1,7,004.2-history,58.2247,0.00
+2,2,observer_canonicalize_ms,P99,2,6,003-camera-buckets,77.8959,25.25
+2,2,observer_canonicalize_ms,P99,3,0,Linear baseline,86.4167,32.62
+2,2,observer_canonicalize_ms,P99,4,2,Horizon WorldGrid (adapter only),87.9413,33.79
+2,2,observer_canonicalize_ms,P99,5,1,XZ fixed-grid,90.2245,35.47
+2,2,observer_canonicalize_ms,P99,6,3,Mirror Grid2D (rectangular adapter),90.3057,35.52
+2,2,observer_canonicalize_ms,P99,7,5,UnityOctree,90.8735,35.93
+2,2,observer_canonicalize_ms,P99,8,4,NetOctree,179.1946,67.51
+2,2,e2e_ms,mean,1,7,004.2-history,42.8302617,0.00
+2,2,e2e_ms,mean,2,6,003-camera-buckets,47.7922517,10.38
+2,2,e2e_ms,mean,3,0,Linear baseline,66.0728683,35.18
+2,2,e2e_ms,mean,4,1,XZ fixed-grid,70.4014792,39.16
+2,2,e2e_ms,mean,5,3,Mirror Grid2D (rectangular adapter),75.2712875,43.10
+2,2,e2e_ms,mean,6,5,UnityOctree,75.8675533,43.55
+2,2,e2e_ms,mean,7,4,NetOctree,88.0817942,51.37
+2,2,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),91.5568292,53.22
+2,2,e2e_ms,P95,1,7,004.2-history,56.1651,0.00
+2,2,e2e_ms,P95,2,6,003-camera-buckets,60.6032,7.32
+2,2,e2e_ms,P95,3,0,Linear baseline,80.9902,30.65
+2,2,e2e_ms,P95,4,1,XZ fixed-grid,89.3961,37.17
+2,2,e2e_ms,P95,5,5,UnityOctree,100.2744,43.99
+2,2,e2e_ms,P95,6,3,Mirror Grid2D (rectangular adapter),107.8749,47.93
+2,2,e2e_ms,P95,7,2,Horizon WorldGrid (adapter only),111.1213,49.46
+2,2,e2e_ms,P95,8,4,NetOctree,114.3941,50.90
+2,2,e2e_ms,P99,1,6,003-camera-buckets,83.9514,-4.42
+2,2,e2e_ms,P99,2,7,004.2-history,87.6579,0.00
+2,2,e2e_ms,P99,3,0,Linear baseline,105.685,17.06
+2,2,e2e_ms,P99,4,2,Horizon WorldGrid (adapter only),122.0443,28.18
+2,2,e2e_ms,P99,5,5,UnityOctree,127.433,31.21
+2,2,e2e_ms,P99,6,3,Mirror Grid2D (rectangular adapter),128.6403,31.86
+2,2,e2e_ms,P99,7,1,XZ fixed-grid,146.381,40.12
+2,2,e2e_ms,P99,8,4,NetOctree,219.828,60.12
+2,all,event_index_ms,mean,1,0,Linear baseline,6.95190222,-21.97
+2,all,event_index_ms,mean,2,6,003-camera-buckets,7.89897972,-7.34
+2,all,event_index_ms,mean,3,7,004.2-history,8.47892667,0.00
+2,all,event_index_ms,mean,4,3,Mirror Grid2D (rectangular adapter),14.9618144,43.33
+2,all,event_index_ms,mean,5,1,XZ fixed-grid,16.1975394,47.65
+2,all,event_index_ms,mean,6,5,UnityOctree,19.8581425,57.30
+2,all,event_index_ms,mean,7,4,NetOctree,22.54437,62.39
+2,all,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),24.7636008,65.76
+2,all,event_index_ms,P95,1,0,Linear baseline,14.0993,-11.89
+2,all,event_index_ms,P95,2,6,003-camera-buckets,14.281,-10.47
+2,all,event_index_ms,P95,3,7,004.2-history,15.7761,0.00
+2,all,event_index_ms,P95,4,3,Mirror Grid2D (rectangular adapter),30.0292,47.46
+2,all,event_index_ms,P95,5,1,XZ fixed-grid,30.3676,48.05
+2,all,event_index_ms,P95,6,5,UnityOctree,38.5433,59.07
+2,all,event_index_ms,P95,7,2,Horizon WorldGrid (adapter only),43.3169,63.58
+2,all,event_index_ms,P95,8,4,NetOctree,43.3478,63.61
+2,all,event_index_ms,P99,1,6,003-camera-buckets,25.2156,-12.09
+2,all,event_index_ms,P99,2,7,004.2-history,28.2654,0.00
+2,all,event_index_ms,P99,3,0,Linear baseline,33.1481,14.73
+2,all,event_index_ms,P99,4,3,Mirror Grid2D (rectangular adapter),37.5767,24.78
+2,all,event_index_ms,P99,5,1,XZ fixed-grid,43.992,35.75
+2,all,event_index_ms,P99,6,5,UnityOctree,44.9463,37.11
+2,all,event_index_ms,P99,7,2,Horizon WorldGrid (adapter only),59.7732,52.71
+2,all,event_index_ms,P99,8,4,NetOctree,65.8136,57.05
+2,all,observer_canonicalize_ms,mean,1,1,XZ fixed-grid,33.1355106,-4.10
+2,all,observer_canonicalize_ms,mean,2,7,004.2-history,34.4928442,0.00
+2,all,observer_canonicalize_ms,mean,3,5,UnityOctree,36.2555067,4.86
+2,all,observer_canonicalize_ms,mean,4,3,Mirror Grid2D (rectangular adapter),37.0925975,7.01
+2,all,observer_canonicalize_ms,mean,5,0,Linear baseline,41.7446264,17.37
+2,all,observer_canonicalize_ms,mean,6,2,Horizon WorldGrid (adapter only),42.2002681,18.26
+2,all,observer_canonicalize_ms,mean,7,6,003-camera-buckets,42.2071483,18.28
+2,all,observer_canonicalize_ms,mean,8,4,NetOctree,42.9004022,19.60
+2,all,observer_canonicalize_ms,P95,1,7,004.2-history,48.0696,0.00
+2,all,observer_canonicalize_ms,P95,2,1,XZ fixed-grid,58.9479,18.45
+2,all,observer_canonicalize_ms,P95,3,6,003-camera-buckets,60.5498,20.61
+2,all,observer_canonicalize_ms,P95,4,3,Mirror Grid2D (rectangular adapter),64.4003,25.36
+2,all,observer_canonicalize_ms,P95,5,5,UnityOctree,66.3005,27.50
+2,all,observer_canonicalize_ms,P95,6,0,Linear baseline,71.024,32.32
+2,all,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),73.6973,34.77
+2,all,observer_canonicalize_ms,P95,8,4,NetOctree,75.0306,35.93
+2,all,observer_canonicalize_ms,P99,1,7,004.2-history,69.7278,0.00
+2,all,observer_canonicalize_ms,P99,2,5,UnityOctree,78.7344,11.44
+2,all,observer_canonicalize_ms,P99,3,1,XZ fixed-grid,78.9455,11.68
+2,all,observer_canonicalize_ms,P99,4,3,Mirror Grid2D (rectangular adapter),82.6524,15.64
+2,all,observer_canonicalize_ms,P99,5,0,Linear baseline,86.4167,19.31
+2,all,observer_canonicalize_ms,P99,6,6,003-camera-buckets,94.8769,26.51
+2,all,observer_canonicalize_ms,P99,7,2,Horizon WorldGrid (adapter only),95.7245,27.16
+2,all,observer_canonicalize_ms,P99,8,4,NetOctree,126.9289,45.07
+2,all,e2e_ms,mean,1,7,004.2-history,42.9717708,0.00
+2,all,e2e_ms,mean,2,0,Linear baseline,48.6965286,11.76
+2,all,e2e_ms,mean,3,1,XZ fixed-grid,49.33305,12.89
+2,all,e2e_ms,mean,4,6,003-camera-buckets,50.1061281,14.24
+2,all,e2e_ms,mean,5,3,Mirror Grid2D (rectangular adapter),52.0544119,17.45
+2,all,e2e_ms,mean,6,5,UnityOctree,56.1136492,23.42
+2,all,e2e_ms,mean,7,4,NetOctree,65.4447722,34.34
+2,all,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),66.9638689,35.83
+2,all,e2e_ms,P95,1,7,004.2-history,58.4182,0.00
+2,all,e2e_ms,P95,2,6,003-camera-buckets,72.0783,18.95
+2,all,e2e_ms,P95,3,0,Linear baseline,80.9902,27.87
+2,all,e2e_ms,P95,4,1,XZ fixed-grid,84.0868,30.53
+2,all,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),87.5874,33.30
+2,all,e2e_ms,P95,6,5,UnityOctree,97.4449,40.05
+2,all,e2e_ms,P95,7,2,Horizon WorldGrid (adapter only),111.3452,47.53
+2,all,e2e_ms,P95,8,4,NetOctree,112.7998,48.21
+2,all,e2e_ms,P99,1,7,004.2-history,87.6579,0.00
+2,all,e2e_ms,P99,2,0,Linear baseline,98.7387,11.22
+2,all,e2e_ms,P99,3,1,XZ fixed-grid,105.7485,17.11
+2,all,e2e_ms,P99,4,6,003-camera-buckets,113.9566,23.08
+2,all,e2e_ms,P99,5,3,Mirror Grid2D (rectangular adapter),116.172,24.54
+2,all,e2e_ms,P99,6,5,UnityOctree,122.0702,28.19
+2,all,e2e_ms,P99,7,2,Horizon WorldGrid (adapter only),131.7868,33.49
+2,all,e2e_ms,P99,8,4,NetOctree,218.7786,59.93
+3,0,event_index_ms,mean,1,0,Linear baseline,37.6945825,-83.45
+3,0,event_index_ms,mean,2,3,Mirror Grid2D (rectangular adapter),49.5316575,-39.61
+3,0,event_index_ms,mean,3,1,XZ fixed-grid,50.6072967,-36.64
+3,0,event_index_ms,mean,4,2,Horizon WorldGrid (adapter only),62.83526,-10.05
+3,0,event_index_ms,mean,5,6,003-camera-buckets,66.04052,-4.71
+3,0,event_index_ms,mean,6,7,004.2-history,69.1515808,0.00
+3,0,event_index_ms,mean,7,5,UnityOctree,121.241403,42.96
+3,0,event_index_ms,mean,8,4,NetOctree,136.181704,49.22
+3,0,event_index_ms,P95,1,0,Linear baseline,52.019,-69.91
+3,0,event_index_ms,P95,2,3,Mirror Grid2D (rectangular adapter),65.7229,-34.48
+3,0,event_index_ms,P95,3,1,XZ fixed-grid,66.8411,-32.23
+3,0,event_index_ms,P95,4,2,Horizon WorldGrid (adapter only),83.5906,-5.74
+3,0,event_index_ms,P95,5,6,003-camera-buckets,87.7768,-0.69
+3,0,event_index_ms,P95,6,7,004.2-history,88.3852,0.00
+3,0,event_index_ms,P95,7,5,UnityOctree,157.7902,43.99
+3,0,event_index_ms,P95,8,4,NetOctree,167.1064,47.11
+3,0,event_index_ms,P99,1,0,Linear baseline,64.2336,-62.28
+3,0,event_index_ms,P99,2,1,XZ fixed-grid,89.0724,-17.03
+3,0,event_index_ms,P99,3,7,004.2-history,104.2412,0.00
+3,0,event_index_ms,P99,4,2,Horizon WorldGrid (adapter only),107.7968,3.30
+3,0,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),117.3634,11.18
+3,0,event_index_ms,P99,6,6,003-camera-buckets,186.9216,44.23
+3,0,event_index_ms,P99,7,4,NetOctree,194.0452,46.28
+3,0,event_index_ms,P99,8,5,UnityOctree,290.1405,64.07
+3,0,observer_canonicalize_ms,mean,1,6,003-camera-buckets,44.5880167,-15.14
+3,0,observer_canonicalize_ms,mean,2,1,XZ fixed-grid,45.773895,-12.16
+3,0,observer_canonicalize_ms,mean,3,5,UnityOctree,47.9178325,-7.14
+3,0,observer_canonicalize_ms,mean,4,3,Mirror Grid2D (rectangular adapter),50.2667442,-2.13
+3,0,observer_canonicalize_ms,mean,5,7,004.2-history,51.3378225,0.00
+3,0,observer_canonicalize_ms,mean,6,4,NetOctree,55.577,7.63
+3,0,observer_canonicalize_ms,mean,7,0,Linear baseline,56.3757567,8.94
+3,0,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),58.8560492,12.77
+3,0,observer_canonicalize_ms,P95,1,1,XZ fixed-grid,60.6811,-18.85
+3,0,observer_canonicalize_ms,P95,2,5,UnityOctree,66.083,-9.13
+3,0,observer_canonicalize_ms,P95,3,3,Mirror Grid2D (rectangular adapter),67.7718,-6.42
+3,0,observer_canonicalize_ms,P95,4,4,NetOctree,72.1075,-0.02
+3,0,observer_canonicalize_ms,P95,5,7,004.2-history,72.1196,0.00
+3,0,observer_canonicalize_ms,P95,6,6,003-camera-buckets,72.9003,1.07
+3,0,observer_canonicalize_ms,P95,7,0,Linear baseline,75.7901,4.84
+3,0,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),81.8971,11.94
+3,0,observer_canonicalize_ms,P99,1,1,XZ fixed-grid,68.2785,-85.53
+3,0,observer_canonicalize_ms,P99,2,5,UnityOctree,78.2558,-61.88
+3,0,observer_canonicalize_ms,P99,3,0,Linear baseline,83.4416,-51.82
+3,0,observer_canonicalize_ms,P99,4,3,Mirror Grid2D (rectangular adapter),85.0526,-48.94
+3,0,observer_canonicalize_ms,P99,5,6,003-camera-buckets,91.4459,-38.53
+3,0,observer_canonicalize_ms,P99,6,4,NetOctree,110.0774,-15.08
+3,0,observer_canonicalize_ms,P99,7,7,004.2-history,126.6778,0.00
+3,0,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),134.6688,5.93
+3,0,e2e_ms,mean,1,0,Linear baseline,94.0703392,-28.08
+3,0,e2e_ms,mean,2,1,XZ fixed-grid,96.3811917,-25.01
+3,0,e2e_ms,mean,3,3,Mirror Grid2D (rectangular adapter),99.7984017,-20.73
+3,0,e2e_ms,mean,4,6,003-camera-buckets,110.628537,-8.91
+3,0,e2e_ms,mean,5,7,004.2-history,120.489403,0.00
+3,0,e2e_ms,mean,6,2,Horizon WorldGrid (adapter only),121.691309,0.99
+3,0,e2e_ms,mean,7,5,UnityOctree,169.159236,28.77
+3,0,e2e_ms,mean,8,4,NetOctree,191.758704,37.17
+3,0,e2e_ms,P95,1,0,Linear baseline,113.8244,-32.16
+3,0,e2e_ms,P95,2,1,XZ fixed-grid,120.3115,-25.04
+3,0,e2e_ms,P95,3,3,Mirror Grid2D (rectangular adapter),125.0722,-20.28
+3,0,e2e_ms,P95,4,6,003-camera-buckets,148.7627,-1.12
+3,0,e2e_ms,P95,5,7,004.2-history,150.4338,0.00
+3,0,e2e_ms,P95,6,2,Horizon WorldGrid (adapter only),156.8018,4.06
+3,0,e2e_ms,P95,7,5,UnityOctree,205.6592,26.85
+3,0,e2e_ms,P95,8,4,NetOctree,234.78,35.93
+3,0,e2e_ms,P99,1,1,XZ fixed-grid,134.0115,-45.58
+3,0,e2e_ms,P99,2,0,Linear baseline,142.9393,-36.49
+3,0,e2e_ms,P99,3,3,Mirror Grid2D (rectangular adapter),176.1186,-10.77
+3,0,e2e_ms,P99,4,7,004.2-history,195.0953,0.00
+3,0,e2e_ms,P99,5,6,003-camera-buckets,218.2218,10.60
+3,0,e2e_ms,P99,6,2,Horizon WorldGrid (adapter only),252.1456,22.63
+3,0,e2e_ms,P99,7,4,NetOctree,265.6162,26.55
+3,0,e2e_ms,P99,8,5,UnityOctree,332.9461,41.40
+3,1,event_index_ms,mean,1,0,Linear baseline,34.1682267,-89.60
+3,1,event_index_ms,mean,2,3,Mirror Grid2D (rectangular adapter),48.1286333,-34.60
+3,1,event_index_ms,mean,3,1,XZ fixed-grid,48.7110258,-32.99
+3,1,event_index_ms,mean,4,6,003-camera-buckets,62.2586942,-4.05
+3,1,event_index_ms,mean,5,2,Horizon WorldGrid (adapter only),64.6273842,-0.24
+3,1,event_index_ms,mean,6,7,004.2-history,64.7814683,0.00
+3,1,event_index_ms,mean,7,5,UnityOctree,118.560145,45.36
+3,1,event_index_ms,mean,8,4,NetOctree,137.725913,52.96
+3,1,event_index_ms,P95,1,0,Linear baseline,54.237,-60.90
+3,1,event_index_ms,P95,2,3,Mirror Grid2D (rectangular adapter),61.1138,-42.79
+3,1,event_index_ms,P95,3,1,XZ fixed-grid,62.7487,-39.07
+3,1,event_index_ms,P95,4,6,003-camera-buckets,77.5228,-12.57
+3,1,event_index_ms,P95,5,2,Horizon WorldGrid (adapter only),82.6677,-5.56
+3,1,event_index_ms,P95,6,7,004.2-history,87.2662,0.00
+3,1,event_index_ms,P95,7,5,UnityOctree,148.3796,41.19
+3,1,event_index_ms,P95,8,4,NetOctree,184.1303,52.61
+3,1,event_index_ms,P99,1,0,Linear baseline,68.5508,-85.19
+3,1,event_index_ms,P99,2,3,Mirror Grid2D (rectangular adapter),68.6683,-84.87
+3,1,event_index_ms,P99,3,1,XZ fixed-grid,79.151,-60.39
+3,1,event_index_ms,P99,4,6,003-camera-buckets,83.7954,-51.50
+3,1,event_index_ms,P99,5,2,Horizon WorldGrid (adapter only),104.8563,-21.07
+3,1,event_index_ms,P99,6,7,004.2-history,126.9466,0.00
+3,1,event_index_ms,P99,7,5,UnityOctree,175.5858,27.70
+3,1,event_index_ms,P99,8,4,NetOctree,222.0549,42.83
+3,1,observer_canonicalize_ms,mean,1,6,003-camera-buckets,40.956785,-13.97
+3,1,observer_canonicalize_ms,mean,2,7,004.2-history,46.6768933,0.00
+3,1,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,46.8516983,0.37
+3,1,observer_canonicalize_ms,mean,4,5,UnityOctree,48.3527542,3.47
+3,1,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),50.5296442,7.62
+3,1,observer_canonicalize_ms,mean,6,0,Linear baseline,55.318605,15.62
+3,1,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),57.8965167,19.38
+3,1,observer_canonicalize_ms,mean,8,4,NetOctree,61.8713742,24.56
+3,1,observer_canonicalize_ms,P95,1,6,003-camera-buckets,56.7225,-27.49
+3,1,observer_canonicalize_ms,P95,2,1,XZ fixed-grid,58.8807,-22.81
+3,1,observer_canonicalize_ms,P95,3,5,UnityOctree,61.4359,-17.70
+3,1,observer_canonicalize_ms,P95,4,3,Mirror Grid2D (rectangular adapter),67.1908,-7.62
+3,1,observer_canonicalize_ms,P95,5,7,004.2-history,72.3128,0.00
+3,1,observer_canonicalize_ms,P95,6,2,Horizon WorldGrid (adapter only),76.5772,5.57
+3,1,observer_canonicalize_ms,P95,7,0,Linear baseline,86.0752,15.99
+3,1,observer_canonicalize_ms,P95,8,4,NetOctree,101.1015,28.48
+3,1,observer_canonicalize_ms,P99,1,5,UnityOctree,68.6939,-41.95
+3,1,observer_canonicalize_ms,P99,2,6,003-camera-buckets,70.8102,-37.70
+3,1,observer_canonicalize_ms,P99,3,3,Mirror Grid2D (rectangular adapter),82.7739,-17.80
+3,1,observer_canonicalize_ms,P99,4,2,Horizon WorldGrid (adapter only),88.4997,-10.18
+3,1,observer_canonicalize_ms,P99,5,1,XZ fixed-grid,89.483,-8.97
+3,1,observer_canonicalize_ms,P99,6,7,004.2-history,97.5078,0.00
+3,1,observer_canonicalize_ms,P99,7,0,Linear baseline,131.8829,26.06
+3,1,observer_canonicalize_ms,P99,8,4,NetOctree,325.1084,70.01
+3,1,e2e_ms,mean,1,0,Linear baseline,89.4868317,-24.55
+3,1,e2e_ms,mean,2,1,XZ fixed-grid,95.5627242,-16.63
+3,1,e2e_ms,mean,3,3,Mirror Grid2D (rectangular adapter),98.6582775,-12.97
+3,1,e2e_ms,mean,4,6,003-camera-buckets,103.215479,-7.99
+3,1,e2e_ms,mean,5,7,004.2-history,111.458362,0.00
+3,1,e2e_ms,mean,6,2,Horizon WorldGrid (adapter only),122.523901,9.03
+3,1,e2e_ms,mean,7,5,UnityOctree,166.912899,33.22
+3,1,e2e_ms,mean,8,4,NetOctree,199.597287,44.16
+3,1,e2e_ms,P95,1,1,XZ fixed-grid,114.6221,-34.48
+3,1,e2e_ms,P95,2,3,Mirror Grid2D (rectangular adapter),120.816,-27.59
+3,1,e2e_ms,P95,3,0,Linear baseline,125.4081,-22.91
+3,1,e2e_ms,P95,4,6,003-camera-buckets,128.4273,-20.02
+3,1,e2e_ms,P95,5,2,Horizon WorldGrid (adapter only),143.9312,-7.10
+3,1,e2e_ms,P95,6,7,004.2-history,154.1445,0.00
+3,1,e2e_ms,P95,7,5,UnityOctree,202.0512,23.71
+3,1,e2e_ms,P95,8,4,NetOctree,297.0895,48.12
+3,1,e2e_ms,P99,1,6,003-camera-buckets,130.4778,-40.32
+3,1,e2e_ms,P99,2,3,Mirror Grid2D (rectangular adapter),135.7696,-34.85
+3,1,e2e_ms,P99,3,1,XZ fixed-grid,145.4944,-25.83
+3,1,e2e_ms,P99,4,2,Horizon WorldGrid (adapter only),181.0024,-1.15
+3,1,e2e_ms,P99,5,7,004.2-history,183.082,0.00
+3,1,e2e_ms,P99,6,0,Linear baseline,190.6297,3.96
+3,1,e2e_ms,P99,7,5,UnityOctree,227.9607,19.69
+3,1,e2e_ms,P99,8,4,NetOctree,547.1633,66.54
+3,2,event_index_ms,mean,1,0,Linear baseline,6.573165,-693.21
+3,2,event_index_ms,mean,2,1,XZ fixed-grid,8.1147975,-542.51
+3,2,event_index_ms,mean,3,3,Mirror Grid2D (rectangular adapter),8.26152333,-531.10
+3,2,event_index_ms,mean,4,2,Horizon WorldGrid (adapter only),11.0595758,-371.44
+3,2,event_index_ms,mean,5,5,UnityOctree,21.4184617,-143.43
+3,2,event_index_ms,mean,6,4,NetOctree,23.4824083,-122.03
+3,2,event_index_ms,mean,7,7,004.2-history,52.13874,0.00
+3,2,event_index_ms,mean,8,6,003-camera-buckets,65.3011808,20.16
+3,2,event_index_ms,P95,1,0,Linear baseline,8.5559,-1038.22
+3,2,event_index_ms,P95,2,1,XZ fixed-grid,8.6792,-1022.05
+3,2,event_index_ms,P95,3,3,Mirror Grid2D (rectangular adapter),9.7038,-903.58
+3,2,event_index_ms,P95,4,2,Horizon WorldGrid (adapter only),13.7766,-606.89
+3,2,event_index_ms,P95,5,5,UnityOctree,24.8358,-292.12
+3,2,event_index_ms,P95,6,4,NetOctree,26.386,-269.08
+3,2,event_index_ms,P95,7,6,003-camera-buckets,81.9272,-18.87
+3,2,event_index_ms,P95,8,7,004.2-history,97.385,0.00
+3,2,event_index_ms,P99,1,0,Linear baseline,11.4865,-2675.61
+3,2,event_index_ms,P99,2,3,Mirror Grid2D (rectangular adapter),11.521,-2667.30
+3,2,event_index_ms,P99,3,1,XZ fixed-grid,14.1479,-2153.48
+3,2,event_index_ms,P99,4,2,Horizon WorldGrid (adapter only),21.7299,-1367.20
+3,2,event_index_ms,P99,5,5,UnityOctree,28.0221,-1037.75
+3,2,event_index_ms,P99,6,4,NetOctree,29.7004,-973.46
+3,2,event_index_ms,P99,7,6,003-camera-buckets,104.8807,-203.98
+3,2,event_index_ms,P99,8,7,004.2-history,318.8206,0.00
+3,2,observer_canonicalize_ms,mean,1,5,UnityOctree,7.56462833,-371.49
+3,2,observer_canonicalize_ms,mean,2,1,XZ fixed-grid,7.66417667,-365.37
+3,2,observer_canonicalize_ms,mean,3,3,Mirror Grid2D (rectangular adapter),8.21077333,-334.39
+3,2,observer_canonicalize_ms,mean,4,4,NetOctree,8.56601167,-316.37
+3,2,observer_canonicalize_ms,mean,5,2,Horizon WorldGrid (adapter only),9.24365833,-285.85
+3,2,observer_canonicalize_ms,mean,6,0,Linear baseline,9.5662825,-272.84
+3,2,observer_canonicalize_ms,mean,7,7,004.2-history,35.6666942,0.00
+3,2,observer_canonicalize_ms,mean,8,6,003-camera-buckets,42.2537,15.59
+3,2,observer_canonicalize_ms,P95,1,5,UnityOctree,8.0772,-871.71
+3,2,observer_canonicalize_ms,P95,2,1,XZ fixed-grid,8.0881,-870.40
+3,2,observer_canonicalize_ms,P95,3,4,NetOctree,9.1909,-753.96
+3,2,observer_canonicalize_ms,P95,4,3,Mirror Grid2D (rectangular adapter),9.274,-746.31
+3,2,observer_canonicalize_ms,P95,5,2,Horizon WorldGrid (adapter only),11.6196,-575.47
+3,2,observer_canonicalize_ms,P95,6,0,Linear baseline,13.3801,-486.60
+3,2,observer_canonicalize_ms,P95,7,6,003-camera-buckets,55.7482,-40.79
+3,2,observer_canonicalize_ms,P95,8,7,004.2-history,78.487,0.00
+3,2,observer_canonicalize_ms,P99,1,5,UnityOctree,9.373,-1319.40
+3,2,observer_canonicalize_ms,P99,2,4,NetOctree,10.4162,-1177.25
+3,2,observer_canonicalize_ms,P99,3,2,Horizon WorldGrid (adapter only),13.801,-863.99
+3,2,observer_canonicalize_ms,P99,4,0,Linear baseline,15.5101,-757.77
+3,2,observer_canonicalize_ms,P99,5,3,Mirror Grid2D (rectangular adapter),17.2598,-670.81
+3,2,observer_canonicalize_ms,P99,6,1,XZ fixed-grid,21.1737,-528.33
+3,2,observer_canonicalize_ms,P99,7,6,003-camera-buckets,57.3397,-132.02
+3,2,observer_canonicalize_ms,P99,8,7,004.2-history,133.0406,0.00
+3,2,e2e_ms,mean,1,1,XZ fixed-grid,15.7789742,-456.47
+3,2,e2e_ms,mean,2,0,Linear baseline,16.1394475,-444.04
+3,2,e2e_ms,mean,3,3,Mirror Grid2D (rectangular adapter),16.4722967,-433.05
+3,2,e2e_ms,mean,4,2,Horizon WorldGrid (adapter only),20.3032342,-332.47
+3,2,e2e_ms,mean,5,5,UnityOctree,28.98309,-202.95
+3,2,e2e_ms,mean,6,4,NetOctree,32.04842,-173.98
+3,2,e2e_ms,mean,7,7,004.2-history,87.8054342,0.00
+3,2,e2e_ms,mean,8,6,003-camera-buckets,107.554881,18.36
+3,2,e2e_ms,P95,1,1,XZ fixed-grid,17.3418,-914.51
+3,2,e2e_ms,P95,2,3,Mirror Grid2D (rectangular adapter),18.7395,-838.84
+3,2,e2e_ms,P95,3,0,Linear baseline,21.7926,-707.31
+3,2,e2e_ms,P95,4,2,Horizon WorldGrid (adapter only),24.5169,-617.60
+3,2,e2e_ms,P95,5,5,UnityOctree,33.212,-429.73
+3,2,e2e_ms,P95,6,4,NetOctree,36.3121,-384.51
+3,2,e2e_ms,P95,7,6,003-camera-buckets,130.2504,-35.07
+3,2,e2e_ms,P95,8,7,004.2-history,175.9345,0.00
+3,2,e2e_ms,P99,1,3,Mirror Grid2D (rectangular adapter),26.3017,-1832.76
+3,2,e2e_ms,P99,2,0,Linear baseline,27.0288,-1780.77
+3,2,e2e_ms,P99,3,2,Horizon WorldGrid (adapter only),30.5436,-1564.34
+3,2,e2e_ms,P99,4,1,XZ fixed-grid,35.3216,-1339.20
+3,2,e2e_ms,P99,5,5,UnityOctree,37.0525,-1271.97
+3,2,e2e_ms,P99,6,4,NetOctree,38.8002,-1210.17
+3,2,e2e_ms,P99,7,6,003-camera-buckets,136.5191,-272.36
+3,2,e2e_ms,P99,8,7,004.2-history,508.3492,0.00
+3,all,event_index_ms,mean,1,0,Linear baseline,26.1453247,-137.23
+3,all,event_index_ms,mean,2,3,Mirror Grid2D (rectangular adapter),35.3072714,-75.67
+3,all,event_index_ms,mean,3,1,XZ fixed-grid,35.81104,-73.20
+3,all,event_index_ms,mean,4,2,Horizon WorldGrid (adapter only),46.1740733,-34.33
+3,all,event_index_ms,mean,5,7,004.2-history,62.0239297,0.00
+3,all,event_index_ms,mean,6,6,003-camera-buckets,64.533465,3.89
+3,all,event_index_ms,mean,7,5,UnityOctree,87.0733367,28.77
+3,all,event_index_ms,mean,8,4,NetOctree,99.1300086,37.43
+3,all,event_index_ms,P95,1,0,Linear baseline,49.9277,-85.02
+3,all,event_index_ms,P95,2,3,Mirror Grid2D (rectangular adapter),59.7268,-54.67
+3,all,event_index_ms,P95,3,1,XZ fixed-grid,62.9917,-46.65
+3,all,event_index_ms,P95,4,2,Horizon WorldGrid (adapter only),79.7353,-15.86
+3,all,event_index_ms,P95,5,6,003-camera-buckets,83.4797,-10.66
+3,all,event_index_ms,P95,6,7,004.2-history,92.3784,0.00
+3,all,event_index_ms,P95,7,5,UnityOctree,147.0018,37.16
+3,all,event_index_ms,P95,8,4,NetOctree,166.2062,44.42
+3,all,event_index_ms,P99,1,0,Linear baseline,64.2336,-104.39
+3,all,event_index_ms,P99,2,1,XZ fixed-grid,79.151,-65.87
+3,all,event_index_ms,P99,3,3,Mirror Grid2D (rectangular adapter),83.8694,-56.54
+3,all,event_index_ms,P99,4,2,Horizon WorldGrid (adapter only),104.8563,-25.21
+3,all,event_index_ms,P99,5,6,003-camera-buckets,122.1328,-7.50
+3,all,event_index_ms,P99,6,7,004.2-history,131.2899,0.00
+3,all,event_index_ms,P99,7,4,NetOctree,216.3036,39.30
+3,all,event_index_ms,P99,8,5,UnityOctree,221.9572,40.85
+3,all,observer_canonicalize_ms,mean,1,1,XZ fixed-grid,33.4299233,-33.30
+3,all,observer_canonicalize_ms,mean,2,5,UnityOctree,34.6117383,-28.74
+3,all,observer_canonicalize_ms,mean,3,3,Mirror Grid2D (rectangular adapter),36.3357206,-22.64
+3,all,observer_canonicalize_ms,mean,4,0,Linear baseline,40.4202147,-10.24
+3,all,observer_canonicalize_ms,mean,5,2,Horizon WorldGrid (adapter only),41.9987414,-6.10
+3,all,observer_canonicalize_ms,mean,6,4,NetOctree,42.0047953,-6.08
+3,all,observer_canonicalize_ms,mean,7,6,003-camera-buckets,42.5995006,-4.60
+3,all,observer_canonicalize_ms,mean,8,7,004.2-history,44.56047,0.00
+3,all,observer_canonicalize_ms,P95,1,1,XZ fixed-grid,57.4911,-27.42
+3,all,observer_canonicalize_ms,P95,2,6,003-camera-buckets,59.0273,-24.10
+3,all,observer_canonicalize_ms,P95,3,5,UnityOctree,61.4359,-19.24
+3,all,observer_canonicalize_ms,P95,4,3,Mirror Grid2D (rectangular adapter),64.4295,-13.70
+3,all,observer_canonicalize_ms,P95,5,4,NetOctree,72.1075,-1.59
+3,all,observer_canonicalize_ms,P95,6,0,Linear baseline,72.893,-0.50
+3,all,observer_canonicalize_ms,P95,7,7,004.2-history,73.2551,0.00
+3,all,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),73.4227,0.23
+3,all,observer_canonicalize_ms,P99,1,5,UnityOctree,76.9136,-64.70
+3,all,observer_canonicalize_ms,P99,2,6,003-camera-buckets,79.6652,-59.01
+3,all,observer_canonicalize_ms,P99,3,1,XZ fixed-grid,80.8882,-56.61
+3,all,observer_canonicalize_ms,P99,4,3,Mirror Grid2D (rectangular adapter),82.7739,-53.04
+3,all,observer_canonicalize_ms,P99,5,0,Linear baseline,110.0473,-15.11
+3,all,observer_canonicalize_ms,P99,6,2,Horizon WorldGrid (adapter only),125.7682,-0.72
+3,all,observer_canonicalize_ms,P99,7,7,004.2-history,126.6778,0.00
+3,all,observer_canonicalize_ms,P99,8,4,NetOctree,139.8664,9.43
+3,all,e2e_ms,mean,1,0,Linear baseline,66.5655394,-60.12
+3,all,e2e_ms,mean,2,1,XZ fixed-grid,69.2409633,-53.93
+3,all,e2e_ms,mean,3,3,Mirror Grid2D (rectangular adapter),71.6429919,-48.77
+3,all,e2e_ms,mean,4,2,Horizon WorldGrid (adapter only),88.1728147,-20.88
+3,all,e2e_ms,mean,5,7,004.2-history,106.5844,0.00
+3,all,e2e_ms,mean,6,6,003-camera-buckets,107.132966,0.51
+3,all,e2e_ms,mean,7,5,UnityOctree,121.685075,12.41
+3,all,e2e_ms,mean,8,4,NetOctree,141.134804,24.48
+3,all,e2e_ms,P95,1,1,XZ fixed-grid,113.7943,-38.25
+3,all,e2e_ms,P95,2,0,Linear baseline,116.9092,-34.56
+3,all,e2e_ms,P95,3,3,Mirror Grid2D (rectangular adapter),118.3598,-32.92
+3,all,e2e_ms,P95,4,6,003-camera-buckets,131.6323,-19.51
+3,all,e2e_ms,P95,5,2,Horizon WorldGrid (adapter only),146.3123,-7.52
+3,all,e2e_ms,P95,6,7,004.2-history,157.3181,0.00
+3,all,e2e_ms,P95,7,5,UnityOctree,197.9064,20.51
+3,all,e2e_ms,P95,8,4,NetOctree,228.4755,31.14
+3,all,e2e_ms,P99,1,1,XZ fixed-grid,134.0115,-79.42
+3,all,e2e_ms,P99,2,3,Mirror Grid2D (rectangular adapter),152.028,-58.16
+3,all,e2e_ms,P99,3,0,Linear baseline,171.0245,-40.59
+3,all,e2e_ms,P99,4,6,003-camera-buckets,188.5447,-27.53
+3,all,e2e_ms,P99,5,2,Horizon WorldGrid (adapter only),192.1522,-25.13
+3,all,e2e_ms,P99,6,7,004.2-history,240.4427,0.00
+3,all,e2e_ms,P99,7,5,UnityOctree,258.3723,6.94
+3,all,e2e_ms,P99,8,4,NetOctree,342.0908,29.71
+4,0,event_index_ms,mean,1,6,003-camera-buckets,3.54169333,-12.17
+4,0,event_index_ms,mean,2,7,004.2-history,3.97281667,0.00
+4,0,event_index_ms,mean,3,0,Linear baseline,8.02610667,50.50
+4,0,event_index_ms,mean,4,4,NetOctree,18.6407033,78.69
+4,0,event_index_ms,mean,5,5,UnityOctree,18.7101975,78.77
+4,0,event_index_ms,mean,6,3,Mirror Grid2D (rectangular adapter),19.1299017,79.23
+4,0,event_index_ms,mean,7,1,XZ fixed-grid,19.4029492,79.52
+4,0,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),33.5169242,88.15
+4,0,event_index_ms,P95,1,6,003-camera-buckets,7.0217,-40.61
+4,0,event_index_ms,P95,2,7,004.2-history,9.8732,0.00
+4,0,event_index_ms,P95,3,0,Linear baseline,14.8416,33.48
+4,0,event_index_ms,P95,4,4,NetOctree,26.0222,62.06
+4,0,event_index_ms,P95,5,3,Mirror Grid2D (rectangular adapter),27.9086,64.62
+4,0,event_index_ms,P95,6,1,XZ fixed-grid,29.1178,66.09
+4,0,event_index_ms,P95,7,5,UnityOctree,31.4307,68.59
+4,0,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),43.2103,77.15
+4,0,event_index_ms,P99,1,6,003-camera-buckets,11.4406,-61.30
+4,0,event_index_ms,P99,2,7,004.2-history,18.4534,0.00
+4,0,event_index_ms,P99,3,0,Linear baseline,24.1798,23.68
+4,0,event_index_ms,P99,4,4,NetOctree,32.3119,42.89
+4,0,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),33.807,45.42
+4,0,event_index_ms,P99,6,1,XZ fixed-grid,37.6275,50.96
+4,0,event_index_ms,P99,7,5,UnityOctree,49.3349,62.60
+4,0,event_index_ms,P99,8,2,Horizon WorldGrid (adapter only),68.0324,72.88
+4,0,observer_canonicalize_ms,mean,1,7,004.2-history,36.62702,0.00
+4,0,observer_canonicalize_ms,mean,2,6,003-camera-buckets,47.2879317,22.54
+4,0,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,50.7261683,27.79
+4,0,observer_canonicalize_ms,mean,4,5,UnityOctree,53.7476875,31.85
+4,0,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),54.6395842,32.97
+4,0,observer_canonicalize_ms,mean,6,4,NetOctree,59.3319633,38.27
+4,0,observer_canonicalize_ms,mean,7,0,Linear baseline,60.2478625,39.21
+4,0,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),64.94873,43.61
+4,0,observer_canonicalize_ms,P95,1,7,004.2-history,55.1921,0.00
+4,0,observer_canonicalize_ms,P95,2,6,003-camera-buckets,61.2773,9.93
+4,0,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,62.012,11.00
+4,0,observer_canonicalize_ms,P95,4,5,UnityOctree,71.7701,23.10
+4,0,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),74.1842,25.60
+4,0,observer_canonicalize_ms,P95,6,4,NetOctree,77.5812,28.86
+4,0,observer_canonicalize_ms,P95,7,0,Linear baseline,79.8196,30.85
+4,0,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),87.3067,36.78
+4,0,observer_canonicalize_ms,P99,1,7,004.2-history,65.6029,0.00
+4,0,observer_canonicalize_ms,P99,2,1,XZ fixed-grid,67.7187,3.12
+4,0,observer_canonicalize_ms,P99,3,5,UnityOctree,82.8863,20.85
+4,0,observer_canonicalize_ms,P99,4,4,NetOctree,85.737,23.48
+4,0,observer_canonicalize_ms,P99,5,3,Mirror Grid2D (rectangular adapter),90.8845,27.82
+4,0,observer_canonicalize_ms,P99,6,2,Horizon WorldGrid (adapter only),104.1299,37.00
+4,0,observer_canonicalize_ms,P99,7,6,003-camera-buckets,121.164,45.86
+4,0,observer_canonicalize_ms,P99,8,0,Linear baseline,124.5257,47.32
+4,0,e2e_ms,mean,1,7,004.2-history,40.5998367,0.00
+4,0,e2e_ms,mean,2,6,003-camera-buckets,50.829625,20.13
+4,0,e2e_ms,mean,3,0,Linear baseline,68.2739692,40.53
+4,0,e2e_ms,mean,4,1,XZ fixed-grid,70.1291175,42.11
+4,0,e2e_ms,mean,5,5,UnityOctree,72.457885,43.97
+4,0,e2e_ms,mean,6,3,Mirror Grid2D (rectangular adapter),73.7694858,44.96
+4,0,e2e_ms,mean,7,4,NetOctree,77.9726667,47.93
+4,0,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),98.4656542,58.77
+4,0,e2e_ms,P95,1,7,004.2-history,58.5945,0.00
+4,0,e2e_ms,P95,2,6,003-camera-buckets,69.367,15.53
+4,0,e2e_ms,P95,3,1,XZ fixed-grid,86.8699,32.55
+4,0,e2e_ms,P95,4,0,Linear baseline,89.3503,34.42
+4,0,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),95.4839,38.63
+4,0,e2e_ms,P95,6,5,UnityOctree,96.7574,39.44
+4,0,e2e_ms,P95,7,4,NetOctree,101.3089,42.16
+4,0,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),126.0504,53.52
+4,0,e2e_ms,P99,1,7,004.2-history,72.2286,0.00
+4,0,e2e_ms,P99,2,1,XZ fixed-grid,89.9451,19.70
+4,0,e2e_ms,P99,3,3,Mirror Grid2D (rectangular adapter),113.449,36.33
+4,0,e2e_ms,P99,4,4,NetOctree,114.3335,36.83
+4,0,e2e_ms,P99,5,6,003-camera-buckets,123.3411,41.44
+4,0,e2e_ms,P99,6,0,Linear baseline,131.6975,45.16
+4,0,e2e_ms,P99,7,2,Horizon WorldGrid (adapter only),143.7531,49.76
+4,0,e2e_ms,P99,8,5,UnityOctree,146.8812,50.83
+4,1,event_index_ms,mean,1,7,004.2-history,3.34932083,0.00
+4,1,event_index_ms,mean,2,6,003-camera-buckets,3.35383,0.13
+4,1,event_index_ms,mean,3,0,Linear baseline,7.89887833,57.60
+4,1,event_index_ms,mean,4,4,NetOctree,18.58724,81.98
+4,1,event_index_ms,mean,5,5,UnityOctree,18.6312683,82.02
+4,1,event_index_ms,mean,6,3,Mirror Grid2D (rectangular adapter),19.1065025,82.47
+4,1,event_index_ms,mean,7,1,XZ fixed-grid,21.120265,84.14
+4,1,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),31.9988642,89.53
+4,1,event_index_ms,P95,1,7,004.2-history,6.937,0.00
+4,1,event_index_ms,P95,2,6,003-camera-buckets,8.1377,14.75
+4,1,event_index_ms,P95,3,0,Linear baseline,13.6362,49.13
+4,1,event_index_ms,P95,4,3,Mirror Grid2D (rectangular adapter),26.6756,73.99
+4,1,event_index_ms,P95,5,5,UnityOctree,27.7245,74.98
+4,1,event_index_ms,P95,6,4,NetOctree,28.4409,75.61
+4,1,event_index_ms,P95,7,1,XZ fixed-grid,32.7776,78.84
+4,1,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),43.8293,84.17
+4,1,event_index_ms,P99,1,7,004.2-history,10.9012,0.00
+4,1,event_index_ms,P99,2,6,003-camera-buckets,14.0519,22.42
+4,1,event_index_ms,P99,3,0,Linear baseline,21.6525,49.65
+4,1,event_index_ms,P99,4,3,Mirror Grid2D (rectangular adapter),31.6756,65.58
+4,1,event_index_ms,P99,5,4,NetOctree,41.7586,73.89
+4,1,event_index_ms,P99,6,1,XZ fixed-grid,42.0963,74.10
+4,1,event_index_ms,P99,7,5,UnityOctree,48.3477,77.45
+4,1,event_index_ms,P99,8,2,Horizon WorldGrid (adapter only),48.8507,77.68
+4,1,observer_canonicalize_ms,mean,1,7,004.2-history,35.4876242,0.00
+4,1,observer_canonicalize_ms,mean,2,6,003-camera-buckets,45.5838858,22.15
+4,1,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,51.3752025,30.92
+4,1,observer_canonicalize_ms,mean,4,5,UnityOctree,52.1343467,31.93
+4,1,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),55.4921908,36.05
+4,1,observer_canonicalize_ms,mean,6,4,NetOctree,57.0054467,37.75
+4,1,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),61.53867,42.33
+4,1,observer_canonicalize_ms,mean,8,0,Linear baseline,61.719415,42.50
+4,1,observer_canonicalize_ms,P95,1,7,004.2-history,48.7322,0.00
+4,1,observer_canonicalize_ms,P95,2,6,003-camera-buckets,59.9418,18.70
+4,1,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,64.5816,24.54
+4,1,observer_canonicalize_ms,P95,4,5,UnityOctree,73.3017,33.52
+4,1,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),74.9443,34.98
+4,1,observer_canonicalize_ms,P95,6,0,Linear baseline,76.6951,36.46
+4,1,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),78.1505,37.64
+4,1,observer_canonicalize_ms,P95,8,4,NetOctree,80.9932,39.83
+4,1,observer_canonicalize_ms,P99,1,6,003-camera-buckets,71.8621,-10.76
+4,1,observer_canonicalize_ms,P99,2,1,XZ fixed-grid,73.1236,-8.85
+4,1,observer_canonicalize_ms,P99,3,5,UnityOctree,79.4949,-0.13
+4,1,observer_canonicalize_ms,P99,4,7,004.2-history,79.5966,0.00
+4,1,observer_canonicalize_ms,P99,5,3,Mirror Grid2D (rectangular adapter),85.2126,6.59
+4,1,observer_canonicalize_ms,P99,6,0,Linear baseline,87.3119,8.84
+4,1,observer_canonicalize_ms,P99,7,2,Horizon WorldGrid (adapter only),87.3136,8.84
+4,1,observer_canonicalize_ms,P99,8,4,NetOctree,107.7666,26.14
+4,1,e2e_ms,mean,1,7,004.2-history,38.836945,0.00
+4,1,e2e_ms,mean,2,6,003-camera-buckets,48.9377158,20.64
+4,1,e2e_ms,mean,3,0,Linear baseline,69.6182933,44.21
+4,1,e2e_ms,mean,4,5,UnityOctree,70.765615,45.12
+4,1,e2e_ms,mean,5,1,XZ fixed-grid,72.4954675,46.43
+4,1,e2e_ms,mean,6,3,Mirror Grid2D (rectangular adapter),74.5986933,47.94
+4,1,e2e_ms,mean,7,4,NetOctree,75.5926867,48.62
+4,1,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),93.5375342,58.48
+4,1,e2e_ms,P95,1,7,004.2-history,52.2459,0.00
+4,1,e2e_ms,P95,2,6,003-camera-buckets,62.6612,16.62
+4,1,e2e_ms,P95,3,0,Linear baseline,88.1398,40.72
+4,1,e2e_ms,P95,4,1,XZ fixed-grid,91.149,42.68
+4,1,e2e_ms,P95,5,5,UnityOctree,94.0198,44.43
+4,1,e2e_ms,P95,6,3,Mirror Grid2D (rectangular adapter),95.4357,45.26
+4,1,e2e_ms,P95,7,4,NetOctree,100.1116,47.81
+4,1,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),115.7986,54.88
+4,1,e2e_ms,P99,1,7,004.2-history,82.6069,0.00
+4,1,e2e_ms,P99,2,6,003-camera-buckets,86.1122,4.07
+4,1,e2e_ms,P99,3,1,XZ fixed-grid,97.3111,15.11
+4,1,e2e_ms,P99,4,0,Linear baseline,101.0007,18.21
+4,1,e2e_ms,P99,5,3,Mirror Grid2D (rectangular adapter),108.604,23.94
+4,1,e2e_ms,P99,6,5,UnityOctree,119.3208,30.77
+4,1,e2e_ms,P99,7,2,Horizon WorldGrid (adapter only),127.2013,35.06
+4,1,e2e_ms,P99,8,4,NetOctree,149.5252,44.75
+4,2,event_index_ms,mean,1,6,003-camera-buckets,0.6506375,-3.18
+4,2,event_index_ms,mean,2,7,004.2-history,0.671304167,0.00
+4,2,event_index_ms,mean,3,0,Linear baseline,1.31912833,49.11
+4,2,event_index_ms,mean,4,5,UnityOctree,2.97029917,77.40
+4,2,event_index_ms,mean,5,1,XZ fixed-grid,3.06651667,78.11
+4,2,event_index_ms,mean,6,4,NetOctree,3.145225,78.66
+4,2,event_index_ms,mean,7,3,Mirror Grid2D (rectangular adapter),3.21231833,79.10
+4,2,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),5.64677167,88.11
+4,2,event_index_ms,P95,1,6,003-camera-buckets,0.7446,-7.59
+4,2,event_index_ms,P95,2,7,004.2-history,0.8011,0.00
+4,2,event_index_ms,P95,3,0,Linear baseline,1.5737,49.09
+4,2,event_index_ms,P95,4,1,XZ fixed-grid,3.4689,76.91
+4,2,event_index_ms,P95,5,5,UnityOctree,3.4689,76.91
+4,2,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),4.1446,80.67
+4,2,event_index_ms,P95,7,4,NetOctree,4.314,81.43
+4,2,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),6.1071,86.88
+4,2,event_index_ms,P99,1,6,003-camera-buckets,0.9128,-19.48
+4,2,event_index_ms,P99,2,7,004.2-history,1.0906,0.00
+4,2,event_index_ms,P99,3,0,Linear baseline,2.7484,60.32
+4,2,event_index_ms,P99,4,5,UnityOctree,5.2269,79.13
+4,2,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),5.9303,81.61
+4,2,event_index_ms,P99,6,1,XZ fixed-grid,6.4568,83.11
+4,2,event_index_ms,P99,7,4,NetOctree,7.8508,86.11
+4,2,event_index_ms,P99,8,2,Horizon WorldGrid (adapter only),8.297,86.86
+4,2,observer_canonicalize_ms,mean,1,7,004.2-history,5.40677917,0.00
+4,2,observer_canonicalize_ms,mean,2,6,003-camera-buckets,7.21360833,25.05
+4,2,observer_canonicalize_ms,mean,3,5,UnityOctree,7.97695833,32.22
+4,2,observer_canonicalize_ms,mean,4,1,XZ fixed-grid,8.09067917,33.17
+4,2,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),8.79258667,38.51
+4,2,observer_canonicalize_ms,mean,6,4,NetOctree,9.14652,40.89
+4,2,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),9.41133,42.55
+4,2,observer_canonicalize_ms,mean,8,0,Linear baseline,9.690745,44.21
+4,2,observer_canonicalize_ms,P95,1,7,004.2-history,5.9837,0.00
+4,2,observer_canonicalize_ms,P95,2,6,003-camera-buckets,7.8646,23.92
+4,2,observer_canonicalize_ms,P95,3,5,UnityOctree,8.6629,30.93
+4,2,observer_canonicalize_ms,P95,4,1,XZ fixed-grid,9.0911,34.18
+4,2,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),9.5723,37.49
+4,2,observer_canonicalize_ms,P95,6,4,NetOctree,9.8436,39.21
+4,2,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),10.3979,42.45
+4,2,observer_canonicalize_ms,P95,8,0,Linear baseline,12.0515,50.35
+4,2,observer_canonicalize_ms,P99,1,7,004.2-history,6.8822,0.00
+4,2,observer_canonicalize_ms,P99,2,6,003-camera-buckets,8.8472,22.21
+4,2,observer_canonicalize_ms,P99,3,5,UnityOctree,9.4519,27.19
+4,2,observer_canonicalize_ms,P99,4,2,Horizon WorldGrid (adapter only),10.9913,37.39
+4,2,observer_canonicalize_ms,P99,5,4,NetOctree,12.1714,43.46
+4,2,observer_canonicalize_ms,P99,6,3,Mirror Grid2D (rectangular adapter),13.1875,47.81
+4,2,observer_canonicalize_ms,P99,7,1,XZ fixed-grid,14.7537,53.35
+4,2,observer_canonicalize_ms,P99,8,0,Linear baseline,15.0523,54.28
+4,2,e2e_ms,mean,1,7,004.2-history,6.07808333,0.00
+4,2,e2e_ms,mean,2,6,003-camera-buckets,7.86424583,22.71
+4,2,e2e_ms,mean,3,5,UnityOctree,10.9472575,44.48
+4,2,e2e_ms,mean,4,0,Linear baseline,11.0098733,44.79
+4,2,e2e_ms,mean,5,1,XZ fixed-grid,11.1571958,45.52
+4,2,e2e_ms,mean,6,3,Mirror Grid2D (rectangular adapter),12.004905,49.37
+4,2,e2e_ms,mean,7,4,NetOctree,12.291745,50.55
+4,2,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),15.0581017,59.64
+4,2,e2e_ms,P95,1,7,004.2-history,6.6808,0.00
+4,2,e2e_ms,P95,2,6,003-camera-buckets,8.5375,21.75
+4,2,e2e_ms,P95,3,5,UnityOctree,12.1176,44.87
+4,2,e2e_ms,P95,4,1,XZ fixed-grid,12.3396,45.86
+4,2,e2e_ms,P95,5,0,Linear baseline,13.4102,50.18
+4,2,e2e_ms,P95,6,4,NetOctree,13.7549,51.43
+4,2,e2e_ms,P95,7,3,Mirror Grid2D (rectangular adapter),14.0423,52.42
+4,2,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),16.1676,58.68
+4,2,e2e_ms,P99,1,7,004.2-history,7.9728,0.00
+4,2,e2e_ms,P99,2,6,003-camera-buckets,9.5307,16.35
+4,2,e2e_ms,P99,3,5,UnityOctree,13.1066,39.17
+4,2,e2e_ms,P99,4,3,Mirror Grid2D (rectangular adapter),16.6516,52.12
+4,2,e2e_ms,P99,5,0,Linear baseline,17.0123,53.14
+4,2,e2e_ms,P99,6,2,Horizon WorldGrid (adapter only),17.9069,55.48
+4,2,e2e_ms,P99,7,4,NetOctree,19.3159,58.72
+4,2,e2e_ms,P99,8,1,XZ fixed-grid,22.253,64.17
+4,all,event_index_ms,mean,1,6,003-camera-buckets,2.51538694,-5.93
+4,all,event_index_ms,mean,2,7,004.2-history,2.66448056,0.00
+4,all,event_index_ms,mean,3,0,Linear baseline,5.74803778,53.65
+4,all,event_index_ms,mean,4,5,UnityOctree,13.437255,80.17
+4,all,event_index_ms,mean,5,4,NetOctree,13.4577228,80.20
+4,all,event_index_ms,mean,6,3,Mirror Grid2D (rectangular adapter),13.8162408,80.71
+4,all,event_index_ms,mean,7,1,XZ fixed-grid,14.5299103,81.66
+4,all,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),23.7208533,88.77
+4,all,event_index_ms,P95,1,6,003-camera-buckets,6.541,-1.29
+4,all,event_index_ms,P95,2,7,004.2-history,6.6257,0.00
+4,all,event_index_ms,P95,3,0,Linear baseline,12.5487,47.20
+4,all,event_index_ms,P95,4,4,NetOctree,25.5742,74.09
+4,all,event_index_ms,P95,5,5,UnityOctree,26.0636,74.58
+4,all,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),26.0672,74.58
+4,all,event_index_ms,P95,7,1,XZ fixed-grid,28.6277,76.86
+4,all,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),42.2301,84.31
+4,all,event_index_ms,P99,1,6,003-camera-buckets,13.4114,-11.08
+4,all,event_index_ms,P99,2,7,004.2-history,14.8971,0.00
+4,all,event_index_ms,P99,3,0,Linear baseline,21.6525,31.20
+4,all,event_index_ms,P99,4,3,Mirror Grid2D (rectangular adapter),33.2503,55.20
+4,all,event_index_ms,P99,5,4,NetOctree,38.6267,61.43
+4,all,event_index_ms,P99,6,1,XZ fixed-grid,39.1152,61.91
+4,all,event_index_ms,P99,7,5,UnityOctree,48.3477,69.19
+4,all,event_index_ms,P99,8,2,Horizon WorldGrid (adapter only),56.8762,73.81
+4,all,observer_canonicalize_ms,mean,1,7,004.2-history,25.8404744,0.00
+4,all,observer_canonicalize_ms,mean,2,6,003-camera-buckets,33.3618086,22.54
+4,all,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,36.7306833,29.65
+4,all,observer_canonicalize_ms,mean,4,5,UnityOctree,37.9529975,31.91
+4,all,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),39.6414539,34.81
+4,all,observer_canonicalize_ms,mean,6,4,NetOctree,41.8279767,38.22
+4,all,observer_canonicalize_ms,mean,7,0,Linear baseline,43.8860075,41.12
+4,all,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),45.2995767,42.96
+4,all,observer_canonicalize_ms,P95,1,7,004.2-history,48.5552,0.00
+4,all,observer_canonicalize_ms,P95,2,6,003-camera-buckets,59.7615,18.75
+4,all,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,61.6947,21.30
+4,all,observer_canonicalize_ms,P95,4,5,UnityOctree,68.249,28.86
+4,all,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),72.1617,32.71
+4,all,observer_canonicalize_ms,P95,6,0,Linear baseline,75.6589,35.82
+4,all,observer_canonicalize_ms,P95,7,4,NetOctree,76.7915,36.77
+4,all,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),80.9062,39.99
+4,all,observer_canonicalize_ms,P99,1,7,004.2-history,65.6029,0.00
+4,all,observer_canonicalize_ms,P99,2,1,XZ fixed-grid,67.9042,3.39
+4,all,observer_canonicalize_ms,P99,3,6,003-camera-buckets,71.8621,8.71
+4,all,observer_canonicalize_ms,P99,4,5,UnityOctree,82.5774,20.56
+4,all,observer_canonicalize_ms,P99,5,3,Mirror Grid2D (rectangular adapter),85.2126,23.01
+4,all,observer_canonicalize_ms,P99,6,4,NetOctree,87.8669,25.34
+4,all,observer_canonicalize_ms,P99,7,0,Linear baseline,91.4211,28.24
+4,all,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),102.3777,35.92
+4,all,e2e_ms,mean,1,7,004.2-history,28.504955,0.00
+4,all,e2e_ms,mean,2,6,003-camera-buckets,35.8771956,20.55
+4,all,e2e_ms,mean,3,0,Linear baseline,49.6340453,42.57
+4,all,e2e_ms,mean,4,1,XZ fixed-grid,51.2605936,44.39
+4,all,e2e_ms,mean,5,5,UnityOctree,51.3902525,44.53
+4,all,e2e_ms,mean,6,3,Mirror Grid2D (rectangular adapter),53.4576947,46.68
+4,all,e2e_ms,mean,7,4,NetOctree,55.2856994,48.44
+4,all,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),69.02043,58.70
+4,all,e2e_ms,P95,1,7,004.2-history,52.8451,0.00
+4,all,e2e_ms,P95,2,6,003-camera-buckets,63.8013,17.17
+4,all,e2e_ms,P95,3,0,Linear baseline,84.984,37.82
+4,all,e2e_ms,P95,4,1,XZ fixed-grid,85.8135,38.42
+4,all,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),91.7642,42.41
+4,all,e2e_ms,P95,6,5,UnityOctree,92.9256,43.13
+4,all,e2e_ms,P95,7,4,NetOctree,97.5503,45.83
+4,all,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),116.4856,54.63
+4,all,e2e_ms,P99,1,7,004.2-history,72.2286,0.00
+4,all,e2e_ms,P99,2,6,003-camera-buckets,90.0132,19.76
+4,all,e2e_ms,P99,3,1,XZ fixed-grid,92.2219,21.68
+4,all,e2e_ms,P99,4,0,Linear baseline,101.8187,29.06
+4,all,e2e_ms,P99,5,3,Mirror Grid2D (rectangular adapter),108.604,33.49
+4,all,e2e_ms,P99,6,4,NetOctree,114.3335,36.83
+4,all,e2e_ms,P99,7,5,UnityOctree,119.3208,39.47
+4,all,e2e_ms,P99,8,2,Horizon WorldGrid (adapter only),137.8496,47.60
+5,0,event_index_ms,mean,1,6,003-camera-buckets,0.854195833,-47.80
+5,0,event_index_ms,mean,2,7,004.2-history,1.26249167,0.00
+5,0,event_index_ms,mean,3,0,Linear baseline,6.30065917,79.96
+5,0,event_index_ms,mean,4,5,UnityOctree,13.3341925,90.53
+5,0,event_index_ms,mean,5,4,NetOctree,13.7129617,90.79
+5,0,event_index_ms,mean,6,3,Mirror Grid2D (rectangular adapter),18.5493792,93.19
+5,0,event_index_ms,mean,7,1,XZ fixed-grid,19.1518375,93.41
+5,0,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),32.9957158,96.17
+5,0,event_index_ms,P95,1,6,003-camera-buckets,2.09,-24.12
+5,0,event_index_ms,P95,2,7,004.2-history,2.5941,0.00
+5,0,event_index_ms,P95,3,0,Linear baseline,11.115,76.66
+5,0,event_index_ms,P95,4,5,UnityOctree,19.2814,86.55
+5,0,event_index_ms,P95,5,4,NetOctree,21.6235,88.00
+5,0,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),26.5112,90.22
+5,0,event_index_ms,P95,7,1,XZ fixed-grid,27.4642,90.55
+5,0,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),45.4961,94.30
+5,0,event_index_ms,P99,1,6,003-camera-buckets,4.1465,-41.19
+5,0,event_index_ms,P99,2,7,004.2-history,5.8543,0.00
+5,0,event_index_ms,P99,3,0,Linear baseline,16.3371,64.17
+5,0,event_index_ms,P99,4,5,UnityOctree,24.1419,75.75
+5,0,event_index_ms,P99,5,4,NetOctree,30.2662,80.66
+5,0,event_index_ms,P99,6,3,Mirror Grid2D (rectangular adapter),44.0629,86.71
+5,0,event_index_ms,P99,7,1,XZ fixed-grid,57.1885,89.76
+5,0,event_index_ms,P99,8,2,Horizon WorldGrid (adapter only),76.6005,92.36
+5,0,observer_canonicalize_ms,mean,1,7,004.2-history,33.5599308,0.00
+5,0,observer_canonicalize_ms,mean,2,6,003-camera-buckets,40.9462067,18.04
+5,0,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,46.6623242,28.08
+5,0,observer_canonicalize_ms,mean,4,5,UnityOctree,48.0223475,30.12
+5,0,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),49.4368342,32.12
+5,0,observer_canonicalize_ms,mean,6,4,NetOctree,50.5972858,33.67
+5,0,observer_canonicalize_ms,mean,7,0,Linear baseline,57.6703175,41.81
+5,0,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),59.2189483,43.33
+5,0,observer_canonicalize_ms,P95,1,7,004.2-history,49.6065,0.00
+5,0,observer_canonicalize_ms,P95,2,6,003-camera-buckets,55.4438,10.53
+5,0,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,59.7203,16.94
+5,0,observer_canonicalize_ms,P95,4,5,UnityOctree,61.6899,19.59
+5,0,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),62.5161,20.65
+5,0,observer_canonicalize_ms,P95,6,2,Horizon WorldGrid (adapter only),72.4298,31.51
+5,0,observer_canonicalize_ms,P95,7,4,NetOctree,73.3275,32.35
+5,0,observer_canonicalize_ms,P95,8,0,Linear baseline,74.5652,33.47
+5,0,observer_canonicalize_ms,P99,1,1,XZ fixed-grid,65.3649,-4.89
+5,0,observer_canonicalize_ms,P99,2,6,003-camera-buckets,68.1117,-0.66
+5,0,observer_canonicalize_ms,P99,3,7,004.2-history,68.5639,0.00
+5,0,observer_canonicalize_ms,P99,4,4,NetOctree,76.3938,10.25
+5,0,observer_canonicalize_ms,P99,5,5,UnityOctree,77.0388,11.00
+5,0,observer_canonicalize_ms,P99,6,3,Mirror Grid2D (rectangular adapter),77.6793,11.73
+5,0,observer_canonicalize_ms,P99,7,2,Horizon WorldGrid (adapter only),81.0159,15.37
+5,0,observer_canonicalize_ms,P99,8,0,Linear baseline,84.5381,18.90
+5,0,e2e_ms,mean,1,7,004.2-history,34.8224225,0.00
+5,0,e2e_ms,mean,2,6,003-camera-buckets,41.8004025,16.69
+5,0,e2e_ms,mean,3,5,UnityOctree,61.35654,43.25
+5,0,e2e_ms,mean,4,0,Linear baseline,63.9709767,45.57
+5,0,e2e_ms,mean,5,4,NetOctree,64.3102475,45.85
+5,0,e2e_ms,mean,6,1,XZ fixed-grid,65.8141617,47.09
+5,0,e2e_ms,mean,7,3,Mirror Grid2D (rectangular adapter),67.9862133,48.78
+5,0,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),92.2146642,62.24
+5,0,e2e_ms,P95,1,7,004.2-history,51.2665,0.00
+5,0,e2e_ms,P95,2,6,003-camera-buckets,58.2785,12.03
+5,0,e2e_ms,P95,3,5,UnityOctree,78.6324,34.80
+5,0,e2e_ms,P95,4,0,Linear baseline,80.425,36.26
+5,0,e2e_ms,P95,5,1,XZ fixed-grid,82.2024,37.63
+5,0,e2e_ms,P95,6,3,Mirror Grid2D (rectangular adapter),82.9495,38.20
+5,0,e2e_ms,P95,7,4,NetOctree,87.0085,41.08
+5,0,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),113.8034,54.95
+5,0,e2e_ms,P99,1,6,003-camera-buckets,68.566,-1.68
+5,0,e2e_ms,P99,2,7,004.2-history,69.7164,0.00
+5,0,e2e_ms,P99,3,0,Linear baseline,87.4772,20.30
+5,0,e2e_ms,P99,4,5,UnityOctree,89.3164,21.94
+5,0,e2e_ms,P99,5,3,Mirror Grid2D (rectangular adapter),94.3497,26.11
+5,0,e2e_ms,P99,6,1,XZ fixed-grid,107.4341,35.11
+5,0,e2e_ms,P99,7,4,NetOctree,116.3079,40.06
+5,0,e2e_ms,P99,8,2,Horizon WorldGrid (adapter only),149.2375,53.28
+5,1,event_index_ms,mean,1,6,003-camera-buckets,0.818111667,-42.66
+5,1,event_index_ms,mean,2,7,004.2-history,1.16713833,0.00
+5,1,event_index_ms,mean,3,0,Linear baseline,6.22334583,81.25
+5,1,event_index_ms,mean,4,4,NetOctree,12.9960092,91.02
+5,1,event_index_ms,mean,5,5,UnityOctree,13.5659842,91.40
+5,1,event_index_ms,mean,6,3,Mirror Grid2D (rectangular adapter),17.6244492,93.38
+5,1,event_index_ms,mean,7,1,XZ fixed-grid,18.1755758,93.58
+5,1,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),31.1717475,96.26
+5,1,event_index_ms,P95,1,6,003-camera-buckets,1.6951,-43.07
+5,1,event_index_ms,P95,2,7,004.2-history,2.4252,0.00
+5,1,event_index_ms,P95,3,0,Linear baseline,10.2017,76.23
+5,1,event_index_ms,P95,4,5,UnityOctree,20.547,88.20
+5,1,event_index_ms,P95,5,4,NetOctree,23.0228,89.47
+5,1,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),24.8281,90.23
+5,1,event_index_ms,P95,7,1,XZ fixed-grid,27.3714,91.14
+5,1,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),42.9983,94.36
+5,1,event_index_ms,P99,1,6,003-camera-buckets,5.3578,-27.55
+5,1,event_index_ms,P99,2,7,004.2-history,6.8339,0.00
+5,1,event_index_ms,P99,3,0,Linear baseline,16.127,57.62
+5,1,event_index_ms,P99,4,4,NetOctree,28.9086,76.36
+5,1,event_index_ms,P99,5,5,UnityOctree,42.2769,83.84
+5,1,event_index_ms,P99,6,1,XZ fixed-grid,43.3162,84.22
+5,1,event_index_ms,P99,7,2,Horizon WorldGrid (adapter only),51.5199,86.74
+5,1,event_index_ms,P99,8,3,Mirror Grid2D (rectangular adapter),53.7843,87.29
+5,1,observer_canonicalize_ms,mean,1,7,004.2-history,32.9607717,0.00
+5,1,observer_canonicalize_ms,mean,2,6,003-camera-buckets,41.9953017,21.51
+5,1,observer_canonicalize_ms,mean,3,5,UnityOctree,45.98434,28.32
+5,1,observer_canonicalize_ms,mean,4,1,XZ fixed-grid,46.2397025,28.72
+5,1,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),50.7115392,35.00
+5,1,observer_canonicalize_ms,mean,6,4,NetOctree,54.736395,39.78
+5,1,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),56.3601967,41.52
+5,1,observer_canonicalize_ms,mean,8,0,Linear baseline,58.4656642,43.62
+5,1,observer_canonicalize_ms,P95,1,7,004.2-history,43.5977,0.00
+5,1,observer_canonicalize_ms,P95,2,6,003-camera-buckets,52.689,17.25
+5,1,observer_canonicalize_ms,P95,3,5,UnityOctree,59.0583,26.18
+5,1,observer_canonicalize_ms,P95,4,1,XZ fixed-grid,62.2546,29.97
+5,1,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),63.851,31.72
+5,1,observer_canonicalize_ms,P95,6,2,Horizon WorldGrid (adapter only),72.0632,39.50
+5,1,observer_canonicalize_ms,P95,7,4,NetOctree,72.401,39.78
+5,1,observer_canonicalize_ms,P95,8,0,Linear baseline,74.1206,41.18
+5,1,observer_canonicalize_ms,P99,1,7,004.2-history,49.0073,0.00
+5,1,observer_canonicalize_ms,P99,2,3,Mirror Grid2D (rectangular adapter),67.045,26.90
+5,1,observer_canonicalize_ms,P99,3,1,XZ fixed-grid,70.9489,30.93
+5,1,observer_canonicalize_ms,P99,4,5,UnityOctree,74.6858,34.38
+5,1,observer_canonicalize_ms,P99,5,4,NetOctree,74.9585,34.62
+5,1,observer_canonicalize_ms,P99,6,0,Linear baseline,78.3561,37.46
+5,1,observer_canonicalize_ms,P99,7,6,003-camera-buckets,79.1551,38.09
+5,1,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),103.7401,52.76
+5,1,e2e_ms,mean,1,7,004.2-history,34.12791,0.00
+5,1,e2e_ms,mean,2,6,003-camera-buckets,42.8134133,20.29
+5,1,e2e_ms,mean,3,5,UnityOctree,59.5503242,42.69
+5,1,e2e_ms,mean,4,1,XZ fixed-grid,64.4152783,47.02
+5,1,e2e_ms,mean,5,0,Linear baseline,64.68901,47.24
+5,1,e2e_ms,mean,6,4,NetOctree,67.7324042,49.61
+5,1,e2e_ms,mean,7,3,Mirror Grid2D (rectangular adapter),68.3359883,50.06
+5,1,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),87.5319442,61.01
+5,1,e2e_ms,P95,1,7,004.2-history,45.3795,0.00
+5,1,e2e_ms,P95,2,6,003-camera-buckets,55.699,18.53
+5,1,e2e_ms,P95,3,5,UnityOctree,77.1361,41.17
+5,1,e2e_ms,P95,4,1,XZ fixed-grid,79.7813,43.12
+5,1,e2e_ms,P95,5,0,Linear baseline,81.0187,43.99
+5,1,e2e_ms,P95,6,3,Mirror Grid2D (rectangular adapter),82.7089,45.13
+5,1,e2e_ms,P95,7,4,NetOctree,86.8762,47.77
+5,1,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),109.457,58.54
+5,1,e2e_ms,P99,1,7,004.2-history,49.7129,0.00
+5,1,e2e_ms,P99,2,6,003-camera-buckets,80.6685,38.37
+5,1,e2e_ms,P99,3,0,Linear baseline,84.927,41.46
+5,1,e2e_ms,P99,4,1,XZ fixed-grid,92.3649,46.18
+5,1,e2e_ms,P99,5,5,UnityOctree,94.3584,47.31
+5,1,e2e_ms,P99,6,4,NetOctree,97.9414,49.24
+5,1,e2e_ms,P99,7,3,Mirror Grid2D (rectangular adapter),98.4352,49.50
+5,1,e2e_ms,P99,8,2,Horizon WorldGrid (adapter only),131.9358,62.32
+5,2,event_index_ms,mean,1,6,003-camera-buckets,0.784574167,-55.93
+5,2,event_index_ms,mean,2,7,004.2-history,1.22340917,0.00
+5,2,event_index_ms,mean,3,0,Linear baseline,7.4459175,83.57
+5,2,event_index_ms,mean,4,5,UnityOctree,14.9520808,91.82
+5,2,event_index_ms,mean,5,4,NetOctree,15.19783,91.95
+5,2,event_index_ms,mean,6,3,Mirror Grid2D (rectangular adapter),20.3923417,94.00
+5,2,event_index_ms,mean,7,1,XZ fixed-grid,21.0076783,94.18
+5,2,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),36.9495358,96.69
+5,2,event_index_ms,P95,1,6,003-camera-buckets,1.7901,-148.08
+5,2,event_index_ms,P95,2,7,004.2-history,4.4408,0.00
+5,2,event_index_ms,P95,3,0,Linear baseline,13.4127,66.89
+5,2,event_index_ms,P95,4,5,UnityOctree,22.9731,80.67
+5,2,event_index_ms,P95,5,4,NetOctree,24.5864,81.94
+5,2,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),32.3617,86.28
+5,2,event_index_ms,P95,7,1,XZ fixed-grid,33.6691,86.81
+5,2,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),51.6663,91.40
+5,2,event_index_ms,P99,1,6,003-camera-buckets,2.5947,-198.81
+5,2,event_index_ms,P99,2,7,004.2-history,7.7533,0.00
+5,2,event_index_ms,P99,3,0,Linear baseline,20.1869,61.59
+5,2,event_index_ms,P99,4,5,UnityOctree,27.6095,71.92
+5,2,event_index_ms,P99,5,4,NetOctree,32.207,75.93
+5,2,event_index_ms,P99,6,3,Mirror Grid2D (rectangular adapter),43.1011,82.01
+5,2,event_index_ms,P99,7,1,XZ fixed-grid,48.7115,84.08
+5,2,event_index_ms,P99,8,2,Horizon WorldGrid (adapter only),63.0163,87.70
+5,2,observer_canonicalize_ms,mean,1,7,004.2-history,38.9126858,0.00
+5,2,observer_canonicalize_ms,mean,2,6,003-camera-buckets,50.2004108,22.49
+5,2,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,54.2462783,28.27
+5,2,observer_canonicalize_ms,mean,4,5,UnityOctree,55.6926883,30.13
+5,2,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),60.0035583,35.15
+5,2,observer_canonicalize_ms,mean,6,4,NetOctree,62.1921992,37.43
+5,2,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),64.8828333,40.03
+5,2,observer_canonicalize_ms,mean,8,0,Linear baseline,68.7428475,43.39
+5,2,observer_canonicalize_ms,P95,1,7,004.2-history,59.5174,0.00
+5,2,observer_canonicalize_ms,P95,2,6,003-camera-buckets,73.952,19.52
+5,2,observer_canonicalize_ms,P95,3,5,UnityOctree,75.6166,21.29
+5,2,observer_canonicalize_ms,P95,4,1,XZ fixed-grid,75.705,21.38
+5,2,observer_canonicalize_ms,P95,5,4,NetOctree,80.9767,26.50
+5,2,observer_canonicalize_ms,P95,6,3,Mirror Grid2D (rectangular adapter),82.6295,27.97
+5,2,observer_canonicalize_ms,P95,7,0,Linear baseline,88.6202,32.84
+5,2,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),89.5929,33.57
+5,2,observer_canonicalize_ms,P99,1,7,004.2-history,79.3913,0.00
+5,2,observer_canonicalize_ms,P99,2,4,NetOctree,88.9256,10.72
+5,2,observer_canonicalize_ms,P99,3,5,UnityOctree,94.0446,15.58
+5,2,observer_canonicalize_ms,P99,4,1,XZ fixed-grid,100.8034,21.24
+5,2,observer_canonicalize_ms,P99,5,0,Linear baseline,101.4433,21.74
+5,2,observer_canonicalize_ms,P99,6,2,Horizon WorldGrid (adapter only),103.004,22.92
+5,2,observer_canonicalize_ms,P99,7,3,Mirror Grid2D (rectangular adapter),157.3182,49.53
+5,2,observer_canonicalize_ms,P99,8,6,003-camera-buckets,160.6599,50.58
+5,2,e2e_ms,mean,1,7,004.2-history,40.136095,0.00
+5,2,e2e_ms,mean,2,6,003-camera-buckets,50.984985,21.28
+5,2,e2e_ms,mean,3,5,UnityOctree,70.6447692,43.19
+5,2,e2e_ms,mean,4,1,XZ fixed-grid,75.2539567,46.67
+5,2,e2e_ms,mean,5,0,Linear baseline,76.188765,47.32
+5,2,e2e_ms,mean,6,4,NetOctree,77.3900292,48.14
+5,2,e2e_ms,mean,7,3,Mirror Grid2D (rectangular adapter),80.3959,50.08
+5,2,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),101.832369,60.59
+5,2,e2e_ms,P95,1,7,004.2-history,61.4361,0.00
+5,2,e2e_ms,P95,2,6,003-camera-buckets,78.2776,21.52
+5,2,e2e_ms,P95,3,5,UnityOctree,93.3329,34.18
+5,2,e2e_ms,P95,4,1,XZ fixed-grid,96.5104,36.34
+5,2,e2e_ms,P95,5,0,Linear baseline,96.9864,36.65
+5,2,e2e_ms,P95,6,4,NetOctree,97.7122,37.13
+5,2,e2e_ms,P95,7,3,Mirror Grid2D (rectangular adapter),102.2929,39.94
+5,2,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),128.6496,52.25
+5,2,e2e_ms,P99,1,7,004.2-history,81.1288,0.00
+5,2,e2e_ms,P99,2,0,Linear baseline,106.3525,23.72
+5,2,e2e_ms,P99,3,4,NetOctree,109.3413,25.80
+5,2,e2e_ms,P99,4,1,XZ fixed-grid,112.145,27.66
+5,2,e2e_ms,P99,5,5,UnityOctree,117.9702,31.23
+5,2,e2e_ms,P99,6,2,Horizon WorldGrid (adapter only),151.1463,46.32
+5,2,e2e_ms,P99,7,6,003-camera-buckets,162.0023,49.92
+5,2,e2e_ms,P99,8,3,Mirror Grid2D (rectangular adapter),231.2851,64.92
+5,all,event_index_ms,mean,1,6,003-camera-buckets,0.818960556,-48.69
+5,all,event_index_ms,mean,2,7,004.2-history,1.21767972,0.00
+5,all,event_index_ms,mean,3,0,Linear baseline,6.65664083,81.71
+5,all,event_index_ms,mean,4,5,UnityOctree,13.9507525,91.27
+5,all,event_index_ms,mean,5,4,NetOctree,13.9689336,91.28
+5,all,event_index_ms,mean,6,3,Mirror Grid2D (rectangular adapter),18.85539,93.54
+5,all,event_index_ms,mean,7,1,XZ fixed-grid,19.4450306,93.74
+5,all,event_index_ms,mean,8,2,Horizon WorldGrid (adapter only),33.7056664,96.39
+5,all,event_index_ms,P95,1,6,003-camera-buckets,1.9483,-52.56
+5,all,event_index_ms,P95,2,7,004.2-history,2.9723,0.00
+5,all,event_index_ms,P95,3,0,Linear baseline,11.5834,74.34
+5,all,event_index_ms,P95,4,5,UnityOctree,22.0453,86.52
+5,all,event_index_ms,P95,5,4,NetOctree,23.9492,87.59
+5,all,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),30.0725,90.12
+5,all,event_index_ms,P95,7,1,XZ fixed-grid,31.1838,90.47
+5,all,event_index_ms,P95,8,2,Horizon WorldGrid (adapter only),50.3904,94.10
+5,all,event_index_ms,P99,1,6,003-camera-buckets,5.3578,-44.71
+5,all,event_index_ms,P99,2,7,004.2-history,7.7533,0.00
+5,all,event_index_ms,P99,3,0,Linear baseline,17.3634,55.35
+5,all,event_index_ms,P99,4,4,NetOctree,31.1369,75.10
+5,all,event_index_ms,P99,5,5,UnityOctree,33.3692,76.77
+5,all,event_index_ms,P99,6,3,Mirror Grid2D (rectangular adapter),45.3562,82.91
+5,all,event_index_ms,P99,7,1,XZ fixed-grid,51.3287,84.89
+5,all,event_index_ms,P99,8,2,Horizon WorldGrid (adapter only),70.6353,89.02
+5,all,observer_canonicalize_ms,mean,1,7,004.2-history,35.1444628,0.00
+5,all,observer_canonicalize_ms,mean,2,6,003-camera-buckets,44.3806397,20.81
+5,all,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,49.049435,28.35
+5,all,observer_canonicalize_ms,mean,4,5,UnityOctree,49.8997919,29.57
+5,all,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),53.3839772,34.17
+5,all,observer_canonicalize_ms,mean,6,4,NetOctree,55.84196,37.06
+5,all,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),60.1539928,41.58
+5,all,observer_canonicalize_ms,mean,8,0,Linear baseline,61.6262764,42.97
+5,all,observer_canonicalize_ms,P95,1,7,004.2-history,50.869,0.00
+5,all,observer_canonicalize_ms,P95,2,6,003-camera-buckets,63.3621,19.72
+5,all,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,68.1441,25.35
+5,all,observer_canonicalize_ms,P95,4,5,UnityOctree,70.7976,28.15
+5,all,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),71.7981,29.15
+5,all,observer_canonicalize_ms,P95,6,4,NetOctree,75.7166,32.82
+5,all,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),80.2484,36.61
+5,all,observer_canonicalize_ms,P95,8,0,Linear baseline,84.1118,39.52
+5,all,observer_canonicalize_ms,P99,1,7,004.2-history,68.5639,0.00
+5,all,observer_canonicalize_ms,P99,2,1,XZ fixed-grid,84.1536,18.53
+5,all,observer_canonicalize_ms,P99,3,5,UnityOctree,85.5199,19.83
+5,all,observer_canonicalize_ms,P99,4,4,NetOctree,88.9256,22.90
+5,all,observer_canonicalize_ms,P99,5,3,Mirror Grid2D (rectangular adapter),93.7579,26.87
+5,all,observer_canonicalize_ms,P99,6,0,Linear baseline,94.3689,27.34
+5,all,observer_canonicalize_ms,P99,7,6,003-camera-buckets,99.622,31.18
+5,all,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),103.7401,33.91
+5,all,e2e_ms,mean,1,7,004.2-history,36.3621425,0.00
+5,all,e2e_ms,mean,2,6,003-camera-buckets,45.1996003,19.55
+5,all,e2e_ms,mean,3,5,UnityOctree,63.8505444,43.05
+5,all,e2e_ms,mean,4,0,Linear baseline,68.2829172,46.75
+5,all,e2e_ms,mean,5,1,XZ fixed-grid,68.4944656,46.91
+5,all,e2e_ms,mean,6,4,NetOctree,69.8108936,47.91
+5,all,e2e_ms,mean,7,3,Mirror Grid2D (rectangular adapter),72.2393672,49.66
+5,all,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),93.8596592,61.26
+5,all,e2e_ms,P95,1,7,004.2-history,52.6772,0.00
+5,all,e2e_ms,P95,2,6,003-camera-buckets,64.7124,18.60
+5,all,e2e_ms,P95,3,5,UnityOctree,85.8663,38.65
+5,all,e2e_ms,P95,4,1,XZ fixed-grid,93.1462,43.45
+5,all,e2e_ms,P95,5,0,Linear baseline,93.5256,43.68
+5,all,e2e_ms,P95,6,4,NetOctree,94.0041,43.96
+5,all,e2e_ms,P95,7,3,Mirror Grid2D (rectangular adapter),95.8439,45.04
+5,all,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),123.4194,57.32
+5,all,e2e_ms,P99,1,7,004.2-history,69.7164,0.00
+5,all,e2e_ms,P99,2,5,UnityOctree,98.3989,29.15
+5,all,e2e_ms,P99,3,6,003-camera-buckets,100.0005,30.28
+5,all,e2e_ms,P99,4,0,Linear baseline,105.9523,34.20
+5,all,e2e_ms,P99,5,1,XZ fixed-grid,107.4341,35.11
+5,all,e2e_ms,P99,6,3,Mirror Grid2D (rectangular adapter),113.4383,38.54
+5,all,e2e_ms,P99,7,4,NetOctree,114.2992,39.01
+5,all,e2e_ms,P99,8,2,Horizon WorldGrid (adapter only),151.1463,53.87
+6,0,event_index_ms,mean,1,1,XZ fixed-grid,0.0032225,-435.48
+6,0,event_index_ms,mean,2,5,UnityOctree,0.00344583333,-400.77
+6,0,event_index_ms,mean,3,3,Mirror Grid2D (rectangular adapter),0.0038425,-349.08
+6,0,event_index_ms,mean,4,2,Horizon WorldGrid (adapter only),0.00536583333,-221.59
+6,0,event_index_ms,mean,5,0,Linear baseline,0.00567083333,-204.29
+6,0,event_index_ms,mean,6,6,003-camera-buckets,0.00639,-170.04
+6,0,event_index_ms,mean,7,7,004.2-history,0.0172558333,0.00
+6,0,event_index_ms,mean,8,4,NetOctree,0.0312983333,44.87
+6,0,event_index_ms,P95,1,1,XZ fixed-grid,0.0052,-355.77
+6,0,event_index_ms,P95,2,5,UnityOctree,0.0053,-347.17
+6,0,event_index_ms,P95,3,2,Horizon WorldGrid (adapter only),0.0056,-323.21
+6,0,event_index_ms,P95,4,0,Linear baseline,0.0073,-224.66
+6,0,event_index_ms,P95,5,3,Mirror Grid2D (rectangular adapter),0.0073,-224.66
+6,0,event_index_ms,P95,6,4,NetOctree,0.0075,-216.00
+6,0,event_index_ms,P95,7,6,003-camera-buckets,0.0135,-75.56
+6,0,event_index_ms,P95,8,7,004.2-history,0.0237,0.00
+6,0,event_index_ms,P99,1,1,XZ fixed-grid,0.0117,-650.43
+6,0,event_index_ms,P99,2,2,Horizon WorldGrid (adapter only),0.0158,-455.70
+6,0,event_index_ms,P99,3,6,003-camera-buckets,0.0175,-401.71
+6,0,event_index_ms,P99,4,5,UnityOctree,0.0215,-308.37
+6,0,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),0.0248,-254.03
+6,0,event_index_ms,P99,6,7,004.2-history,0.0878,0.00
+6,0,event_index_ms,P99,7,0,Linear baseline,0.0965,9.02
+6,0,event_index_ms,P99,8,4,NetOctree,0.5589,84.29
+6,0,observer_canonicalize_ms,mean,1,6,003-camera-buckets,36.6373042,-19.74
+6,0,observer_canonicalize_ms,mean,2,5,UnityOctree,40.2955342,-8.87
+6,0,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,42.9321517,-2.18
+6,0,observer_canonicalize_ms,mean,4,7,004.2-history,43.8694342,0.00
+6,0,observer_canonicalize_ms,mean,5,4,NetOctree,45.6272133,3.85
+6,0,observer_canonicalize_ms,mean,6,3,Mirror Grid2D (rectangular adapter),47.4825717,7.61
+6,0,observer_canonicalize_ms,mean,7,0,Linear baseline,48.41086,9.38
+6,0,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),52.0219892,15.67
+6,0,observer_canonicalize_ms,P95,1,6,003-camera-buckets,54.3357,-25.25
+6,0,observer_canonicalize_ms,P95,2,1,XZ fixed-grid,60.4059,-12.67
+6,0,observer_canonicalize_ms,P95,3,5,UnityOctree,61.5815,-10.52
+6,0,observer_canonicalize_ms,P95,4,0,Linear baseline,63.4953,-7.19
+6,0,observer_canonicalize_ms,P95,5,4,NetOctree,67.0805,-1.46
+6,0,observer_canonicalize_ms,P95,6,7,004.2-history,68.0578,0.00
+6,0,observer_canonicalize_ms,P95,7,3,Mirror Grid2D (rectangular adapter),69.4662,2.03
+6,0,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),78.8819,13.72
+6,0,observer_canonicalize_ms,P99,1,6,003-camera-buckets,60.0503,-27.72
+6,0,observer_canonicalize_ms,P99,2,5,UnityOctree,68.7588,-11.55
+6,0,observer_canonicalize_ms,P99,3,1,XZ fixed-grid,71.1715,-7.77
+6,0,observer_canonicalize_ms,P99,4,0,Linear baseline,75.8621,-1.10
+6,0,observer_canonicalize_ms,P99,5,7,004.2-history,76.6982,0.00
+6,0,observer_canonicalize_ms,P99,6,3,Mirror Grid2D (rectangular adapter),77.0682,0.48
+6,0,observer_canonicalize_ms,P99,7,4,NetOctree,81.3184,5.68
+6,0,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),138.9617,44.81
+6,0,e2e_ms,mean,1,6,003-camera-buckets,36.6436942,-19.77
+6,0,e2e_ms,mean,2,5,UnityOctree,40.29898,-8.90
+6,0,e2e_ms,mean,3,1,XZ fixed-grid,42.9353742,-2.22
+6,0,e2e_ms,mean,4,7,004.2-history,43.88669,0.00
+6,0,e2e_ms,mean,5,4,NetOctree,45.6585117,3.88
+6,0,e2e_ms,mean,6,3,Mirror Grid2D (rectangular adapter),47.4864142,7.58
+6,0,e2e_ms,mean,7,0,Linear baseline,48.4165308,9.36
+6,0,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),52.027355,15.65
+6,0,e2e_ms,P95,1,6,003-camera-buckets,54.3413,-25.28
+6,0,e2e_ms,P95,2,1,XZ fixed-grid,60.4086,-12.70
+6,0,e2e_ms,P95,3,5,UnityOctree,61.5842,-10.54
+6,0,e2e_ms,P95,4,0,Linear baseline,63.5012,-7.21
+6,0,e2e_ms,P95,5,4,NetOctree,67.0832,-1.48
+6,0,e2e_ms,P95,6,7,004.2-history,68.0779,0.00
+6,0,e2e_ms,P95,7,3,Mirror Grid2D (rectangular adapter),69.4696,2.00
+6,0,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),78.885,13.70
+6,0,e2e_ms,P99,1,6,003-camera-buckets,60.0545,-27.75
+6,0,e2e_ms,P99,2,5,UnityOctree,68.762,-11.57
+6,0,e2e_ms,P99,3,1,XZ fixed-grid,71.1744,-7.79
+6,0,e2e_ms,P99,4,0,Linear baseline,75.8661,-1.12
+6,0,e2e_ms,P99,5,7,004.2-history,76.7178,0.00
+6,0,e2e_ms,P99,6,3,Mirror Grid2D (rectangular adapter),77.0715,0.46
+6,0,e2e_ms,P99,7,4,NetOctree,81.3208,5.66
+6,0,e2e_ms,P99,8,2,Horizon WorldGrid (adapter only),138.9649,44.79
+6,1,event_index_ms,mean,1,0,Linear baseline,0.003695,-1555.10
+6,1,event_index_ms,mean,2,2,Horizon WorldGrid (adapter only),0.00470416667,-1200.04
+6,1,event_index_ms,mean,3,4,NetOctree,0.00522416667,-1070.63
+6,1,event_index_ms,mean,4,5,UnityOctree,0.00659666667,-827.07
+6,1,event_index_ms,mean,5,3,Mirror Grid2D (rectangular adapter),0.00773166667,-690.98
+6,1,event_index_ms,mean,6,1,XZ fixed-grid,0.0099525,-514.48
+6,1,event_index_ms,mean,7,6,003-camera-buckets,0.0149741667,-308.41
+6,1,event_index_ms,mean,8,7,004.2-history,0.0611558333,0.00
+6,1,event_index_ms,P95,1,5,UnityOctree,0.0047,-536.17
+6,1,event_index_ms,P95,2,4,NetOctree,0.0051,-486.27
+6,1,event_index_ms,P95,3,2,Horizon WorldGrid (adapter only),0.0062,-382.26
+6,1,event_index_ms,P95,4,0,Linear baseline,0.0068,-339.71
+6,1,event_index_ms,P95,5,1,XZ fixed-grid,0.0074,-304.05
+6,1,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),0.0076,-293.42
+6,1,event_index_ms,P95,7,6,003-camera-buckets,0.0117,-155.56
+6,1,event_index_ms,P95,8,7,004.2-history,0.0299,0.00
+6,1,event_index_ms,P99,1,0,Linear baseline,0.0104,-551.92
+6,1,event_index_ms,P99,2,4,NetOctree,0.0435,-55.86
+6,1,event_index_ms,P99,3,7,004.2-history,0.0678,0.00
+6,1,event_index_ms,P99,4,3,Mirror Grid2D (rectangular adapter),0.0826,17.92
+6,1,event_index_ms,P99,5,2,Horizon WorldGrid (adapter only),0.0855,20.70
+6,1,event_index_ms,P99,6,5,UnityOctree,0.129,47.44
+6,1,event_index_ms,P99,7,6,003-camera-buckets,0.1883,63.99
+6,1,event_index_ms,P99,8,1,XZ fixed-grid,0.2088,67.53
+6,1,observer_canonicalize_ms,mean,1,6,003-camera-buckets,37.9658425,-12.68
+6,1,observer_canonicalize_ms,mean,2,5,UnityOctree,40.2467333,-6.30
+6,1,observer_canonicalize_ms,mean,3,7,004.2-history,42.7811492,0.00
+6,1,observer_canonicalize_ms,mean,4,4,NetOctree,43.4427625,1.52
+6,1,observer_canonicalize_ms,mean,5,1,XZ fixed-grid,44.0205608,2.82
+6,1,observer_canonicalize_ms,mean,6,3,Mirror Grid2D (rectangular adapter),46.3623608,7.72
+6,1,observer_canonicalize_ms,mean,7,0,Linear baseline,48.1538892,11.16
+6,1,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),48.5634883,11.91
+6,1,observer_canonicalize_ms,P95,1,6,003-camera-buckets,53.3241,-12.95
+6,1,observer_canonicalize_ms,P95,2,5,UnityOctree,60.1774,-0.09
+6,1,observer_canonicalize_ms,P95,3,7,004.2-history,60.2298,0.00
+6,1,observer_canonicalize_ms,P95,4,4,NetOctree,63.9302,5.79
+6,1,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),64.6916,6.90
+6,1,observer_canonicalize_ms,P95,6,0,Linear baseline,66.4433,9.35
+6,1,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),66.7536,9.77
+6,1,observer_canonicalize_ms,P95,8,1,XZ fixed-grid,66.8109,9.85
+6,1,observer_canonicalize_ms,P99,1,6,003-camera-buckets,66.2386,-14.09
+6,1,observer_canonicalize_ms,P99,2,3,Mirror Grid2D (rectangular adapter),70.2048,-7.65
+6,1,observer_canonicalize_ms,P99,3,4,NetOctree,70.882,-6.62
+6,1,observer_canonicalize_ms,P99,4,2,Horizon WorldGrid (adapter only),71.1351,-6.24
+6,1,observer_canonicalize_ms,P99,5,1,XZ fixed-grid,72.6915,-3.96
+6,1,observer_canonicalize_ms,P99,6,5,UnityOctree,73.824,-2.37
+6,1,observer_canonicalize_ms,P99,7,7,004.2-history,75.5732,0.00
+6,1,observer_canonicalize_ms,P99,8,0,Linear baseline,77.4385,2.41
+6,1,e2e_ms,mean,1,6,003-camera-buckets,37.9808167,-12.80
+6,1,e2e_ms,mean,2,5,UnityOctree,40.25333,-6.43
+6,1,e2e_ms,mean,3,7,004.2-history,42.842305,0.00
+6,1,e2e_ms,mean,4,4,NetOctree,43.4479867,1.39
+6,1,e2e_ms,mean,5,1,XZ fixed-grid,44.0305133,2.70
+6,1,e2e_ms,mean,6,3,Mirror Grid2D (rectangular adapter),46.3700925,7.61
+6,1,e2e_ms,mean,7,0,Linear baseline,48.1575842,11.04
+6,1,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),48.5681925,11.79
+6,1,e2e_ms,P95,1,6,003-camera-buckets,53.3286,-12.96
+6,1,e2e_ms,P95,2,5,UnityOctree,60.1821,-0.09
+6,1,e2e_ms,P95,3,7,004.2-history,60.2383,0.00
+6,1,e2e_ms,P95,4,4,NetOctree,63.9337,5.78
+6,1,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),64.6947,6.89
+6,1,e2e_ms,P95,6,0,Linear baseline,66.4474,9.34
+6,1,e2e_ms,P95,7,2,Horizon WorldGrid (adapter only),66.7559,9.76
+6,1,e2e_ms,P95,8,1,XZ fixed-grid,66.8133,9.84
+6,1,e2e_ms,P99,1,6,003-camera-buckets,66.2492,-14.09
+6,1,e2e_ms,P99,2,3,Mirror Grid2D (rectangular adapter),70.2074,-7.66
+6,1,e2e_ms,P99,3,4,NetOctree,70.8847,-6.63
+6,1,e2e_ms,P99,4,2,Horizon WorldGrid (adapter only),71.1384,-6.25
+6,1,e2e_ms,P99,5,1,XZ fixed-grid,72.6947,-3.97
+6,1,e2e_ms,P99,6,5,UnityOctree,73.8271,-2.38
+6,1,e2e_ms,P99,7,7,004.2-history,75.5839,0.00
+6,1,e2e_ms,P99,8,0,Linear baseline,77.4417,2.40
+6,2,event_index_ms,mean,1,5,UnityOctree,0.00161583333,-1626.46
+6,2,event_index_ms,mean,2,1,XZ fixed-grid,0.003575,-680.33
+6,2,event_index_ms,mean,3,4,NetOctree,0.00374833333,-644.24
+6,2,event_index_ms,mean,4,2,Horizon WorldGrid (adapter only),0.00425666667,-555.36
+6,2,event_index_ms,mean,5,3,Mirror Grid2D (rectangular adapter),0.00476083333,-485.96
+6,2,event_index_ms,mean,6,0,Linear baseline,0.00674666667,-313.49
+6,2,event_index_ms,mean,7,7,004.2-history,0.0278966667,0.00
+6,2,event_index_ms,mean,8,6,003-camera-buckets,0.035605,21.65
+6,2,event_index_ms,P95,1,5,UnityOctree,0.0031,-587.10
+6,2,event_index_ms,P95,2,0,Linear baseline,0.0043,-395.35
+6,2,event_index_ms,P95,3,3,Mirror Grid2D (rectangular adapter),0.0063,-238.10
+6,2,event_index_ms,P95,4,1,XZ fixed-grid,0.007,-204.29
+6,2,event_index_ms,P95,5,2,Horizon WorldGrid (adapter only),0.0088,-142.05
+6,2,event_index_ms,P95,6,4,NetOctree,0.0099,-115.15
+6,2,event_index_ms,P95,7,6,003-camera-buckets,0.0146,-45.89
+6,2,event_index_ms,P95,8,7,004.2-history,0.0213,0.00
+6,2,event_index_ms,P99,1,5,UnityOctree,0.0057,-1417.54
+6,2,event_index_ms,P99,2,1,XZ fixed-grid,0.0287,-201.39
+6,2,event_index_ms,P99,3,0,Linear baseline,0.034,-154.41
+6,2,event_index_ms,P99,4,4,NetOctree,0.0343,-152.19
+6,2,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),0.0406,-113.05
+6,2,event_index_ms,P99,6,2,Horizon WorldGrid (adapter only),0.0465,-86.02
+6,2,event_index_ms,P99,7,7,004.2-history,0.0865,0.00
+6,2,event_index_ms,P99,8,6,003-camera-buckets,0.0927,6.69
+6,2,observer_canonicalize_ms,mean,1,5,UnityOctree,9.43508333,-428.36
+6,2,observer_canonicalize_ms,mean,2,0,Linear baseline,42.5670692,-17.11
+6,2,observer_canonicalize_ms,mean,3,6,003-camera-buckets,43.8775808,-13.61
+6,2,observer_canonicalize_ms,mean,4,1,XZ fixed-grid,48.5909583,-2.59
+6,2,observer_canonicalize_ms,mean,5,7,004.2-history,49.8513083,0.00
+6,2,observer_canonicalize_ms,mean,6,4,NetOctree,53.4426658,6.72
+6,2,observer_canonicalize_ms,mean,7,3,Mirror Grid2D (rectangular adapter),54.8711383,9.15
+6,2,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),56.4957917,11.76
+6,2,observer_canonicalize_ms,P95,1,5,UnityOctree,17.1989,-349.95
+6,2,observer_canonicalize_ms,P95,2,6,003-camera-buckets,66.69,-16.04
+6,2,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,74.2379,-4.24
+6,2,observer_canonicalize_ms,P95,4,7,004.2-history,77.387,0.00
+6,2,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),82.5735,6.28
+6,2,observer_canonicalize_ms,P95,6,2,Horizon WorldGrid (adapter only),84.5499,8.47
+6,2,observer_canonicalize_ms,P95,7,4,NetOctree,88.0137,12.07
+6,2,observer_canonicalize_ms,P95,8,0,Linear baseline,99.5548,22.27
+6,2,observer_canonicalize_ms,P99,1,5,UnityOctree,59.8338,-46.68
+6,2,observer_canonicalize_ms,P99,2,6,003-camera-buckets,72.8927,-20.40
+6,2,observer_canonicalize_ms,P99,3,1,XZ fixed-grid,87.5891,-0.20
+6,2,observer_canonicalize_ms,P99,4,7,004.2-history,87.7634,0.00
+6,2,observer_canonicalize_ms,P99,5,2,Horizon WorldGrid (adapter only),115.4174,23.96
+6,2,observer_canonicalize_ms,P99,6,3,Mirror Grid2D (rectangular adapter),115.5543,24.05
+6,2,observer_canonicalize_ms,P99,7,4,NetOctree,157.2052,44.17
+6,2,observer_canonicalize_ms,P99,8,0,Linear baseline,170.4794,48.52
+6,2,e2e_ms,mean,1,5,UnityOctree,9.43669917,-428.57
+6,2,e2e_ms,mean,2,0,Linear baseline,42.5738158,-17.16
+6,2,e2e_ms,mean,3,6,003-camera-buckets,43.9131858,-13.59
+6,2,e2e_ms,mean,4,1,XZ fixed-grid,48.5945333,-2.64
+6,2,e2e_ms,mean,5,7,004.2-history,49.879205,0.00
+6,2,e2e_ms,mean,6,4,NetOctree,53.4464142,6.67
+6,2,e2e_ms,mean,7,3,Mirror Grid2D (rectangular adapter),54.8758992,9.11
+6,2,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),56.5000483,11.72
+6,2,e2e_ms,P95,1,5,UnityOctree,17.2017,-349.93
+6,2,e2e_ms,P95,2,6,003-camera-buckets,66.6958,-16.04
+6,2,e2e_ms,P95,3,1,XZ fixed-grid,74.2402,-4.25
+6,2,e2e_ms,P95,4,7,004.2-history,77.3964,0.00
+6,2,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),82.5765,6.27
+6,2,e2e_ms,P95,6,2,Horizon WorldGrid (adapter only),84.5535,8.46
+6,2,e2e_ms,P95,7,4,NetOctree,88.0164,12.07
+6,2,e2e_ms,P95,8,0,Linear baseline,99.5572,22.26
+6,2,e2e_ms,P99,1,5,UnityOctree,59.8353,-46.70
+6,2,e2e_ms,P99,2,6,003-camera-buckets,72.8985,-20.41
+6,2,e2e_ms,P99,3,1,XZ fixed-grid,87.5926,-0.21
+6,2,e2e_ms,P99,4,7,004.2-history,87.7781,0.00
+6,2,e2e_ms,P99,5,2,Horizon WorldGrid (adapter only),115.4225,23.95
+6,2,e2e_ms,P99,6,3,Mirror Grid2D (rectangular adapter),115.5569,24.04
+6,2,e2e_ms,P99,7,4,NetOctree,157.2079,44.16
+6,2,e2e_ms,P99,8,0,Linear baseline,170.482,48.51
+6,all,event_index_ms,mean,1,5,UnityOctree,0.00388611111,-811.87
+6,all,event_index_ms,mean,2,2,Horizon WorldGrid (adapter only),0.00477555556,-642.03
+6,all,event_index_ms,mean,3,0,Linear baseline,0.00537083333,-559.79
+6,all,event_index_ms,mean,4,3,Mirror Grid2D (rectangular adapter),0.005445,-550.80
+6,all,event_index_ms,mean,5,1,XZ fixed-grid,0.00558333333,-534.68
+6,all,event_index_ms,mean,6,4,NetOctree,0.0134236111,-163.98
+6,all,event_index_ms,mean,7,6,003-camera-buckets,0.0189897222,-86.61
+6,all,event_index_ms,mean,8,7,004.2-history,0.0354361111,0.00
+6,all,event_index_ms,P95,1,5,UnityOctree,0.0047,-421.28
+6,all,event_index_ms,P95,2,1,XZ fixed-grid,0.0064,-282.81
+6,all,event_index_ms,P95,3,2,Horizon WorldGrid (adapter only),0.0067,-265.67
+6,all,event_index_ms,P95,4,0,Linear baseline,0.007,-250.00
+6,all,event_index_ms,P95,5,3,Mirror Grid2D (rectangular adapter),0.0074,-231.08
+6,all,event_index_ms,P95,6,4,NetOctree,0.0075,-226.67
+6,all,event_index_ms,P95,7,6,003-camera-buckets,0.0131,-87.02
+6,all,event_index_ms,P95,8,7,004.2-history,0.0245,0.00
+6,all,event_index_ms,P99,1,0,Linear baseline,0.034,-158.24
+6,all,event_index_ms,P99,2,3,Mirror Grid2D (rectangular adapter),0.0406,-116.26
+6,all,event_index_ms,P99,3,5,UnityOctree,0.0473,-85.62
+6,all,event_index_ms,P99,4,4,NetOctree,0.0495,-77.37
+6,all,event_index_ms,P99,5,2,Horizon WorldGrid (adapter only),0.0682,-28.74
+6,all,event_index_ms,P99,6,1,XZ fixed-grid,0.0759,-15.68
+6,all,event_index_ms,P99,7,7,004.2-history,0.0878,0.00
+6,all,event_index_ms,P99,8,6,003-camera-buckets,0.117,24.96
+6,all,observer_canonicalize_ms,mean,1,5,UnityOctree,29.9924503,-51.71
+6,all,observer_canonicalize_ms,mean,2,6,003-camera-buckets,39.4935758,-15.21
+6,all,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,45.1812236,-0.71
+6,all,observer_canonicalize_ms,mean,4,7,004.2-history,45.5006306,0.00
+6,all,observer_canonicalize_ms,mean,5,0,Linear baseline,46.3772728,1.89
+6,all,observer_canonicalize_ms,mean,6,4,NetOctree,47.5042139,4.22
+6,all,observer_canonicalize_ms,mean,7,3,Mirror Grid2D (rectangular adapter),49.5720236,8.21
+6,all,observer_canonicalize_ms,mean,8,2,Horizon WorldGrid (adapter only),52.3604231,13.10
+6,all,observer_canonicalize_ms,P95,1,5,UnityOctree,58.4497,-23.99
+6,all,observer_canonicalize_ms,P95,2,6,003-camera-buckets,60.0503,-20.68
+6,all,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,67.9727,-6.62
+6,all,observer_canonicalize_ms,P95,4,7,004.2-history,72.4702,0.00
+6,all,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),74.6892,2.97
+6,all,observer_canonicalize_ms,P95,6,4,NetOctree,75.1975,3.63
+6,all,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),78.8819,8.13
+6,all,observer_canonicalize_ms,P95,8,0,Linear baseline,82.6818,12.35
+6,all,observer_canonicalize_ms,P99,1,5,UnityOctree,70.6897,-16.84
+6,all,observer_canonicalize_ms,P99,2,6,003-camera-buckets,72.5645,-13.82
+6,all,observer_canonicalize_ms,P99,3,1,XZ fixed-grid,80.9066,-2.09
+6,all,observer_canonicalize_ms,P99,4,7,004.2-history,82.5954,0.00
+6,all,observer_canonicalize_ms,P99,5,3,Mirror Grid2D (rectangular adapter),88.7959,6.98
+6,all,observer_canonicalize_ms,P99,6,4,NetOctree,100.0008,17.41
+6,all,observer_canonicalize_ms,P99,7,2,Horizon WorldGrid (adapter only),115.4174,28.44
+6,all,observer_canonicalize_ms,P99,8,0,Linear baseline,125.7469,34.32
+6,all,e2e_ms,mean,1,5,UnityOctree,29.9963364,-51.81
+6,all,e2e_ms,mean,2,6,003-camera-buckets,39.5125656,-15.24
+6,all,e2e_ms,mean,3,1,XZ fixed-grid,45.1868069,-0.77
+6,all,e2e_ms,mean,4,7,004.2-history,45.5360667,0.00
+6,all,e2e_ms,mean,5,0,Linear baseline,46.3826436,1.83
+6,all,e2e_ms,mean,6,4,NetOctree,47.5176375,4.17
+6,all,e2e_ms,mean,7,3,Mirror Grid2D (rectangular adapter),49.5774686,8.15
+6,all,e2e_ms,mean,8,2,Horizon WorldGrid (adapter only),52.3651986,13.04
+6,all,e2e_ms,P95,1,5,UnityOctree,58.4529,-23.99
+6,all,e2e_ms,P95,2,6,003-camera-buckets,60.0545,-20.69
+6,all,e2e_ms,P95,3,1,XZ fixed-grid,67.9751,-6.62
+6,all,e2e_ms,P95,4,7,004.2-history,72.4784,0.00
+6,all,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),74.6918,2.96
+6,all,e2e_ms,P95,6,4,NetOctree,75.201,3.62
+6,all,e2e_ms,P95,7,2,Horizon WorldGrid (adapter only),78.885,8.12
+6,all,e2e_ms,P95,8,0,Linear baseline,82.6991,12.36
+6,all,e2e_ms,P99,1,5,UnityOctree,70.6932,-16.85
+6,all,e2e_ms,P99,2,6,003-camera-buckets,72.5697,-13.83
+6,all,e2e_ms,P99,3,1,XZ fixed-grid,80.9092,-2.10
+6,all,e2e_ms,P99,4,7,004.2-history,82.6053,0.00
+6,all,e2e_ms,P99,5,3,Mirror Grid2D (rectangular adapter),88.7987,6.97
+6,all,e2e_ms,P99,6,4,NetOctree,100.0033,17.40
+6,all,e2e_ms,P99,7,2,Horizon WorldGrid (adapter only),115.4225,28.43
+6,all,e2e_ms,P99,8,0,Linear baseline,125.7494,34.31
+7,0,event_index_ms,mean,1,1,XZ fixed-grid,0.00356916667,-260.21
+7,0,event_index_ms,mean,2,2,Horizon WorldGrid (adapter only),0.00357833333,-259.29
+7,0,event_index_ms,mean,3,0,Linear baseline,0.00360166667,-256.96
+7,0,event_index_ms,mean,4,4,NetOctree,0.0037675,-241.25
+7,0,event_index_ms,mean,5,6,003-camera-buckets,0.00669916667,-91.91
+7,0,event_index_ms,mean,6,5,UnityOctree,0.00873666667,-47.16
+7,0,event_index_ms,mean,7,7,004.2-history,0.0128566667,0.00
+7,0,event_index_ms,mean,8,3,Mirror Grid2D (rectangular adapter),0.0294175,56.30
+7,0,event_index_ms,P95,1,2,Horizon WorldGrid (adapter only),0.0045,-482.22
+7,0,event_index_ms,P95,2,0,Linear baseline,0.0063,-315.87
+7,0,event_index_ms,P95,3,1,XZ fixed-grid,0.0063,-315.87
+7,0,event_index_ms,P95,4,4,NetOctree,0.0065,-303.08
+7,0,event_index_ms,P95,5,5,UnityOctree,0.0075,-249.33
+7,0,event_index_ms,P95,6,3,Mirror Grid2D (rectangular adapter),0.0123,-113.01
+7,0,event_index_ms,P95,7,6,003-camera-buckets,0.0193,-35.75
+7,0,event_index_ms,P95,8,7,004.2-history,0.0262,0.00
+7,0,event_index_ms,P99,1,4,NetOctree,0.014,-265.00
+7,0,event_index_ms,P99,2,1,XZ fixed-grid,0.017,-200.59
+7,0,event_index_ms,P99,3,0,Linear baseline,0.0178,-187.08
+7,0,event_index_ms,P99,4,2,Horizon WorldGrid (adapter only),0.027,-89.26
+7,0,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),0.0345,-48.12
+7,0,event_index_ms,P99,6,6,003-camera-buckets,0.0369,-38.48
+7,0,event_index_ms,P99,7,7,004.2-history,0.0511,0.00
+7,0,event_index_ms,P99,8,5,UnityOctree,0.1617,68.40
+7,0,observer_canonicalize_ms,mean,1,6,003-camera-buckets,35.493805,-3.67
+7,0,observer_canonicalize_ms,mean,2,7,004.2-history,36.7969083,0.00
+7,0,observer_canonicalize_ms,mean,3,5,UnityOctree,41.1148633,10.50
+7,0,observer_canonicalize_ms,mean,4,1,XZ fixed-grid,41.8486192,12.07
+7,0,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),44.3682325,17.06
+7,0,observer_canonicalize_ms,mean,6,4,NetOctree,45.4690975,19.07
+7,0,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),48.1478242,23.58
+7,0,observer_canonicalize_ms,mean,8,0,Linear baseline,51.7055542,28.83
+7,0,observer_canonicalize_ms,P95,1,7,004.2-history,51.7913,0.00
+7,0,observer_canonicalize_ms,P95,2,6,003-camera-buckets,53.3414,2.91
+7,0,observer_canonicalize_ms,P95,3,5,UnityOctree,54.4053,4.80
+7,0,observer_canonicalize_ms,P95,4,1,XZ fixed-grid,59.2917,12.65
+7,0,observer_canonicalize_ms,P95,5,4,NetOctree,64.0005,19.08
+7,0,observer_canonicalize_ms,P95,6,3,Mirror Grid2D (rectangular adapter),64.0251,19.11
+7,0,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),64.5426,19.76
+7,0,observer_canonicalize_ms,P95,8,0,Linear baseline,73.4885,29.52
+7,0,observer_canonicalize_ms,P99,1,7,004.2-history,57.3358,0.00
+7,0,observer_canonicalize_ms,P99,2,6,003-camera-buckets,68.431,16.21
+7,0,observer_canonicalize_ms,P99,3,5,UnityOctree,68.6604,16.49
+7,0,observer_canonicalize_ms,P99,4,1,XZ fixed-grid,79.6925,28.05
+7,0,observer_canonicalize_ms,P99,5,0,Linear baseline,79.7809,28.13
+7,0,observer_canonicalize_ms,P99,6,2,Horizon WorldGrid (adapter only),93.0575,38.39
+7,0,observer_canonicalize_ms,P99,7,3,Mirror Grid2D (rectangular adapter),96.9849,40.88
+7,0,observer_canonicalize_ms,P99,8,4,NetOctree,106.5858,46.21
+7,0,e2e_ms,mean,1,6,003-camera-buckets,35.5005042,-3.69
+7,0,e2e_ms,mean,2,7,004.2-history,36.809765,0.00
+7,0,e2e_ms,mean,3,5,UnityOctree,41.1236,10.49
+7,0,e2e_ms,mean,4,1,XZ fixed-grid,41.8521883,12.05
+7,0,e2e_ms,mean,5,3,Mirror Grid2D (rectangular adapter),44.39765,17.09
+7,0,e2e_ms,mean,6,4,NetOctree,45.472865,19.05
+7,0,e2e_ms,mean,7,2,Horizon WorldGrid (adapter only),48.1514025,23.55
+7,0,e2e_ms,mean,8,0,Linear baseline,51.7091558,28.81
+7,0,e2e_ms,P95,1,7,004.2-history,51.8002,0.00
+7,0,e2e_ms,P95,2,6,003-camera-buckets,53.346,2.90
+7,0,e2e_ms,P95,3,5,UnityOctree,54.4116,4.80
+7,0,e2e_ms,P95,4,1,XZ fixed-grid,59.2947,12.64
+7,0,e2e_ms,P95,5,4,NetOctree,64.0032,19.07
+7,0,e2e_ms,P95,6,3,Mirror Grid2D (rectangular adapter),64.0279,19.10
+7,0,e2e_ms,P95,7,2,Horizon WorldGrid (adapter only),64.5456,19.75
+7,0,e2e_ms,P95,8,0,Linear baseline,73.4934,29.52
+7,0,e2e_ms,P99,1,7,004.2-history,57.353,0.00
+7,0,e2e_ms,P99,2,6,003-camera-buckets,68.4357,16.19
+7,0,e2e_ms,P99,3,5,UnityOctree,68.6635,16.47
+7,0,e2e_ms,P99,4,1,XZ fixed-grid,79.6962,28.04
+7,0,e2e_ms,P99,5,0,Linear baseline,79.7836,28.11
+7,0,e2e_ms,P99,6,2,Horizon WorldGrid (adapter only),93.0599,38.37
+7,0,e2e_ms,P99,7,3,Mirror Grid2D (rectangular adapter),96.9881,40.87
+7,0,e2e_ms,P99,8,4,NetOctree,106.5883,46.19
+7,1,event_index_ms,mean,1,4,NetOctree,0.00316583333,-286.50
+7,1,event_index_ms,mean,2,2,Horizon WorldGrid (adapter only),0.0034925,-250.35
+7,1,event_index_ms,mean,3,0,Linear baseline,0.00541583333,-125.93
+7,1,event_index_ms,mean,4,1,XZ fixed-grid,0.00604,-102.58
+7,1,event_index_ms,mean,5,6,003-camera-buckets,0.0103641667,-18.06
+7,1,event_index_ms,mean,6,7,004.2-history,0.0122358333,0.00
+7,1,event_index_ms,mean,7,3,Mirror Grid2D (rectangular adapter),0.0153208333,20.14
+7,1,event_index_ms,mean,8,5,UnityOctree,0.0507216667,75.88
+7,1,event_index_ms,P95,1,2,Horizon WorldGrid (adapter only),0.0045,-393.33
+7,1,event_index_ms,P95,2,4,NetOctree,0.0049,-353.06
+7,1,event_index_ms,P95,3,5,UnityOctree,0.0063,-252.38
+7,1,event_index_ms,P95,4,0,Linear baseline,0.0072,-208.33
+7,1,event_index_ms,P95,5,1,XZ fixed-grid,0.0076,-192.11
+7,1,event_index_ms,P95,6,6,003-camera-buckets,0.0082,-170.73
+7,1,event_index_ms,P95,7,3,Mirror Grid2D (rectangular adapter),0.017,-30.59
+7,1,event_index_ms,P95,8,7,004.2-history,0.0222,0.00
+7,1,event_index_ms,P99,1,2,Horizon WorldGrid (adapter only),0.0083,-1014.46
+7,1,event_index_ms,P99,2,4,NetOctree,0.0089,-939.33
+7,1,event_index_ms,P99,3,6,003-camera-buckets,0.0266,-247.74
+7,1,event_index_ms,P99,4,1,XZ fixed-grid,0.041,-125.61
+7,1,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),0.077,-20.13
+7,1,event_index_ms,P99,6,0,Linear baseline,0.0899,-2.89
+7,1,event_index_ms,P99,7,7,004.2-history,0.0925,0.00
+7,1,event_index_ms,P99,8,5,UnityOctree,0.3524,73.75
+7,1,observer_canonicalize_ms,mean,1,6,003-camera-buckets,36.386565,-3.81
+7,1,observer_canonicalize_ms,mean,2,7,004.2-history,37.7716825,0.00
+7,1,observer_canonicalize_ms,mean,3,1,XZ fixed-grid,39.5292142,4.45
+7,1,observer_canonicalize_ms,mean,4,5,UnityOctree,39.7791417,5.05
+7,1,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),42.9087608,11.97
+7,1,observer_canonicalize_ms,mean,6,4,NetOctree,45.8973025,17.70
+7,1,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),49.9572617,24.39
+7,1,observer_canonicalize_ms,mean,8,0,Linear baseline,50.4047317,25.06
+7,1,observer_canonicalize_ms,P95,1,1,XZ fixed-grid,52.8897,-7.68
+7,1,observer_canonicalize_ms,P95,2,6,003-camera-buckets,54.1458,-5.18
+7,1,observer_canonicalize_ms,P95,3,5,UnityOctree,54.4355,-4.62
+7,1,observer_canonicalize_ms,P95,4,7,004.2-history,56.9492,0.00
+7,1,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),60.6631,6.12
+7,1,observer_canonicalize_ms,P95,6,0,Linear baseline,64.9202,12.28
+7,1,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),65.8603,13.53
+7,1,observer_canonicalize_ms,P95,8,4,NetOctree,67.1548,15.20
+7,1,observer_canonicalize_ms,P99,1,1,XZ fixed-grid,62.3996,-7.95
+7,1,observer_canonicalize_ms,P99,2,5,UnityOctree,64.246,-4.85
+7,1,observer_canonicalize_ms,P99,3,7,004.2-history,67.3613,0.00
+7,1,observer_canonicalize_ms,P99,4,6,003-camera-buckets,69.3336,2.84
+7,1,observer_canonicalize_ms,P99,5,3,Mirror Grid2D (rectangular adapter),71.2713,5.49
+7,1,observer_canonicalize_ms,P99,6,0,Linear baseline,76.1148,11.50
+7,1,observer_canonicalize_ms,P99,7,4,NetOctree,78.5456,14.24
+7,1,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),85.0978,20.84
+7,1,e2e_ms,mean,1,6,003-camera-buckets,36.3969292,-3.81
+7,1,e2e_ms,mean,2,7,004.2-history,37.7839183,0.00
+7,1,e2e_ms,mean,3,1,XZ fixed-grid,39.5352542,4.43
+7,1,e2e_ms,mean,4,5,UnityOctree,39.8298633,5.14
+7,1,e2e_ms,mean,5,3,Mirror Grid2D (rectangular adapter),42.9240817,11.98
+7,1,e2e_ms,mean,6,4,NetOctree,45.9004683,17.68
+7,1,e2e_ms,mean,7,2,Horizon WorldGrid (adapter only),49.9607542,24.37
+7,1,e2e_ms,mean,8,0,Linear baseline,50.4101475,25.05
+7,1,e2e_ms,P95,1,1,XZ fixed-grid,52.8932,-7.69
+7,1,e2e_ms,P95,2,6,003-camera-buckets,54.1514,-5.19
+7,1,e2e_ms,P95,3,5,UnityOctree,54.4376,-4.63
+7,1,e2e_ms,P95,4,7,004.2-history,56.9593,0.00
+7,1,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),60.6671,6.11
+7,1,e2e_ms,P95,6,0,Linear baseline,64.9234,12.27
+7,1,e2e_ms,P95,7,2,Horizon WorldGrid (adapter only),65.8629,13.52
+7,1,e2e_ms,P95,8,4,NetOctree,67.1574,15.19
+7,1,e2e_ms,P99,1,1,XZ fixed-grid,62.4066,-7.95
+7,1,e2e_ms,P99,2,5,UnityOctree,64.2484,-4.86
+7,1,e2e_ms,P99,3,7,004.2-history,67.3693,0.00
+7,1,e2e_ms,P99,4,6,003-camera-buckets,69.3407,2.84
+7,1,e2e_ms,P99,5,3,Mirror Grid2D (rectangular adapter),71.2749,5.48
+7,1,e2e_ms,P99,6,0,Linear baseline,76.1176,11.49
+7,1,e2e_ms,P99,7,4,NetOctree,78.5536,14.24
+7,1,e2e_ms,P99,8,2,Horizon WorldGrid (adapter only),85.1006,20.84
+7,2,event_index_ms,mean,1,0,Linear baseline,0.00127166667,-301.57
+7,2,event_index_ms,mean,2,2,Horizon WorldGrid (adapter only),0.00130666667,-290.82
+7,2,event_index_ms,mean,3,3,Mirror Grid2D (rectangular adapter),0.00132416667,-285.65
+7,2,event_index_ms,mean,4,4,NetOctree,0.00135166667,-277.81
+7,2,event_index_ms,mean,5,5,UnityOctree,0.00136416667,-274.34
+7,2,event_index_ms,mean,6,1,XZ fixed-grid,0.00169833333,-200.69
+7,2,event_index_ms,mean,7,6,003-camera-buckets,0.00268166667,-90.43
+7,2,event_index_ms,mean,8,7,004.2-history,0.00510666667,0.00
+7,2,event_index_ms,P95,1,0,Linear baseline,0.0017,-282.35
+7,2,event_index_ms,P95,2,4,NetOctree,0.0023,-182.61
+7,2,event_index_ms,P95,3,5,UnityOctree,0.0025,-160.00
+7,2,event_index_ms,P95,4,2,Horizon WorldGrid (adapter only),0.0028,-132.14
+7,2,event_index_ms,P95,5,3,Mirror Grid2D (rectangular adapter),0.0028,-132.14
+7,2,event_index_ms,P95,6,1,XZ fixed-grid,0.0036,-80.56
+7,2,event_index_ms,P95,7,6,003-camera-buckets,0.0046,-41.30
+7,2,event_index_ms,P95,8,7,004.2-history,0.0065,0.00
+7,2,event_index_ms,P99,1,0,Linear baseline,0.0047,-234.04
+7,2,event_index_ms,P99,2,2,Horizon WorldGrid (adapter only),0.0048,-227.08
+7,2,event_index_ms,P99,3,3,Mirror Grid2D (rectangular adapter),0.0049,-220.41
+7,2,event_index_ms,P99,4,5,UnityOctree,0.0058,-170.69
+7,2,event_index_ms,P99,5,6,003-camera-buckets,0.0061,-157.38
+7,2,event_index_ms,P99,6,4,NetOctree,0.0071,-121.13
+7,2,event_index_ms,P99,7,1,XZ fixed-grid,0.0118,-33.05
+7,2,event_index_ms,P99,8,7,004.2-history,0.0157,0.00
+7,2,observer_canonicalize_ms,mean,1,6,003-camera-buckets,6.01147917,-9.05
+7,2,observer_canonicalize_ms,mean,2,5,UnityOctree,6.43403667,-1.89
+7,2,observer_canonicalize_ms,mean,3,7,004.2-history,6.55532333,0.00
+7,2,observer_canonicalize_ms,mean,4,1,XZ fixed-grid,6.59845083,0.65
+7,2,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),6.79976,3.59
+7,2,observer_canonicalize_ms,mean,6,4,NetOctree,7.39150333,11.31
+7,2,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),7.69229833,14.78
+7,2,observer_canonicalize_ms,mean,8,0,Linear baseline,7.7087675,14.96
+7,2,observer_canonicalize_ms,P95,1,6,003-camera-buckets,7.6889,-11.86
+7,2,observer_canonicalize_ms,P95,2,5,UnityOctree,8.0075,-7.41
+7,2,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,8.4202,-2.14
+7,2,observer_canonicalize_ms,P95,4,7,004.2-history,8.6005,0.00
+7,2,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),8.8055,2.33
+7,2,observer_canonicalize_ms,P95,6,0,Linear baseline,8.8915,3.27
+7,2,observer_canonicalize_ms,P95,7,4,NetOctree,9.1385,5.89
+7,2,observer_canonicalize_ms,P95,8,2,Horizon WorldGrid (adapter only),9.536,9.81
+7,2,observer_canonicalize_ms,P99,1,6,003-camera-buckets,8.0765,-69.62
+7,2,observer_canonicalize_ms,P99,2,5,UnityOctree,8.6117,-59.08
+7,2,observer_canonicalize_ms,P99,3,0,Linear baseline,9.7111,-41.07
+7,2,observer_canonicalize_ms,P99,4,4,NetOctree,10.4524,-31.07
+7,2,observer_canonicalize_ms,P99,5,1,XZ fixed-grid,10.6154,-29.05
+7,2,observer_canonicalize_ms,P99,6,3,Mirror Grid2D (rectangular adapter),10.7023,-28.01
+7,2,observer_canonicalize_ms,P99,7,2,Horizon WorldGrid (adapter only),11.305,-21.18
+7,2,observer_canonicalize_ms,P99,8,7,004.2-history,13.6995,0.00
+7,2,e2e_ms,mean,1,6,003-camera-buckets,6.01416083,-9.08
+7,2,e2e_ms,mean,2,5,UnityOctree,6.43540083,-1.94
+7,2,e2e_ms,mean,3,7,004.2-history,6.56043,0.00
+7,2,e2e_ms,mean,4,1,XZ fixed-grid,6.60014917,0.60
+7,2,e2e_ms,mean,5,3,Mirror Grid2D (rectangular adapter),6.80108417,3.54
+7,2,e2e_ms,mean,6,4,NetOctree,7.392855,11.26
+7,2,e2e_ms,mean,7,2,Horizon WorldGrid (adapter only),7.693605,14.73
+7,2,e2e_ms,mean,8,0,Linear baseline,7.71003917,14.91
+7,2,e2e_ms,P95,1,6,003-camera-buckets,7.6916,-11.89
+7,2,e2e_ms,P95,2,5,UnityOctree,8.0085,-7.46
+7,2,e2e_ms,P95,3,1,XZ fixed-grid,8.4218,-2.19
+7,2,e2e_ms,P95,4,7,004.2-history,8.6061,0.00
+7,2,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),8.807,2.28
+7,2,e2e_ms,P95,6,0,Linear baseline,8.8962,3.26
+7,2,e2e_ms,P95,7,4,NetOctree,9.1432,5.87
+7,2,e2e_ms,P95,8,2,Horizon WorldGrid (adapter only),9.5369,9.76
+7,2,e2e_ms,P99,1,6,003-camera-buckets,8.079,-69.63
+7,2,e2e_ms,P99,2,5,UnityOctree,8.613,-59.12
+7,2,e2e_ms,P99,3,0,Linear baseline,9.7133,-41.09
+7,2,e2e_ms,P99,4,4,NetOctree,10.4535,-31.10
+7,2,e2e_ms,P99,5,1,XZ fixed-grid,10.6166,-29.09
+7,2,e2e_ms,P99,6,3,Mirror Grid2D (rectangular adapter),10.7035,-28.04
+7,2,e2e_ms,P99,7,2,Horizon WorldGrid (adapter only),11.3062,-21.21
+7,2,e2e_ms,P99,8,7,004.2-history,13.7046,0.00
+7,all,event_index_ms,mean,1,4,NetOctree,0.00276166667,-264.50
+7,all,event_index_ms,mean,2,2,Horizon WorldGrid (adapter only),0.0027925,-260.48
+7,all,event_index_ms,mean,3,0,Linear baseline,0.00342972222,-193.50
+7,all,event_index_ms,mean,4,1,XZ fixed-grid,0.00376916667,-167.07
+7,all,event_index_ms,mean,5,6,003-camera-buckets,0.00658166667,-52.95
+7,all,event_index_ms,mean,6,7,004.2-history,0.0100663889,0.00
+7,all,event_index_ms,mean,7,3,Mirror Grid2D (rectangular adapter),0.0153541667,34.44
+7,all,event_index_ms,mean,8,5,UnityOctree,0.0202741667,50.35
+7,all,event_index_ms,P95,1,2,Horizon WorldGrid (adapter only),0.0041,-409.76
+7,all,event_index_ms,P95,2,0,Linear baseline,0.0054,-287.04
+7,all,event_index_ms,P95,3,4,NetOctree,0.0057,-266.67
+7,all,event_index_ms,P95,4,5,UnityOctree,0.0058,-260.34
+7,all,event_index_ms,P95,5,3,Mirror Grid2D (rectangular adapter),0.0062,-237.10
+7,all,event_index_ms,P95,6,1,XZ fixed-grid,0.0063,-231.75
+7,all,event_index_ms,P95,7,6,003-camera-buckets,0.008,-161.25
+7,all,event_index_ms,P95,8,7,004.2-history,0.0209,0.00
+7,all,event_index_ms,P99,1,2,Horizon WorldGrid (adapter only),0.0091,-461.54
+7,all,event_index_ms,P99,2,4,NetOctree,0.0128,-299.22
+7,all,event_index_ms,P99,3,0,Linear baseline,0.0266,-92.11
+7,all,event_index_ms,P99,4,1,XZ fixed-grid,0.0297,-72.05
+7,all,event_index_ms,P99,5,3,Mirror Grid2D (rectangular adapter),0.0345,-48.12
+7,all,event_index_ms,P99,6,6,003-camera-buckets,0.035,-46.00
+7,all,event_index_ms,P99,7,7,004.2-history,0.0511,0.00
+7,all,event_index_ms,P99,8,5,UnityOctree,0.1617,68.40
+7,all,observer_canonicalize_ms,mean,1,6,003-camera-buckets,25.9639497,-4.15
+7,all,observer_canonicalize_ms,mean,2,7,004.2-history,27.0413047,0.00
+7,all,observer_canonicalize_ms,mean,3,5,UnityOctree,29.1093472,7.10
+7,all,observer_canonicalize_ms,mean,4,1,XZ fixed-grid,29.3254281,7.79
+7,all,observer_canonicalize_ms,mean,5,3,Mirror Grid2D (rectangular adapter),31.3589178,13.77
+7,all,observer_canonicalize_ms,mean,6,4,NetOctree,32.9193011,17.86
+7,all,observer_canonicalize_ms,mean,7,2,Horizon WorldGrid (adapter only),35.2657947,23.32
+7,all,observer_canonicalize_ms,mean,8,0,Linear baseline,36.6063511,26.13
+7,all,observer_canonicalize_ms,P95,1,6,003-camera-buckets,49.7277,-3.40
+7,all,observer_canonicalize_ms,P95,2,7,004.2-history,51.4166,0.00
+7,all,observer_canonicalize_ms,P95,3,1,XZ fixed-grid,52.8897,2.79
+7,all,observer_canonicalize_ms,P95,4,5,UnityOctree,53.6999,4.25
+7,all,observer_canonicalize_ms,P95,5,3,Mirror Grid2D (rectangular adapter),60.4873,15.00
+7,all,observer_canonicalize_ms,P95,6,4,NetOctree,61.7596,16.75
+7,all,observer_canonicalize_ms,P95,7,2,Horizon WorldGrid (adapter only),63.4614,18.98
+7,all,observer_canonicalize_ms,P95,8,0,Linear baseline,66.7543,22.98
+7,all,observer_canonicalize_ms,P99,1,7,004.2-history,62.5005,0.00
+7,all,observer_canonicalize_ms,P99,2,5,UnityOctree,68.0052,8.09
+7,all,observer_canonicalize_ms,P99,3,6,003-camera-buckets,68.431,8.67
+7,all,observer_canonicalize_ms,P99,4,3,Mirror Grid2D (rectangular adapter),71.2713,12.31
+7,all,observer_canonicalize_ms,P99,5,1,XZ fixed-grid,74.2916,15.87
+7,all,observer_canonicalize_ms,P99,6,0,Linear baseline,78.3419,20.22
+7,all,observer_canonicalize_ms,P99,7,4,NetOctree,81.6634,23.47
+7,all,observer_canonicalize_ms,P99,8,2,Horizon WorldGrid (adapter only),85.0978,26.55
+7,all,e2e_ms,mean,1,6,003-camera-buckets,25.9705314,-4.16
+7,all,e2e_ms,mean,2,7,004.2-history,27.0513711,0.00
+7,all,e2e_ms,mean,3,5,UnityOctree,29.1296214,7.13
+7,all,e2e_ms,mean,4,1,XZ fixed-grid,29.3291972,7.77
+7,all,e2e_ms,mean,5,3,Mirror Grid2D (rectangular adapter),31.3742719,13.78
+7,all,e2e_ms,mean,6,4,NetOctree,32.9220628,17.83
+7,all,e2e_ms,mean,7,2,Horizon WorldGrid (adapter only),35.2685872,23.30
+7,all,e2e_ms,mean,8,0,Linear baseline,36.6097808,26.11
+7,all,e2e_ms,P95,1,6,003-camera-buckets,49.7347,-3.40
+7,all,e2e_ms,P95,2,7,004.2-history,51.4275,0.00
+7,all,e2e_ms,P95,3,1,XZ fixed-grid,52.8932,2.77
+7,all,e2e_ms,P95,4,5,UnityOctree,53.703,4.24
+7,all,e2e_ms,P95,5,3,Mirror Grid2D (rectangular adapter),60.6671,15.23
+7,all,e2e_ms,P95,6,4,NetOctree,61.763,16.73
+7,all,e2e_ms,P95,7,2,Horizon WorldGrid (adapter only),63.4641,18.97
+7,all,e2e_ms,P95,8,0,Linear baseline,66.7632,22.97
+7,all,e2e_ms,P99,1,7,004.2-history,62.5077,0.00
+7,all,e2e_ms,P99,2,5,UnityOctree,68.0087,8.09
+7,all,e2e_ms,P99,3,6,003-camera-buckets,68.4357,8.66
+7,all,e2e_ms,P99,4,3,Mirror Grid2D (rectangular adapter),71.2749,12.30
+7,all,e2e_ms,P99,5,1,XZ fixed-grid,74.2938,15.86
+7,all,e2e_ms,P99,6,0,Linear baseline,78.3458,20.22
+7,all,e2e_ms,P99,7,4,NetOctree,81.6676,23.46
+7,all,e2e_ms,P99,8,2,Horizon WorldGrid (adapter only),85.1006,26.55

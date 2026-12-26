@@ -1,0 +1,35 @@
+{
+  "suite": "A02",
+  "card": "A02 / F05 密集映射/冷热",
+  "expectedBase": "f853a43ba4026d123cecd439966b9687de21753a",
+  "contractSha": "9e6a4ba673b2a0cc25fcf8dca3bffd86584b3c8d92653f28e062b40d9dd05749",
+  "handlesSha": "79a87203831fb7af7f18268955fd94cbca091970636c2152d3f61733557b81d1",
+  "productSha": "f61007883671b431307f5db52dcf0dc01a90c850dea7b1a0e308f9f727e00ef8",
+  "productProject": "Experiments/AOI/WorldSpatialV1/Storage/Rows/WorldSpatial.A02.csproj",
+  "productDir": "Experiments/AOI/WorldSpatialV1/Storage/Rows",
+  "contractNames": [
+    "Contracts/CONTRACT.md",
+    "Contracts/Ports/SpatialPrimitives.cs",
+    "Contracts/Public/IAoiWorld.cs",
+    "Contracts/Public/Values.cs",
+    "Contracts/WorldSpatial.Contracts.csproj"
+  ],
+  "sources": [
+    "Storage/Rows/ColdShapeRow.cs",
+    "Storage/Rows/DynamicRowStore.cs",
+    "Storage/Rows/HotRow.cs",
+    "Storage/Rows/SelfTest/Program.cs",
+    "Storage/Rows/SelfTest/SelfTest.csproj",
+    "Storage/Rows/WorldSpatial.A02.csproj"
+  ],
+  "minChecks": 1000,
+  "negative": {
+    "forget-tail-remap": "tail.remap.handle",
+    "drop-tail-cold": "tail.remap.cold",
+    "dense-hole": "middle.remove.count",
+    "pose-mirror": "authoritative.liveUpdate",
+    "hot-reads-cold": "isolation.afterHotRead",
+    "resize-no-version": "resize.version",
+    "stale-handle-alias": "oldHandle.reject"
+  }
+}

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Deadline/DeadlineHostTypes.cs" Link="ReusedA23/DeadlineHostTypes.cs" />
+    <Compile Include="../Deadline/DeadlineAoiHost.cs" Link="ReusedA23/DeadlineAoiHost.cs" />
+    <Compile Include="../Deadline/DeadlineAtomicCommit.cs" Link="ReusedA23/DeadlineAtomicCommit.cs" />
+    <Compile Include="../Deadline/DeadlineLayerPrecision.cs" Link="ReusedA23/DeadlineLayerPrecision.cs" />
+    <Compile Include="PublicFacadeTypes.cs" />
+    <Compile Include="PublicFacadeHostExtensions.cs" />
+    <Compile Include="PublicFacadeBatch.cs" />
+    <Compile Include="AoiRuntimeDefaults.cs" />
+    <Compile Include="MeasuredGrid.cs" />
+    <Compile Include="InterestHost.cs" />
+    <Compile Include="InterestFacade.cs" />
+    <Compile Include="AuthorityInput.cs" />
+    <Compile Include="AuthorityLedger.cs" />
+    <Compile Include="AuthorityTransition.cs" />
+    <Compile Include="AuthorityScope.cs" />
+    <Compile Include="PublicAoiWorld.cs" />
+    <Compile Include="PublicFacadeStatic.cs" />
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../../Storage/Rows/WorldSpatial.A02.csproj" />
+    <ProjectReference Include="../../Static/WorldSpatial.Static.csproj" />
+    <ProjectReference Include="../../StaticObservers/WorldSpatial.StaticObservers.csproj" />
+    <ProjectReference Include="../../MovementInput/WorldSpatial.A03.csproj" />
+    <ProjectReference Include="../../DynamicBackend/FatRegion/WorldSpatial.A08.csproj" />
+    <ProjectReference Include="../../Prediction/Safety/WorldSpatial.A10.csproj" />
+    <ProjectReference Include="../../Deadline/Providers/WorldSpatial.A11.csproj" />
+    <ProjectReference Include="../../Deadline/EntityDue/WorldSpatial.A12.csproj" />
+    <ProjectReference Include="../../Observers/Subscriptions/WorldSpatial.A13.csproj" />
+    <ProjectReference Include="../../Observers/Changes/WorldSpatial.A14.csproj" />
+    <ProjectReference Include="../../Observers/Reducer/WorldSpatial.A15.csproj" />
+    <ProjectReference Include="../../Publication/WorldSpatial.A18.csproj" />
+    <ProjectReference Include="../../Membership/LayerRouter/WorldSpatial.A07.csproj" />
+    <ProjectReference Include="../../Precision/WorldSpatial.A16.csproj" />
+    <ProjectReference Include="../../ScratchBuffers/WorldSpatial.A20.csproj" />
+  </ItemGroup>
+</Project>

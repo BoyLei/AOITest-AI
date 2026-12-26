@@ -1,0 +1,1 @@
+Checked C# files: 1; violations: 0

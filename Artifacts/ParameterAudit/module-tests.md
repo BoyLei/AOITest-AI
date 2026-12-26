@@ -1,0 +1,3 @@
+- 真 Unity 2022.3 Roslyn、工程引用离线编译：运行时与 Editor 代码通过（新测试脚本纳入）。
+- 独立 C#（Unity math 替身）：实际 AoiConfig 和 CapsuleLeases 源代码，10,000 组距离覆盖/内存上限、非有限值与反向/负数边界、六配置 96 poses/组、128 poses 默认租约通过。详见 ConfigAndLeaseRegression.txt。
+- 16:21:57，现有 Unity 2022.3.62f3c1 Editor 已真实运行回归，22/22 通过（同目录 UnityParameterRegression.txt）。覆盖 SerializedObject 输入保留、三带、相机运动、六种算法和三种渲染模式。未注入实体鼠标/键盘事件。

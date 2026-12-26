@@ -1,0 +1,112 @@
+{
+  "taskId": "A19-R23",
+  "card": "A19",
+  "scope": "A19 R2/R3 证据修正：Fp05TruthProbe 每次 Check 实测累加并区分 8 条前缀；按最终树重算全部哈希并补存最终树门禁原始输出；原 26 例与探针分工程分计，保留 Independent.csproj 排除项。",
+  "baselineFile": "Jobs/Resume/A19-R23.json",
+  "baselineHead": "43341fef5b94f9c69be817d2ecc46069f0450029",
+  "productCommit": "43341fef5b94f9c69be817d2ecc46069f0450029",
+  "productMatchCommit": true,
+  "a19CardSameAsCommit": "1730de48432db1dca4c1566f718cc01dc22fdca6",
+  "cardPathsSameAs1730de4": true,
+  "productFiles": 25,
+  "productAggregateMethod": "sha256 of sorted lines '<sha256>  <repo-relative-path>\\n' over git ls-tree HEAD Experiments/AOI/WorldSpatialV1/TestHarness/Replay",
+  "productAggregateSha256": "a8973dc8efc6d755b3e1d1e0ec4a5dcfef5f417623d604a2936879ba11a71c97",
+  "productSha256": {
+    "TestHarness/Replay/ReplayScenario.cs": "0b237f483546bd88da940d18473a747d1c2809c00f038f359332848952535471",
+    "TestHarness/Replay/ReplayScript.cs": "931bafa8a7c21bf6109efd5d191f15d4225b538ee6a8f62e8d8250731ecd6480",
+    "TestHarness/Replay/ReplayTruth.cs": "7b39ca0ca46843531016e83a9d12b23f7cdfc8e2ae483c056a98aab7a239d718",
+    "TestHarness/Replay/ReplayIdentity.cs": "78c07846b7310d4d50e7f558f47c362f0903b059adff7bf34972628fa5c66fa2",
+    "TestHarness/Replay/ContinuityOracle.cs": "6baf94851fb53a5093f893e2c389d985d7602a7b92f12fa7d56bd367d25781c0",
+    "TestHarness/Replay/FineClipOracle.cs": "c3900b55b5c1e461971ceb9e2a20020bc6fab323aadf8b57bbdd0672df68c69f",
+    "TestHarness/Replay/WorldSpatial.A19.csproj": "93b192a7b830068d251f719628306f4a14166a3c95eb3a664f2d1dbfacb1c79d"
+  },
+  "independentTestEntrySha256": {
+    "Program.cs": "3cb2752fc8d82e15dc0e1c269699f69873d6b2654000e538ace0203e2bd24725",
+    "IndependentTruth.cs": "5da4398d6c7229dc0261e4d3c724a703471cd932438b32d526c7a9d0e6f7f541",
+    "Independent.csproj": "aa48a12dd6927634dd3e94755eb60b3e38805f750df2995166a0fe42df7fe17c"
+  },
+  "supplementaryProbeSha256": {
+    "Fp05TruthProbe/Program.cs": "0f63a6135b1cb85842ada311a6114f476f68d4964093102dc15fa9ec4223b9d3",
+    "Fp05TruthProbe/Fp05TruthProbe.csproj": "f3bac0d895cfcd24660c1dacf2a8058110976d488934c537492a4eda13180415"
+  },
+  "evidenceStdoutSha256": "fd4172ede73f81b18a9bdef0f33c4146f31214ab1a112a47f3ea935a9959d8bc",
+  "probeEvidenceStdoutSha256": "869f1cd2f8870874e51abdf33853ca9dba6cf71786379bf92c7e6886e473f95a",
+  "testEntry": "Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Independent.csproj",
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Independent.csproj -c Release",
+  "exitCode": 0,
+  "caseCount": 26,
+  "passCount": 26,
+  "failureCount": 0,
+  "failedCaseCount": 0,
+  "failedCases": [],
+  "firstError": null,
+  "caseBreakdown": {
+    "identityDomainCases": 3,
+    "seedMatrixCases": 7,
+    "trajectoryTruthCases": 5,
+    "negativeControls": 6,
+    "footprintDigestCases": 5
+  },
+  "supplementaryProbe": {
+    "name": "FP05 truth digest prefix probe",
+    "command": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A19/Fp05TruthProbe/Fp05TruthProbe.csproj -c Release",
+    "exitCode": 0,
+    "probeCheckCount": 13,
+    "probePrefixCheckCount": 8,
+    "probeFailureCount": 0,
+    "probeCountMethod": "从 Release 实跑输出 TRUTH_PROBE_CASES/TRUTH_PROBE_PREFIX_CHECKS 解析；Check 每次调用实际累加，非硬编码",
+    "countedInMainCases": false,
+    "covered": [
+      "tick4 瞬移反例帧0..3输入摘要不变",
+      "tick4 瞬移反例帧0..3真值摘要不变",
+      "分叉帧tick4输入摘要不同",
+      "分叉帧tick4真值摘要不同",
+      "整脚本摘要不同"
+    ],
+    "evidence": "evidence/fp05-truth-probe.stdout"
+  },
+  "historyBinding": {
+    "previousFailedSuite": "Jobs/Resume/A19-FP05-red (read-only; Program.cs 3cb2752f..., IndependentTruth.cs 5da4398d...)",
+    "retainedFailureEvidence": "Jobs/Resume/A19-FP05-red unchanged",
+    "reviewedCommit": "1730de48432db1dca4c1566f718cc01dc22fdca6",
+    "reviewEvidence": "Jobs/Resume/dsf-A19-fp05-review.md",
+    "addressed": [
+      "R2: Fp05TruthProbe 计数实测累加，8前缀/13总检查分开输出",
+      "R3: Independent.csproj最终哈希 aa48a12d... 已纳入重算绑定",
+      "R1补充: 本树最终门禁原始输出落盘 J/A19-R23-*.stdout"
+    ]
+  },
+  "staticGate": {
+    "fullCardCSharpGate": {
+      "command": "CSharpGate.dll 14.0 <A19 全卡14个自研cs：10产品+SelfTest+独立测试2+补充探针1>",
+      "checkedCSharpFiles": 14,
+      "violations": 0,
+      "exitCode": 0
+    },
+    "changeGate": {
+      "command": "change_gate.py check --project . --baseline A19-R23.json --allow <本轮明确清单> --dotnet <dotnet> --checker <CSharpGate.dll> --language 14.0",
+      "scopedFiles": 3,
+      "checkedCSharpFiles": 1,
+      "violations": 0,
+      "exitCode": 0
+    }
+  },
+  "evidence": [
+    "evidence/independent.stdout",
+    "evidence/receipt.json",
+    "evidence/fp05-truth-probe.stdout"
+  ],
+  "externalEvidence": [
+    "Jobs/Resume/A19-R23-independent.stdout",
+    "Jobs/Resume/A19-R23-truth-probe.stdout",
+    "Jobs/Resume/A19-R23-csharp-gate.stdout",
+    "Jobs/Resume/A19-R23-change-gate.stdout",
+    "Jobs/Resume/A19-R23-report.md",
+    "Jobs/Resume/A19-R23.json"
+  ],
+  "unverified": [
+    "未修改产品、原测试预期、旧树或配置；未写Git/未推送/未转派",
+    "R4（独立侧Preload/future-footprint覆盖边界）与R5（构造期未来ClassifyCell调用/纯度假设）不在本轮R2/R3范围，未改",
+    "未接IAoiWorld/A21/A23/A24、Unity、性能与其他卡回归"
+  ]
+}

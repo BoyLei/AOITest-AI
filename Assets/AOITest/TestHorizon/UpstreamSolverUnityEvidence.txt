@@ -1,0 +1,1 @@
+PASS Horizon fixed StreamSetSolver: 21 assertions on Unity 2022.3.62f3c1; cell load/keep jitter 5 -> 3 using external loaded-history; translation; two sources intentionally union, not camera-specific visibility. No Addressables, scenes, rotation culling, or GPU tests.

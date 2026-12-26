@@ -1,0 +1,4 @@
+FAIL System.InvalidOperationException: Six active-mask candidate adapters required
+  at AOITest.AoiUnifiedAlgorithmBenchmark+Fixture..ctor (System.Int32 route) [0x0022b] in Assets/AOITest/Core/AoiUnifiedAlgorithmBenchmark.cs:94 
+  at AOITest.AoiUnifiedAlgorithmBenchmark+<Run>d__6.MoveNext () [0x0017b] in Assets/AOITest/Core/AoiUnifiedAlgorithmBenchmark.cs:345 
+  at AOITest.AoiUnifiedAlgorithmBenchmarkEditor.Tick () [0x0007e] in Assets/Editor/AOITest/AoiUnifiedAlgorithmBenchmarkEditor.cs:61 

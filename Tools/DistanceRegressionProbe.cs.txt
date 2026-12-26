@@ -1,0 +1,47 @@
+using System;
+using UnityEngine;
+namespace UnityEngine {
+public struct Vector2{public float x,y;public Vector2(float x,float y){this.x=x;this.y=y;}}
+public struct Vector3{public float x,y,z;public Vector3(float x,float y,float z){this.x=x;this.y=y;this.z=z;} public static Vector3 up=>new Vector3(0,1,0);public static Vector3 operator+(Vector3 a,Vector3 b)=>new Vector3(a.x+b.x,a.y+b.y,a.z+b.z);public static Vector3 operator*(Vector3 a,float b)=>new Vector3(a.x*b,a.y*b,a.z*b);}
+public struct Bounds{public Vector3 center,size;public Bounds(Vector3 c,Vector3 s){center=c;size=s;}}
+public static class Mathf{public static float Sqrt(float f)=>MathF.Sqrt(f);public static float Clamp(float f,float a,float b)=>Math.Clamp(f,a,b);public static int Clamp(int f,int a,int b)=>Math.Clamp(f,a,b);public static float Min(float a,float b)=>Math.Min(a,b);public static float Max(float a,float b)=>Math.Max(a,b);public static int Min(int a,int b)=>Math.Min(a,b);public static int Max(int a,int b)=>Math.Max(a,b);public static int CeilToInt(float f)=>(int)MathF.Ceiling(f);public static int FloorToInt(float f)=>(int)MathF.Floor(f);public static float Lerp(float a,float b,float t)=>a+(b-a)*t;}
+}
+namespace AOITest{
+public static class AoiDemo{public const int Bins=16;}
+public static class Probe{
+ public static void Main(){
+ var screenshot=new AoiConfig(200,1.5f,2,.1f,.1f,10,2,15);
+ if(screenshot.Inner!=10||screenshot.Buffer!=2||Math.Abs(screenshot.Activation-21.684607f)>.001f)throw new Exception($"distance regression {screenshot.Inner} {screenshot.Buffer} {screenshot.Activation}");
+ var capped=new AoiConfig(200,1.5f,2,.1f,.1f,100,100,15);
+ if(capped.Activation!=45||capped.Buffer<0||capped.Inner<.1f)throw new Exception("memory cap");
+ var rng2=new Random(122);
+ for(int i=0;i<10000;i++){
+   float inner=(float)rng2.NextDouble()*100,buffer=(float)rng2.NextDouble()*30,activation=(float)rng2.NextDouble()*60;
+   var v=new AoiConfig(200,1.5f,2,.1f,.1f,inner,buffer,activation);
+   if(v.Activation>45||v.Activation+0.00002f<MathF.Sqrt(2)*(v.Inner*4/3+v.Buffer))throw new Exception("grid coverage");
+ }
+ Console.WriteLine($"PASS screenshot input 10/2/15 -> effective {screenshot.Inner}/{screenshot.Buffer}/{screenshot.Activation}; 10000 coverage/cap cases");
+ var configs=new[]{screenshot,AoiConfig.Default,new AoiConfig(200,1,1.2f,.2f,.5f,10,2,30),new AoiConfig(150,2.1f,2,.12f,.85f,9,3,20),new AoiConfig(400,.5f,1,.1f,.6f,20,5,50),new AoiConfig(30,5,2,.3f,.9f,2,1,10)};
+ foreach(var c in configs){
+  var catalog=new EntityCatalog(c);var leases=new CapsuleLeases(c); var rng=new Random(22);
+  int comparisons=0, max=0, first=0;
+  for(int run=0;run<96;run++){
+    var center=run==0?new Vector2(c.Size/2,c.Size/2):run==1?new Vector2(c.Size/2+c.Spacing,c.Size/2):new Vector2((float)rng.NextDouble()*c.Size,(float)rng.NextDouble()*c.Size);
+    leases.Move(center); int expected=0;var unique=new System.Collections.Generic.HashSet<int>();
+    for(int i=0;i<c.Count;i++){
+      var e=catalog[i];float x=(i%c.Side+.5f)*c.Spacing,z=(i/c.Side+.5f)*c.Spacing;
+      if(e.Position.x!=x||e.Position.z!=z||e.EntityId!=i+1L||e.Radius<c.MinRadius-.00001f||e.Radius>c.MaxRadius+.00001f||e.Bounds.size.y!=c.Height)throw new Exception("catalog mismatch");
+      var dx=x-center.x;var dz=z-center.y;bool inside=dx*dx+dz*dz<=c.Activation*c.Activation;
+      if(inside){expected++;if(leases.Slot(i)<0||!unique.Add(leases.Slot(i)))throw new Exception("missing/duplicate");}else if(leases.Slot(i)>=0)throw new Exception("outside lease");
+      comparisons++;
+    }
+    if(leases.Active.Count!=expected||expected>c.Capacity)throw new Exception("count");
+    if(run==0)first=expected;
+    max=Math.Max(max,expected);
+  }
+  var last=leases.Active.Count;if(leases.Reset()!=last||leases.Active.Count!=0)throw new Exception("reset");
+  Console.WriteLine($"PASS {c.Size}m spacing={c.Spacing} data={c.Count} centerActive={first} maxActive={max} cap={c.Capacity}, {comparisons:N0} comparisons");
+ }
+ Console.WriteLine(CapsuleLeaseProbe.Run(AoiConfig.Default));
+ }}
+}

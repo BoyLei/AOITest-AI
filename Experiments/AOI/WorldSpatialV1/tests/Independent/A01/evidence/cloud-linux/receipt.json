@@ -1,0 +1,156 @@
+{
+  "contractSha": "9e6a4ba673b2a0cc25fcf8dca3bffd86584b3c8d92653f28e062b40d9dd05749",
+  "expectedBase": "d9f00d9fc8e9522a97583e3248bd8be5f98d2edd",
+  "finishedUtc": "2026-12-23T09:57:29.991043+00:00",
+  "runner": "cloud Linux functional, Mac/HYF2 device not measured",
+  "runs": [
+    {
+      "actualRed": [],
+      "checks": 133,
+      "exit": 0,
+      "expectedRed": null,
+      "fault": "none",
+      "log": "none.jsonl",
+      "ok": true,
+      "sha": "b93eb7855e216b32cbb39074a2cf022c2438b3b09e03a455901afd7971fc49dd"
+    },
+    {
+      "actualRed": [
+        "abort.restored.present",
+        "abort.pending.exists",
+        "abort.pending.value",
+        "abort.handle.never.reissued"
+      ],
+      "checks": 132,
+      "exit": 3,
+      "expectedRed": "abort.restored.present",
+      "fault": "abort-commits",
+      "log": "abort-commits.jsonl",
+      "ok": true,
+      "sha": "786c1a1758d7c99789ad7e3e1fbe213bcfb2b1ded313b674b664bd0faf84a9fe"
+    },
+    {
+      "actualRed": [
+        "commit.a.exists",
+        "commit.a.value",
+        "commit.b.exists",
+        "commit.b.value",
+        "commit.c.exists",
+        "commit.c.value",
+        "tail.lookup.exists",
+        "tail.lookup.value",
+        "reusedID.lookup.exists",
+        "reusedID.lookup.value",
+        "external.other.exists",
+        "external.other.value",
+        "external.session.exists",
+        "external.session.value",
+        "external.original.exists",
+        "external.original.value"
+      ],
+      "checks": 133,
+      "exit": 3,
+      "expectedRed": "commit.a.exists",
+      "fault": "always-empty",
+      "log": "always-empty.jsonl",
+      "ok": true,
+      "sha": "112636760f6a1bd63c7dcef0a9d5ca55b7e802de41e021527b09bf95f172aa9a"
+    },
+    {
+      "actualRed": [
+        "tail.newRow",
+        "dead.remap",
+        "foreign.remap"
+      ],
+      "checks": 133,
+      "exit": 3,
+      "expectedRed": "tail.newRow",
+      "fault": "forget-remap",
+      "log": "forget-remap.jsonl",
+      "ok": true,
+      "sha": "4b2c792a82929ac83dea94608db6391873c7ca63be80041bf58a00fa1364fb13"
+    },
+    {
+      "actualRed": [
+        "scope.session"
+      ],
+      "checks": 133,
+      "exit": 3,
+      "expectedRed": "scope.session",
+      "fault": "ignore-session",
+      "log": "ignore-session.jsonl",
+      "ok": true,
+      "sha": "108aacd1b0d95e43cacf49cd40f0d1f15df6bef1bcd087f3bf3c6f9e08c26b51"
+    },
+    {
+      "actualRed": [
+        "scope.world"
+      ],
+      "checks": 133,
+      "exit": 3,
+      "expectedRed": "scope.world",
+      "fault": "ignore-world",
+      "log": "ignore-world.jsonl",
+      "ok": true,
+      "sha": "7a45b19ae274cea2da8b7b061011d05bd7b7e5a7a97aac6d15a9d787e8878256"
+    },
+    {
+      "actualRed": [
+        "stale.sample.reject",
+        "forged.generation",
+        "abort.handle.never.reissued"
+      ],
+      "checks": 133,
+      "exit": 3,
+      "expectedRed": "forged.generation",
+      "fault": "only-slot",
+      "log": "only-slot.jsonl",
+      "ok": true,
+      "sha": "15e233c8bbdabcac326895161b72c0470df7d2181068e184af7586ee71abf1cd"
+    },
+    {
+      "actualRed": [
+        "retire.no.alias",
+        "postRetire.new.present"
+      ],
+      "checks": 132,
+      "exit": 3,
+      "expectedRed": "retire.no.alias",
+      "fault": "retire-wrap",
+      "log": "retire-wrap.jsonl",
+      "ok": true,
+      "sha": "7805e093d1546ae06b2d4e87ca62775e6d0f45ab7bcd40c38d1bc5f51f0c4a00"
+    },
+    {
+      "actualRed": [
+        "reusedID.lookup.value"
+      ],
+      "checks": 133,
+      "exit": 3,
+      "expectedRed": "reusedID.lookup.value",
+      "fault": "stale-lookup",
+      "log": "stale-lookup.jsonl",
+      "ok": true,
+      "sha": "ad29fdf420b068a4a54c03f5e181148b6f1b2a19877bd48b9b47ab47564793b9"
+    },
+    {
+      "actualRed": [
+        "reusedID.survives.row",
+        "pair.not.sum"
+      ],
+      "checks": 133,
+      "exit": 3,
+      "expectedRed": "pair.not.sum",
+      "fault": "summed-pair",
+      "log": "summed-pair.jsonl",
+      "ok": true,
+      "sha": "dddd7cccbab1b925478de69e3f6ead06a3a4704a6ecddf57bab9aaef6a80be62"
+    }
+  ],
+  "sdk": "10.0.100",
+  "sourceSha": "79a87203831fb7af7f18268955fd94cbca091970636c2152d3f61733557b81d1",
+  "startedUtc": "2026-12-23T09:57:14.428774+00:00",
+  "status": "PASS",
+  "suite": "A01",
+  "suiteSha": "f4c603369ccde1c3b4c89034aae91d7e3a1c979686161187620a3c4e37c67a9c"
+}

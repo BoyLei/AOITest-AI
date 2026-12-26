@@ -1,0 +1,98 @@
+{
+  "runs": [
+    {
+      "actualRed": [],
+      "checks": 660,
+      "exit": 0,
+      "expectedRed": null,
+      "fault": "none",
+      "log": "none.jsonl.gz",
+      "ok": true,
+      "sha": "4a492c038bf253557ff1e302ff0a6402c1635f2e40175e5408b4d93841834e03"
+    },
+    {
+      "actualRed": [
+        "M05.hole.fullBoxRejected",
+        "M05.hole.centerHoleRejected",
+        "M05.hole.emptyRejected",
+        "M05.hole.wrongLayerRejected",
+        "M05.hole.invalidBoundsRejected",
+        "M05.hole.invalidLayerRejected",
+        "M05.hole.invalidWidthRejected",
+        "M05.hole.cornerRejected"
+      ],
+      "checks": 660,
+      "exit": 3,
+      "expectedRed": "M05.hole.fullBoxRejected",
+      "fault": "hole-bbox",
+      "log": "hole-bbox.jsonl.gz",
+      "ok": true,
+      "sha": "517fa698548b8e15bcc66bf9235bb4a6b842c8d5bb408f77d9ea051ff2cfc0da"
+    },
+    {
+      "actualRed": [
+        "M02.rightBlocked.cell2NotMember",
+        "M02.leftExpand.version"
+      ],
+      "checks": 660,
+      "exit": 3,
+      "expectedRed": "M02.rightBlocked.cell2NotMember",
+      "fault": "expand-through-gap",
+      "log": "expand-through-gap.jsonl.gz",
+      "ok": true,
+      "sha": "eb5a5eeff605d5aad3de88d0730ae39b61d6486c92061ebc357dd8d03725556f"
+    },
+    {
+      "actualRed": [
+        "reservation.oldInvalid"
+      ],
+      "checks": 660,
+      "exit": 3,
+      "expectedRed": "reservation.oldInvalid",
+      "fault": "stale-reservation",
+      "log": "stale-reservation.jsonl.gz",
+      "ok": true,
+      "sha": "d52522ca16a4f590b0a431abe43152897a4fc24ec2456b684d58ea88ad08ec53"
+    },
+    {
+      "actualRed": [
+        "M05.onlyActualThird.version",
+        "M05.onlyActualThird.bucketAdds",
+        "M05.onlyActualThird.cell1Empty"
+      ],
+      "checks": 660,
+      "exit": 3,
+      "expectedRed": "M05.onlyActualThird.cell1Empty",
+      "fault": "predict-second-bucket",
+      "log": "predict-second-bucket.jsonl.gz",
+      "ok": true,
+      "sha": "03bbb286256c2243f41431bf8455219d22d070eedfc6109482576f178de1593d"
+    },
+    {
+      "actualRed": [
+        "M04.earlyStop.cell1Empty"
+      ],
+      "checks": 660,
+      "exit": 3,
+      "expectedRed": "M04.earlyStop.cell1Empty",
+      "fault": "early-stop-migrate",
+      "log": "early-stop-migrate.jsonl.gz",
+      "ok": true,
+      "sha": "79f2ee1219b7474093db443ea9fb6d8f0305be5ed768d0e8b906f05810689721"
+    },
+    {
+      "actualRed": [
+        "failure.invalidShape.membershipEmpty",
+        "failure.invalidShape.entityCount"
+      ],
+      "checks": 660,
+      "exit": 3,
+      "expectedRed": "failure.invalidShape.membershipEmpty",
+      "fault": "register-half-write",
+      "log": "register-half-write.jsonl.gz",
+      "ok": true,
+      "sha": "7f0c31a542206139d8fc74cbd916dda5736f9a082a2a97affc75de1b14ca6e5a"
+    }
+  ],
+  "suite": "A08"
+}

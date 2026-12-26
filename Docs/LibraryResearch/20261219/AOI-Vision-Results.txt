@@ -1,0 +1,7 @@
+PASS
+Unity=2022.3.62f3c1  GPU=Metal
+locked primary: PASS primary mask=1 preview mask=0 rendered=2/0 callbacks=2/0
+free yaw: PASS primary mask=2 preview mask=0 rendered=4/0 callbacks=4/0
+preview independence: PASS primary mask=2 preview mask=4 rendered=6/2 callbacks=4/3
+close preview: PASS primary mask=2 preview mask=4 rendered=8/2 callbacks=4/3
+No AOI hysteresis or allocation/streaming behavior is asserted; these are real Vision culling results only.

@@ -1,0 +1,7 @@
+UTC=2026-12-21T15:58:24.4709390Z Unity 2022.3.62f3c1 / Metal
+PASS coarse membership and exact Query independent oracles; assertions=40082, queries=1006, seed=72943
+FAIL System.InvalidOperationException: initial orthographic: zone discrepancy 4
+  at AOITest.AoiCameraBucketRegression+Fixture.Require (System.Boolean valid, System.String context) [0x00018] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:276 
+  at AOITest.AoiCameraBucketRegression+Fixture.Oracle (System.Int32 capacity, System.String context) [0x00153] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:425 
+  at AOITest.AoiCameraBucketRegression+Fixture.RunChecks (System.Collections.Generic.List`1[T] lines) [0x0000b] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:544 
+  at AOITest.AoiCameraBucketRegression+<Run>d__8.MoveNext () [0x0009a] in /Users/dl/Code/AOITest/Assets/Editor/AOITest/AoiCameraBucketRegression.cs:86 

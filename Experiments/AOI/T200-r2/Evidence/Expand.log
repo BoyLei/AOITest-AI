@@ -1,0 +1,14 @@
+PASS one-fine-cell
+PASS negative diagonal
+PASS multiple fine members
+PASS coarse layer uses its own registered cells
+PASS outside one key, don't clip
+PASS exact positive grid boundary inclusive
+PASS large has no uniform witness
+PASS representable rounds conservative
+PASS normal actual moves into newly covered region
+PASS renew/reverse no active shrink
+PASS real exit first
+PASS invalid motion
+PASS hole with same count and corners
+PASS 13 groups, 152 assertions

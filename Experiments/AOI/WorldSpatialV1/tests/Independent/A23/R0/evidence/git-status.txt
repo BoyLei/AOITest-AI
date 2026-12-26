@@ -1,0 +1,7 @@
+=== git status --short ===
+?? Experiments/AOI/WorldSpatialV1/tests/Independent/A23/R0/
+=== git diff --name-only HEAD ===
+=== git diff --check ===
+diff_check_exit=0
+=== HEAD ===
+fd473531003913652412e3522f7ef395f3a0e9f9

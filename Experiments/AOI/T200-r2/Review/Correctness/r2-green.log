@@ -1,0 +1,23 @@
+side=pos f=5 min=7.4166665 max=7.9166665 bucketAdds=0 removes=0 Reindex=0 AMin=6.7499995
+side=pos f=6 min=7.5 max=8 bucketAdds=1 removes=0 Reindex=1 AMin=7.25
+side=pos f=7 min=7.5833335 max=8.083334 bucketAdds=0 removes=0 Reindex=0 AMin=7.25
+side=neg f=5 min=0.08333331 max=0.5833333 bucketAdds=0 removes=0 Reindex=0 AMin=0.083333254
+side=neg f=6 min=0 max=0.5 bucketAdds=0 removes=0 Reindex=0 AMin=0
+side=neg f=7 min=-0.08333331 max=0.4166667 bucketAdds=1 removes=0 Reindex=1 AMin=-1.0833333
+arm=False order=0 initialBranch=0 accepted=False,True body=3.0666666 expectedLegacy=3.0833333 writes=0 activeAfterLegacy=True gateAfterLegacy=False
+new legacy alone accepted; writes=1 body=3.3666666
+arm=True order=0 initialBranch=1 accepted=False,True body=3.0666666 expectedLegacy=3.0833333 writes=0 activeAfterLegacy=True gateAfterLegacy=True
+new legacy alone accepted; writes=1 body=3.3666666
+arm=False order=1 initialBranch=0 accepted=True,False body=3.0583332 expectedLegacy=3.0833333 writes=1 activeAfterLegacy=True gateAfterLegacy=False
+new legacy alone accepted; writes=1 body=3.3666666
+arm=True order=1 initialBranch=1 accepted=True,False body=3.0583332 expectedLegacy=3.0833333 writes=1 activeAfterLegacy=True gateAfterLegacy=True
+new legacy alone accepted; writes=1 body=3.3666666
+arm=False order=2 initialBranch=0 accepted=False,True body=3.0583332 expectedLegacy=3.0833333 writes=1 activeAfterLegacy=True gateAfterLegacy=False
+new legacy alone accepted; writes=1 body=3.3666666
+arm=True order=2 initialBranch=1 accepted=False,True body=3.0583332 expectedLegacy=3.0833333 writes=1 activeAfterLegacy=True gateAfterLegacy=True
+new legacy alone accepted; writes=1 body=3.3666666
+multiG first check frame 9, initial booked [0,1], P regions [0,1,2].
+multiG f=1 trueCenter=8.5 adds=0 removes=0 reindex=0
+multiG f=8 trueCenter=15.5 adds=0 removes=0 reindex=0
+multiG f=9 trueCenter=16.5 adds=1 removes=1 reindex=1
+PASS own edge, legacy handoff and multiG two-observer checks

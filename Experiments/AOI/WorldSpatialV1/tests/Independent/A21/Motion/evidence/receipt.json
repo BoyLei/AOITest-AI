@@ -1,0 +1,228 @@
+{
+  "taskId": "hyf-A21-Motion",
+  "card": "A21",
+  "package": "Motion",
+  "productCommit": "320b3ada40b648ef4e0741a013a6e03e55a81059",
+  "productParent": "234df4de37350a4aa48368a05cea43676215ebeb",
+  "baseline": "Jobs/Resume/hyf-A21-Motion.json",
+  "runtime": {
+    "sdk": "10.0.404",
+    "platform": "Darwin",
+    "architecture": "arm64"
+  },
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/Independent.csproj -c Release",
+  "exitCode": 0,
+  "caseCount": 19,
+  "passCount": 19,
+  "failCount": 0,
+  "assertionCount": 29489,
+  "framesVerified": 102,
+  "firstError": "",
+  "campaign": {
+    "schema": "A21-WorldScript-v1",
+    "fixtureHash": "1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3",
+    "entries": [
+      {
+        "id": "motion",
+        "campaignHash": "e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250",
+        "frames": 33,
+        "providers": [
+          {
+            "provider": "Reference",
+            "framesHash": "dfdecfe580e6492fb3be283f446773c8418195ee1f59f86885439968bdee305b",
+            "providerId": "reference-deadline-m1"
+          },
+          {
+            "provider": "FishMMO",
+            "framesHash": "a52c1b4b0fd5bfeba4132be2b18a8cdd2ed874bb371e27e42e7eb96846b3841d",
+            "providerId": "fishmmo-timerwheel-1155a0dee2f9"
+          }
+        ]
+      },
+      {
+        "id": "joint",
+        "campaignHash": "e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10",
+        "frames": 18,
+        "providers": [
+          {
+            "provider": "Reference",
+            "framesHash": "f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0",
+            "providerId": "reference-deadline-m1"
+          },
+          {
+            "provider": "FishMMO",
+            "framesHash": "b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56",
+            "providerId": "fishmmo-timerwheel-1155a0dee2f9"
+          }
+        ]
+      }
+    ]
+  },
+  "independentSuite": {
+    "aggregateSha256": "b8a60c12dd9548581be0a0ae0395ae34501fab5c41e8d9f26afe352ee7ce46b6",
+    "files": {
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/CASES.md": "0af16d15fd6e6db16e7343d14f97270771ae02be7e74ec3e41620b2f6f0dad36",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/CampaignFrameScript.cs": "42059e0e2fd30bf0b12e42412c87da6f7ed339762c07b16c1a82e83ea3dd537f",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/CampaignScripts.cs": "d1365412c6e1c4d4fb4910c50ff28aa261d7e1e5d5998f1dc7132e4a03938726",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/CompareState.cs": "f4ba99cfe19d7547d30f59d99c9b68fd26682645fccffabc8c5b0edd9c1b3701",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/FaultScenarios.cs": "6940fc8e1b47f3c4ccba2d367899d82908184ff7950f31cfeb7a8e0d62705429",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/Faults.cs": "7799ed08720437e7c91478a762158c9d48697f59a07d938d879fab9721dfbbc5",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/FixedCampaignChecks.cs": "fc57633ee444a456ce604dfc4a5460ca770c0d18a26b94a37559216e59b59517",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/FixedCampaignOracleApply.cs": "982b473176f11f64d4134dc1926a4931a0d2631cb88ae3a1bc3f59e2d6390c67",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/FixedCampaignOracleCapture.cs": "78b15cd94c9d77f565e26964a75efaf2d23d855b763e280f565e3e74fc86d49c",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/FixedCampaignOracleCore.cs": "806e16c5251ad71ccde5fca45c8b0898625c5b866a0defcd17b900f18e500c61",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/FrameComparator.cs": "555674606bd42d72ec98f187085835e287b5a9b91bf8e76cbee651821e5ff3ec",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/Independent.csproj": "d61b699647f0d6ec1404746c0167421b823a74454eb4172c280bdd275a6e7eed",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/JointFixedChecks.cs": "e85d9f5980ab64f9265f458360710524076c65441b038231d241d559f0fc3619",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/JointScript.cs": "c6972dae479e16f54584b15ebf6f867735613f782ec23c82b86f5d7cd5d62908",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M01Check.cs": "d4df9dfee5852c4f7260c6127df73af279f4c4b7745d374e755b8e5abccd1b7b",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M02Check.cs": "a10748dd88489cc4c281d0cd8aba259b752174868755585e4ec26b91a8ed82e6",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M03Check.cs": "cb318ddd36a914e6405d78437ce140586a62f1f7e66a01dc3983e3db469afa49",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M03DirectionCheck.cs": "317e0a85a7eebc3cb18b83ddc0001730765b0f72fbdb2900c4a1840dd5ea0f92",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M03RegionCheck.cs": "a6618bff814aff91fec5dc97c80fe1bcdc55573e9946c57411065d28b855ace9",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M04CrossingCheck.cs": "c9791299976725667bad0af48a90d20174ec7eb07f5e315dcc310b02217f04cb",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M04PlanStopCheck.cs": "1656eaf5ced0164f4fd4054beefd17144621ff23843b14c36062a29cdbf6d9ae",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M04RevokeCheck.cs": "ece72ba22d6e80029552a48d7cabe6c7ba9870ef025802b14352851228fb6894",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M05Check.cs": "12c2d14f2bee591a7e361057d2d3d50e354e61fe37ad6fec897b66d2c0f6a072",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M05ReverseCheck.cs": "7b9b1cdb44d54d4717faef138f514c68cfac78fde8466f9ae40dc5c3401ac59c",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M06OldTicketCheck.cs": "0660c1642b6241fa2dff3affb80b57a6a34886ebdc6b292a5ba2c2622cc2d35c",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M06RebirthCheck.cs": "b1ed1582a117a35a5080a5d060783d8f76a23a723ba46de135f6845ca8278577",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M06ScheduleCheck.cs": "f10bc6bd475b6f11edb8e41736ed71cdd1379265eb7fa61bcc7c71cf32230ead",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M06SimultaneousCheck.cs": "db61a89a88021d9935a7c72567d59e5f33e25b0a27a791af6088c3331d080b59",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/M06TwoWorldCheck.cs": "24a980c4523da4a84b28adc6eb11b0477906217a15eab9b8f735837c1f3bcdb2",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/ModelEntity.cs": "8afa2427bae22ddd43bae71128dbedb037c95ce2b983bacc9146b7e906641b40",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/ModelEntityState.cs": "e4098c8e6d44c4d00cf0890ab34a1e6d891b72a1d2a99ee8a0609e75762d3578",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/ModelFrame.cs": "67640e7872b08148ee09e4c3a2cfe175468d60b32cba78c3b2290d4ed83e3774",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/ModelObserver.cs": "164442849a79b951c38d0e50f7d7e0b7503e92e2c91bf106096990578a0a418e",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/ModelOp.cs": "305bbf6c009be8275cf343b3c8b01767044a839dc2362424612b5b584a996cf5",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/MotionFixedChecks.cs": "c842018050f1c5f94d3659ccf10eb9f58d35094e5c0c958c91fc357487a98b03",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/MotionScript.cs": "018e2fc9b790dcb686eb8a21dca5f000a244f39db33e134107301053777ebe0b",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/NuGet.Config": "9508cae5f76364f56e80eb97cb16493977243cf38e5cca6284e3d74f83b20a2c",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/ProbeWorld.cs": "eecd14288c253feb6ab7d241829ce8d4fef82df4b34a4d1c64679c467ae7b5e5",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/Program.cs": "a701dae965359ccdf0ef7dfe9650eb855a3c7b13700d433163b171abcfb22e5f",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/ScriptOps.cs": "ab1d12acc19f86a7da6ec1631324be0fc681f0d9fd9c55c53432e0fd49e8f69f",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/SupplementalSupport.cs": "6922810322005fda18bd1dc751e080175807e0f5c0bb5fb80a02fd6bd4c2b1ab",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A21/Motion/TestSupport.cs": "cb9502d5f18ef6829cbb610c13d804c0122e0a54a503b8d02745b46ed56af699"
+    }
+  },
+  "productSuite": {
+    "aggregateSha256": "8df87a6cfcb04f324be7eb6905b827010e599e13385f34ee11118f59c5c8b942",
+    "files": {
+      "Experiments/AOI/WorldSpatialV1/Integration/World/CampaignRunner/Program.cs": "378d9c7900cc0d4722e514f2221ede77721d42578669daf30d8601ea90c51d64",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/CallbackRuntimeChecks.cs": "baf46d7f992e30ce306bfab6e09e3561f9c38acc0c862099ddd46162b2f0dcbd",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/FaultScenarios.cs": "bccbc229d2ad9ae0555c30ef43e3d4093ab25a19bbcbbb7e906b5f8d59398ed8",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/FaultView.cs": "db2cd84c7219059c8d7f56744720727440830a8ff22eb32fa3548b8f747e8563",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/GeometryChecks.cs": "535004ca554348ef3bcdf47006eb20ff6ffad89de25e18e12d9a66be38dc9abc",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/JointChecks.cs": "75bd3c03e61683d2a9cc1ff07fecb7b42f7325325f719b4162ad8a6b4fa7a1b7",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/MotionChecks.cs": "3cb70d5c549fc8cf21ae0752d3559fb84cd036d2729d270eff1389438dc2a416",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/NegativeRunner.cs": "20defc5f09d0e3a725f20bd24d71604e4c072309009ba6c10adf17b97f10ff5b",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/ObserverChecks.cs": "1e2df9a988693fefbf4d41ed7758eaeceb2084f32f750ff0a09cdb4f02aaebdc",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/Program.cs": "ab8862a29706620f2b34bb2af6243eccc7247f8f348b9342428163eb4df372ea",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/SelfTest/RuntimeScenarioChecks.cs": "dd11a842ebe18e5e8b29f8f97d4d75095d3ced2b4d8b399b0814eb81fd3112bc",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/WorldCampaignLibrary.cs": "700e38b47bb78bf9b4c25c32ee0cace47138033b1e666615ee22a5ae82e8a124",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/WorldCanon.cs": "b0fcaa05be4fbbfd32312c49de46abc03f5b81a0062e5f40f2c1bc18d59644c4",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/WorldFixtures.cs": "4c8e1eb7ebcd4c93194d31bce0eec4fceb46d6a35657072b1841caaf56913f35",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/WorldFrameDriver.cs": "2bfbbb99b82a384eea117ffc36667c7213d4cdb03adfb35dcc853f45b47d9d9e",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/WorldJointCampaign.cs": "36ea7d6836193c741c4b084fbd06266c1d755ceea160f89d7b072deb0af2249d",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/WorldReadouts.cs": "baaf66c8d964262107c3a2bb108911476276ffacb6a9685d2961180296b9752c",
+      "Experiments/AOI/WorldSpatialV1/Integration/World/WorldScript.cs": "e5b8ac77a218d43119326df2e347dc1362f5a7f38d834f629af0b4d2d426be04"
+    },
+    "additionalProductCsharpCount": 18,
+    "sameAsHead": true
+  },
+  "negativeControls": [
+    {
+      "name": "fault-drop-boundary-cell",
+      "expectedAssertion": "MOTION.Reference.FIXED.EDGE.CROSS.CELLS",
+      "exitCode": 3,
+      "stdoutSha256": "24db606a94ab70996fa7c6edd4f912a41e62849ccde76bf377c2beae12351918",
+      "stderrBytes": 0,
+      "redHit": "RED_HIT assertion=MOTION.Reference.FIXED.EDGE.CROSS.CELLS fault=fault-drop-boundary-cell"
+    },
+    {
+      "name": "fault-center-threshold",
+      "expectedAssertion": "MOTION.Reference.FIXED.EDGE.DUE.100",
+      "exitCode": 3,
+      "stdoutSha256": "e9166f109e4f4a6cab193adb2167aca6a7b1f52f86e31abce1c320f76dcf3067",
+      "stderrBytes": 0,
+      "redHit": "RED_HIT assertion=MOTION.Reference.FIXED.EDGE.DUE.100 fault=fault-center-threshold"
+    },
+    {
+      "name": "fault-zone-miss",
+      "expectedAssertion": "MOTION.Reference.FIXED.EDGE.ZONE.EAST",
+      "exitCode": 3,
+      "stdoutSha256": "72d6365ee222e51506865f168ee12b4d109f8dc7e75cd3ab1c59e005190bc965",
+      "stderrBytes": 0,
+      "redHit": "RED_HIT assertion=MOTION.Reference.FIXED.EDGE.ZONE.EAST fault=fault-zone-miss"
+    },
+    {
+      "name": "fault-provider-fallback",
+      "expectedAssertion": "MOTION.Reference.FIXED.FALLBACK.REFERENCE",
+      "exitCode": 3,
+      "stdoutSha256": "eb4470c5f01afd1179fd6f3f7786b2ee0b70494c177b1ed3931c1e63d5d5f51a",
+      "stderrBytes": 0,
+      "redHit": "RED_HIT assertion=MOTION.Reference.FIXED.FALLBACK.REFERENCE fault=fault-provider-fallback"
+    }
+  ],
+  "staticGate": {
+    "independent": {
+      "files": 39,
+      "checkedCsharpFiles": 39,
+      "violations": 0,
+      "exitCode": 0,
+      "rawStdout": "evidence/csharp-gate.stdout"
+    },
+    "product18": {
+      "files": 18,
+      "checkedCsharpFiles": 18,
+      "violations": 0,
+      "exitCode": 0,
+      "rawStdout": "evidence/product-gate.stdout",
+      "hashCheck": "evidence/product-hash-check.txt"
+    }
+  },
+  "changeGate": {
+    "baseline": "Jobs/Resume/hyf-A21-Motion.json",
+    "language": "14.0",
+    "scopedFiles": 69,
+    "checkedCsharpFiles": 39,
+    "violations": 0,
+    "exitCode": 0,
+    "rawStdout": "evidence/change-gate.stdout",
+    "rawStderr": "evidence/change-gate.stderr"
+  },
+  "evidence": {
+    "campaign-evidence.txt": "4ba2479cacb60765f23efb531998765d26df4589ec43a9787236d986c411fa21",
+    "change-gate.exit.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "change-gate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "change-gate.stdout": "8f701c3b1c5a47c8b86a982deb4271c9560b288748ee8125f253d399ede1bc86",
+    "csharp-gate.exit.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "csharp-gate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "csharp-gate.stdout": "c676d5a1f0ba4c841e9ff0069045f6f678836ba4539ee35629c917ee1f3e01e2",
+    "independent.exit.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "independent.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "independent.stdout": "2e227eceeb8d84d0fd39f6d1bedf370f328843427b1934b09f5a89a2d69b907d",
+    "negative-fault-center-threshold.exit.txt": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+    "negative-fault-center-threshold.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "negative-fault-center-threshold.stdout": "e9166f109e4f4a6cab193adb2167aca6a7b1f52f86e31abce1c320f76dcf3067",
+    "negative-fault-drop-boundary-cell.exit.txt": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+    "negative-fault-drop-boundary-cell.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "negative-fault-drop-boundary-cell.stdout": "24db606a94ab70996fa7c6edd4f912a41e62849ccde76bf377c2beae12351918",
+    "negative-fault-provider-fallback.exit.txt": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+    "negative-fault-provider-fallback.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "negative-fault-provider-fallback.stdout": "eb4470c5f01afd1179fd6f3f7786b2ee0b70494c177b1ed3931c1e63d5d5f51a",
+    "negative-fault-zone-miss.exit.txt": "1121cfccd5913f0a63fec40a6ffd44ea64f9dc135c66634ba001d10bcf4302a2",
+    "negative-fault-zone-miss.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "negative-fault-zone-miss.stdout": "72d6365ee222e51506865f168ee12b4d109f8dc7e75cd3ab1c59e005190bc965",
+    "product-gate.exit.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "product-gate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "product-gate.stdout": "3072338d99ccbcba3e5387ef9db57c5768c633d90b1969e2081dced3ce2a8c19",
+    "product-hash-check.txt": "d70347c25d90b0f0938a52fb2ef3ff97642975eae3ceb6cab90f4bdc0189a947"
+  },
+  "unverified": [
+    "未运行 Unity Editor/PlayMode、A22 性能/分配、并发或多线程，也未验证真实网络与世界时间源重启",
+    "M05 带洞/不连通 G 的证明准入没有公开入口构造，未冒充公开路径已测",
+    "未由作者或另一独立分包复核本套件语义；本回执仅本非作者 Motion 独立验收实际执行结果",
+    "未修改、未提交、未推送；产品 18 个 .cs 与 HEAD 320b3ad 逐项同版"
+  ]
+}

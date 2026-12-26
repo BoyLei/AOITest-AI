@@ -1,0 +1,14 @@
+UTC=2026-12-21T16:06:06.0544010Z Unity 2022.3.62f3c1 / Metal
+PASS coarse membership and exact Query independent oracles; assertions=40082, queries=1006, seed=72943
+PASS initial coarse/precise/Boss/high-Y/preview prefetch without instances
+PASS cap and per-frame create quota
+PASS capacity pressure recycles retained outside before hold expires
+PASS renderer 0: 24 precise/coarse toggles, actual authorization and lease unchanged
+PASS renderer 1: 24 precise/coarse toggles, actual authorization and lease unchanged
+PASS renderer 2: 24 precise/coarse toggles, actual authorization and lease unchanged
+PASS stationary same-grid yaw changes precise only
+PASS outside immediate hidden, retained, timeout released and preview cache pruned
+PASS perspective forty-degree finite height-band camera
+PASS camera bucket integration checks=2828; no GPU pixel/readback claim
+PASS actual AoiDemo default coarse/precise switch and Outside death map clearing
+PASS

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj"/>
+    <ProjectReference Include="../Geometry/WorldSpatial.A05.csproj"/>
+    <ProjectReference Include="../Static/WorldSpatial.Static.csproj"/>
+    <Compile Include="PrecisionTypes.cs"/>
+    <Compile Include="BoxPrecisionView.cs"/>
+    <Compile Include="LocalPrecisionEvaluator.cs"/>
+    <Compile Include="StaticGeometrySource.cs"/>
+    <Compile Include="StaticPrecisionCache.cs"/>
+    <Compile Include="StaticPrecisionEvaluator.cs"/>
+  </ItemGroup>
+</Project>

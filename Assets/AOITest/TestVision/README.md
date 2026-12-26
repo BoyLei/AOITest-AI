@@ -1,0 +1,9 @@
+# TestVision | rendered-camera diagnostic
+
+Vision 1.2.1, MIT, fixed [a4432d41](https://github.com/mackysoft/Vision/commit/a4432d41e3582a039cfb2e66070531a2a014120f). Runtime uses upstream `CullingGroupProxy`; not a dropdown AOI candidate. It reports engine visibility after the actual render camera culls, not same-frame spatial answers or controller policy. Camera render counts and callback counts are required for actual engine evidence.
+
+Use `AoiVisionValidation.VisionCullingDiagnostic` only when enabled. Call `Configure(primary, previewOrNull, logicalBoundingSpheres)` after creating the cameras/subject snapshot; call `UpdateSubjects` only on subject changes. Ordinary minimap passes null. The diagnostic does not create, move, enable, or render a camera, create a view, or manage leases. Preview has separate records and counters; same camera is only tracked once. Reconfigure if the preview camera or subject identity changes. Numbers are from last completed cull and may initially be zero. If disabled, the per-camera groups are disposed. Disable the diagnostic for spatial-candidate performance comparisons.
+
+The previous isolated macOS Unity 2022.3.62f3c1 + Metal run passed four renderer-driven phases: locked primary, yaw, remote preview, close preview. See `Reference/TestVision/Previous-Mac-Metal-Results.txt`; not acceptance of this new AOITest UI.
+
+Vendor package `Packages/com.mackysoft.vision`: upstream runtime/editor/examples/metadata and MIT LICENSE retained byte-for-byte. Only the upstream `Tests/` and its `Tests.meta` are omitted from import because its Editor test assembly needs NUnit (confirmed CS0246 in previous otherwise empty project). This does not replace any runtime code. Full frozen original archive, hash index, and standalone real-camera regression sources are in `Reference/TestVision` (non-importing).

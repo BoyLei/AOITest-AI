@@ -1,0 +1,15 @@
+wrong-fish exit=1 target=A23 self-test failed: fault.wrongFish.explicitProvider
+noop-motion exit=1 target=A23 self-test failed: fault.noopMotion.positionApplies
+bucket-bypass exit=1 target=A23 self-test failed: fault.bucketBypass.publishedCellUpdated
+early-notify exit=1 target=A23 self-test failed: fault.earlyNotify.matchesPublishedVersion
+missing-endpoint exit=1 target=A23 self-test failed: fault.missingEndpoint.notWrongOutside
+large-representative exit=1 target=A23 self-test failed: fault.largeRepresentative.notSingleCell
+ignore-incomplete exit=1 target=A23 self-test failed: fault.incompleteProof.notFastOutside
+stale-explicit exit=1 target=A23 self-test failed: fault.staleExplicit.publishedCellsUpdated
+due-stale-coverage exit=1 target=A23 self-test failed: fault.staleDue.publishedCellsUpdated
+fake-off-flag exit=1 target=A23 self-test failed: fault.fakeOffFlag.offNoPredictionAfterMotion
+fake-off-instantaneous exit=1 target=A23 self-test failed: fault.fakeOffInstantaneous.guaranteedLinearInput
+off-residual-cert exit=1 target=A23 self-test failed: fault.offResidualCert.offCertificateCountObservedZero
+off-no-recheck exit=1 target=A23 self-test failed: fault.offNoRecheck.positionPublished
+off-no-net-diff exit=1 target=A23 self-test failed: fault.offNoNetDiff.dualObserversNotified
+on-default-changed exit=1 target=A23 self-test failed: fault.onDefaultChanged.defaultOnPredicts

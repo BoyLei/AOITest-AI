@@ -1,0 +1,5 @@
+- Inspector 输入值保持不变；AoiConfig 安全处理 NaN/Infinity、反向半径、负数以及最大创建范围。
+- Camera、移动速度、旋转速度、UI 参数使用有效值计算，HelpBox 区分请求与有效值；防止无效值传播。
+- FreeYaw 只控制 Q/E 转向，两个入口都保留现有方向；相机滑条仅在实际 GUI 修改事件才回写。
+- 小地图刷新间隔变化使下一次刷新按新周期生效；UI 宽高自适应。
+- 新增本工程内 Unity Editor 菜单 AOITest/Run live parameter regression。临时测试对象，正常 Update/LateUpdate + SerializedObject；不改原场景设置，不保存场景。

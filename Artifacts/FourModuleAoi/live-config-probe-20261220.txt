@@ -1,0 +1,6 @@
+PASS 200m spacing=1.5 data=17689 centerActive=1254 maxActive=1264 cap=1792, 1,698,144 comparisons
+PASS 200m spacing=1 data=40000 centerActive=2828 maxActive=2835 cap=4096, 3,840,000 comparisons
+PASS 150m spacing=2.1 data=5041 centerActive=287 maxActive=293 cap=512, 483,936 comparisons
+PASS 400m spacing=1 data=160000 centerActive=2828 maxActive=2835 cap=4096, 15,360,000 comparisons
+PASS 30m spacing=5 data=36 centerActive=12 maxActive=14 cap=256, 3,456 comparisons
+Switch reset=1254 returns/rents; subsequent 1m=26/26. Lease oracle 128 × 17689 IDs; max active=1266, total rents=5222, returns=3968

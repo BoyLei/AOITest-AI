@@ -1,0 +1,2 @@
+Unity 2022.3.62f3c1 / Metal
+EditMode real Camera/GeometryUtility/Bounds; 6 active-mask adapters + 003 + 004.2. Common exact canonical zones, real snapshot/queue/flush/observer/classification, no leases or renderer. GC calibrated=False

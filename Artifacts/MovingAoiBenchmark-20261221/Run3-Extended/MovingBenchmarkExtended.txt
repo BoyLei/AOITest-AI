@@ -1,0 +1,798 @@
+AOI moving benchmark | Unity 2022.3.62f3c1 | Apple M1 Pro | GPU Apple M1 Pro
+200x200m, spacing 1.5, 17689 entities, capsule 1.2m, radius .2-.5m; seed 20261221; speed .25–1.1m/s; warmup 30; samples 180; dt=1/30; fixed common circle inner10/buffer2/create30; GameObject
+Control: exact mover counts 100%, 10% and 0% (full case reversed order versus run 1), same initial positions, deterministic moving entities, same center path, common rectangle query and circle classification. Oracle is excluded from CPU timings, but frame wall includes oracle/Editor/rendering. GC_main_bytes measures current-thread counter when supported; GC_frame_bytes is Unity frame recorder, not isolated algorithm GC.
+GC main counter calibration: unavailable; NA
+Mirror adapter updates Bounds on every tick and clears/refills native grid only on cross-cell moves; Grid/Horizon update changed cells; octrees Remove/Add moved IDs; Linear switches arrays. Horizon is adapter only.
+
+movers=100% (17689) | UnityOctree | cold_index_ms=19.8304 | probes=273 | oracle=180/180 | state_changes=876 | rents=253 | returns=256
+Motion_ms: count=180 mean=3.42505056 min=3.3218 max=3.7516 p50=3.4141 p95=3.5513 p99=3.6985 window=180/180 overwritten=0 rejected=0
+  top5: 3.7516@frame=10, 3.6985@frame=9, 3.6396@frame=147, 3.6078@frame=102, 3.6041@frame=154 | bottom5: 3.3218@frame=110, 3.3236@frame=22, 3.3246@frame=156, 3.3306@frame=174, 3.3319@frame=67
+Index_update_ms: count=180 mean=15.0816589 min=13.8518 max=22.661 p50=14.3394 p95=17.0254 p99=22.2412 window=180/180 overwritten=0 rejected=0
+  top5: 22.661@frame=82, 22.2412@frame=129, 21.9739@frame=176, 17.827@frame=58, 17.5156@frame=105 | bottom5: 13.8518@frame=25, 13.8688@frame=121, 13.8896@frame=98, 13.9015@frame=17, 13.938@frame=155
+Query_ms: count=180 mean=0.106967778 min=0.0924 max=0.1426 p50=0.1056 p95=0.122 p99=0.1375 window=180/180 overwritten=0 rejected=0
+  top5: 0.1426@frame=32, 0.1375@frame=48, 0.1321@frame=112, 0.1319@frame=103, 0.1285@frame=153 | bottom5: 0.0924@frame=69, 0.0929@frame=57, 0.0932@frame=23, 0.0934@frame=131, 0.0936@frame=20
+Mark_ms: count=180 mean=0.00103777778 min=0.0008 max=0.0031 p50=0.001 p95=0.0013 p99=0.0028 window=180/180 overwritten=0 rejected=0
+  top5: 0.0031@frame=88, 0.0028@frame=41, 0.0022@frame=139, 0.0018@frame=32, 0.0017@frame=48 | bottom5: 0.0008@frame=85, 0.0008@frame=104, 0.0008@frame=109, 0.0008@frame=167, 0.0009@frame=0
+Classify_ms: count=180 mean=0.0336488889 min=0.0302 max=0.0601 p50=0.0328 p95=0.0414 p99=0.0468 window=180/180 overwritten=0 rejected=0
+  top5: 0.0601@frame=153, 0.0468@frame=92, 0.0432@frame=116, 0.042@frame=86, 0.042@frame=96 | bottom5: 0.0302@frame=94, 0.0305@frame=111, 0.0306@frame=108, 0.0307@frame=0, 0.0307@frame=50
+Lease_ms: count=180 mean=0.172781111 min=0.1055 max=0.3124 p50=0.154 p95=0.2447 p99=0.2897 window=180/180 overwritten=0 rejected=0
+  top5: 0.3124@frame=149, 0.2897@frame=139, 0.288@frame=154, 0.2866@frame=100, 0.2705@frame=125 | bottom5: 0.1055@frame=35, 0.1111@frame=49, 0.1118@frame=155, 0.1123@frame=24, 0.1127@frame=175
+Frustum_ms: count=180 mean=0.130897222 min=0.1172 max=0.1822 p50=0.129 p95=0.1475 p99=0.1588 window=180/180 overwritten=0 rejected=0
+  top5: 0.1822@frame=26, 0.1588@frame=55, 0.1585@frame=133, 0.1565@frame=174, 0.1534@frame=156 | bottom5: 0.1172@frame=111, 0.1193@frame=63, 0.1198@frame=145, 0.1199@frame=1, 0.121@frame=51
+Presentation_ms: count=180 mean=0.70232 min=0.5692 max=0.9078 p50=0.6977 p95=0.7922 p99=0.8446 window=180/180 overwritten=0 rejected=0
+  top5: 0.9078@frame=179, 0.8446@frame=160, 0.8434@frame=153, 0.833@frame=45, 0.819@frame=114 | bottom5: 0.5692@frame=139, 0.5704@frame=51, 0.5966@frame=64, 0.6011@frame=1, 0.6013@frame=111
+CPU_total_ms: count=180 mean=19.6631294 min=18.2823 max=27.111 p50=18.902 p95=21.6074 p99=26.8518 window=180/180 overwritten=0 rejected=0
+  top5: 27.111@frame=82, 26.8518@frame=129, 26.4158@frame=176, 22.372@frame=58, 22.1202@frame=12 | bottom5: 18.2823@frame=25, 18.3441@frame=121, 18.3754@frame=28, 18.3757@frame=17, 18.4129@frame=87
+Frame_wall_ms: count=180 mean=23.8523176 min=21.9521243 max=31.4007513 p50=23.0852496 p95=26.3083745 p99=30.4738749 window=180/180 overwritten=0 rejected=0
+  top5: 31.4007513@frame=82, 30.4738749@frame=129, 29.9573336@frame=176, 29.2184167@frame=12, 29.2137079@frame=105 | bottom5: 21.9521243@frame=64, 21.9536256@frame=171, 22.0843758@frame=87, 22.1217088@frame=53, 22.1302509@frame=17
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=936764.683 min=933737 max=940106 p50=937827 p95=939271 p99=940053 window=180/180 overwritten=0 rejected=0
+  top5: 940106@frame=154, 940053@frame=5, 939695@frame=75, 939605@frame=54, 939491@frame=61 | bottom5: 933737@frame=142, 933745@frame=134, 933897@frame=179, 933905@frame=51, 933933@frame=58
+Candidates: count=180 mean=273.705556 min=267 max=279 p50=274 p95=278 p99=279 window=180/180 overwritten=0 rejected=0
+  top5: 279@frame=46, 279@frame=90, 279@frame=91, 278@frame=45, 278@frame=47 | bottom5: 267@frame=102, 268@frame=67, 268@frame=106, 269@frame=66, 269@frame=99
+Active: count=180 mean=1256.05 min=1248 max=1269 p50=1256 p95=1263 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1269@frame=8, 1267@frame=7, 1267@frame=10, 1266@frame=6, 1265@frame=9 | bottom5: 1248@frame=167, 1249@frame=37, 1249@frame=40, 1249@frame=41, 1249@frame=44
+Inside: count=180 mean=140.111111 min=136 max=146 p50=140 p95=144 p99=146 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 146@frame=136, 146@frame=137, 145@frame=116, 145@frame=117 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.1333333 min=51 max=65 p50=61 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=11, 65@frame=13, 65@frame=14, 65@frame=141, 65@frame=149 | bottom5: 51@frame=116, 51@frame=117, 51@frame=118, 51@frame=120, 52@frame=119
+Outside: count=180 mean=1055.80556 min=1045 max=1066 p50=1056 p95=1061 p99=1066 window=180/180 overwritten=0 rejected=0
+  top5: 1066@frame=7, 1066@frame=8, 1065@frame=6, 1063@frame=5, 1062@frame=10 | bottom5: 1045@frame=167, 1047@frame=140, 1047@frame=141, 1047@frame=144, 1048@frame=142
+In_camera: count=180 mean=1000.12778 min=993 max=1008 p50=1000 p95=1006 p99=1008 window=180/180 overwritten=0 rejected=0
+  top5: 1008@frame=5, 1008@frame=157, 1008@frame=158, 1007@frame=4, 1007@frame=6 | bottom5: 993@frame=167, 993@frame=168, 994@frame=112, 994@frame=113, 994@frame=117
+State_changes: count=180 mean=4.86666667 min=0 max=16 p50=4 p95=11 p99=15 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=154, 15@frame=151, 13@frame=121, 13@frame=137, 13@frame=153 | bottom5: 0@frame=31, 0@frame=41, 0@frame=175, 1@frame=12, 1@frame=15
+Rents: count=180 mean=1.40555556 min=0 max=7 p50=1 p95=5 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 7@frame=154, 6@frame=168, 5@frame=94, 5@frame=120, 5@frame=121 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.42222222 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=134, 6@frame=151, 6@frame=166, 5@frame=140, 4@frame=9 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=100% (17689) | NetOctree | cold_index_ms=18.3162 | probes=273 | oracle=180/180 | state_changes=876 | rents=253 | returns=256
+Motion_ms: count=180 mean=3.42091722 min=3.3237 max=3.6389 p50=3.4113 p95=3.534 p99=3.6115 window=180/180 overwritten=0 rejected=0
+  top5: 3.6389@frame=87, 3.6115@frame=99, 3.5999@frame=84, 3.591@frame=0, 3.567@frame=4 | bottom5: 3.3237@frame=50, 3.3243@frame=106, 3.3272@frame=72, 3.3287@frame=151, 3.33@frame=73
+Index_update_ms: count=180 mean=16.9682817 min=15.596 max=24.1462 p50=16.169 p95=19.0301 p99=24.0779 window=180/180 overwritten=0 rejected=0
+  top5: 24.1462@frame=104, 24.0779@frame=57, 23.1561@frame=151, 19.5395@frame=127, 19.2536@frame=80 | bottom5: 15.596@frame=12, 15.6647@frame=32, 15.6932@frame=89, 15.7313@frame=35, 15.7473@frame=44
+Query_ms: count=180 mean=0.158350556 min=0.1342 max=0.2493 p50=0.157 p95=0.1772 p99=0.2047 window=180/180 overwritten=0 rejected=0
+  top5: 0.2493@frame=172, 0.2047@frame=125, 0.1964@frame=135, 0.1943@frame=179, 0.1905@frame=138 | bottom5: 0.1342@frame=12, 0.1348@frame=8, 0.1358@frame=9, 0.1364@frame=32, 0.1382@frame=1
+Mark_ms: count=180 mean=0.00144388889 min=0.0008 max=0.0071 p50=0.0011 p95=0.0038 p99=0.0046 window=180/180 overwritten=0 rejected=0
+  top5: 0.0071@frame=160, 0.0046@frame=53, 0.0042@frame=36, 0.004@frame=7, 0.0039@frame=30 | bottom5: 0.0008@frame=69, 0.0009@frame=2, 0.0009@frame=9, 0.0009@frame=10, 0.0009@frame=25
+Classify_ms: count=180 mean=0.0343588889 min=0.0301 max=0.1375 p50=0.0327 p95=0.0388 p99=0.0654 window=180/180 overwritten=0 rejected=0
+  top5: 0.1375@frame=49, 0.0654@frame=101, 0.0622@frame=159, 0.0414@frame=125, 0.0398@frame=98 | bottom5: 0.0301@frame=2, 0.0303@frame=69, 0.0307@frame=116, 0.0308@frame=5, 0.0308@frame=102
+Lease_ms: count=180 mean=0.172642778 min=0.1044 max=0.2791 p50=0.1545 p95=0.2485 p99=0.279 window=180/180 overwritten=0 rejected=0
+  top5: 0.2791@frame=98, 0.279@frame=74, 0.2775@frame=168, 0.2759@frame=94, 0.2739@frame=120 | bottom5: 0.1044@frame=35, 0.1073@frame=31, 0.1091@frame=105, 0.1107@frame=41, 0.1112@frame=15
+Frustum_ms: count=180 mean=0.132152222 min=0.118 max=0.1714 p50=0.1301 p95=0.1499 p99=0.1635 window=180/180 overwritten=0 rejected=0
+  top5: 0.1714@frame=148, 0.1635@frame=95, 0.1605@frame=172, 0.1598@frame=82, 0.1598@frame=115 | bottom5: 0.118@frame=69, 0.1187@frame=102, 0.12@frame=179, 0.1205@frame=52, 0.1208@frame=56
+Presentation_ms: count=180 mean=0.760732778 min=0.6626 max=0.9073 p50=0.7511 p95=0.8562 p99=0.9037 window=180/180 overwritten=0 rejected=0
+  top5: 0.9073@frame=144, 0.9037@frame=131, 0.8938@frame=178, 0.8811@frame=107, 0.8782@frame=82 | bottom5: 0.6626@frame=49, 0.6636@frame=2, 0.6736@frame=54, 0.6771@frame=34, 0.6829@frame=152
+CPU_total_ms: count=180 mean=21.6579439 min=20.1527 max=28.9035 p50=20.879 p95=23.6623 p99=28.8119 window=180/180 overwritten=0 rejected=0
+  top5: 28.9035@frame=104, 28.8119@frame=57, 27.6722@frame=151, 24.2912@frame=127, 24.0246@frame=84 | bottom5: 20.1527@frame=12, 20.2129@frame=35, 20.2747@frame=89, 20.3155@frame=32, 20.3533@frame=103
+Frame_wall_ms: count=180 mean=25.8907398 min=24.0122098 max=33.0415815 p50=25.1854155 p95=27.8061666 p99=32.9622924 window=180/180 overwritten=0 rejected=0
+  top5: 33.0415815@frame=57, 32.9622924@frame=104, 31.9500417@frame=151, 31.3009173@frame=174, 31.2700421@frame=33 | bottom5: 24.0122098@frame=29, 24.0233745@frame=49, 24.1570827@frame=31, 24.1610836@frame=32, 24.2547095@frame=68
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=937088.694 min=933729 max=940049 p50=937906 p95=939348 p99=939783 window=180/180 overwritten=0 rejected=0
+  top5: 940049@frame=154, 939783@frame=15, 939720@frame=75, 939631@frame=21, 939542@frame=3 | bottom5: 933729@frame=134, 933881@frame=110, 933881@frame=145, 933881@frame=146, 933889@frame=55
+Candidates: count=180 mean=273.705556 min=267 max=279 p50=274 p95=278 p99=279 window=180/180 overwritten=0 rejected=0
+  top5: 279@frame=46, 279@frame=90, 279@frame=91, 278@frame=45, 278@frame=47 | bottom5: 267@frame=102, 268@frame=67, 268@frame=106, 269@frame=66, 269@frame=99
+Active: count=180 mean=1256.05 min=1248 max=1269 p50=1256 p95=1263 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1269@frame=8, 1267@frame=7, 1267@frame=10, 1266@frame=6, 1265@frame=9 | bottom5: 1248@frame=167, 1249@frame=37, 1249@frame=40, 1249@frame=41, 1249@frame=44
+Inside: count=180 mean=140.111111 min=136 max=146 p50=140 p95=144 p99=146 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 146@frame=136, 146@frame=137, 145@frame=116, 145@frame=117 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.1333333 min=51 max=65 p50=61 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=11, 65@frame=13, 65@frame=14, 65@frame=141, 65@frame=149 | bottom5: 51@frame=116, 51@frame=117, 51@frame=118, 51@frame=120, 52@frame=119
+Outside: count=180 mean=1055.80556 min=1045 max=1066 p50=1056 p95=1061 p99=1066 window=180/180 overwritten=0 rejected=0
+  top5: 1066@frame=7, 1066@frame=8, 1065@frame=6, 1063@frame=5, 1062@frame=10 | bottom5: 1045@frame=167, 1047@frame=140, 1047@frame=141, 1047@frame=144, 1048@frame=142
+In_camera: count=180 mean=1000.12778 min=993 max=1008 p50=1000 p95=1006 p99=1008 window=180/180 overwritten=0 rejected=0
+  top5: 1008@frame=5, 1008@frame=157, 1008@frame=158, 1007@frame=4, 1007@frame=6 | bottom5: 993@frame=167, 993@frame=168, 994@frame=112, 994@frame=113, 994@frame=117
+State_changes: count=180 mean=4.86666667 min=0 max=16 p50=4 p95=11 p99=15 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=154, 15@frame=151, 13@frame=121, 13@frame=137, 13@frame=153 | bottom5: 0@frame=31, 0@frame=41, 0@frame=175, 1@frame=12, 1@frame=15
+Rents: count=180 mean=1.40555556 min=0 max=7 p50=1 p95=5 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 7@frame=154, 6@frame=168, 5@frame=94, 5@frame=120, 5@frame=121 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.42222222 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=134, 6@frame=151, 6@frame=166, 5@frame=140, 4@frame=9 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=100% (17689) | Mirror Grid2D (rectangular adapter) | cold_index_ms=4.0172 | probes=273 | oracle=180/180 | state_changes=876 | rents=253 | returns=256
+Motion_ms: count=180 mean=3.42166667 min=3.3157 max=3.6211 p50=3.4087 p95=3.5364 p99=3.5924 window=180/180 overwritten=0 rejected=0
+  top5: 3.6211@frame=176, 3.5924@frame=150, 3.588@frame=177, 3.5795@frame=112, 3.5639@frame=179 | bottom5: 3.3157@frame=101, 3.3214@frame=127, 3.3223@frame=45, 3.3223@frame=117, 3.323@frame=80
+Index_update_ms: count=180 mean=1.81119389 min=1.6436 max=2.3046 p50=1.7986 p95=1.9496 p99=2.0261 window=180/180 overwritten=0 rejected=0
+  top5: 2.3046@frame=1, 2.0261@frame=4, 2.0072@frame=82, 2.0018@frame=73, 1.9932@frame=46 | bottom5: 1.6436@frame=97, 1.6605@frame=45, 1.6746@frame=167, 1.6834@frame=19, 1.6872@frame=93
+Query_ms: count=180 mean=0.455432222 min=0.4396 max=0.5949 p50=0.4503 p95=0.4845 p99=0.5185 window=180/180 overwritten=0 rejected=0
+  top5: 0.5949@frame=44, 0.5185@frame=6, 0.5142@frame=74, 0.5031@frame=111, 0.5024@frame=3 | bottom5: 0.4396@frame=130, 0.4396@frame=161, 0.4397@frame=165, 0.4399@frame=157, 0.4401@frame=164
+Mark_ms: count=180 mean=0.00111333333 min=0.0007 max=0.0039 p50=0.001 p95=0.0014 p99=0.0038 window=180/180 overwritten=0 rejected=0
+  top5: 0.0039@frame=176, 0.0038@frame=12, 0.0036@frame=147, 0.0036@frame=156, 0.0023@frame=44 | bottom5: 0.0007@frame=23, 0.0007@frame=102, 0.0007@frame=126, 0.0008@frame=5, 0.0008@frame=51
+Classify_ms: count=180 mean=0.0324066667 min=0.0298 max=0.053 p50=0.0317 p95=0.0362 p99=0.0499 window=180/180 overwritten=0 rejected=0
+  top5: 0.053@frame=44, 0.0499@frame=26, 0.0408@frame=74, 0.0381@frame=176, 0.0378@frame=132 | bottom5: 0.0298@frame=0, 0.0298@frame=62, 0.0301@frame=51, 0.0301@frame=107, 0.0302@frame=60
+Lease_ms: count=180 mean=0.151749444 min=0.1047 max=0.2834 p50=0.1322 p95=0.2174 p99=0.2804 window=180/180 overwritten=0 rejected=0
+  top5: 0.2834@frame=154, 0.2804@frame=149, 0.2681@frame=94, 0.2491@frame=77, 0.2477@frame=6 | bottom5: 0.1047@frame=29, 0.1064@frame=55, 0.1065@frame=49, 0.1073@frame=170, 0.1078@frame=56
+Frustum_ms: count=180 mean=0.122182222 min=0.1149 max=0.1493 p50=0.1203 p95=0.136 p99=0.146 window=180/180 overwritten=0 rejected=0
+  top5: 0.1493@frame=147, 0.146@frame=11, 0.1408@frame=72, 0.1386@frame=150, 0.138@frame=179 | bottom5: 0.1149@frame=146, 0.1149@frame=165, 0.115@frame=53, 0.1151@frame=102, 0.1154@frame=38
+Presentation_ms: count=180 mean=0.639380556 min=0.5135 max=0.8023 p50=0.6307 p95=0.7653 p99=0.798 window=180/180 overwritten=0 rejected=0
+  top5: 0.8023@frame=100, 0.798@frame=132, 0.7858@frame=94, 0.784@frame=74, 0.7827@frame=174 | bottom5: 0.5135@frame=126, 0.5206@frame=59, 0.5233@frame=41, 0.5312@frame=104, 0.5326@frame=135
+CPU_total_ms: count=180 mean=6.64250389 min=6.3378 max=7.2623 p50=6.6049 p95=6.9356 p99=7.1535 window=180/180 overwritten=0 rejected=0
+  top5: 7.2623@frame=1, 7.1535@frame=176, 7.0938@frame=94, 7.0815@frame=177, 7.038@frame=174 | bottom5: 6.3378@frame=97, 6.3854@frame=109, 6.3889@frame=83, 6.3903@frame=167, 6.4093@frame=104
+Frame_wall_ms: count=180 mean=10.1275528 min=9.32737533 max=13.7771657 p50=10.0180423 p95=10.927625 p99=11.2054162 window=180/180 overwritten=0 rejected=0
+  top5: 13.7771657@frame=80, 11.2054162@frame=65, 11.1854998@frame=94, 11.1809168@frame=4, 11.1683328@frame=112 | bottom5: 9.32737533@frame=40, 9.37466696@frame=131, 9.387834@frame=41, 9.39358398@frame=153, 9.39954165@frame=38
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=15570 min=14093 max=19657 p50=14395 p95=18779 p99=19359 window=180/180 overwritten=0 rejected=0
+  top5: 19657@frame=94, 19359@frame=32, 19110@frame=124, 19106@frame=64, 19065@frame=79 | bottom5: 14093@frame=25, 14093@frame=26, 14093@frame=28, 14093@frame=29, 14093@frame=30
+Candidates: count=180 mean=273.705556 min=267 max=279 p50=274 p95=278 p99=279 window=180/180 overwritten=0 rejected=0
+  top5: 279@frame=46, 279@frame=90, 279@frame=91, 278@frame=45, 278@frame=47 | bottom5: 267@frame=102, 268@frame=67, 268@frame=106, 269@frame=66, 269@frame=99
+Active: count=180 mean=1256.05 min=1248 max=1269 p50=1256 p95=1263 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1269@frame=8, 1267@frame=7, 1267@frame=10, 1266@frame=6, 1265@frame=9 | bottom5: 1248@frame=167, 1249@frame=37, 1249@frame=40, 1249@frame=41, 1249@frame=44
+Inside: count=180 mean=140.111111 min=136 max=146 p50=140 p95=144 p99=146 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 146@frame=136, 146@frame=137, 145@frame=116, 145@frame=117 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.1333333 min=51 max=65 p50=61 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=11, 65@frame=13, 65@frame=14, 65@frame=141, 65@frame=149 | bottom5: 51@frame=116, 51@frame=117, 51@frame=118, 51@frame=120, 52@frame=119
+Outside: count=180 mean=1055.80556 min=1045 max=1066 p50=1056 p95=1061 p99=1066 window=180/180 overwritten=0 rejected=0
+  top5: 1066@frame=7, 1066@frame=8, 1065@frame=6, 1063@frame=5, 1062@frame=10 | bottom5: 1045@frame=167, 1047@frame=140, 1047@frame=141, 1047@frame=144, 1048@frame=142
+In_camera: count=180 mean=1000.12778 min=993 max=1008 p50=1000 p95=1006 p99=1008 window=180/180 overwritten=0 rejected=0
+  top5: 1008@frame=5, 1008@frame=157, 1008@frame=158, 1007@frame=4, 1007@frame=6 | bottom5: 993@frame=167, 993@frame=168, 994@frame=112, 994@frame=113, 994@frame=117
+State_changes: count=180 mean=4.86666667 min=0 max=16 p50=4 p95=11 p99=15 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=154, 15@frame=151, 13@frame=121, 13@frame=137, 13@frame=153 | bottom5: 0@frame=31, 0@frame=41, 0@frame=175, 1@frame=12, 1@frame=15
+Rents: count=180 mean=1.40555556 min=0 max=7 p50=1 p95=5 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 7@frame=154, 6@frame=168, 5@frame=94, 5@frame=120, 5@frame=121 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.42222222 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=134, 6@frame=151, 6@frame=166, 5@frame=140, 4@frame=9 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=100% (17689) | Horizon WorldGrid (adapter only) | cold_index_ms=8.4839 | probes=273 | oracle=180/180 | state_changes=876 | rents=253 | returns=256
+Motion_ms: count=180 mean=3.41499389 min=3.3168 max=3.6242 p50=3.4047 p95=3.5486 p99=3.6129 window=180/180 overwritten=0 rejected=0
+  top5: 3.6242@frame=140, 3.6129@frame=145, 3.5929@frame=163, 3.5925@frame=144, 3.591@frame=26 | bottom5: 3.3168@frame=74, 3.3195@frame=109, 3.3217@frame=15, 3.3218@frame=101, 3.3237@frame=90
+Index_update_ms: count=180 mean=4.15087667 min=4.0716 max=4.427 p50=4.1236 p95=4.317 p99=4.4153 window=180/180 overwritten=0 rejected=0
+  top5: 4.427@frame=158, 4.4153@frame=25, 4.403@frame=143, 4.4024@frame=45, 4.3941@frame=152 | bottom5: 4.0716@frame=131, 4.0778@frame=64, 4.0788@frame=42, 4.0802@frame=47, 4.0807@frame=68
+Query_ms: count=180 mean=0.136451667 min=0.121 max=0.2021 p50=0.132 p95=0.163 p99=0.1958 window=180/180 overwritten=0 rejected=0
+  top5: 0.2021@frame=149, 0.1958@frame=148, 0.1906@frame=98, 0.1824@frame=12, 0.174@frame=103 | bottom5: 0.121@frame=8, 0.1219@frame=0, 0.1219@frame=7, 0.1223@frame=6, 0.1223@frame=47
+Mark_ms: count=180 mean=0.00103111111 min=0.0007 max=0.0044 p50=0.001 p95=0.0012 p99=0.0037 window=180/180 overwritten=0 rejected=0
+  top5: 0.0044@frame=144, 0.0037@frame=160, 0.0034@frame=167, 0.0016@frame=72, 0.0014@frame=175 | bottom5: 0.0007@frame=6, 0.0007@frame=7, 0.0007@frame=29, 0.0007@frame=45, 0.0007@frame=75
+Classify_ms: count=180 mean=0.0326783333 min=0.0285 max=0.0799 p50=0.0314 p95=0.0387 p99=0.0578 window=180/180 overwritten=0 rejected=0
+  top5: 0.0799@frame=20, 0.0578@frame=127, 0.0511@frame=9, 0.0489@frame=121, 0.0485@frame=97 | bottom5: 0.0285@frame=73, 0.0288@frame=8, 0.0288@frame=29, 0.0288@frame=75, 0.0288@frame=123
+Lease_ms: count=180 mean=0.151435 min=0.1026 max=0.3237 p50=0.1401 p95=0.2093 p99=0.2862 window=180/180 overwritten=0 rejected=0
+  top5: 0.3237@frame=154, 0.2862@frame=114, 0.2726@frame=149, 0.2604@frame=157, 0.2392@frame=100 | bottom5: 0.1026@frame=175, 0.1032@frame=15, 0.1033@frame=49, 0.1035@frame=24, 0.1036@frame=12
+Frustum_ms: count=180 mean=0.124292222 min=0.1139 max=0.1663 p50=0.1201 p95=0.1473 p99=0.1532 window=180/180 overwritten=0 rejected=0
+  top5: 0.1663@frame=20, 0.1532@frame=114, 0.1528@frame=100, 0.1524@frame=163, 0.152@frame=178 | bottom5: 0.1139@frame=73, 0.1141@frame=29, 0.1141@frame=94, 0.1143@frame=8, 0.1143@frame=41
+Presentation_ms: count=180 mean=0.670066111 min=0.5282 max=0.8582 p50=0.6626 p95=0.8027 p99=0.8539 window=180/180 overwritten=0 rejected=0
+  top5: 0.8582@frame=122, 0.8539@frame=109, 0.838@frame=152, 0.8206@frame=146, 0.8143@frame=138 | bottom5: 0.5282@frame=45, 0.5343@frame=40, 0.5417@frame=76, 0.5469@frame=129, 0.549@frame=84
+CPU_total_ms: count=180 mean=8.68992889 min=8.3897 max=9.1762 p50=8.6494 p95=9.0072 p99=9.1515 window=180/180 overwritten=0 rejected=0
+  top5: 9.1762@frame=152, 9.1515@frame=137, 9.1415@frame=178, 9.1225@frame=114, 9.0958@frame=100 | bottom5: 8.3897@frame=57, 8.4168@frame=131, 8.4552@frame=29, 8.4559@frame=48, 8.4658@frame=19
+Frame_wall_ms: count=180 mean=12.419766 min=11.5550002 max=15.9267504 p50=12.3535423 p95=13.0526656 p99=13.8258748 window=180/180 overwritten=0 rejected=0
+  top5: 15.9267504@frame=107, 13.8258748@frame=152, 13.5466671@frame=99, 13.2935001@frame=137, 13.2432077@frame=21 | bottom5: 11.5550002@frame=131, 11.5950424@frame=38, 11.6593754@frame=80, 11.7100421@frame=43, 11.7119998@frame=53
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=20282.4444 min=18381 max=24886 p50=19038 p95=23675 p99=24263 window=180/180 overwritten=0 rejected=0
+  top5: 24886@frame=154, 24263@frame=123, 24259@frame=136, 23971@frame=149, 23965@frame=160 | bottom5: 18381@frame=17, 18381@frame=25, 18381@frame=28, 18381@frame=29, 18381@frame=30
+Candidates: count=180 mean=273.705556 min=267 max=279 p50=274 p95=278 p99=279 window=180/180 overwritten=0 rejected=0
+  top5: 279@frame=46, 279@frame=90, 279@frame=91, 278@frame=45, 278@frame=47 | bottom5: 267@frame=102, 268@frame=67, 268@frame=106, 269@frame=66, 269@frame=99
+Active: count=180 mean=1256.05 min=1248 max=1269 p50=1256 p95=1263 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1269@frame=8, 1267@frame=7, 1267@frame=10, 1266@frame=6, 1265@frame=9 | bottom5: 1248@frame=167, 1249@frame=37, 1249@frame=40, 1249@frame=41, 1249@frame=44
+Inside: count=180 mean=140.111111 min=136 max=146 p50=140 p95=144 p99=146 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 146@frame=136, 146@frame=137, 145@frame=116, 145@frame=117 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.1333333 min=51 max=65 p50=61 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=11, 65@frame=13, 65@frame=14, 65@frame=141, 65@frame=149 | bottom5: 51@frame=116, 51@frame=117, 51@frame=118, 51@frame=120, 52@frame=119
+Outside: count=180 mean=1055.80556 min=1045 max=1066 p50=1056 p95=1061 p99=1066 window=180/180 overwritten=0 rejected=0
+  top5: 1066@frame=7, 1066@frame=8, 1065@frame=6, 1063@frame=5, 1062@frame=10 | bottom5: 1045@frame=167, 1047@frame=140, 1047@frame=141, 1047@frame=144, 1048@frame=142
+In_camera: count=180 mean=1000.12778 min=993 max=1008 p50=1000 p95=1006 p99=1008 window=180/180 overwritten=0 rejected=0
+  top5: 1008@frame=5, 1008@frame=157, 1008@frame=158, 1007@frame=4, 1007@frame=6 | bottom5: 993@frame=167, 993@frame=168, 994@frame=112, 994@frame=113, 994@frame=117
+State_changes: count=180 mean=4.86666667 min=0 max=16 p50=4 p95=11 p99=15 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=154, 15@frame=151, 13@frame=121, 13@frame=137, 13@frame=153 | bottom5: 0@frame=31, 0@frame=41, 0@frame=175, 1@frame=12, 1@frame=15
+Rents: count=180 mean=1.40555556 min=0 max=7 p50=1 p95=5 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 7@frame=154, 6@frame=168, 5@frame=94, 5@frame=120, 5@frame=121 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.42222222 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=134, 6@frame=151, 6@frame=166, 5@frame=140, 4@frame=9 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=100% (17689) | XZ fixed-grid | cold_index_ms=3.4763 | probes=273 | oracle=180/180 | state_changes=876 | rents=253 | returns=256
+Motion_ms: count=180 mean=3.41502833 min=3.3218 max=3.6069 p50=3.4104 p95=3.5189 p99=3.5846 window=180/180 overwritten=0 rejected=0
+  top5: 3.6069@frame=139, 3.5846@frame=145, 3.5481@frame=34, 3.5479@frame=172, 3.5442@frame=73 | bottom5: 3.3218@frame=54, 3.3246@frame=136, 3.3276@frame=120, 3.329@frame=37, 3.3316@frame=142
+Index_update_ms: count=180 mean=1.61390833 min=1.5685 max=1.7716 p50=1.6028 p95=1.7022 p99=1.7642 window=180/180 overwritten=0 rejected=0
+  top5: 1.7716@frame=32, 1.7642@frame=31, 1.7587@frame=165, 1.7396@frame=156, 1.7369@frame=144 | bottom5: 1.5685@frame=86, 1.5718@frame=118, 1.572@frame=35, 1.5722@frame=87, 1.5724@frame=107
+Query_ms: count=180 mean=0.0866166667 min=0.082 max=0.1187 p50=0.086 p95=0.0932 p99=0.102 window=180/180 overwritten=0 rejected=0
+  top5: 0.1187@frame=139, 0.102@frame=156, 0.1006@frame=82, 0.0982@frame=111, 0.0954@frame=88 | bottom5: 0.082@frame=26, 0.0823@frame=67, 0.0825@frame=22, 0.0826@frame=23, 0.0828@frame=1
+Mark_ms: count=180 mean=0.00114388889 min=0.0007 max=0.0039 p50=0.0011 p95=0.0014 p99=0.0037 window=180/180 overwritten=0 rejected=0
+  top5: 0.0039@frame=101, 0.0037@frame=28, 0.0035@frame=36, 0.0035@frame=96, 0.0034@frame=148 | bottom5: 0.0007@frame=110, 0.0008@frame=2, 0.0008@frame=26, 0.0008@frame=46, 0.0008@frame=91
+Classify_ms: count=180 mean=0.0327494444 min=0.0294 max=0.0459 p50=0.0317 p95=0.0392 p99=0.0436 window=180/180 overwritten=0 rejected=0
+  top5: 0.0459@frame=82, 0.0436@frame=54, 0.0426@frame=89, 0.04@frame=16, 0.0398@frame=141 | bottom5: 0.0294@frame=91, 0.0298@frame=48, 0.0298@frame=106, 0.0298@frame=115, 0.0299@frame=53
+Lease_ms: count=180 mean=0.149597222 min=0.1027 max=0.2861 p50=0.1344 p95=0.2128 p99=0.2777 window=180/180 overwritten=0 rejected=0
+  top5: 0.2861@frame=5, 0.2777@frame=125, 0.2572@frame=139, 0.2478@frame=154, 0.2402@frame=149 | bottom5: 0.1027@frame=24, 0.1029@frame=56, 0.103@frame=105, 0.103@frame=155, 0.1032@frame=15
+Frustum_ms: count=180 mean=0.122475 min=0.1145 max=0.1506 p50=0.12 p95=0.1358 p99=0.1479 window=180/180 overwritten=0 rejected=0
+  top5: 0.1506@frame=23, 0.1479@frame=25, 0.1429@frame=82, 0.1418@frame=120, 0.1413@frame=156 | bottom5: 0.1145@frame=26, 0.1151@frame=174, 0.1153@frame=168, 0.1154@frame=49, 0.1154@frame=116
+Presentation_ms: count=180 mean=0.643632778 min=0.5333 max=0.8347 p50=0.6355 p95=0.7553 p99=0.8256 window=180/180 overwritten=0 rejected=0
+  top5: 0.8347@frame=62, 0.8256@frame=125, 0.8191@frame=111, 0.8172@frame=130, 0.8007@frame=14 | bottom5: 0.5333@frame=105, 0.5335@frame=26, 0.5449@frame=53, 0.5463@frame=17, 0.5483@frame=2
+CPU_total_ms: count=180 mean=6.07259833 min=5.8512 max=6.6208 p50=6.0503 p95=6.324 p99=6.5306 window=180/180 overwritten=0 rejected=0
+  top5: 6.6208@frame=139, 6.5306@frame=32, 6.5258@frame=125, 6.4267@frame=5, 6.3972@frame=165 | bottom5: 5.8512@frame=53, 5.8659@frame=93, 5.8793@frame=24, 5.8816@frame=118, 5.8822@frame=110
+Frame_wall_ms: count=180 mean=9.52449262 min=8.81729182 max=13.5664996 p50=9.41333268 p95=10.3992084 p99=10.9838331 window=180/180 overwritten=0 rejected=0
+  top5: 13.5664996@frame=81, 10.9838331@frame=125, 10.7810004@frame=5, 10.7362093@frame=139, 10.6845833@frame=123 | bottom5: 8.81729182@frame=105, 8.83804169@frame=35, 8.84183403@frame=116, 8.86045769@frame=96, 8.86470824@frame=63
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=15357.9222 min=13917 max=19765 p50=14213 p95=18636 p99=19187 window=180/180 overwritten=0 rejected=0
+  top5: 19765@frame=154, 19187@frame=135, 19171@frame=119, 19171@frame=168, 18977@frame=36 | bottom5: 13917@frame=17, 13917@frame=25, 13917@frame=26, 13917@frame=28, 13917@frame=29
+Candidates: count=180 mean=273.705556 min=267 max=279 p50=274 p95=278 p99=279 window=180/180 overwritten=0 rejected=0
+  top5: 279@frame=46, 279@frame=90, 279@frame=91, 278@frame=45, 278@frame=47 | bottom5: 267@frame=102, 268@frame=67, 268@frame=106, 269@frame=66, 269@frame=99
+Active: count=180 mean=1256.05 min=1248 max=1269 p50=1256 p95=1263 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1269@frame=8, 1267@frame=7, 1267@frame=10, 1266@frame=6, 1265@frame=9 | bottom5: 1248@frame=167, 1249@frame=37, 1249@frame=40, 1249@frame=41, 1249@frame=44
+Inside: count=180 mean=140.111111 min=136 max=146 p50=140 p95=144 p99=146 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 146@frame=136, 146@frame=137, 145@frame=116, 145@frame=117 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.1333333 min=51 max=65 p50=61 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=11, 65@frame=13, 65@frame=14, 65@frame=141, 65@frame=149 | bottom5: 51@frame=116, 51@frame=117, 51@frame=118, 51@frame=120, 52@frame=119
+Outside: count=180 mean=1055.80556 min=1045 max=1066 p50=1056 p95=1061 p99=1066 window=180/180 overwritten=0 rejected=0
+  top5: 1066@frame=7, 1066@frame=8, 1065@frame=6, 1063@frame=5, 1062@frame=10 | bottom5: 1045@frame=167, 1047@frame=140, 1047@frame=141, 1047@frame=144, 1048@frame=142
+In_camera: count=180 mean=1000.12778 min=993 max=1008 p50=1000 p95=1006 p99=1008 window=180/180 overwritten=0 rejected=0
+  top5: 1008@frame=5, 1008@frame=157, 1008@frame=158, 1007@frame=4, 1007@frame=6 | bottom5: 993@frame=167, 993@frame=168, 994@frame=112, 994@frame=113, 994@frame=117
+State_changes: count=180 mean=4.86666667 min=0 max=16 p50=4 p95=11 p99=15 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=154, 15@frame=151, 13@frame=121, 13@frame=137, 13@frame=153 | bottom5: 0@frame=31, 0@frame=41, 0@frame=175, 1@frame=12, 1@frame=15
+Rents: count=180 mean=1.40555556 min=0 max=7 p50=1 p95=5 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 7@frame=154, 6@frame=168, 5@frame=94, 5@frame=120, 5@frame=121 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.42222222 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=134, 6@frame=151, 6@frame=166, 5@frame=140, 4@frame=9 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=100% (17689) | Linear baseline | cold_index_ms=0.0002 | probes=273 | oracle=180/180 | state_changes=876 | rents=253 | returns=256
+Motion_ms: count=180 mean=3.42637167 min=3.3198 max=3.6772 p50=3.4171 p95=3.5732 p99=3.6348 window=180/180 overwritten=0 rejected=0
+  top5: 3.6772@frame=21, 3.6348@frame=98, 3.6078@frame=131, 3.5945@frame=23, 3.5835@frame=75 | bottom5: 3.3198@frame=52, 3.3216@frame=13, 3.3241@frame=79, 3.3258@frame=138, 3.3279@frame=101
+Index_update_ms: count=180 mean=0.00139333333 min=0 max=0.019 p50=0.0011 p95=0.0029 p99=0.0046 window=180/180 overwritten=0 rejected=0
+  top5: 0.019@frame=110, 0.0046@frame=121, 0.0043@frame=131, 0.004@frame=148, 0.0034@frame=7 | bottom5: 0@frame=51, 0.0001@frame=94, 0.0001@frame=152, 0.0002@frame=108, 0.0002@frame=132
+Query_ms: count=180 mean=0.585392778 min=0.5654 max=0.6661 p50=0.5784 p95=0.6209 p99=0.6343 window=180/180 overwritten=0 rejected=0
+  top5: 0.6661@frame=177, 0.6343@frame=20, 0.6336@frame=66, 0.628@frame=167, 0.6257@frame=122 | bottom5: 0.5654@frame=72, 0.566@frame=69, 0.5668@frame=67, 0.5669@frame=70, 0.5671@frame=101
+Mark_ms: count=180 mean=0.00111166667 min=0.0007 max=0.0039 p50=0.001 p95=0.002 p99=0.0038 window=180/180 overwritten=0 rejected=0
+  top5: 0.0039@frame=175, 0.0038@frame=0, 0.0038@frame=14, 0.0037@frame=121, 0.0032@frame=131 | bottom5: 0.0007@frame=4, 0.0007@frame=72, 0.0007@frame=115, 0.0007@frame=117, 0.0007@frame=150
+Classify_ms: count=180 mean=0.0333316667 min=0.0296 max=0.0543 p50=0.0323 p95=0.0396 p99=0.0434 window=180/180 overwritten=0 rejected=0
+  top5: 0.0543@frame=82, 0.0434@frame=106, 0.0432@frame=41, 0.0427@frame=90, 0.0413@frame=133 | bottom5: 0.0296@frame=2, 0.0299@frame=60, 0.0301@frame=108, 0.0301@frame=109, 0.0302@frame=3
+Lease_ms: count=180 mean=0.155198333 min=0.1026 max=0.2605 p50=0.1427 p95=0.2235 p99=0.2562 window=180/180 overwritten=0 rejected=0
+  top5: 0.2605@frame=147, 0.2562@frame=154, 0.2435@frame=125, 0.2373@frame=61, 0.2354@frame=77 | bottom5: 0.1026@frame=15, 0.1047@frame=161, 0.1062@frame=55, 0.1064@frame=105, 0.1067@frame=29
+Frustum_ms: count=180 mean=0.126379444 min=0.1153 max=0.174 p50=0.1239 p95=0.1438 p99=0.1603 window=180/180 overwritten=0 rejected=0
+  top5: 0.174@frame=127, 0.1603@frame=90, 0.1567@frame=0, 0.1566@frame=58, 0.1542@frame=61 | bottom5: 0.1153@frame=115, 0.1153@frame=166, 0.1155@frame=171, 0.1158@frame=137, 0.116@frame=108
+Presentation_ms: count=180 mean=0.712004444 min=0.5276 max=0.9295 p50=0.711 p95=0.8465 p99=0.8964 window=180/180 overwritten=0 rejected=0
+  top5: 0.9295@frame=63, 0.8964@frame=133, 0.8862@frame=138, 0.875@frame=122, 0.8655@frame=47 | bottom5: 0.5276@frame=2, 0.53@frame=171, 0.5561@frame=117, 0.5626@frame=108, 0.5626@frame=109
+CPU_total_ms: count=180 mean=5.04845389 min=4.7667 max=5.463 p50=5.0362 p95=5.3074 p99=5.4228 window=180/180 overwritten=0 rejected=0
+  top5: 5.463@frame=61, 5.4228@frame=98, 5.4058@frame=122, 5.4033@frame=21, 5.3937@frame=23 | bottom5: 4.7667@frame=2, 4.7669@frame=117, 4.8037@frame=103, 4.8154@frame=60, 4.8185@frame=70
+Frame_wall_ms: count=180 mean=8.57891368 min=7.61133293 max=15.1847498 p50=8.51270836 p95=9.28412471 p99=11.8690422 window=180/180 overwritten=0 rejected=0
+  top5: 15.1847498@frame=132, 11.8690422@frame=39, 9.74324998@frame=23, 9.71879065@frame=21, 9.48995911@frame=75 | bottom5: 7.61133293@frame=108, 7.69116683@frame=70, 7.73554109@frame=15, 7.73720816@frame=51, 7.79195921@frame=109
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=15187.9889 min=13933 max=19781 p50=14227 p95=18619 p99=19489 window=180/180 overwritten=0 rejected=0
+  top5: 19781@frame=154, 19489@frame=147, 19203@frame=21, 18913@frame=3, 18907@frame=149 | bottom5: 13933@frame=17, 13933@frame=19, 13933@frame=25, 13933@frame=28, 13933@frame=29
+Candidates: count=180 mean=273.705556 min=267 max=279 p50=274 p95=278 p99=279 window=180/180 overwritten=0 rejected=0
+  top5: 279@frame=46, 279@frame=90, 279@frame=91, 278@frame=45, 278@frame=47 | bottom5: 267@frame=102, 268@frame=67, 268@frame=106, 269@frame=66, 269@frame=99
+Active: count=180 mean=1256.05 min=1248 max=1269 p50=1256 p95=1263 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1269@frame=8, 1267@frame=7, 1267@frame=10, 1266@frame=6, 1265@frame=9 | bottom5: 1248@frame=167, 1249@frame=37, 1249@frame=40, 1249@frame=41, 1249@frame=44
+Inside: count=180 mean=140.111111 min=136 max=146 p50=140 p95=144 p99=146 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 146@frame=136, 146@frame=137, 145@frame=116, 145@frame=117 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.1333333 min=51 max=65 p50=61 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=11, 65@frame=13, 65@frame=14, 65@frame=141, 65@frame=149 | bottom5: 51@frame=116, 51@frame=117, 51@frame=118, 51@frame=120, 52@frame=119
+Outside: count=180 mean=1055.80556 min=1045 max=1066 p50=1056 p95=1061 p99=1066 window=180/180 overwritten=0 rejected=0
+  top5: 1066@frame=7, 1066@frame=8, 1065@frame=6, 1063@frame=5, 1062@frame=10 | bottom5: 1045@frame=167, 1047@frame=140, 1047@frame=141, 1047@frame=144, 1048@frame=142
+In_camera: count=180 mean=1000.12778 min=993 max=1008 p50=1000 p95=1006 p99=1008 window=180/180 overwritten=0 rejected=0
+  top5: 1008@frame=5, 1008@frame=157, 1008@frame=158, 1007@frame=4, 1007@frame=6 | bottom5: 993@frame=167, 993@frame=168, 994@frame=112, 994@frame=113, 994@frame=117
+State_changes: count=180 mean=4.86666667 min=0 max=16 p50=4 p95=11 p99=15 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=154, 15@frame=151, 13@frame=121, 13@frame=137, 13@frame=153 | bottom5: 0@frame=31, 0@frame=41, 0@frame=175, 1@frame=12, 1@frame=15
+Rents: count=180 mean=1.40555556 min=0 max=7 p50=1 p95=5 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 7@frame=154, 6@frame=168, 5@frame=94, 5@frame=120, 5@frame=121 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.42222222 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=134, 6@frame=151, 6@frame=166, 5@frame=140, 4@frame=9 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=10% (1769) | Linear baseline | cold_index_ms=0 | probes=273 | oracle=180/180 | state_changes=853 | rents=244 | returns=246
+Motion_ms: count=180 mean=1.19816444 min=1.1591 max=1.3294 p50=1.1913 p95=1.2522 p99=1.2852 window=180/180 overwritten=0 rejected=0
+  top5: 1.3294@frame=19, 1.2852@frame=150, 1.2757@frame=70, 1.2727@frame=151, 1.2688@frame=173 | bottom5: 1.1591@frame=130, 1.1592@frame=111, 1.1593@frame=81, 1.1595@frame=100, 1.1605@frame=34
+Index_update_ms: count=180 mean=0.00087 min=0 max=0.004 p50=0.0006 p95=0.003 p99=0.0039 window=180/180 overwritten=0 rejected=0
+  top5: 0.004@frame=17, 0.0039@frame=54, 0.0037@frame=29, 0.0035@frame=157, 0.0034@frame=28 | bottom5: 0@frame=32, 0@frame=34, 0@frame=106, 0@frame=113, 0@frame=163
+Query_ms: count=180 mean=0.582375556 min=0.5635 max=0.6666 p50=0.5763 p95=0.618 p99=0.6523 window=180/180 overwritten=0 rejected=0
+  top5: 0.6666@frame=23, 0.6523@frame=46, 0.6286@frame=18, 0.6257@frame=176, 0.6236@frame=173 | bottom5: 0.5635@frame=66, 0.5642@frame=73, 0.5649@frame=67, 0.5658@frame=72, 0.5659@frame=69
+Mark_ms: count=180 mean=0.00138944444 min=0.0008 max=0.0042 p50=0.0011 p95=0.0038 p99=0.0042 window=180/180 overwritten=0 rejected=0
+  top5: 0.0042@frame=36, 0.0042@frame=53, 0.0042@frame=164, 0.0041@frame=14, 0.0041@frame=97 | bottom5: 0.0008@frame=5, 0.0008@frame=72, 0.0008@frame=82, 0.0008@frame=83, 0.0008@frame=179
+Classify_ms: count=180 mean=0.0331677778 min=0.0297 max=0.0516 p50=0.0324 p95=0.0389 p99=0.0471 window=180/180 overwritten=0 rejected=0
+  top5: 0.0516@frame=29, 0.0471@frame=52, 0.0434@frame=104, 0.0422@frame=167, 0.042@frame=50 | bottom5: 0.0297@frame=169, 0.0298@frame=160, 0.0299@frame=80, 0.0299@frame=106, 0.03@frame=72
+Lease_ms: count=180 mean=0.145237778 min=0.1019 max=0.2697 p50=0.1322 p95=0.2137 p99=0.2567 window=180/180 overwritten=0 rejected=0
+  top5: 0.2697@frame=10, 0.2567@frame=121, 0.2294@frame=47, 0.2258@frame=164, 0.2252@frame=138 | bottom5: 0.1019@frame=41, 0.1021@frame=28, 0.1023@frame=158, 0.1024@frame=39, 0.1024@frame=113
+Frustum_ms: count=180 mean=0.121608889 min=0.1145 max=0.1506 p50=0.1205 p95=0.1314 p99=0.1405 window=180/180 overwritten=0 rejected=0
+  top5: 0.1506@frame=10, 0.1405@frame=131, 0.1382@frame=104, 0.1348@frame=16, 0.1335@frame=124 | bottom5: 0.1145@frame=65, 0.1146@frame=30, 0.1147@frame=64, 0.1148@frame=72, 0.115@frame=82
+Presentation_ms: count=180 mean=0.664372222 min=0.5055 max=0.9185 p50=0.6589 p95=0.7761 p99=0.8544 window=180/180 overwritten=0 rejected=0
+  top5: 0.9185@frame=144, 0.8544@frame=131, 0.8267@frame=158, 0.8042@frame=128, 0.7996@frame=47 | bottom5: 0.5055@frame=46, 0.5278@frame=35, 0.5279@frame=83, 0.5302@frame=68, 0.5331@frame=89
+CPU_total_ms: count=180 mean=2.75402778 min=2.5668 max=3.0218 p50=2.7449 p95=2.96 p99=3.0017 window=180/180 overwritten=0 rejected=0
+  top5: 3.0218@frame=70, 3.0017@frame=135, 2.9898@frame=144, 2.9891@frame=47, 2.988@frame=150 | bottom5: 2.5668@frame=83, 2.5863@frame=67, 2.5894@frame=59, 2.593@frame=63, 2.5954@frame=72
+Frame_wall_ms: count=180 mean=5.95547593 min=5.14600007 max=9.76637471 p50=5.87233296 p95=6.68099988 p99=7.2626248 window=180/180 overwritten=0 rejected=0
+  top5: 9.76637471@frame=119, 7.2626248@frame=102, 7.08020804@frame=144, 7.06537487@frame=18, 6.94912486@frame=17 | bottom5: 5.14600007@frame=83, 5.16104093@frame=80, 5.18424995@frame=63, 5.31675015@frame=35, 5.32800006@frame=82
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14829.5222 min=13929 max=18897 p50=13970 p95=18033 p99=18897 window=180/180 overwritten=0 rejected=0
+  top5: 18897@frame=118, 18897@frame=143, 18897@frame=169, 18607@frame=15, 18607@frame=40 | bottom5: 13929@frame=2, 13929@frame=3, 13929@frame=12, 13929@frame=13, 13929@frame=14
+Candidates: count=180 mean=277.305556 min=269 max=283 p50=279 p95=281 p99=283 window=180/180 overwritten=0 rejected=0
+  top5: 283@frame=136, 283@frame=138, 283@frame=147, 283@frame=148, 282@frame=37 | bottom5: 269@frame=66, 269@frame=67, 270@frame=68, 270@frame=94, 270@frame=95
+Active: count=180 mean=1255.71111 min=1247 max=1268 p50=1256 p95=1262 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1268@frame=8, 1267@frame=10, 1266@frame=7, 1265@frame=6, 1265@frame=9 | bottom5: 1247@frame=111, 1247@frame=117, 1248@frame=118, 1248@frame=119, 1249@frame=37
+Inside: count=180 mean=139.605556 min=136 max=146 p50=140 p95=143 p99=144 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 144@frame=91, 144@frame=116, 144@frame=117, 144@frame=118 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.9333333 min=52 max=66 p50=61 p95=65 p99=66 window=180/180 overwritten=0 rejected=0
+  top5: 66@frame=11, 66@frame=13, 66@frame=140, 66@frame=141, 66@frame=149 | bottom5: 52@frame=120, 54@frame=116, 54@frame=117, 54@frame=118, 55@frame=100
+Outside: count=180 mean=1055.17222 min=1049 max=1065 p50=1055 p95=1060 p99=1065 window=180/180 overwritten=0 rejected=0
+  top5: 1065@frame=7, 1065@frame=8, 1064@frame=6, 1062@frame=5, 1062@frame=10 | bottom5: 1049@frame=34, 1049@frame=37, 1049@frame=117, 1049@frame=119, 1049@frame=141
+In_camera: count=180 mean=995.083333 min=987 max=1004 p50=995 p95=1001 p99=1003 window=180/180 overwritten=0 rejected=0
+  top5: 1004@frame=164, 1003@frame=154, 1002@frame=8, 1002@frame=155, 1001@frame=6 | bottom5: 987@frame=111, 988@frame=115, 989@frame=112, 989@frame=113, 989@frame=114
+State_changes: count=180 mean=4.73888889 min=0 max=16 p50=4 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=121, 14@frame=137, 14@frame=151, 13@frame=135, 13@frame=139 | bottom5: 0@frame=31, 0@frame=41, 0@frame=130, 0@frame=158, 0@frame=175
+Rents: count=180 mean=1.35555556 min=0 max=8 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 8@frame=121, 6@frame=138, 5@frame=92, 5@frame=149, 5@frame=151 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.36666667 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=135, 6@frame=150, 6@frame=167, 5@frame=109, 5@frame=124 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=10% (1769) | XZ fixed-grid | cold_index_ms=4.9222 | probes=273 | oracle=180/180 | state_changes=853 | rents=244 | returns=246
+Motion_ms: count=180 mean=1.19531556 min=1.156 max=1.3214 p50=1.188 p95=1.2581 p99=1.2969 window=180/180 overwritten=0 rejected=0
+  top5: 1.3214@frame=28, 1.2969@frame=31, 1.2901@frame=34, 1.2829@frame=118, 1.2788@frame=169 | bottom5: 1.156@frame=133, 1.1568@frame=45, 1.1569@frame=74, 1.1589@frame=44, 1.1595@frame=141
+Index_update_ms: count=180 mean=1.57003611 min=1.5331 max=1.7215 p50=1.5596 p95=1.6408 p99=1.6907 window=180/180 overwritten=0 rejected=0
+  top5: 1.7215@frame=16, 1.6907@frame=28, 1.6734@frame=85, 1.6589@frame=53, 1.6485@frame=129 | bottom5: 1.5331@frame=9, 1.5341@frame=115, 1.5342@frame=44, 1.5348@frame=74, 1.5348@frame=92
+Query_ms: count=180 mean=0.087875 min=0.0825 max=0.1414 p50=0.0859 p95=0.0967 p99=0.1311 window=180/180 overwritten=0 rejected=0
+  top5: 0.1414@frame=138, 0.1311@frame=68, 0.1153@frame=5, 0.1092@frame=179, 0.1075@frame=168 | bottom5: 0.0825@frame=65, 0.0826@frame=64, 0.0826@frame=74, 0.0829@frame=18, 0.0829@frame=63
+Mark_ms: count=180 mean=0.00119444444 min=0.0007 max=0.0043 p50=0.001 p95=0.0037 p99=0.0042 window=180/180 overwritten=0 rejected=0
+  top5: 0.0043@frame=106, 0.0042@frame=27, 0.0042@frame=55, 0.0039@frame=107, 0.0039@frame=149 | bottom5: 0.0007@frame=101, 0.0007@frame=117, 0.0007@frame=140, 0.0008@frame=0, 0.0008@frame=7
+Classify_ms: count=180 mean=0.0328427778 min=0.0291 max=0.0611 p50=0.0314 p95=0.0401 p99=0.0515 window=180/180 overwritten=0 rejected=0
+  top5: 0.0611@frame=54, 0.0515@frame=53, 0.0502@frame=133, 0.0472@frame=40, 0.047@frame=121 | bottom5: 0.0291@frame=66, 0.0291@frame=156, 0.0292@frame=100, 0.0294@frame=74, 0.0294@frame=78
+Lease_ms: count=180 mean=0.145332778 min=0.1018 max=0.3044 p50=0.132 p95=0.2072 p99=0.2463 window=180/180 overwritten=0 rejected=0
+  top5: 0.3044@frame=121, 0.2463@frame=151, 0.2459@frame=36, 0.2438@frame=52, 0.2365@frame=103 | bottom5: 0.1018@frame=56, 0.102@frame=39, 0.102@frame=144, 0.1021@frame=130, 0.1021@frame=148
+Frustum_ms: count=180 mean=0.124333889 min=0.1139 max=0.1737 p50=0.1203 p95=0.1494 p99=0.1727 window=180/180 overwritten=0 rejected=0
+  top5: 0.1737@frame=157, 0.1727@frame=12, 0.1571@frame=52, 0.156@frame=119, 0.152@frame=3 | bottom5: 0.1139@frame=117, 0.1148@frame=39, 0.1152@frame=47, 0.1152@frame=131, 0.1156@frame=57
+Presentation_ms: count=180 mean=0.695868889 min=0.5725 max=0.8919 p50=0.6932 p95=0.8065 p99=0.8799 window=180/180 overwritten=0 rejected=0
+  top5: 0.8919@frame=138, 0.8799@frame=167, 0.874@frame=169, 0.847@frame=133, 0.84@frame=50 | bottom5: 0.5725@frame=132, 0.573@frame=134, 0.5732@frame=42, 0.5794@frame=57, 0.583@frame=46
+CPU_total_ms: count=180 mean=3.85945889 min=3.6338 max=4.2708 p50=3.8429 p95=4.0602 p99=4.1788 window=180/180 overwritten=0 rejected=0
+  top5: 4.2708@frame=169, 4.1788@frame=138, 4.1431@frame=28, 4.122@frame=5, 4.0918@frame=85 | bottom5: 3.6338@frame=41, 3.6367@frame=74, 3.6412@frame=44, 3.6583@frame=9, 3.6614@frame=57
+Frame_wall_ms: count=180 mean=7.04732778 min=6.32200018 max=13.8959996 p50=6.92162476 p95=7.75325019 p99=8.19158275 window=180/180 overwritten=0 rejected=0
+  top5: 13.8959996@frame=111, 8.19158275@frame=23, 8.05095769@frame=112, 7.98149966@frame=172, 7.97212496@frame=169 | bottom5: 6.32200018@frame=101, 6.34266622@frame=41, 6.36170805@frame=9, 6.42291689@frame=165, 6.42758422@frame=49
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14836.0556 min=13913 max=19461 p50=14001 p95=18307 p99=18922 window=180/180 overwritten=0 rejected=0
+  top5: 19461@frame=147, 18922@frame=169, 18881@frame=38, 18881@frame=105, 18881@frame=125 | bottom5: 13913@frame=3, 13913@frame=4, 13913@frame=11, 13913@frame=12, 13913@frame=14
+Candidates: count=180 mean=277.305556 min=269 max=283 p50=279 p95=281 p99=283 window=180/180 overwritten=0 rejected=0
+  top5: 283@frame=136, 283@frame=138, 283@frame=147, 283@frame=148, 282@frame=37 | bottom5: 269@frame=66, 269@frame=67, 270@frame=68, 270@frame=94, 270@frame=95
+Active: count=180 mean=1255.71111 min=1247 max=1268 p50=1256 p95=1262 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1268@frame=8, 1267@frame=10, 1266@frame=7, 1265@frame=6, 1265@frame=9 | bottom5: 1247@frame=111, 1247@frame=117, 1248@frame=118, 1248@frame=119, 1249@frame=37
+Inside: count=180 mean=139.605556 min=136 max=146 p50=140 p95=143 p99=144 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 144@frame=91, 144@frame=116, 144@frame=117, 144@frame=118 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.9333333 min=52 max=66 p50=61 p95=65 p99=66 window=180/180 overwritten=0 rejected=0
+  top5: 66@frame=11, 66@frame=13, 66@frame=140, 66@frame=141, 66@frame=149 | bottom5: 52@frame=120, 54@frame=116, 54@frame=117, 54@frame=118, 55@frame=100
+Outside: count=180 mean=1055.17222 min=1049 max=1065 p50=1055 p95=1060 p99=1065 window=180/180 overwritten=0 rejected=0
+  top5: 1065@frame=7, 1065@frame=8, 1064@frame=6, 1062@frame=5, 1062@frame=10 | bottom5: 1049@frame=34, 1049@frame=37, 1049@frame=117, 1049@frame=119, 1049@frame=141
+In_camera: count=180 mean=995.083333 min=987 max=1004 p50=995 p95=1001 p99=1003 window=180/180 overwritten=0 rejected=0
+  top5: 1004@frame=164, 1003@frame=154, 1002@frame=8, 1002@frame=155, 1001@frame=6 | bottom5: 987@frame=111, 988@frame=115, 989@frame=112, 989@frame=113, 989@frame=114
+State_changes: count=180 mean=4.73888889 min=0 max=16 p50=4 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=121, 14@frame=137, 14@frame=151, 13@frame=135, 13@frame=139 | bottom5: 0@frame=31, 0@frame=41, 0@frame=130, 0@frame=158, 0@frame=175
+Rents: count=180 mean=1.35555556 min=0 max=8 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 8@frame=121, 6@frame=138, 5@frame=92, 5@frame=149, 5@frame=151 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.36666667 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=135, 6@frame=150, 6@frame=167, 5@frame=109, 5@frame=124 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=10% (1769) | Horizon WorldGrid (adapter only) | cold_index_ms=3.4747 | probes=273 | oracle=180/180 | state_changes=853 | rents=244 | returns=246
+Motion_ms: count=180 mean=1.20698278 min=1.1567 max=1.3251 p50=1.2031 p95=1.2549 p99=1.2979 window=180/180 overwritten=0 rejected=0
+  top5: 1.3251@frame=75, 1.2979@frame=140, 1.2942@frame=76, 1.2796@frame=160, 1.2725@frame=147 | bottom5: 1.1567@frame=101, 1.1581@frame=51, 1.159@frame=35, 1.1593@frame=177, 1.1595@frame=117
+Index_update_ms: count=180 mean=4.14371111 min=4.0556 max=4.3838 p50=4.1296 p95=4.2513 p99=4.3474 window=180/180 overwritten=0 rejected=0
+  top5: 4.3838@frame=178, 4.3474@frame=141, 4.3112@frame=108, 4.3092@frame=106, 4.2983@frame=161 | bottom5: 4.0556@frame=168, 4.0567@frame=25, 4.059@frame=157, 4.0591@frame=62, 4.0603@frame=71
+Query_ms: count=180 mean=0.151859444 min=0.1239 max=3.0599 p50=0.1344 p95=0.1502 p99=0.1754 window=180/180 overwritten=0 rejected=0
+  top5: 3.0599@frame=35, 0.1754@frame=161, 0.1672@frame=2, 0.1612@frame=179, 0.1545@frame=122 | bottom5: 0.1239@frame=65, 0.1239@frame=69, 0.1241@frame=70, 0.1243@frame=71, 0.125@frame=42
+Mark_ms: count=180 mean=0.00117722222 min=0.0007 max=0.0052 p50=0.001 p95=0.0032 p99=0.005 window=180/180 overwritten=0 rejected=0
+  top5: 0.0052@frame=156, 0.005@frame=77, 0.0037@frame=8, 0.0037@frame=79, 0.0037@frame=92 | bottom5: 0.0007@frame=52, 0.0007@frame=116, 0.0008@frame=4, 0.0008@frame=5, 0.0008@frame=9
+Classify_ms: count=180 mean=0.0325544444 min=0.0293 max=0.0526 p50=0.0317 p95=0.0372 p99=0.0511 window=180/180 overwritten=0 rejected=0
+  top5: 0.0526@frame=114, 0.0511@frame=118, 0.0423@frame=2, 0.0423@frame=35, 0.0409@frame=109 | bottom5: 0.0293@frame=104, 0.0295@frame=69, 0.0296@frame=52, 0.0296@frame=94, 0.0296@frame=116
+Lease_ms: count=180 mean=0.150500556 min=0.1022 max=0.2528 p50=0.139 p95=0.2117 p99=0.2325 window=180/180 overwritten=0 rejected=0
+  top5: 0.2528@frame=114, 0.2325@frame=73, 0.2283@frame=122, 0.2239@frame=21, 0.2235@frame=121 | bottom5: 0.1022@frame=62, 0.1023@frame=35, 0.1027@frame=56, 0.103@frame=41, 0.1031@frame=173
+Frustum_ms: count=180 mean=0.124397778 min=0.1145 max=0.2216 p50=0.1218 p95=0.1382 p99=0.1631 window=180/180 overwritten=0 rejected=0
+  top5: 0.2216@frame=38, 0.1631@frame=8, 0.1499@frame=179, 0.148@frame=118, 0.1464@frame=35 | bottom5: 0.1145@frame=63, 0.1151@frame=64, 0.1152@frame=69, 0.1154@frame=32, 0.1156@frame=130
+Presentation_ms: count=180 mean=0.672571111 min=0.4837 max=0.8875 p50=0.6528 p95=0.8082 p99=0.8671 window=180/180 overwritten=0 rejected=0
+  top5: 0.8875@frame=35, 0.8671@frame=90, 0.8665@frame=161, 0.8414@frame=49, 0.8331@frame=102 | bottom5: 0.4837@frame=104, 0.535@frame=52, 0.5527@frame=69, 0.5589@frame=9, 0.577@frame=54
+CPU_total_ms: count=180 mean=6.49107667 min=6.2251 max=9.4866 p50=6.446 p95=6.7423 p99=6.8875 window=180/180 overwritten=0 rejected=0
+  top5: 9.4866@frame=35, 6.8875@frame=178, 6.8553@frame=161, 6.8331@frame=107, 6.8082@frame=141 | bottom5: 6.2251@frame=62, 6.2534@frame=51, 6.255@frame=116, 6.2637@frame=69, 6.2737@frame=9
+Frame_wall_ms: count=180 mean=9.67160906 min=8.94041639 max=13.3618331 p50=9.53683443 p95=10.5208326 p99=11.0771246 window=180/180 overwritten=0 rejected=0
+  top5: 13.3618331@frame=35, 11.0771246@frame=82, 10.7824998@frame=178, 10.7700424@frame=114, 10.6774578@frame=21 | bottom5: 8.94041639@frame=62, 8.94258358@frame=173, 8.98166746@frame=55, 9.00679082@frame=9, 9.01854225@frame=41
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=19695.4722 min=18377 max=24549 p50=18993 p95=23097 p99=23961 window=180/180 overwritten=0 rejected=0
+  top5: 24549@frame=114, 23961@frame=82, 23720@frame=162, 23712@frame=98, 23712@frame=146 | bottom5: 18377@frame=4, 18377@frame=11, 18377@frame=12, 18377@frame=14, 18377@frame=15
+Candidates: count=180 mean=277.305556 min=269 max=283 p50=279 p95=281 p99=283 window=180/180 overwritten=0 rejected=0
+  top5: 283@frame=136, 283@frame=138, 283@frame=147, 283@frame=148, 282@frame=37 | bottom5: 269@frame=66, 269@frame=67, 270@frame=68, 270@frame=94, 270@frame=95
+Active: count=180 mean=1255.71111 min=1247 max=1268 p50=1256 p95=1262 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1268@frame=8, 1267@frame=10, 1266@frame=7, 1265@frame=6, 1265@frame=9 | bottom5: 1247@frame=111, 1247@frame=117, 1248@frame=118, 1248@frame=119, 1249@frame=37
+Inside: count=180 mean=139.605556 min=136 max=146 p50=140 p95=143 p99=144 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 144@frame=91, 144@frame=116, 144@frame=117, 144@frame=118 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.9333333 min=52 max=66 p50=61 p95=65 p99=66 window=180/180 overwritten=0 rejected=0
+  top5: 66@frame=11, 66@frame=13, 66@frame=140, 66@frame=141, 66@frame=149 | bottom5: 52@frame=120, 54@frame=116, 54@frame=117, 54@frame=118, 55@frame=100
+Outside: count=180 mean=1055.17222 min=1049 max=1065 p50=1055 p95=1060 p99=1065 window=180/180 overwritten=0 rejected=0
+  top5: 1065@frame=7, 1065@frame=8, 1064@frame=6, 1062@frame=5, 1062@frame=10 | bottom5: 1049@frame=34, 1049@frame=37, 1049@frame=117, 1049@frame=119, 1049@frame=141
+In_camera: count=180 mean=995.083333 min=987 max=1004 p50=995 p95=1001 p99=1003 window=180/180 overwritten=0 rejected=0
+  top5: 1004@frame=164, 1003@frame=154, 1002@frame=8, 1002@frame=155, 1001@frame=6 | bottom5: 987@frame=111, 988@frame=115, 989@frame=112, 989@frame=113, 989@frame=114
+State_changes: count=180 mean=4.73888889 min=0 max=16 p50=4 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=121, 14@frame=137, 14@frame=151, 13@frame=135, 13@frame=139 | bottom5: 0@frame=31, 0@frame=41, 0@frame=130, 0@frame=158, 0@frame=175
+Rents: count=180 mean=1.35555556 min=0 max=8 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 8@frame=121, 6@frame=138, 5@frame=92, 5@frame=149, 5@frame=151 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.36666667 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=135, 6@frame=150, 6@frame=167, 5@frame=109, 5@frame=124 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=10% (1769) | Mirror Grid2D (rectangular adapter) | cold_index_ms=1.8901 | probes=273 | oracle=180/180 | state_changes=853 | rents=244 | returns=246
+Motion_ms: count=180 mean=1.19598111 min=1.1581 max=1.3719 p50=1.1863 p95=1.2664 p99=1.3489 window=180/180 overwritten=0 rejected=0
+  top5: 1.3719@frame=0, 1.3489@frame=125, 1.3087@frame=8, 1.3061@frame=123, 1.2935@frame=131 | bottom5: 1.1581@frame=105, 1.1582@frame=46, 1.1583@frame=68, 1.1586@frame=20, 1.1587@frame=52
+Index_update_ms: count=180 mean=1.67787889 min=0.756 max=2.5352 p50=1.8909 p95=2.3293 p99=2.4516 window=180/180 overwritten=0 rejected=0
+  top5: 2.5352@frame=121, 2.4516@frame=70, 2.4333@frame=19, 2.4215@frame=119, 2.4173@frame=165 | bottom5: 0.756@frame=4, 0.7571@frame=105, 0.7578@frame=88, 0.7592@frame=122, 0.7597@frame=160
+Query_ms: count=180 mean=0.463773333 min=0.4386 max=0.5412 p50=0.4565 p95=0.5075 p99=0.5172 window=180/180 overwritten=0 rejected=0
+  top5: 0.5412@frame=9, 0.5172@frame=80, 0.5157@frame=129, 0.5155@frame=139, 0.5141@frame=97 | bottom5: 0.4386@frame=126, 0.4392@frame=163, 0.4394@frame=128, 0.4394@frame=154, 0.44@frame=164
+Mark_ms: count=180 mean=0.00135388889 min=0.0007 max=0.0042 p50=0.0011 p95=0.0033 p99=0.0039 window=180/180 overwritten=0 rejected=0
+  top5: 0.0042@frame=148, 0.0039@frame=15, 0.0039@frame=169, 0.0037@frame=120, 0.0036@frame=149 | bottom5: 0.0007@frame=14, 0.0007@frame=110, 0.0007@frame=167, 0.0008@frame=11, 0.0008@frame=69
+Classify_ms: count=180 mean=0.0338 min=0.029 max=0.0664 p50=0.0325 p95=0.0397 p99=0.0579 window=180/180 overwritten=0 rejected=0
+  top5: 0.0664@frame=72, 0.0579@frame=146, 0.0553@frame=147, 0.0468@frame=33, 0.0451@frame=0 | bottom5: 0.029@frame=154, 0.0297@frame=82, 0.0299@frame=48, 0.0299@frame=128, 0.03@frame=167
+Lease_ms: count=180 mean=0.149447222 min=0.102 max=0.2774 p50=0.1354 p95=0.2233 p99=0.2651 window=180/180 overwritten=0 rejected=0
+  top5: 0.2774@frame=121, 0.2651@frame=114, 0.2447@frame=138, 0.2382@frame=149, 0.238@frame=152 | bottom5: 0.102@frame=39, 0.1022@frame=41, 0.1022@frame=58, 0.1023@frame=161, 0.1025@frame=160
+Frustum_ms: count=180 mean=0.124048333 min=0.1133 max=0.1578 p50=0.1221 p95=0.1344 p99=0.1564 window=180/180 overwritten=0 rejected=0
+  top5: 0.1578@frame=107, 0.1564@frame=65, 0.1554@frame=30, 0.1542@frame=78, 0.1526@frame=73 | bottom5: 0.1133@frame=34, 0.1135@frame=167, 0.1145@frame=48, 0.1148@frame=148, 0.1149@frame=14
+Presentation_ms: count=180 mean=0.695633333 min=0.4652 max=0.8964 p50=0.6945 p95=0.8239 p99=0.8798 window=180/180 overwritten=0 rejected=0
+  top5: 0.8964@frame=133, 0.8798@frame=153, 0.8721@frame=150, 0.8522@frame=58, 0.8517@frame=108 | bottom5: 0.4652@frame=53, 0.4707@frame=14, 0.527@frame=11, 0.5325@frame=85, 0.5368@frame=69
+CPU_total_ms: count=180 mean=4.34901 min=3.2108 max=5.4285 p50=4.5426 p95=5.0365 p99=5.2506 window=180/180 overwritten=0 rejected=0
+  top5: 5.4285@frame=121, 5.2506@frame=153, 5.1791@frame=70, 5.1621@frame=152, 5.1397@frame=165 | bottom5: 3.2108@frame=145, 3.2156@frame=57, 3.2265@frame=85, 3.2741@frame=128, 3.278@frame=178
+Frame_wall_ms: count=180 mean=7.55016622 min=5.96525008 max=9.29587521 p50=7.67670805 p95=8.53870902 p99=9.03420802 window=180/180 overwritten=0 rejected=0
+  top5: 9.29587521@frame=123, 9.03420802@frame=143, 9.03079193@frame=139, 8.88620876@frame=0, 8.69641639@frame=126 | bottom5: 5.96525008@frame=57, 5.9990841@frame=30, 6.01470796@frame=89, 6.05033292@frame=75, 6.08237507@frame=145
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14992.6889 min=14089 max=19351 p50=14130 p95=18483 p99=19061 window=180/180 overwritten=0 rejected=0
+  top5: 19351@frame=122, 19061@frame=60, 19061@frame=101, 18775@frame=162, 18767@frame=19 | bottom5: 14089@frame=3, 14089@frame=4, 14089@frame=11, 14089@frame=12, 14089@frame=13
+Candidates: count=180 mean=277.305556 min=269 max=283 p50=279 p95=281 p99=283 window=180/180 overwritten=0 rejected=0
+  top5: 283@frame=136, 283@frame=138, 283@frame=147, 283@frame=148, 282@frame=37 | bottom5: 269@frame=66, 269@frame=67, 270@frame=68, 270@frame=94, 270@frame=95
+Active: count=180 mean=1255.71111 min=1247 max=1268 p50=1256 p95=1262 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1268@frame=8, 1267@frame=10, 1266@frame=7, 1265@frame=6, 1265@frame=9 | bottom5: 1247@frame=111, 1247@frame=117, 1248@frame=118, 1248@frame=119, 1249@frame=37
+Inside: count=180 mean=139.605556 min=136 max=146 p50=140 p95=143 p99=144 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 144@frame=91, 144@frame=116, 144@frame=117, 144@frame=118 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.9333333 min=52 max=66 p50=61 p95=65 p99=66 window=180/180 overwritten=0 rejected=0
+  top5: 66@frame=11, 66@frame=13, 66@frame=140, 66@frame=141, 66@frame=149 | bottom5: 52@frame=120, 54@frame=116, 54@frame=117, 54@frame=118, 55@frame=100
+Outside: count=180 mean=1055.17222 min=1049 max=1065 p50=1055 p95=1060 p99=1065 window=180/180 overwritten=0 rejected=0
+  top5: 1065@frame=7, 1065@frame=8, 1064@frame=6, 1062@frame=5, 1062@frame=10 | bottom5: 1049@frame=34, 1049@frame=37, 1049@frame=117, 1049@frame=119, 1049@frame=141
+In_camera: count=180 mean=995.083333 min=987 max=1004 p50=995 p95=1001 p99=1003 window=180/180 overwritten=0 rejected=0
+  top5: 1004@frame=164, 1003@frame=154, 1002@frame=8, 1002@frame=155, 1001@frame=6 | bottom5: 987@frame=111, 988@frame=115, 989@frame=112, 989@frame=113, 989@frame=114
+State_changes: count=180 mean=4.73888889 min=0 max=16 p50=4 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=121, 14@frame=137, 14@frame=151, 13@frame=135, 13@frame=139 | bottom5: 0@frame=31, 0@frame=41, 0@frame=130, 0@frame=158, 0@frame=175
+Rents: count=180 mean=1.35555556 min=0 max=8 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 8@frame=121, 6@frame=138, 5@frame=92, 5@frame=149, 5@frame=151 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.36666667 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=135, 6@frame=150, 6@frame=167, 5@frame=109, 5@frame=124 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=10% (1769) | NetOctree | cold_index_ms=16.3675 | probes=273 | oracle=180/180 | state_changes=853 | rents=244 | returns=246
+Motion_ms: count=180 mean=1.19811778 min=1.1571 max=1.2891 p50=1.1933 p95=1.2463 p99=1.2858 window=180/180 overwritten=0 rejected=0
+  top5: 1.2891@frame=130, 1.2858@frame=35, 1.2809@frame=46, 1.2776@frame=29, 1.2764@frame=157 | bottom5: 1.1571@frame=131, 1.1587@frame=85, 1.1588@frame=67, 1.1595@frame=170, 1.16@frame=48
+Index_update_ms: count=180 mean=3.49343389 min=3.1114 max=5.892 p50=3.2978 p95=5.5937 p99=5.7884 window=180/180 overwritten=0 rejected=0
+  top5: 5.892@frame=33, 5.7884@frame=13, 5.7286@frame=72, 5.6994@frame=62, 5.6672@frame=92 | bottom5: 3.1114@frame=87, 3.1141@frame=147, 3.1144@frame=86, 3.1153@frame=67, 3.119@frame=60
+Query_ms: count=180 mean=0.15324 min=0.1365 max=0.2193 p50=0.151 p95=0.1736 p99=0.1938 window=180/180 overwritten=0 rejected=0
+  top5: 0.2193@frame=0, 0.1938@frame=90, 0.1887@frame=115, 0.1811@frame=158, 0.1785@frame=133 | bottom5: 0.1365@frame=47, 0.1368@frame=31, 0.1369@frame=56, 0.1377@frame=2, 0.1379@frame=50
+Mark_ms: count=180 mean=0.00130833333 min=0.0007 max=0.0076 p50=0.001 p95=0.0039 p99=0.0042 window=180/180 overwritten=0 rejected=0
+  top5: 0.0076@frame=133, 0.0042@frame=42, 0.0041@frame=14, 0.0041@frame=114, 0.004@frame=92 | bottom5: 0.0007@frame=4, 0.0007@frame=97, 0.0007@frame=105, 0.0007@frame=106, 0.0008@frame=19
+Classify_ms: count=180 mean=0.0328688889 min=0.03 max=0.049 p50=0.0322 p95=0.0368 p99=0.0468 window=180/180 overwritten=0 rejected=0
+  top5: 0.049@frame=155, 0.0468@frame=122, 0.0418@frame=10, 0.0417@frame=5, 0.0413@frame=18 | bottom5: 0.03@frame=66, 0.0303@frame=64, 0.0304@frame=179, 0.0305@frame=4, 0.0305@frame=127
+Lease_ms: count=180 mean=0.155008333 min=0.1033 max=0.2744 p50=0.1413 p95=0.2282 p99=0.2706 window=180/180 overwritten=0 rejected=0
+  top5: 0.2744@frame=138, 0.2706@frame=5, 0.2684@frame=121, 0.2468@frame=149, 0.2393@frame=7 | bottom5: 0.1033@frame=31, 0.1034@frame=131, 0.1039@frame=127, 0.104@frame=15, 0.1043@frame=56
+Frustum_ms: count=180 mean=0.124990556 min=0.1158 max=0.1611 p50=0.1226 p95=0.1391 p99=0.1536 window=180/180 overwritten=0 rejected=0
+  top5: 0.1611@frame=90, 0.1536@frame=0, 0.1488@frame=155, 0.1472@frame=158, 0.1461@frame=173 | bottom5: 0.1158@frame=52, 0.1163@frame=107, 0.1169@frame=97, 0.1172@frame=26, 0.1172@frame=46
+Presentation_ms: count=180 mean=0.703135 min=0.5381 max=0.9009 p50=0.6976 p95=0.8037 p99=0.8792 window=180/180 overwritten=0 rejected=0
+  top5: 0.9009@frame=62, 0.8792@frame=158, 0.8471@frame=174, 0.836@frame=149, 0.8354@frame=113 | bottom5: 0.5381@frame=133, 0.5428@frame=51, 0.6076@frame=52, 0.6186@frame=64, 0.6264@frame=151
+CPU_total_ms: count=180 mean=5.86950278 min=5.3522 max=8.2523 p50=5.6515 p95=7.9618 p99=8.2489 window=180/180 overwritten=0 rejected=0
+  top5: 8.2523@frame=62, 8.2489@frame=33, 8.2342@frame=92, 8.1985@frame=13, 8.0845@frame=132 | bottom5: 5.3522@frame=67, 5.3942@frame=58, 5.4177@frame=87, 5.4212@frame=4, 5.4266@frame=31
+Frame_wall_ms: count=180 mean=9.19227501 min=8.27791728 max=12.0880827 p50=8.88025016 p95=11.4290826 p99=12.0583754 window=180/180 overwritten=0 rejected=0
+  top5: 12.0880827@frame=132, 12.0583754@frame=13, 12.0232087@frame=82, 11.8344165@frame=152, 11.7953746@frame=62 | bottom5: 8.27791728@frame=127, 8.30874965@frame=87, 8.32299981@frame=94, 8.37695785@frame=176, 8.3806254@frame=128
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=299012.139 min=296753 max=303287 p50=298249 p95=302531 p99=303129 window=180/180 overwritten=0 rejected=0
+  top5: 303287@frame=98, 303129@frame=64, 303077@frame=138, 302991@frame=115, 302981@frame=47 | bottom5: 296753@frame=166, 296762@frame=163, 296773@frame=160, 296773@frame=161, 296813@frame=159
+Candidates: count=180 mean=277.305556 min=269 max=283 p50=279 p95=281 p99=283 window=180/180 overwritten=0 rejected=0
+  top5: 283@frame=136, 283@frame=138, 283@frame=147, 283@frame=148, 282@frame=37 | bottom5: 269@frame=66, 269@frame=67, 270@frame=68, 270@frame=94, 270@frame=95
+Active: count=180 mean=1255.71111 min=1247 max=1268 p50=1256 p95=1262 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1268@frame=8, 1267@frame=10, 1266@frame=7, 1265@frame=6, 1265@frame=9 | bottom5: 1247@frame=111, 1247@frame=117, 1248@frame=118, 1248@frame=119, 1249@frame=37
+Inside: count=180 mean=139.605556 min=136 max=146 p50=140 p95=143 p99=144 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 144@frame=91, 144@frame=116, 144@frame=117, 144@frame=118 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.9333333 min=52 max=66 p50=61 p95=65 p99=66 window=180/180 overwritten=0 rejected=0
+  top5: 66@frame=11, 66@frame=13, 66@frame=140, 66@frame=141, 66@frame=149 | bottom5: 52@frame=120, 54@frame=116, 54@frame=117, 54@frame=118, 55@frame=100
+Outside: count=180 mean=1055.17222 min=1049 max=1065 p50=1055 p95=1060 p99=1065 window=180/180 overwritten=0 rejected=0
+  top5: 1065@frame=7, 1065@frame=8, 1064@frame=6, 1062@frame=5, 1062@frame=10 | bottom5: 1049@frame=34, 1049@frame=37, 1049@frame=117, 1049@frame=119, 1049@frame=141
+In_camera: count=180 mean=995.083333 min=987 max=1004 p50=995 p95=1001 p99=1003 window=180/180 overwritten=0 rejected=0
+  top5: 1004@frame=164, 1003@frame=154, 1002@frame=8, 1002@frame=155, 1001@frame=6 | bottom5: 987@frame=111, 988@frame=115, 989@frame=112, 989@frame=113, 989@frame=114
+State_changes: count=180 mean=4.73888889 min=0 max=16 p50=4 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=121, 14@frame=137, 14@frame=151, 13@frame=135, 13@frame=139 | bottom5: 0@frame=31, 0@frame=41, 0@frame=130, 0@frame=158, 0@frame=175
+Rents: count=180 mean=1.35555556 min=0 max=8 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 8@frame=121, 6@frame=138, 5@frame=92, 5@frame=149, 5@frame=151 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.36666667 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=135, 6@frame=150, 6@frame=167, 5@frame=109, 5@frame=124 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=10% (1769) | UnityOctree | cold_index_ms=15.9255 | probes=273 | oracle=180/180 | state_changes=853 | rents=244 | returns=246
+Motion_ms: count=180 mean=1.20275889 min=1.1579 max=1.3355 p50=1.1942 p95=1.2709 p99=1.3275 window=180/180 overwritten=0 rejected=0
+  top5: 1.3355@frame=119, 1.3275@frame=23, 1.3123@frame=84, 1.2942@frame=112, 1.2871@frame=86 | bottom5: 1.1579@frame=109, 1.1585@frame=75, 1.1585@frame=148, 1.1593@frame=113, 1.1611@frame=126
+Index_update_ms: count=180 mean=3.26851611 min=2.8249 max=6.4275 p50=3.0537 p95=5.3897 p99=5.7634 window=180/180 overwritten=0 rejected=0
+  top5: 6.4275@frame=60, 5.7634@frame=130, 5.5833@frame=1, 5.5782@frame=48, 5.5725@frame=110 | bottom5: 2.8249@frame=107, 2.8255@frame=5, 2.8668@frame=94, 2.8806@frame=20, 2.8818@frame=3
+Query_ms: count=180 mean=0.101663333 min=0.0905 max=0.135 p50=0.0996 p95=0.119 p99=0.1318 window=180/180 overwritten=0 rejected=0
+  top5: 0.135@frame=11, 0.1318@frame=133, 0.1262@frame=148, 0.1234@frame=84, 0.1233@frame=54 | bottom5: 0.0905@frame=53, 0.0907@frame=20, 0.0907@frame=41, 0.0908@frame=33, 0.0909@frame=35
+Mark_ms: count=180 mean=0.00116555556 min=0.0007 max=0.0041 p50=0.001 p95=0.0031 p99=0.0038 window=180/180 overwritten=0 rejected=0
+  top5: 0.0041@frame=148, 0.0038@frame=4, 0.0038@frame=93, 0.0037@frame=38, 0.0037@frame=81 | bottom5: 0.0007@frame=89, 0.0007@frame=102, 0.0008@frame=14, 0.0008@frame=25, 0.0008@frame=32
+Classify_ms: count=180 mean=0.033095 min=0.0295 max=0.0607 p50=0.032 p95=0.0376 p99=0.0528 window=180/180 overwritten=0 rejected=0
+  top5: 0.0607@frame=111, 0.0528@frame=78, 0.0525@frame=39, 0.0477@frame=109, 0.0459@frame=54 | bottom5: 0.0295@frame=88, 0.0302@frame=65, 0.0304@frame=42, 0.0304@frame=121, 0.0305@frame=32
+Lease_ms: count=180 mean=0.155052778 min=0.1023 max=0.2552 p50=0.1426 p95=0.2202 p99=0.253 window=180/180 overwritten=0 rejected=0
+  top5: 0.2552@frame=54, 0.253@frame=149, 0.2478@frame=138, 0.2336@frame=169, 0.2308@frame=86 | bottom5: 0.1023@frame=176, 0.1032@frame=41, 0.1032@frame=144, 0.1038@frame=35, 0.1045@frame=12
+Frustum_ms: count=180 mean=0.124912222 min=0.1144 max=0.1583 p50=0.123 p95=0.1396 p99=0.1545 window=180/180 overwritten=0 rejected=0
+  top5: 0.1583@frame=61, 0.1545@frame=162, 0.1502@frame=116, 0.1479@frame=84, 0.147@frame=87 | bottom5: 0.1144@frame=43, 0.1152@frame=42, 0.1156@frame=14, 0.1156@frame=25, 0.1157@frame=65
+Presentation_ms: count=180 mean=0.71211 min=0.5469 max=0.9059 p50=0.7018 p95=0.8293 p99=0.8884 window=180/180 overwritten=0 rejected=0
+  top5: 0.9059@frame=22, 0.8884@frame=173, 0.8793@frame=140, 0.8662@frame=178, 0.8602@frame=100 | bottom5: 0.5469@frame=88, 0.5959@frame=121, 0.5974@frame=102, 0.6043@frame=44, 0.6063@frame=19
+CPU_total_ms: count=180 mean=5.606835 min=5.0963 max=8.7583 p50=5.3847 p95=7.7968 p99=8.0968 window=180/180 overwritten=0 rejected=0
+  top5: 8.7583@frame=60, 8.0968@frame=130, 8.0702@frame=1, 8.0072@frame=169, 7.9999@frame=61 | bottom5: 5.0963@frame=107, 5.1@frame=19, 5.1031@frame=41, 5.1078@frame=3, 5.1335@frame=20
+Frame_wall_ms: count=180 mean=9.05991388 min=8.02812539 max=14.8601662 p50=8.81091692 p95=11.2990411 p99=12.0552089 window=180/180 overwritten=0 rejected=0
+  top5: 14.8601662@frame=60, 12.0552089@frame=1, 11.9390003@frame=110, 11.667625@frame=24, 11.6370413@frame=90 | bottom5: 8.02812539@frame=62, 8.03537481@frame=44, 8.11391603@frame=31, 8.11979175@frame=47, 8.1247082@frame=42
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=299432.456 min=296637 max=303571 p50=298363 p95=302479 p99=303519 window=180/180 overwritten=0 rejected=0
+  top5: 303571@frame=51, 303519@frame=121, 303227@frame=102, 303097@frame=103, 303093@frame=138 | bottom5: 296637@frame=165, 296737@frame=163, 296769@frame=166, 296789@frame=160, 296789@frame=161
+Candidates: count=180 mean=277.305556 min=269 max=283 p50=279 p95=281 p99=283 window=180/180 overwritten=0 rejected=0
+  top5: 283@frame=136, 283@frame=138, 283@frame=147, 283@frame=148, 282@frame=37 | bottom5: 269@frame=66, 269@frame=67, 270@frame=68, 270@frame=94, 270@frame=95
+Active: count=180 mean=1255.71111 min=1247 max=1268 p50=1256 p95=1262 p99=1267 window=180/180 overwritten=0 rejected=0
+  top5: 1268@frame=8, 1267@frame=10, 1266@frame=7, 1265@frame=6, 1265@frame=9 | bottom5: 1247@frame=111, 1247@frame=117, 1248@frame=118, 1248@frame=119, 1249@frame=37
+Inside: count=180 mean=139.605556 min=136 max=146 p50=140 p95=143 p99=144 window=180/180 overwritten=0 rejected=0
+  top5: 146@frame=120, 144@frame=91, 144@frame=116, 144@frame=117, 144@frame=118 | bottom5: 136@frame=29, 136@frame=55, 136@frame=58, 136@frame=59, 136@frame=60
+Preview: count=180 mean=60.9333333 min=52 max=66 p50=61 p95=65 p99=66 window=180/180 overwritten=0 rejected=0
+  top5: 66@frame=11, 66@frame=13, 66@frame=140, 66@frame=141, 66@frame=149 | bottom5: 52@frame=120, 54@frame=116, 54@frame=117, 54@frame=118, 55@frame=100
+Outside: count=180 mean=1055.17222 min=1049 max=1065 p50=1055 p95=1060 p99=1065 window=180/180 overwritten=0 rejected=0
+  top5: 1065@frame=7, 1065@frame=8, 1064@frame=6, 1062@frame=5, 1062@frame=10 | bottom5: 1049@frame=34, 1049@frame=37, 1049@frame=117, 1049@frame=119, 1049@frame=141
+In_camera: count=180 mean=995.083333 min=987 max=1004 p50=995 p95=1001 p99=1003 window=180/180 overwritten=0 rejected=0
+  top5: 1004@frame=164, 1003@frame=154, 1002@frame=8, 1002@frame=155, 1001@frame=6 | bottom5: 987@frame=111, 988@frame=115, 989@frame=112, 989@frame=113, 989@frame=114
+State_changes: count=180 mean=4.73888889 min=0 max=16 p50=4 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 16@frame=121, 14@frame=137, 14@frame=151, 13@frame=135, 13@frame=139 | bottom5: 0@frame=31, 0@frame=41, 0@frame=130, 0@frame=158, 0@frame=175
+Rents: count=180 mean=1.35555556 min=0 max=8 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 8@frame=121, 6@frame=138, 5@frame=92, 5@frame=149, 5@frame=151 | bottom5: 0@frame=9, 0@frame=11, 0@frame=12, 0@frame=15, 0@frame=18
+Returns: count=180 mean=1.36666667 min=0 max=6 p50=1 p95=4 p99=6 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=135, 6@frame=150, 6@frame=167, 5@frame=109, 5@frame=124 | bottom5: 0@frame=0, 0@frame=1, 0@frame=6, 0@frame=8, 0@frame=10
+
+movers=0% (0) | Linear baseline | cold_index_ms=0.0001 | probes=0 | oracle=180/180 | state_changes=625 | rents=179 | returns=178
+Motion_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Index_update_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Query_ms: count=180 mean=0.586868333 min=0.5632 max=0.6408 p50=0.5814 p95=0.6201 p99=0.6345 window=180/180 overwritten=0 rejected=0
+  top5: 0.6408@frame=138, 0.6345@frame=5, 0.6336@frame=122, 0.6333@frame=48, 0.6323@frame=88 | bottom5: 0.5632@frame=72, 0.5644@frame=67, 0.5648@frame=65, 0.5648@frame=102, 0.5662@frame=105
+Mark_ms: count=180 mean=0.00113222222 min=0.0008 max=0.0039 p50=0.001 p95=0.0016 p99=0.0038 window=180/180 overwritten=0 rejected=0
+  top5: 0.0039@frame=141, 0.0038@frame=120, 0.0035@frame=7, 0.0033@frame=152, 0.0031@frame=22 | bottom5: 0.0008@frame=0, 0.0008@frame=26, 0.0008@frame=27, 0.0008@frame=39, 0.0008@frame=48
+Classify_ms: count=180 mean=0.0352911111 min=0.0303 max=0.0542 p50=0.0348 p95=0.0413 p99=0.0454 window=180/180 overwritten=0 rejected=0
+  top5: 0.0542@frame=16, 0.0454@frame=114, 0.0446@frame=83, 0.0441@frame=6, 0.0441@frame=133 | bottom5: 0.0303@frame=174, 0.0304@frame=50, 0.0304@frame=66, 0.0305@frame=17, 0.0306@frame=67
+Lease_ms: count=180 mean=0.0272177778 min=0 max=0.1232 p50=0.0162 p95=0.0962 p99=0.1198 window=180/180 overwritten=0 rejected=0
+  top5: 0.1232@frame=138, 0.1198@frame=121, 0.1187@frame=92, 0.1161@frame=62, 0.1113@frame=152 | bottom5: 0@frame=0, 0@frame=2, 0@frame=7, 0@frame=9, 0@frame=10
+Frustum_ms: count=180 mean=0.122152222 min=0.1131 max=0.1466 p50=0.12 p95=0.1376 p99=0.1455 window=180/180 overwritten=0 rejected=0
+  top5: 0.1466@frame=128, 0.1455@frame=121, 0.1445@frame=15, 0.1445@frame=104, 0.1422@frame=133 | bottom5: 0.1131@frame=50, 0.1142@frame=113, 0.1144@frame=49, 0.1146@frame=35, 0.1147@frame=126
+Presentation_ms: count=180 mean=0.21851 min=0.1247 max=0.3222 p50=0.2182 p95=0.2718 p99=0.2832 window=180/180 overwritten=0 rejected=0
+  top5: 0.3222@frame=122, 0.2832@frame=6, 0.2824@frame=103, 0.2802@frame=133, 0.2764@frame=63 | bottom5: 0.1247@frame=174, 0.152@frame=66, 0.1555@frame=51, 0.1597@frame=0, 0.1603@frame=106
+CPU_total_ms: count=180 mean=0.997402778 min=0.8901 max=1.2329 p50=0.9913 p95=1.0966 p99=1.2099 window=180/180 overwritten=0 rejected=0
+  top5: 1.2329@frame=122, 1.2099@frame=138, 1.1541@frame=103, 1.1463@frame=121, 1.1282@frame=133 | bottom5: 0.8901@frame=0, 0.8989@frame=101, 0.905@frame=26, 0.9076@frame=158, 0.9113@frame=100
+Frame_wall_ms: count=180 mean=3.83079562 min=3.21783312 max=7.125 p50=3.74991703 p95=4.51987516 p99=4.87795798 window=180/180 overwritten=0 rejected=0
+  top5: 7.125@frame=64, 4.87795798@frame=134, 4.70854202@frame=94, 4.69883392@frame=172, 4.6929582@frame=93 | bottom5: 3.21783312@frame=51, 3.27004096@frame=100, 3.27645801@frame=35, 3.28554213@frame=25, 3.28975008@frame=102
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14144.2167 min=13626 max=18837 p50=13869 p95=17631 p99=18547 window=180/180 overwritten=0 rejected=0
+  top5: 18837@frame=132, 18547@frame=93, 18547@frame=171, 18247@frame=94, 17969@frame=133 | bottom5: 13626@frame=0, 13626@frame=1, 13626@frame=2, 13626@frame=3, 13626@frame=5
+Candidates: count=180 mean=279.6 min=269 max=286 p50=284 p95=286 p99=286 window=180/180 overwritten=0 rejected=0
+  top5: 286@frame=81, 286@frame=82, 286@frame=83, 286@frame=84, 286@frame=85 | bottom5: 269@frame=66, 269@frame=67, 269@frame=68, 269@frame=69, 269@frame=70
+Active: count=180 mean=1255.27778 min=1254 max=1259 p50=1254 p95=1259 p99=1259 window=180/180 overwritten=0 rejected=0
+  top5: 1259@frame=64, 1259@frame=65, 1259@frame=75, 1259@frame=76, 1259@frame=94 | bottom5: 1254@frame=0, 1254@frame=1, 1254@frame=2, 1254@frame=3, 1254@frame=4
+Inside: count=180 mean=140.05 min=137 max=141 p50=141 p95=141 p99=141 window=180/180 overwritten=0 rejected=0
+  top5: 141@frame=0, 141@frame=1, 141@frame=2, 141@frame=3, 141@frame=4 | bottom5: 137@frame=65, 137@frame=75, 137@frame=95, 137@frame=105, 137@frame=122
+Preview: count=180 mean=60.1166667 min=58 max=65 p50=59 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=65, 65@frame=75, 65@frame=95, 65@frame=105, 65@frame=122 | bottom5: 58@frame=0, 58@frame=1, 58@frame=2, 58@frame=3, 58@frame=4
+Outside: count=180 mean=1055.11111 min=1053 max=1058 p50=1055 p95=1057 p99=1058 window=180/180 overwritten=0 rejected=0
+  top5: 1058@frame=134, 1058@frame=152, 1057@frame=62, 1057@frame=64, 1057@frame=65 | bottom5: 1053@frame=83, 1053@frame=87, 1053@frame=113, 1053@frame=117, 1053@frame=137
+In_camera: count=180 mean=995.955556 min=992 max=1000 p50=995 p95=999 p99=1000 window=180/180 overwritten=0 rejected=0
+  top5: 1000@frame=106, 1000@frame=108, 1000@frame=123, 1000@frame=164, 999@frame=64 | bottom5: 992@frame=115, 993@frame=99, 993@frame=100, 993@frame=114, 993@frame=138
+State_changes: count=180 mean=3.47222222 min=0 max=14 p50=2 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 14@frame=139, 14@frame=150, 13@frame=121, 12@frame=167, 11@frame=62 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Rents: count=180 mean=0.994444444 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=121, 5@frame=62, 5@frame=92, 4@frame=73, 4@frame=103 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Returns: count=180 mean=0.988888889 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=167, 5@frame=79, 5@frame=109, 5@frame=135, 5@frame=139 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+
+movers=0% (0) | XZ fixed-grid | cold_index_ms=2.3956 | probes=0 | oracle=180/180 | state_changes=625 | rents=179 | returns=178
+Motion_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Index_update_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Query_ms: count=180 mean=0.0951688889 min=0.0859 max=0.1383 p50=0.0941 p95=0.1059 p99=0.1149 window=180/180 overwritten=0 rejected=0
+  top5: 0.1383@frame=11, 0.1149@frame=47, 0.1115@frame=59, 0.1104@frame=85, 0.1102@frame=105 | bottom5: 0.0859@frame=76, 0.0863@frame=71, 0.0877@frame=48, 0.0878@frame=55, 0.0878@frame=160
+Mark_ms: count=180 mean=0.00120555556 min=0.0007 max=0.0042 p50=0.0011 p95=0.002 p99=0.0039 window=180/180 overwritten=0 rejected=0
+  top5: 0.0042@frame=170, 0.0039@frame=40, 0.0039@frame=82, 0.0038@frame=24, 0.0035@frame=6 | bottom5: 0.0007@frame=37, 0.0008@frame=58, 0.0008@frame=95, 0.0008@frame=106, 0.0008@frame=107
+Classify_ms: count=180 mean=0.0350644444 min=0.0293 max=0.0926 p50=0.0343 p95=0.04 p99=0.0528 window=180/180 overwritten=0 rejected=0
+  top5: 0.0926@frame=179, 0.0528@frame=115, 0.0516@frame=90, 0.0474@frame=161, 0.0449@frame=19 | bottom5: 0.0293@frame=127, 0.0302@frame=45, 0.0305@frame=55, 0.0306@frame=76, 0.0307@frame=58
+Lease_ms: count=180 mean=0.0273161111 min=0 max=0.1322 p50=0.0152 p95=0.0918 p99=0.1202 window=180/180 overwritten=0 rejected=0
+  top5: 0.1322@frame=121, 0.1202@frame=152, 0.1109@frame=62, 0.1089@frame=92, 0.1075@frame=105 | bottom5: 0@frame=1, 0@frame=3, 0@frame=4, 0@frame=5, 0@frame=7
+Frustum_ms: count=180 mean=0.125472778 min=0.1163 max=0.1712 p50=0.1242 p95=0.1367 p99=0.1454 window=180/180 overwritten=0 rejected=0
+  top5: 0.1712@frame=149, 0.1454@frame=59, 0.1429@frame=92, 0.1422@frame=34, 0.1396@frame=63 | bottom5: 0.1163@frame=45, 0.1164@frame=148, 0.1167@frame=58, 0.1167@frame=79, 0.1168@frame=107
+Presentation_ms: count=180 mean=0.231083333 min=0.1312 max=0.3332 p50=0.2323 p95=0.2786 p99=0.2981 window=180/180 overwritten=0 rejected=0
+  top5: 0.3332@frame=65, 0.2981@frame=31, 0.2913@frame=50, 0.2899@frame=26, 0.2896@frame=154 | bottom5: 0.1312@frame=127, 0.1606@frame=95, 0.1612@frame=75, 0.1681@frame=107, 0.1688@frame=85
+CPU_total_ms: count=180 mean=0.521168889 min=0.3892 max=0.6745 p50=0.52 p95=0.6211 p99=0.6622 window=180/180 overwritten=0 rejected=0
+  top5: 0.6745@frame=179, 0.6622@frame=65, 0.6537@frame=112, 0.6514@frame=152, 0.641@frame=86 | bottom5: 0.3892@frame=127, 0.4149@frame=48, 0.416@frame=45, 0.4183@frame=58, 0.4205@frame=1
+Frame_wall_ms: count=180 mean=3.3122118 min=2.77291611 max=4.163709 p50=3.29887494 p95=3.77458287 p99=4.0921662 window=180/180 overwritten=0 rejected=0
+  top5: 4.163709@frame=125, 4.0921662@frame=171, 4.02100012@frame=166, 3.97487497@frame=141, 3.90854198@frame=170 | bottom5: 2.77291611@frame=58, 2.78945896@frame=5, 2.79175001@frame=37, 2.81291595@frame=40, 2.87233293@frame=47
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14000.5 min=13610 max=18531 p50=13853 p95=14719 p99=18531 window=180/180 overwritten=0 rejected=0
+  top5: 18531@frame=80, 18531@frame=125, 18531@frame=170, 17615@frame=81, 17615@frame=126 | bottom5: 13610@frame=0, 13610@frame=1, 13610@frame=2, 13610@frame=3, 13610@frame=4
+Candidates: count=180 mean=279.6 min=269 max=286 p50=284 p95=286 p99=286 window=180/180 overwritten=0 rejected=0
+  top5: 286@frame=81, 286@frame=82, 286@frame=83, 286@frame=84, 286@frame=85 | bottom5: 269@frame=66, 269@frame=67, 269@frame=68, 269@frame=69, 269@frame=70
+Active: count=180 mean=1255.27778 min=1254 max=1259 p50=1254 p95=1259 p99=1259 window=180/180 overwritten=0 rejected=0
+  top5: 1259@frame=64, 1259@frame=65, 1259@frame=75, 1259@frame=76, 1259@frame=94 | bottom5: 1254@frame=0, 1254@frame=1, 1254@frame=2, 1254@frame=3, 1254@frame=4
+Inside: count=180 mean=140.05 min=137 max=141 p50=141 p95=141 p99=141 window=180/180 overwritten=0 rejected=0
+  top5: 141@frame=0, 141@frame=1, 141@frame=2, 141@frame=3, 141@frame=4 | bottom5: 137@frame=65, 137@frame=75, 137@frame=95, 137@frame=105, 137@frame=122
+Preview: count=180 mean=60.1166667 min=58 max=65 p50=59 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=65, 65@frame=75, 65@frame=95, 65@frame=105, 65@frame=122 | bottom5: 58@frame=0, 58@frame=1, 58@frame=2, 58@frame=3, 58@frame=4
+Outside: count=180 mean=1055.11111 min=1053 max=1058 p50=1055 p95=1057 p99=1058 window=180/180 overwritten=0 rejected=0
+  top5: 1058@frame=134, 1058@frame=152, 1057@frame=62, 1057@frame=64, 1057@frame=65 | bottom5: 1053@frame=83, 1053@frame=87, 1053@frame=113, 1053@frame=117, 1053@frame=137
+In_camera: count=180 mean=995.955556 min=992 max=1000 p50=995 p95=999 p99=1000 window=180/180 overwritten=0 rejected=0
+  top5: 1000@frame=106, 1000@frame=108, 1000@frame=123, 1000@frame=164, 999@frame=64 | bottom5: 992@frame=115, 993@frame=99, 993@frame=100, 993@frame=114, 993@frame=138
+State_changes: count=180 mean=3.47222222 min=0 max=14 p50=2 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 14@frame=139, 14@frame=150, 13@frame=121, 12@frame=167, 11@frame=62 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Rents: count=180 mean=0.994444444 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=121, 5@frame=62, 5@frame=92, 4@frame=73, 4@frame=103 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Returns: count=180 mean=0.988888889 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=167, 5@frame=79, 5@frame=109, 5@frame=135, 5@frame=139 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+
+movers=0% (0) | Horizon WorldGrid (adapter only) | cold_index_ms=3.3198 | probes=0 | oracle=180/180 | state_changes=625 | rents=179 | returns=178
+Motion_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Index_update_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Query_ms: count=180 mean=0.139831111 min=0.1246 max=0.1792 p50=0.1385 p95=0.1544 p99=0.1669 window=180/180 overwritten=0 rejected=0
+  top5: 0.1792@frame=83, 0.1669@frame=107, 0.1665@frame=96, 0.1642@frame=154, 0.1628@frame=111 | bottom5: 0.1246@frame=74, 0.1252@frame=60, 0.1255@frame=66, 0.1263@frame=160, 0.1269@frame=47
+Mark_ms: count=180 mean=0.00120444444 min=0.0008 max=0.014 p50=0.001 p95=0.0013 p99=0.0051 window=180/180 overwritten=0 rejected=0
+  top5: 0.014@frame=48, 0.0051@frame=64, 0.0041@frame=101, 0.004@frame=96, 0.0032@frame=4 | bottom5: 0.0008@frame=9, 0.0008@frame=69, 0.0008@frame=100, 0.0008@frame=160, 0.0009@frame=6
+Classify_ms: count=180 mean=0.0343222222 min=0.0299 max=0.0602 p50=0.0338 p95=0.0384 p99=0.0429 window=180/180 overwritten=0 rejected=0
+  top5: 0.0602@frame=3, 0.0429@frame=125, 0.042@frame=108, 0.0416@frame=107, 0.04@frame=83 | bottom5: 0.0299@frame=137, 0.03@frame=60, 0.0301@frame=68, 0.0303@frame=138, 0.0304@frame=144
+Lease_ms: count=180 mean=0.0266516667 min=0 max=0.1246 p50=0.0162 p95=0.0935 p99=0.1171 window=180/180 overwritten=0 rejected=0
+  top5: 0.1246@frame=152, 0.1171@frame=121, 0.1151@frame=164, 0.1149@frame=132, 0.1131@frame=92 | bottom5: 0@frame=2, 0@frame=3, 0@frame=8, 0@frame=10, 0@frame=12
+Frustum_ms: count=180 mean=0.125684444 min=0.1146 max=0.1647 p50=0.1231 p95=0.1408 p99=0.1647 window=180/180 overwritten=0 rejected=0
+  top5: 0.1647@frame=120, 0.1647@frame=161, 0.1645@frame=125, 0.1452@frame=3, 0.1424@frame=48 | bottom5: 0.1146@frame=47, 0.1149@frame=150, 0.1158@frame=60, 0.1159@frame=144, 0.1159@frame=137
+Presentation_ms: count=180 mean=0.236588889 min=0.1447 max=0.3133 p50=0.2339 p95=0.2971 p99=0.3133 window=180/180 overwritten=0 rejected=0
+  top5: 0.3133@frame=154, 0.3133@frame=161, 0.3063@frame=170, 0.3049@frame=127, 0.3025@frame=111 | bottom5: 0.1447@frame=11, 0.1637@frame=137, 0.1644@frame=160, 0.1686@frame=10, 0.1713@frame=60
+CPU_total_ms: count=180 mean=0.570129444 min=0.4466 max=0.7111 p50=0.5583 p95=0.6676 p99=0.7088 window=180/180 overwritten=0 rejected=0
+  top5: 0.7111@frame=116, 0.7088@frame=78, 0.7073@frame=103, 0.6952@frame=165, 0.6945@frame=121 | bottom5: 0.4466@frame=60, 0.4467@frame=160, 0.4546@frame=11, 0.4659@frame=137, 0.4685@frame=9
+Frame_wall_ms: count=180 mean=3.40902615 min=2.74341693 max=6.07225019 p50=3.33749992 p95=4.19799984 p99=4.52866592 window=180/180 overwritten=0 rejected=0
+  top5: 6.07225019@frame=160, 4.52866592@frame=165, 4.49862517@frame=120, 4.35879175@frame=79, 4.33050003@frame=164 | bottom5: 2.74341693@frame=59, 2.7577919@frame=10, 2.83533288@frame=11, 2.89412495@frame=137, 2.92820903@frame=143
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=18994.0278 min=18074 max=23611 p50=18933 p95=22695 p99=23611 window=180/180 overwritten=0 rejected=0
+  top5: 23611@frame=119, 23611@frame=163, 23335@frame=164, 23033@frame=165, 23033@frame=168 | bottom5: 18074@frame=0, 18074@frame=1, 18074@frame=3, 18074@frame=4, 18074@frame=5
+Candidates: count=180 mean=279.6 min=269 max=286 p50=284 p95=286 p99=286 window=180/180 overwritten=0 rejected=0
+  top5: 286@frame=81, 286@frame=82, 286@frame=83, 286@frame=84, 286@frame=85 | bottom5: 269@frame=66, 269@frame=67, 269@frame=68, 269@frame=69, 269@frame=70
+Active: count=180 mean=1255.27778 min=1254 max=1259 p50=1254 p95=1259 p99=1259 window=180/180 overwritten=0 rejected=0
+  top5: 1259@frame=64, 1259@frame=65, 1259@frame=75, 1259@frame=76, 1259@frame=94 | bottom5: 1254@frame=0, 1254@frame=1, 1254@frame=2, 1254@frame=3, 1254@frame=4
+Inside: count=180 mean=140.05 min=137 max=141 p50=141 p95=141 p99=141 window=180/180 overwritten=0 rejected=0
+  top5: 141@frame=0, 141@frame=1, 141@frame=2, 141@frame=3, 141@frame=4 | bottom5: 137@frame=65, 137@frame=75, 137@frame=95, 137@frame=105, 137@frame=122
+Preview: count=180 mean=60.1166667 min=58 max=65 p50=59 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=65, 65@frame=75, 65@frame=95, 65@frame=105, 65@frame=122 | bottom5: 58@frame=0, 58@frame=1, 58@frame=2, 58@frame=3, 58@frame=4
+Outside: count=180 mean=1055.11111 min=1053 max=1058 p50=1055 p95=1057 p99=1058 window=180/180 overwritten=0 rejected=0
+  top5: 1058@frame=134, 1058@frame=152, 1057@frame=62, 1057@frame=64, 1057@frame=65 | bottom5: 1053@frame=83, 1053@frame=87, 1053@frame=113, 1053@frame=117, 1053@frame=137
+In_camera: count=180 mean=995.955556 min=992 max=1000 p50=995 p95=999 p99=1000 window=180/180 overwritten=0 rejected=0
+  top5: 1000@frame=106, 1000@frame=108, 1000@frame=123, 1000@frame=164, 999@frame=64 | bottom5: 992@frame=115, 993@frame=99, 993@frame=100, 993@frame=114, 993@frame=138
+State_changes: count=180 mean=3.47222222 min=0 max=14 p50=2 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 14@frame=139, 14@frame=150, 13@frame=121, 12@frame=167, 11@frame=62 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Rents: count=180 mean=0.994444444 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=121, 5@frame=62, 5@frame=92, 4@frame=73, 4@frame=103 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Returns: count=180 mean=0.988888889 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=167, 5@frame=79, 5@frame=109, 5@frame=135, 5@frame=139 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+
+movers=0% (0) | Mirror Grid2D (rectangular adapter) | cold_index_ms=1.9492 | probes=0 | oracle=180/180 | state_changes=625 | rents=179 | returns=178
+Motion_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Index_update_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Query_ms: count=180 mean=0.481681667 min=0.442 max=0.5482 p50=0.479 p95=0.5244 p99=0.5409 window=180/180 overwritten=0 rejected=0
+  top5: 0.5482@frame=47, 0.5409@frame=84, 0.5368@frame=26, 0.53@frame=5, 0.5296@frame=136 | bottom5: 0.442@frame=124, 0.4474@frame=100, 0.4478@frame=93, 0.448@frame=123, 0.4508@frame=161
+Mark_ms: count=180 mean=0.00142444444 min=0.0007 max=0.0056 p50=0.0011 p95=0.004 p99=0.0052 window=180/180 overwritten=0 rejected=0
+  top5: 0.0056@frame=37, 0.0052@frame=101, 0.0049@frame=44, 0.0048@frame=21, 0.0048@frame=23 | bottom5: 0.0007@frame=121, 0.0008@frame=13, 0.0008@frame=41, 0.0008@frame=64, 0.0008@frame=65
+Classify_ms: count=180 mean=0.0351411111 min=0.0298 max=0.0524 p50=0.0343 p95=0.0409 p99=0.0504 window=180/180 overwritten=0 rejected=0
+  top5: 0.0524@frame=101, 0.0504@frame=105, 0.0469@frame=129, 0.0462@frame=87, 0.044@frame=144 | bottom5: 0.0298@frame=70, 0.0306@frame=13, 0.0306@frame=100, 0.0308@frame=8, 0.0308@frame=11
+Lease_ms: count=180 mean=0.0272422222 min=0 max=0.1649 p50=0.0158 p95=0.0951 p99=0.1308 window=180/180 overwritten=0 rejected=0
+  top5: 0.1649@frame=92, 0.1308@frame=62, 0.1126@frame=73, 0.1098@frame=114, 0.1073@frame=84 | bottom5: 0@frame=2, 0@frame=3, 0@frame=6, 0@frame=7, 0@frame=10
+Frustum_ms: count=180 mean=0.122657222 min=0.1153 max=0.1628 p50=0.1205 p95=0.1378 p99=0.1537 window=180/180 overwritten=0 rejected=0
+  top5: 0.1628@frame=0, 0.1537@frame=118, 0.147@frame=87, 0.1466@frame=56, 0.1451@frame=104 | bottom5: 0.1153@frame=41, 0.1153@frame=166, 0.1156@frame=124, 0.1156@frame=70, 0.1157@frame=13
+Presentation_ms: count=180 mean=0.225511111 min=0.1473 max=0.294 p50=0.2242 p95=0.2755 p99=0.2915 window=180/180 overwritten=0 rejected=0
+  top5: 0.294@frame=85, 0.2915@frame=164, 0.2867@frame=151, 0.2862@frame=138, 0.2843@frame=90 | bottom5: 0.1473@frame=12, 0.1492@frame=19, 0.1501@frame=129, 0.1603@frame=177, 0.1617@frame=65
+CPU_total_ms: count=180 mean=0.899887778 min=0.7775 max=1.0926 p50=0.8933 p95=1.0236 p99=1.0672 window=180/180 overwritten=0 rejected=0
+  top5: 1.0926@frame=84, 1.0672@frame=105, 1.0616@frame=164, 1.0488@frame=62, 1.0408@frame=103 | bottom5: 0.7775@frame=11, 0.7793@frame=41, 0.7876@frame=65, 0.7886@frame=70, 0.7898@frame=100
+Frame_wall_ms: count=180 mean=3.72085001 min=3.12429108 max=4.60825022 p50=3.68437497 p95=4.21533408 p99=4.59379191 window=180/180 overwritten=0 rejected=0
+  top5: 4.60825022@frame=103, 4.59379191@frame=105, 4.514792@frame=104, 4.47029108@frame=143, 4.45020897@frame=84 | bottom5: 3.12429108@frame=10, 3.23233404@frame=11, 3.23620811@frame=65, 3.24179092@frame=12, 3.25445808@frame=59
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14213.8722 min=13786 max=18707 p50=14029 p95=15181 p99=18707 window=180/180 overwritten=0 rejected=0
+  top5: 18707@frame=102, 18707@frame=142, 18419@frame=103, 18415@frame=105, 17886@frame=143 | bottom5: 13786@frame=1, 13786@frame=2, 13786@frame=3, 13786@frame=4, 13786@frame=5
+Candidates: count=180 mean=279.6 min=269 max=286 p50=284 p95=286 p99=286 window=180/180 overwritten=0 rejected=0
+  top5: 286@frame=81, 286@frame=82, 286@frame=83, 286@frame=84, 286@frame=85 | bottom5: 269@frame=66, 269@frame=67, 269@frame=68, 269@frame=69, 269@frame=70
+Active: count=180 mean=1255.27778 min=1254 max=1259 p50=1254 p95=1259 p99=1259 window=180/180 overwritten=0 rejected=0
+  top5: 1259@frame=64, 1259@frame=65, 1259@frame=75, 1259@frame=76, 1259@frame=94 | bottom5: 1254@frame=0, 1254@frame=1, 1254@frame=2, 1254@frame=3, 1254@frame=4
+Inside: count=180 mean=140.05 min=137 max=141 p50=141 p95=141 p99=141 window=180/180 overwritten=0 rejected=0
+  top5: 141@frame=0, 141@frame=1, 141@frame=2, 141@frame=3, 141@frame=4 | bottom5: 137@frame=65, 137@frame=75, 137@frame=95, 137@frame=105, 137@frame=122
+Preview: count=180 mean=60.1166667 min=58 max=65 p50=59 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=65, 65@frame=75, 65@frame=95, 65@frame=105, 65@frame=122 | bottom5: 58@frame=0, 58@frame=1, 58@frame=2, 58@frame=3, 58@frame=4
+Outside: count=180 mean=1055.11111 min=1053 max=1058 p50=1055 p95=1057 p99=1058 window=180/180 overwritten=0 rejected=0
+  top5: 1058@frame=134, 1058@frame=152, 1057@frame=62, 1057@frame=64, 1057@frame=65 | bottom5: 1053@frame=83, 1053@frame=87, 1053@frame=113, 1053@frame=117, 1053@frame=137
+In_camera: count=180 mean=995.955556 min=992 max=1000 p50=995 p95=999 p99=1000 window=180/180 overwritten=0 rejected=0
+  top5: 1000@frame=106, 1000@frame=108, 1000@frame=123, 1000@frame=164, 999@frame=64 | bottom5: 992@frame=115, 993@frame=99, 993@frame=100, 993@frame=114, 993@frame=138
+State_changes: count=180 mean=3.47222222 min=0 max=14 p50=2 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 14@frame=139, 14@frame=150, 13@frame=121, 12@frame=167, 11@frame=62 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Rents: count=180 mean=0.994444444 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=121, 5@frame=62, 5@frame=92, 4@frame=73, 4@frame=103 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Returns: count=180 mean=0.988888889 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=167, 5@frame=79, 5@frame=109, 5@frame=135, 5@frame=139 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+
+movers=0% (0) | NetOctree | cold_index_ms=15.6639 | probes=0 | oracle=180/180 | state_changes=625 | rents=179 | returns=178
+Motion_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Index_update_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Query_ms: count=180 mean=0.172751667 min=0.1479 max=0.2069 p50=0.1716 p95=0.1944 p99=0.2023 window=180/180 overwritten=0 rejected=0
+  top5: 0.2069@frame=75, 0.2023@frame=108, 0.2012@frame=60, 0.2012@frame=141, 0.2006@frame=152 | bottom5: 0.1479@frame=1, 0.1498@frame=31, 0.1516@frame=2, 0.1535@frame=33, 0.1539@frame=17
+Mark_ms: count=180 mean=0.00113222222 min=0.0008 max=0.0041 p50=0.001 p95=0.0017 p99=0.0038 window=180/180 overwritten=0 rejected=0
+  top5: 0.0041@frame=149, 0.0038@frame=101, 0.0036@frame=124, 0.0034@frame=123, 0.0033@frame=7 | bottom5: 0.0008@frame=31, 0.0008@frame=91, 0.0008@frame=99, 0.0008@frame=121, 0.0008@frame=125
+Classify_ms: count=180 mean=0.0351733333 min=0.0298 max=0.0529 p50=0.0343 p95=0.0406 p99=0.0526 window=180/180 overwritten=0 rejected=0
+  top5: 0.0529@frame=177, 0.0526@frame=118, 0.0524@frame=106, 0.0509@frame=72, 0.0493@frame=126 | bottom5: 0.0298@frame=99, 0.0304@frame=127, 0.0305@frame=91, 0.0306@frame=144, 0.0307@frame=31
+Lease_ms: count=180 mean=0.0266422222 min=0 max=0.13 p50=0.0158 p95=0.0887 p99=0.1254 window=180/180 overwritten=0 rejected=0
+  top5: 0.13@frame=152, 0.1254@frame=92, 0.125@frame=75, 0.1177@frame=103, 0.1154@frame=121 | bottom5: 0@frame=1, 0@frame=2, 0@frame=4, 0@frame=6, 0@frame=7
+Frustum_ms: count=180 mean=0.12631 min=0.1148 max=0.1765 p50=0.1244 p95=0.1442 p99=0.1634 window=180/180 overwritten=0 rejected=0
+  top5: 0.1765@frame=6, 0.1634@frame=14, 0.1573@frame=138, 0.1531@frame=136, 0.1511@frame=110 | bottom5: 0.1148@frame=164, 0.116@frame=31, 0.1163@frame=123, 0.1164@frame=85, 0.1167@frame=35
+Presentation_ms: count=180 mean=0.231313889 min=0.1686 max=0.3801 p50=0.2285 p95=0.2812 p99=0.3008 window=180/180 overwritten=0 rejected=0
+  top5: 0.3801@frame=131, 0.3008@frame=153, 0.298@frame=158, 0.2898@frame=4, 0.2842@frame=102 | bottom5: 0.1686@frame=148, 0.1698@frame=31, 0.1729@frame=134, 0.1756@frame=32, 0.1808@frame=163
+CPU_total_ms: count=180 mean=0.599696667 min=0.4735 max=0.7812 p50=0.5925 p95=0.7093 p99=0.7663 window=180/180 overwritten=0 rejected=0
+  top5: 0.7812@frame=75, 0.7663@frame=152, 0.7626@frame=103, 0.731@frame=92, 0.7308@frame=131 | bottom5: 0.4735@frame=31, 0.4931@frame=1, 0.5015@frame=17, 0.5078@frame=11, 0.5099@frame=33
+Frame_wall_ms: count=180 mean=3.46322824 min=2.80941697 max=9.7683752 p50=3.39183304 p95=4.09641583 p99=4.41166619 window=180/180 overwritten=0 rejected=0
+  top5: 9.7683752@frame=2, 4.41166619@frame=93, 4.32675006@frame=92, 4.24795877@frame=136, 4.23387485@frame=177 | bottom5: 2.80941697@frame=31, 2.88237492@frame=30, 2.97041703@frame=27, 2.97312508@frame=22, 2.98862508@frame=163
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14577.0278 min=13582 max=99099 p50=13825 p95=17587 p99=18789 window=180/180 overwritten=0 rejected=0
+  top5: 99099@frame=2, 18789@frame=91, 18789@frame=134, 18503@frame=177, 18501@frame=92 | bottom5: 13582@frame=4, 13582@frame=5, 13582@frame=6, 13582@frame=7, 13582@frame=8
+Candidates: count=180 mean=279.6 min=269 max=286 p50=284 p95=286 p99=286 window=180/180 overwritten=0 rejected=0
+  top5: 286@frame=81, 286@frame=82, 286@frame=83, 286@frame=84, 286@frame=85 | bottom5: 269@frame=66, 269@frame=67, 269@frame=68, 269@frame=69, 269@frame=70
+Active: count=180 mean=1255.27778 min=1254 max=1259 p50=1254 p95=1259 p99=1259 window=180/180 overwritten=0 rejected=0
+  top5: 1259@frame=64, 1259@frame=65, 1259@frame=75, 1259@frame=76, 1259@frame=94 | bottom5: 1254@frame=0, 1254@frame=1, 1254@frame=2, 1254@frame=3, 1254@frame=4
+Inside: count=180 mean=140.05 min=137 max=141 p50=141 p95=141 p99=141 window=180/180 overwritten=0 rejected=0
+  top5: 141@frame=0, 141@frame=1, 141@frame=2, 141@frame=3, 141@frame=4 | bottom5: 137@frame=65, 137@frame=75, 137@frame=95, 137@frame=105, 137@frame=122
+Preview: count=180 mean=60.1166667 min=58 max=65 p50=59 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=65, 65@frame=75, 65@frame=95, 65@frame=105, 65@frame=122 | bottom5: 58@frame=0, 58@frame=1, 58@frame=2, 58@frame=3, 58@frame=4
+Outside: count=180 mean=1055.11111 min=1053 max=1058 p50=1055 p95=1057 p99=1058 window=180/180 overwritten=0 rejected=0
+  top5: 1058@frame=134, 1058@frame=152, 1057@frame=62, 1057@frame=64, 1057@frame=65 | bottom5: 1053@frame=83, 1053@frame=87, 1053@frame=113, 1053@frame=117, 1053@frame=137
+In_camera: count=180 mean=995.955556 min=992 max=1000 p50=995 p95=999 p99=1000 window=180/180 overwritten=0 rejected=0
+  top5: 1000@frame=106, 1000@frame=108, 1000@frame=123, 1000@frame=164, 999@frame=64 | bottom5: 992@frame=115, 993@frame=99, 993@frame=100, 993@frame=114, 993@frame=138
+State_changes: count=180 mean=3.47222222 min=0 max=14 p50=2 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 14@frame=139, 14@frame=150, 13@frame=121, 12@frame=167, 11@frame=62 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Rents: count=180 mean=0.994444444 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=121, 5@frame=62, 5@frame=92, 4@frame=73, 4@frame=103 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Returns: count=180 mean=0.988888889 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=167, 5@frame=79, 5@frame=109, 5@frame=135, 5@frame=139 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+
+movers=0% (0) | UnityOctree | cold_index_ms=15.5337 | probes=0 | oracle=180/180 | state_changes=625 | rents=179 | returns=178
+Motion_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Index_update_ms: count=180 mean=0 min=0 max=0 p50=0 p95=0 p99=0 window=180/180 overwritten=0 rejected=0
+  top5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Query_ms: count=180 mean=0.113018333 min=0.0919 max=0.1489 p50=0.1115 p95=0.1282 p99=0.1472 window=180/180 overwritten=0 rejected=0
+  top5: 0.1489@frame=84, 0.1472@frame=6, 0.1432@frame=107, 0.1391@frame=12, 0.1368@frame=114 | bottom5: 0.0919@frame=15, 0.0929@frame=14, 0.0947@frame=8, 0.0971@frame=13, 0.0978@frame=177
+Mark_ms: count=180 mean=0.00121666667 min=0.0008 max=0.0049 p50=0.001 p95=0.0031 p99=0.0049 window=180/180 overwritten=0 rejected=0
+  top5: 0.0049@frame=99, 0.0049@frame=102, 0.0048@frame=157, 0.0047@frame=165, 0.0038@frame=116 | bottom5: 0.0008@frame=23, 0.0008@frame=60, 0.0008@frame=62, 0.0008@frame=73, 0.0008@frame=75
+Classify_ms: count=180 mean=0.0355233333 min=0.0306 max=0.0549 p50=0.0346 p95=0.0417 p99=0.0526 window=180/180 overwritten=0 rejected=0
+  top5: 0.0549@frame=76, 0.0526@frame=143, 0.0522@frame=56, 0.0475@frame=54, 0.045@frame=64 | bottom5: 0.0306@frame=15, 0.0308@frame=14, 0.0309@frame=177, 0.031@frame=62, 0.0311@frame=8
+Lease_ms: count=180 mean=0.0268405556 min=0 max=0.1283 p50=0.0157 p95=0.0919 p99=0.109 window=180/180 overwritten=0 rejected=0
+  top5: 0.1283@frame=121, 0.109@frame=122, 0.1071@frame=152, 0.1028@frame=105, 0.1017@frame=112 | bottom5: 0@frame=4, 0@frame=6, 0@frame=7, 0@frame=9, 0@frame=10
+Frustum_ms: count=180 mean=0.126975 min=0.1157 max=0.1706 p50=0.1254 p95=0.1407 p99=0.1693 window=180/180 overwritten=0 rejected=0
+  top5: 0.1706@frame=165, 0.1693@frame=82, 0.1647@frame=35, 0.1622@frame=32, 0.1579@frame=53 | bottom5: 0.1157@frame=14, 0.1159@frame=69, 0.1162@frame=38, 0.1165@frame=15, 0.1168@frame=13
+Presentation_ms: count=180 mean=0.236718889 min=0.142 max=0.3215 p50=0.2378 p95=0.2843 p99=0.3205 window=180/180 overwritten=0 rejected=0
+  top5: 0.3215@frame=35, 0.3205@frame=120, 0.3067@frame=71, 0.3062@frame=105, 0.2995@frame=25 | bottom5: 0.142@frame=45, 0.1429@frame=14, 0.1513@frame=112, 0.156@frame=32, 0.1573@frame=133
+CPU_total_ms: count=180 mean=0.546445 min=0.3864 max=0.71 p50=0.5443 p95=0.6425 p99=0.7011 window=180/180 overwritten=0 rejected=0
+  top5: 0.71@frame=105, 0.7011@frame=114, 0.6752@frame=82, 0.6721@frame=121, 0.6672@frame=84 | bottom5: 0.3864@frame=14, 0.4161@frame=13, 0.4161@frame=15, 0.4298@frame=45, 0.4371@frame=177
+Frame_wall_ms: count=180 mean=3.40354004 min=2.65283301 max=4.82599996 p50=3.34900012 p95=4.13645804 p99=4.63366695 window=180/180 overwritten=0 rejected=0
+  top5: 4.82599996@frame=80, 4.63366695@frame=82, 4.44337493@frame=84, 4.35029203@frame=169, 4.24575014@frame=81 | bottom5: 2.65283301@frame=14, 2.76775006@frame=9, 2.77629192@frame=45, 2.785875@frame=3, 2.80012493@frame=46
+GC_main_bytes: count=0 mean=NaN min=NaN max=NaN p50=NaN p95=NaN p99=NaN window=0/180 overwritten=0 rejected=180
+  top5: n/a | bottom5: n/a
+GC_frame_bytes: count=180 mean=14136.6667 min=13598 max=18813 p50=13841 p95=17651 p99=18809 window=180/180 overwritten=0 rejected=0
+  top5: 18813@frame=82, 18809@frame=168, 18519@frame=124, 17941@frame=84, 17941@frame=86 | bottom5: 13598@frame=0, 13598@frame=1, 13598@frame=2, 13598@frame=3, 13598@frame=4
+Candidates: count=180 mean=279.6 min=269 max=286 p50=284 p95=286 p99=286 window=180/180 overwritten=0 rejected=0
+  top5: 286@frame=81, 286@frame=82, 286@frame=83, 286@frame=84, 286@frame=85 | bottom5: 269@frame=66, 269@frame=67, 269@frame=68, 269@frame=69, 269@frame=70
+Active: count=180 mean=1255.27778 min=1254 max=1259 p50=1254 p95=1259 p99=1259 window=180/180 overwritten=0 rejected=0
+  top5: 1259@frame=64, 1259@frame=65, 1259@frame=75, 1259@frame=76, 1259@frame=94 | bottom5: 1254@frame=0, 1254@frame=1, 1254@frame=2, 1254@frame=3, 1254@frame=4
+Inside: count=180 mean=140.05 min=137 max=141 p50=141 p95=141 p99=141 window=180/180 overwritten=0 rejected=0
+  top5: 141@frame=0, 141@frame=1, 141@frame=2, 141@frame=3, 141@frame=4 | bottom5: 137@frame=65, 137@frame=75, 137@frame=95, 137@frame=105, 137@frame=122
+Preview: count=180 mean=60.1166667 min=58 max=65 p50=59 p95=64 p99=65 window=180/180 overwritten=0 rejected=0
+  top5: 65@frame=65, 65@frame=75, 65@frame=95, 65@frame=105, 65@frame=122 | bottom5: 58@frame=0, 58@frame=1, 58@frame=2, 58@frame=3, 58@frame=4
+Outside: count=180 mean=1055.11111 min=1053 max=1058 p50=1055 p95=1057 p99=1058 window=180/180 overwritten=0 rejected=0
+  top5: 1058@frame=134, 1058@frame=152, 1057@frame=62, 1057@frame=64, 1057@frame=65 | bottom5: 1053@frame=83, 1053@frame=87, 1053@frame=113, 1053@frame=117, 1053@frame=137
+In_camera: count=180 mean=995.955556 min=992 max=1000 p50=995 p95=999 p99=1000 window=180/180 overwritten=0 rejected=0
+  top5: 1000@frame=106, 1000@frame=108, 1000@frame=123, 1000@frame=164, 999@frame=64 | bottom5: 992@frame=115, 993@frame=99, 993@frame=100, 993@frame=114, 993@frame=138
+State_changes: count=180 mean=3.47222222 min=0 max=14 p50=2 p95=11 p99=14 window=180/180 overwritten=0 rejected=0
+  top5: 14@frame=139, 14@frame=150, 13@frame=121, 12@frame=167, 11@frame=62 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Rents: count=180 mean=0.994444444 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=121, 5@frame=62, 5@frame=92, 4@frame=73, 4@frame=103 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+Returns: count=180 mean=0.988888889 min=0 max=6 p50=0 p95=4 p99=5 window=180/180 overwritten=0 rejected=0
+  top5: 6@frame=167, 5@frame=79, 5@frame=109, 5@frame=135, 5@frame=139 | bottom5: 0@frame=0, 0@frame=1, 0@frame=2, 0@frame=3, 0@frame=4
+PASS all completed oracle checks

@@ -1,0 +1,78 @@
+A22 independent recompute report
+schema=A22-Recompute-v1 taskId=A22
+scenario=p01-move100-obs2-dense-simultaneous fixtureHash=59c8bdf1a40addaaf3336328837397092219309b58c575063a8fa0a0abe29df3
+scriptSha256=b7e1c926b8bcc84650b8cfc6116ce4e9d71d92b07d8291c8e3f1f98fb670a22d sourceTreeSha256=f451b67519ff0123af8a6b155911f12ed7afc5f25846af64dabe8ea20abad01e
+localSmoke=false p01Eligible=false conclusion=not-claimed-cloud-P01-not-run
+formula=A22-Recompute-v1 mean=sum(x)/n percentile=nearest-rank ceil(p*n)-1 on ascending order variance=population sum((x-mean)^2)/n
+sessionSha256=fa2bc83157aa33ecbe65f3e65453689be0f390a4194f21392f8ec10a3f4cb007
+inputsMergedSha256=b10fa46804df6fd66886075d1e7d29e73d5a3f3a773e55f08e553ec92b23b666
+comparability r1f1=true sessionDeclared=true matchesSession=true rounds=3 summary=R1/F1 comparable across 3 normal round(s)
+r0CoverageDisclosure=R0 is BLOCKED by P01-GAP-R0-PREDICTION-SWITCH: no coverage/candidate difference measured; R1-R0 and F1-R0 are unavailable and are not reported as zeros.
+armSegment arm=R1 segment=First n=3 meanMs=66414.54294433334 p95Ms=68579.687583 p99Ms=68579.687583 maxMs=68579.687583 minMs=64688.272459 variance=2620157.205781356 stdDev=1618.6899659234798 meanAllocatedBytes=106711045885.33333 totalAllocatedBytes=320133137656 maxAllocatedBytes=106711101616
+armSegment arm=R1 segment=Command n=9 meanMs=997.949661777778 p95Ms=1466.963291 p99Ms=1466.963291 maxMs=1466.963291 minMs=724.395083 variance=102021.8994880895 stdDev=319.4086715918801 meanAllocatedBytes=475509099.5555556 totalAllocatedBytes=4279581896 maxAllocatedBytes=1207119160
+armSegment arm=R1 segment=Normal n=15 meanMs=19.5113084 p95Ms=29.781541 p99Ms=29.781541 maxMs=29.781541 minMs=16.027334 variance=16.06269570930717 stdDev=4.007829301418309 meanAllocatedBytes=28776088 totalAllocatedBytes=431641320 maxAllocatedBytes=28776088
+armSegment arm=R1 segment=Peak n=6 meanMs=746.4537986666668 p95Ms=778.688375 p99Ms=778.688375 maxMs=778.688375 minMs=719.865084 variance=436.4304668811563 stdDev=20.89091828716862 meanAllocatedBytes=85720520 totalAllocatedBytes=514323120 maxAllocatedBytes=87555584
+armSegment arm=F1 segment=First n=3 meanMs=65756.414097 p95Ms=66681.8165 p99Ms=66681.8165 maxMs=66681.8165 minMs=64445.344333 variance=908004.2822979647 stdDev=952.8925869676838 meanAllocatedBytes=106710981722.66667 totalAllocatedBytes=320132945168 maxAllocatedBytes=106711028264
+armSegment arm=F1 segment=Command n=9 meanMs=1032.5980093333335 p95Ms=1702.533417 p99Ms=1702.533417 maxMs=1702.533417 minMs=716.729709 variance=135671.3340626687 stdDev=368.33589841701377 meanAllocatedBytes=475510792 totalAllocatedBytes=4279597128 maxAllocatedBytes=1207133992
+armSegment arm=F1 segment=Normal n=15 meanMs=20.037624933333333 p95Ms=24.747542 p99Ms=24.747542 maxMs=24.747542 minMs=16.324542 variance=6.9441013595297925 stdDev=2.635166286883959 meanAllocatedBytes=28776088 totalAllocatedBytes=431641320 maxAllocatedBytes=28776088
+armSegment arm=F1 segment=Peak n=6 meanMs=755.7041043333332 p95Ms=796.703042 p99Ms=796.703042 maxMs=796.703042 minMs=728.648458 variance=709.98610218788 stdDev=26.64556439987489 meanAllocatedBytes=85720576 totalAllocatedBytes=514323456 maxAllocatedBytes=87555584
+delta pair=R1-R0 segment=First metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=First metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=First metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=First metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=First metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Command metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Command metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Command metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Command metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Command metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Normal metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Normal metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Normal metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Normal metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Normal metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Peak metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Peak metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Peak metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Peak metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=R1-R0 segment=Peak metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R1 segment=First metric=meanMs pairedRounds=3 meanDelta=-658.1288473333358 minDelta=-4134.343250000005 maxDelta=1993.544041000001
+delta pair=F1-R1 segment=First metric=p95Ms pairedRounds=3 meanDelta=-658.1288473333358 minDelta=-4134.343250000005 maxDelta=1993.544041000001
+delta pair=F1-R1 segment=First metric=p99Ms pairedRounds=3 meanDelta=-658.1288473333358 minDelta=-4134.343250000005 maxDelta=1993.544041000001
+delta pair=F1-R1 segment=First metric=maxMs pairedRounds=3 meanDelta=-658.1288473333358 minDelta=-4134.343250000005 maxDelta=1993.544041000001
+delta pair=F1-R1 segment=First metric=meanAllocatedBytes pairedRounds=3 meanDelta=-64162.666666666664 minDelta=-140752 maxDelta=44400
+delta pair=F1-R1 segment=Command metric=meanMs pairedRounds=3 meanDelta=34.64834755555554 minDelta=16.88930599999992 maxDelta=67.00947233333329
+delta pair=F1-R1 segment=Command metric=p95Ms pairedRounds=3 meanDelta=95.68997266666672 minDelta=-21.572415999999976 maxDelta=261.9880420000002
+delta pair=F1-R1 segment=Command metric=p99Ms pairedRounds=3 meanDelta=95.68997266666672 minDelta=-21.572415999999976 maxDelta=261.9880420000002
+delta pair=F1-R1 segment=Command metric=maxMs pairedRounds=3 meanDelta=95.68997266666672 minDelta=-21.572415999999976 maxDelta=261.9880420000002
+delta pair=F1-R1 segment=Command metric=meanAllocatedBytes pairedRounds=3 meanDelta=1692.44444445769 minDelta=-1357.3333333134651 maxDelta=4666.666666686535
+delta pair=F1-R1 segment=Normal metric=meanMs pairedRounds=3 meanDelta=0.5263165333333314 minDelta=-1.2501918000000032 maxDelta=3.9722334000000004
+delta pair=F1-R1 segment=Normal metric=p95Ms pairedRounds=3 meanDelta=-3.0451530000000004 minDelta=-7.449999999999999 maxDelta=2.8337499999999984
+delta pair=F1-R1 segment=Normal metric=p99Ms pairedRounds=3 meanDelta=-3.0451530000000004 minDelta=-7.449999999999999 maxDelta=2.8337499999999984
+delta pair=F1-R1 segment=Normal metric=maxMs pairedRounds=3 meanDelta=-3.0451530000000004 minDelta=-7.449999999999999 maxDelta=2.8337499999999984
+delta pair=F1-R1 segment=Normal metric=meanAllocatedBytes pairedRounds=3 meanDelta=0 minDelta=0 maxDelta=0
+delta pair=F1-R1 segment=Peak metric=meanMs pairedRounds=3 meanDelta=9.250305666666614 minDelta=-22.74502050000001 maxDelta=39.244895999999926
+delta pair=F1-R1 segment=Peak metric=p95Ms pairedRounds=3 meanDelta=14.290180999999999 minDelta=-13.667332999999985 maxDelta=44.351584
+delta pair=F1-R1 segment=Peak metric=p99Ms pairedRounds=3 meanDelta=14.290180999999999 minDelta=-13.667332999999985 maxDelta=44.351584
+delta pair=F1-R1 segment=Peak metric=maxMs pairedRounds=3 meanDelta=14.290180999999999 minDelta=-13.667332999999985 maxDelta=44.351584
+delta pair=F1-R1 segment=Peak metric=meanAllocatedBytes pairedRounds=3 meanDelta=56 minDelta=0 maxDelta=168
+delta pair=F1-R0 segment=First metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=First metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=First metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=First metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=First metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Command metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Command metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Command metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Command metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Command metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Normal metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Normal metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Normal metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Normal metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Normal metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Peak metric=meanMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Peak metric=p95Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Peak metric=p99Ms unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Peak metric=maxMs unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)
+delta pair=F1-R0 segment=Peak metric=meanAllocatedBytes unavailable reason=missing arm measured: R0 (R0 blocked: P01-GAP-R0-PREDICTION-SWITCH)

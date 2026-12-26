@@ -1,0 +1,10 @@
+side=pos f=5 min=7.4166665 max=7.9166665 bucketAdds=0 removes=0 Reindex=0 AMin=6.7499995
+side=pos f=6 min=7.5 max=8 bucketAdds=1 removes=0 Reindex=1 AMin=7.25
+side=pos f=7 min=7.5833335 max=8.083334 bucketAdds=0 removes=0 Reindex=0 AMin=7.25
+side=neg f=5 min=0.08333331 max=0.5833333 bucketAdds=0 removes=0 Reindex=0 AMin=0.083333254
+side=neg f=6 min=0 max=0.5 bucketAdds=1 removes=0 Reindex=1 AMin=-0.25
+side=neg f=7 min=-0.08333331 max=0.4166667 bucketAdds=0 removes=0 Reindex=0 AMin=-1.0833333
+Unhandled exception. System.Exception: actual edge behavior
+   at Edge.Need(Boolean k, String m) in Case.cs:line 2
+   at Edge.Face(Single x, Single dx, Boolean strict) in Case.cs:line 4
+   at Edge.Main(String[] a) in Case.cs:line 5

@@ -1,0 +1,13 @@
+  Determining projects to restore...
+  Restored $SUITE/A04.Independent.csproj (in 183 ms).
+  Restored $WORLD/Static/WorldSpatial.Static.csproj (in 182 ms).
+  Restored $WORLD/Contracts/WorldSpatial.Contracts.csproj (in 163 ms).
+  WorldSpatial.Contracts -> $RUN/artifacts/bin/WorldSpatial.Contracts/release/WorldSpatial.Contracts.dll
+  WorldSpatial.Static -> $RUN/artifacts/bin/WorldSpatial.Static/release/WorldSpatial.Static.dll
+  A04.Independent -> $RUN/artifacts/bin/A04.Independent/release/A04.Independent.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:13.66

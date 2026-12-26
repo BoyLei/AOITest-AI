@@ -1,0 +1,5 @@
+COMMAND: dotnet $CSharpGateDll 14.0 Experiments/AOI/WorldSpatialV1/Observers/Changes/ObserverChangeDispatcher.cs Experiments/AOI/WorldSpatialV1/Observers/Changes/SubscriptionMemberTypes.cs Experiments/AOI/WorldSpatialV1/Observers/Changes/SelfTest/Program.cs Experiments/AOI/WorldSpatialV1/tests/Independent/A14/Oracle.cs Experiments/AOI/WorldSpatialV1/tests/Independent/A14/Harness.cs Experiments/AOI/WorldSpatialV1/tests/Independent/A14/Program.cs Experiments/AOI/WorldSpatialV1/tests/Independent/A14/ApplyVersionCases.cs
+EXIT=0
+STDOUT:
+Checked C# files: 7; violations: 0
+STDERR:

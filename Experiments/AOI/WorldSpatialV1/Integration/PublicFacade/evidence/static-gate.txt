@@ -1,0 +1,3 @@
+COMMAND: dotnet $CSharpGateDll 14.0 <本卡自研 7 个 .cs：PublicFacadeTypes.cs,PublicFacadeHostExtensions.cs,PublicAoiWorld.cs,SelfTest/{Program.cs,FaultWorld.cs,Scenarios.cs,Scenarios2.cs}>
+Checked C# files: 7; violations: 0
+EXIT=0

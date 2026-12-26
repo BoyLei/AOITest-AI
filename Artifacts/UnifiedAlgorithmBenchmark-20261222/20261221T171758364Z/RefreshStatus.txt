@@ -1,0 +1,1 @@
+PASS editor idle after refresh 2026-12-21T17:17:44Z errors=0 / regression still required

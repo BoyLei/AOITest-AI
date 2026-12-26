@@ -1,0 +1,14 @@
+field,tested_frames,equal_frames,different_frames,max_abs_numeric_delta_or_NA
+TotalActualBodyWrites,1920,1920,0,0
+TotalSpatialReindexes,1920,1814,106,3
+TotalT200Skips,1920,1918,2,1
+adds,1920,1890,30,3
+command_count,1920,1920,0,0
+main_truth,1920,1920,0,0
+n,1920,1920,0,0
+remote_truth,1920,1920,0,0
+removes,1920,1854,66,3
+samples,1920,1920,0,0
+tick,1920,1920,0,0
+trace,1920,0,1920,NA
+truth,1920,1920,0,NA

@@ -1,0 +1,20 @@
+ASSERT 1 prediction.defaultOptionTrue
+ASSERT 2 prediction.defaultOnSetMotion
+ASSERT 3 fault.onDefaultChanged.defaultOnPredicts
+ASSERT 4 prediction.offInitiallyNoPrediction
+ASSERT 5 prediction.offAddNoPrediction
+ASSERT 6 prediction.offSetMotionQueued
+ASSERT 7 prediction.offPlanWritten
+ASSERT 8 fault.fakeOffInstantaneous.guaranteedLinearInput
+ASSERT 9 fault.fakeOffFlag.offNoPredictionAfterMotion
+A23 provider reference-deadline-m1 FAULT A23 self-test failed: fault.fakeOffFlag.offNoPredictionAfterMotion
+ASSERT 10 prediction.defaultOptionTrue
+ASSERT 11 prediction.defaultOnSetMotion
+ASSERT 12 fault.onDefaultChanged.defaultOnPredicts
+ASSERT 13 prediction.offInitiallyNoPrediction
+ASSERT 14 prediction.offAddNoPrediction
+ASSERT 15 prediction.offSetMotionQueued
+ASSERT 16 prediction.offPlanWritten
+ASSERT 17 fault.fakeOffInstantaneous.guaranteedLinearInput
+ASSERT 18 fault.fakeOffFlag.offNoPredictionAfterMotion
+A23 provider fishmmo-timerwheel-1155a0dee2f9 FAULT A23 self-test failed: fault.fakeOffFlag.offNoPredictionAfterMotion

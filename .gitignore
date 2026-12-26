@@ -1,0 +1,40 @@
+# Unity local/generated state
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/MemoryCaptures/
+/Recordings/
+*.csproj.user
+*.sln
+*.suo
+*.userprefs
+.DS_Store
+.vs/
+.idea/
+.vscode/
+**/[Bb]in/
+**/[Oo]bj/
+# Local benchmark backups and generated compiler state (final report and raw data stay tracked)
+/Artifacts/**/OriginalSource/
+/Artifacts/**/Compile/
+/Artifacts/**/CheckerFixture/
+/Artifacts/**/Preflight.txt
+/Artifacts/**/Progress.txt
+/Artifacts/**/EditorStatus.txt
+/Artifacts/**/RunRequested.txt
+/Artifacts/**/*.log
+/Artifacts/**/*.log.*
+/Artifacts/UnityMemoryWatchdog.tsv*
+/Artifacts/PriorCore/
+# secrets and machine-specific signing assets
+.env
+.env.*
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.pem

@@ -1,0 +1,178 @@
+OK 001 M01 script header frozen
+OK 002 M01 identity legal domain and slot 0
+OK 003 M01 first and normal frame kinds
+OK 004 M01 t0 x=1 expected=1 actual=1
+OK 005 M01 t100 x=1.5 expected=1.5 actual=1.5
+OK 006 M01 t200 x=2 expected=2 actual=2
+OK 007 M01 t250 x=2.25 expected=2.25 actual=2.25
+OK 008 M01 t300 x=2.5 expected=2.5 actual=2.5
+OK 009 M01 t350 x=2.25 expected=2.25 actual=2.25
+OK 010 M01 t400 x=2 expected=2 actual=2
+OK 011 M01 t200 command start is current truth not birth or targets
+OK 012 M01 t300 turn start is current truth not birth or targets
+OK 013 M01 timestamped motion inputs
+OK 014 M01 continuous trajectory passes audit
+OK 015 M01 negative control reset to birth point rejected
+OK 016 M01 negative control snap to old target rejected
+OK 017 M01 multi-observer coarse zones
+OK 018 M01 exactly one net event per observer
+OK 019 M01 first-frame net change NotFound to Visible
+OK 020 M01 independent zone recomputation matches truth
+OK 021 M01 net change set matches frame-to-frame zone diff
+OK 022 M01 frame metadata and sorted unique cell memberships
+OK 023 M01 same fixed fixture rebuild keeps digest
+OK 024 M01 truth frame digest captures trajectory change
+OK 025 full seed 0 replay stream identical
+OK 026 full seed 1 replay stream identical
+OK 027 full seed 4294967296 replay stream identical
+OK 028 full seed 4294967297 replay stream identical
+OK 029 full seed 9223372036854775807 replay stream identical
+OK 030 full 64-bit seed not truncated to 32 bits
+OK 031 full seed changes independent truth
+OK 032 negative seed -1 rejected
+OK 033 negative seed long.MinValue rejected
+OK 034 same seed every per-frame input digest identical
+OK 035 generated header constants
+OK 036 generated first normal concentrated-renewal expiry frame split
+OK 037 concentrated renewal has multiple real motion commands
+OK 038 same-tick expiry has at least two real due plans and no renewal
+OK 039 real same-tick expiry freezes positions without teleport
+OK 040 generated death then same-slot respawn timestamps
+OK 041 respawn new generation not treated as same lifetime
+OK 042 old generation stays NotFound after death for both observers
+OK 043 respawn handle absent before spawn tick
+OK 044 respawn handle alive at spawn tick
+OK 045 observer update changes only its own view
+OK 046 generated(1) independent zone recomputation matches truth
+OK 047 generated(1) net change set matches frame-to-frame zone diff
+OK 048 generated(1) frame metadata and sorted unique cell memberships
+OK 049 generated continuous lifetime slot 0 gen 1
+OK 050 generated continuous lifetime slot 1 gen 1
+OK 051 generated continuous lifetime slot 2 gen 1
+OK 052 generated continuous lifetime slot 3 gen 1
+OK 053 generated continuous lifetime slot 4 gen 1
+OK 054 generated continuous lifetime slot 4 gen 2
+OK 055 generated mutation jump rejected at tick 50
+OK 056 default owner overload uses validated session
+OK 057 teleport t99 continuous position before explicit jump expected=1.495 actual=1.495
+OK 058 teleport explicit jump at t100 expected=20 actual=20
+OK 059 teleport holds new position until next motion expected=20 actual=20
+OK 060 teleport next motion starts from teleported position expected=20 actual=20
+OK 061 teleport continues after new motion expected=20.1 actual=20.1
+OK 062 teleport constant speed position expected=21 actual=21
+OK 063 teleport continued motion position expected=21.5 actual=21.5
+OK 064 only marked teleport tick is explicit jump
+OK 065 teleport fixture continuous outside explicit tick
+OK 066 unmarked origin reset rejected even in teleport fixture
+OK 067 coarse zone reacts to explicit teleport
+OK 068 teleport independent zone recomputation matches truth
+OK 069 teleport net change set matches frame-to-frame zone diff
+OK 070 teleport frame metadata and sorted unique cell memberships
+OK 071 respawn t99 old gen position expected=1.495 actual=1.495
+OK 072 death marks old handle not alive
+OK 073 pre-death observers independent
+OK 074 death yields NotFound for both observers
+OK 075 death net changes delivered per observer
+OK 076 respawn handle absent before spawn
+OK 077 respawn handle alive at spawn tick
+OK 078 respawn zones computed from actual position
+OK 079 respawn net changes delivered per observer
+OK 080 old handle stays NotFound after same-slot respawn
+OK 081 respawn starts at explicit position expected=20 actual=20
+OK 082 respawn continuous motion from spawn position expected=20.5 actual=20.5
+OK 083 respawn independent zone recomputation matches truth
+OK 084 respawn net change set matches frame-to-frame zone diff
+OK 085 respawn frame metadata and sorted unique cell memberships
+OK 086 respawn old and new lifetimes continuous within alive intervals
+OK 087 sphere exact five occupied cells
+OK 088 sphere corner cells excluded not enclosing rectangle
+OK 089 box spans exact nine cells
+OK 090 positive grid boundary includes positive-side cell
+OK 091 negative coordinates floor to negative cells
+OK 092 local center offset changes occupied cell
+OK 093 fine oracle outside while coarse zone stays Visible
+OK 094 fine sphere inside visible rect
+OK 095 fine box analytic overlap
+OK 096 fine sphere negative closed rect corner distance
+OK 097 fine oracle excludes sphere from corner cell rect
+OK 098 owner valid positive boundaries
+OK 099 owner rejects zero negative default
+OK 100 entity handle valid slot zero and max
+OK 101 entity handle rejects negative slot, nonpositive generation and bad owner
+OK 102 entity handle checked against world session owner
+OK 103 observer handle legal domain and owner check
+OK 104 same lifetime requires complete identity equality
+OK 105 observer same lifetime equality
+OK 106 builder rejects zero world id
+OK 107 builder rejects zero session id
+OK 108 builder rejects zero ticks per second
+OK 109 builder rejects zero cell size
+OK 110 builder rejects NaN cell size
+OK 111 builder rejects zero frame count
+OK 112 fixed scenario rejects invalid owner
+OK 113 add entity rejects negative slot
+OK 114 add entity rejects zero generation
+OK 115 add entity rejects foreign owner
+OK 116 add entity rejects zero business id
+OK 117 add entity rejects NaN position
+OK 118 add entity rejects zero box size
+OK 119 add entity rejects zero sphere radius
+OK 120 add entity rejects capsule shorter than two radii
+OK 121 add entity rejects unknown shape kind
+OK 122 add entity rejects duplicate handle
+OK 123 add entity rejects duplicate business id
+OK 124 add observer rejects negative slot
+OK 125 add observer rejects preload not containing visible
+OK 126 add observer rejects NaN rect
+OK 127 add observer rejects reversed rect
+OK 128 add observer rejects duplicate handle
+OK 129 add motion rejects negative tick
+OK 130 add motion rejects tick outside frame range
+OK 131 add motion rejects infinite target
+OK 132 add motion rejects negative speed
+OK 133 add motion rejects NaN speed
+OK 134 add motion rejects validity not after accepting tick
+OK 135 add teleport rejects nonfinite position
+OK 136 add death rejects tick outside frame range
+OK 137 add spawn rejects zero business id
+OK 138 add observer update rejects negative slot
+OK 139 renewal mark rejects first frame
+OK 140 expiry mark rejects first frame
+OK 141 renewal mark rejects tick outside frame range
+OK 142 duplicate renewal mark rejected
+OK 143 conflicting marks rejected
+OK 144 build rejects motion on unknown entity
+OK 145 build rejects motion on dead entity
+OK 146 build rejects duplicate death
+OK 147 build rejects spawn with live business id
+OK 148 build rejects reuse of dead handle
+OK 149 build rejects spawn over live handle
+OK 150 build rejects observer update for unknown observer
+OK 151 build rejects concentrated renewal without multiple motions
+OK 152 build rejects expiry mark with single real expiry
+OK 153 build rejects negative seed
+OK 154 dead then fresh generation build accepted
+OK 155 two real same-tick expiries build accepted
+OK 156 extra random draw event changes stream digest
+OK 157 frames before divergent event keep same input digest
+OK 158 divergent frame input digest differs
+OK 159 seed is bound into every frame input digest
+OK 160 distinct ticks have distinct frame input digest
+OK 161 same input stream rebuild keeps digest
+OK 162 truth digest reacts to observer update at divergent tick
+OK 163 truth digest deterministic
+OK 164 footprint classification content bound into script digest
+OK 165 footprint classification content bound into frame input digest
+OK 166 footprint classification difference yields different coarse truth zones
+OK 167 footprint classification difference changes truth frame digest
+OK 168 equivalent footprint instance keeps digest
+OK 169 footprint version bound into digest
+OK 170 footprint version change alone preserves truth zone
+OK 171 unoccupied cell classification difference does not alter digest
+OK 172 preload footprint content bound into digest
+OK 173 preload footprint difference yields different truth zones
+OK 174 observer update footprint content bound into script digest
+OK 175 observer update footprint difference localized to event frame digest
+OK 176 observer update footprint change reflected at update tick
+OK 177 FP05 whole script digest binds future teleport
+FAIL: check 178 failed: FP05 prefix input digest tick 0

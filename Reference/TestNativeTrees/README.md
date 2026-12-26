@@ -1,0 +1,5 @@
+# TestNativeTrees | blocked: pinned dependency not cached
+
+NativeTrees 0.1.2, MIT, fixed [c5a6a15f](https://github.com/bartofzo/NativeTrees/commit/c5a6a15f551deb2e071f76ee86a48e9c962b16df). The manifest declares Unity 2021.3 minimum, Burst 1.6.6 and Collections 1.4.0. The Mac Unity package cache checked for this setup shows Burst 1.8.21 and Collections 1.2.4, not the two pinned versions. That does not prove incompatibility; the required exact dependency pair was not resolved or tested in this project. Do not add alternate versions or edit the shared manifest just to present a working selector. Original manifest, octree reference source and MIT license are retained in this non-import folder.
+
+The library is a native AABB spatial index (octree/quadtree), not an AOI state machine. After resolving dependencies, compare parent-box candidates and actual leaf AABBs with the common brute-force fixture (oversized, moving, tilted and crossing objects), and track Burst setup, cost and native allocations. No runtime or dropdown entry today.

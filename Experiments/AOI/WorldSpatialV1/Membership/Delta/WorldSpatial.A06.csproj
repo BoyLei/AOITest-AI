@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <Compile Include="CellDeltaStatus.cs" />
+    <Compile Include="CellDeltaResult.cs" />
+    <Compile Include="CellDeltaRules.cs" />
+    <Compile Include="CellReadStatus.cs" />
+    <Compile Include="CellReadResult.cs" />
+    <Compile Include="MembershipChangeStatus.cs" />
+    <Compile Include="MembershipUpdate.cs" />
+    <Compile Include="CellMembershipIndex.cs" />
+  </ItemGroup>
+</Project>

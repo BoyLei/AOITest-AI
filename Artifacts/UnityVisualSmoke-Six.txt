@@ -1,0 +1,19 @@
+Linear baseline target=(100,100) yaw=0 white=5569 red=3470 black=30961 candidates=12032 query=2.805ms classify=1.710ms
+XZ fixed-grid target=(100,100) yaw=0 white=5569 red=3470 black=30961 candidates=12032 query=3.672ms classify=1.625ms
+Horizon WorldGrid (adapter only) target=(100,100) yaw=0 white=5569 red=3470 black=30961 candidates=12032 query=7.352ms classify=1.668ms
+Mirror Grid2D (rectangular adapter) target=(100,100) yaw=0 white=5569 red=3470 black=30961 candidates=12032 query=6.280ms classify=1.800ms
+NetOctree target=(100,100) yaw=0 white=5569 red=3470 black=30961 candidates=12032 query=6.411ms classify=1.632ms
+UnityOctree target=(100,100) yaw=0 white=5569 red=3470 black=30961 candidates=12032 query=4.573ms classify=1.657ms
+Linear baseline target=(8,191) yaw=67 white=2196 red=1001 black=36803 candidates=6838 query=2.347ms classify=0.970ms
+XZ fixed-grid target=(8,191) yaw=67 white=2196 red=1001 black=36803 candidates=6838 query=1.659ms classify=1.041ms
+Horizon WorldGrid (adapter only) target=(8,191) yaw=67 white=2196 red=1001 black=36803 candidates=6838 query=2.406ms classify=1.042ms
+Mirror Grid2D (rectangular adapter) target=(8,191) yaw=67 white=2196 red=1001 black=36803 candidates=6838 query=2.141ms classify=1.029ms
+NetOctree target=(8,191) yaw=67 white=2196 red=1001 black=36803 candidates=6838 query=2.398ms classify=0.993ms
+UnityOctree target=(8,191) yaw=67 white=2196 red=1001 black=36803 candidates=6838 query=1.769ms classify=0.958ms
+Linear baseline target=(165,42) yaw=315 white=5144 red=2208 black=32648 candidates=14508 query=3.095ms classify=2.042ms
+XZ fixed-grid target=(165,42) yaw=315 white=5144 red=2208 black=32648 candidates=14508 query=3.588ms classify=2.103ms
+Horizon WorldGrid (adapter only) target=(165,42) yaw=315 white=5144 red=2208 black=32648 candidates=14508 query=4.549ms classify=2.496ms
+Mirror Grid2D (rectangular adapter) target=(165,42) yaw=315 white=5144 red=2208 black=32648 candidates=14508 query=5.809ms classify=2.125ms
+NetOctree target=(165,42) yaw=315 white=5144 red=2208 black=32648 candidates=14508 query=4.260ms classify=2.015ms
+UnityOctree target=(165,42) yaw=315 white=5144 red=2208 black=32648 candidates=14508 query=3.361ms classify=2.104ms
+PASS actual Unity scene; renderer=Metal resolution=2560x1440

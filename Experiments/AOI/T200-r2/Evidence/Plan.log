@@ -1,0 +1,16 @@
+PASS all in A
+PASS same actual G, metadata only
+PASS partial positive corner
+PASS conservative negative touching
+PASS first frame genuinely reaches new bucket
+PASS stationary including closed bounds
+PASS float-sensitive long coordinates
+PASS raw
+PASS cancel
+PASS stale
+PASS abort
+PASS advance
+PASS merge
+PASS renewal within 24 already committed frames
+PASS interior hole
+PASS 15 groups, 904 assertions

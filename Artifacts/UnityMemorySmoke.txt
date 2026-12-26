@@ -1,0 +1,29 @@
+Linear baseline target=(100,100) yaw=0 height=25m white=716 red=948 black=6196 active=7860 candidates=10019 verified per ID
+XZ fixed-grid target=(100,100) yaw=0 height=25m white=900 red=1600 black=5360 active=7860 candidates=10019 verified per ID
+Horizon WorldGrid (adapter only) target=(100,100) yaw=0 height=25m white=900 red=1600 black=5360 active=7860 candidates=10019 verified per ID
+Mirror Grid2D (rectangular adapter) target=(100,100) yaw=0 height=25m white=900 red=1600 black=5360 active=7860 candidates=10019 verified per ID
+NetOctree target=(100,100) yaw=0 height=25m white=716 red=948 black=6196 active=7860 candidates=10019 verified per ID
+UnityOctree target=(100,100) yaw=0 height=25m white=716 red=948 black=6196 active=7860 candidates=10019 verified per ID
+Linear baseline target=(8,191) yaw=67 height=12m white=493 red=378 black=2013 active=2884 candidates=3427 verified per ID
+XZ fixed-grid target=(8,191) yaw=67 height=12m white=400 red=500 black=1984 active=2884 candidates=3427 verified per ID
+Horizon WorldGrid (adapter only) target=(8,191) yaw=67 height=12m white=400 red=500 black=1984 active=2884 candidates=3427 verified per ID
+Mirror Grid2D (rectangular adapter) target=(8,191) yaw=67 height=12m white=400 red=500 black=1984 active=2884 candidates=3427 verified per ID
+NetOctree target=(8,191) yaw=67 height=12m white=493 red=378 black=2013 active=2884 candidates=3427 verified per ID
+UnityOctree target=(8,191) yaw=67 height=12m white=493 red=378 black=2013 active=2884 candidates=3427 verified per ID
+Linear baseline target=(165,42) yaw=315 height=56m white=716 red=948 black=5160 active=6824 candidates=7830 verified per ID
+XZ fixed-grid target=(165,42) yaw=315 height=56m white=900 red=1600 black=4324 active=6824 candidates=7830 verified per ID
+Horizon WorldGrid (adapter only) target=(165,42) yaw=315 height=56m white=900 red=1600 black=4324 active=6824 candidates=7830 verified per ID
+Mirror Grid2D (rectangular adapter) target=(165,42) yaw=315 height=56m white=900 red=1600 black=4324 active=6824 candidates=7830 verified per ID
+NetOctree target=(165,42) yaw=315 height=56m white=716 red=948 black=5160 active=6824 candidates=7830 verified per ID
+UnityOctree target=(165,42) yaw=315 height=56m white=716 red=948 black=5160 active=6824 candidates=7830 verified per ID
+Linear baseline target=(110.01,109.99) yaw=15 height=36m white=716 red=948 black=6196 active=7860 candidates=10010 verified per ID
+XZ fixed-grid target=(110.01,109.99) yaw=15 height=36m white=900 red=1600 black=5360 active=7860 candidates=10010 verified per ID
+Horizon WorldGrid (adapter only) target=(110.01,109.99) yaw=15 height=36m white=900 red=1600 black=5360 active=7860 candidates=10010 verified per ID
+Mirror Grid2D (rectangular adapter) target=(110.01,109.99) yaw=15 height=36m white=900 red=1600 black=5360 active=7860 candidates=10010 verified per ID
+NetOctree target=(110.01,109.99) yaw=15 height=36m white=716 red=948 black=6196 active=7860 candidates=10010 verified per ID
+UnityOctree target=(110.01,109.99) yaw=15 height=36m white=716 red=948 black=6196 active=7860 candidates=10010 verified per ID
+Idle 6s frames=120 refreshes=0 retained=1664
+Motion 8s refreshes=122 retained=1662
+Black debug retained=5839, black verts=267008
+RecoveredIdle 3s frames=61 refreshes=0
+PASS actual Unity retained mesh scene; renderer=Metal resolution=2560x1440

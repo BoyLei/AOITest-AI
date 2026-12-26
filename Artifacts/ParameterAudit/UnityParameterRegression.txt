@@ -1,0 +1,5 @@
+PASS eight world/distance properties; logical data, lease, three bands, requested inputs retained
+PASS camera height/pitch/FOV/yaw; speed, turn speed and FreeYaw; no world rebuild
+PASS measureEvery, showBlack, UI scale, minimap size and refresh interval
+PASS all 6 algorithm choices and 3 rendering modes via SerializedObject
+PASS all 22 fields; runtime frames, no physical mouse/keyboard events

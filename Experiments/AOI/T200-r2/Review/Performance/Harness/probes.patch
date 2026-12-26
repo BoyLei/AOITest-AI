@@ -1,0 +1,31 @@
+--- a/Prediction/IncrementalLooseGridCandidate.Presentation.cs
++++ b/Prediction/IncrementalLooseGridCandidate.Presentation.cs
+@@ -121,7 +121,7 @@
+             if(p.Gate)TotalT200Revokes++;
+             p.Active=true;p.Gate=p.Queued=false;p.Version=version;p.Generation=gen;p.Session=observerSession;
+             p.Start=p.Last=frame;p.SourceEnd=end;p.Origin=b;p.V=v;p.Due=p.Seed=frame;p.Branch=0;
+-            presentationClock=frame;if(Time200)IssuePresentation(e,frame);return true;
++            presentationClock=frame;if(Time200){long m=Meter.Start();IssuePresentation(e,frame);Meter.End(2,m);}return true;
+         }
+ 
+         private void RetirePresentation(Entry e)
+--- a/Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs
++++ b/Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs
+@@ -9,7 +9,7 @@
+ 
+         // Establish a real rectangular certificate once at plan/early-due time. Checking
+         // every occupied key and exact area prevents hiding a hole with an outlier cell.
+-        private bool GetActualRectangle(Entry e,float width,out CellRange r)
++        private bool GetActualRectangle(Entry e,float width,out CellRange r){long m=Meter.Start();bool ok=GetActualRectangle0(e,width,out r);Meter.End(3,m);return ok;} private bool GetActualRectangle0(Entry e,float width,out CellRange r)
+         {
+             TotalT200IssueRange++;r=Range(e.Fat,width);
+             if(!r.Fits(e.Members.Count))return false;
+@@ -19,7 +19,7 @@
+             {TotalT200MemberChecks++;if(k.Layer!=e.Layer||!r.Contains(k))return false;}
+             return true;
+         }
+-        private bool TimeUnion(Entry e,Bounds start,Bounds end,float width,CellRange registered,out Bounds u)
++        private bool TimeUnion(Entry e,Bounds start,Bounds end,float width,CellRange registered,out Bounds u){long m=Meter.Start();bool ok=TimeUnion0(e,start,end,width,registered,out u);Meter.End(4,m);return ok;} private bool TimeUnion0(Entry e,Bounds start,Bounds end,float width,CellRange registered,out Bounds u)
+         {
+             var a=e.Fat;var al=a.min;var ah=a.max;
+             var lo=FaceMin(al,FaceMin(start.min,end.min));var hi=FaceMax(ah,FaceMax(start.max,end.max));
