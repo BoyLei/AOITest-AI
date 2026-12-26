@@ -993,25 +993,35 @@ public sealed class SafetyWindowBook
                     limit = default;
                 }
             }
-            if (!keepMotion)
+#if !C2_ATOMIC_TEST
+            if (hasSnapshot && !keepMotion && !snapshot.HasMotionPlan)
             {
-                FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
-                if (IsBackendFailure(invalidated.Outcome))
-                {
-                    RejectedSampleCount++;
-                    return SampleResult(SafetySampleStatus.RecheckRejected);
-                }
+                checkedActual = backend.RecheckMeasured(entity, position, snapshot.Orientation, snapshot.PoseVersion,
+                    acceptedWriteCount, snapshot.ShapeVersion, snapshot.Shape, nowTick);
             }
+            else
+#endif
+            {
+                if (!keepMotion)
+                {
+                    FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+                    if (IsBackendFailure(invalidated.Outcome))
+                    {
+                        RejectedSampleCount++;
+                        return SampleResult(SafetySampleStatus.RecheckRejected);
+                    }
+                }
 
-            RealPose proposed = new RealPose(
-                entity,
-                position,
-                snapshot.Orientation,
-                snapshot.PoseVersion + acceptedWriteCount,
-                snapshot.ShapeVersion);
-            checkedActual = limit.Captured
-                ? backend.ApplyOrdinaryActual(entity, proposed, snapshot.Shape, nowTick, in limit)
-                : backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
+                RealPose proposed = new RealPose(
+                    entity,
+                    position,
+                    snapshot.Orientation,
+                    snapshot.PoseVersion + acceptedWriteCount,
+                    snapshot.ShapeVersion);
+                checkedActual = limit.Captured
+                    ? backend.ApplyOrdinaryActual(entity, proposed, snapshot.Shape, nowTick, in limit)
+                    : backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
+            }
         }
         if (IsBackendFailure(checkedActual.Outcome))
         {

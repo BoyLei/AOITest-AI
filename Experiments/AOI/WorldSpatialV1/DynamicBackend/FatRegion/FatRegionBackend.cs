@@ -630,6 +630,31 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
+        return ApplyRegistered(entity, pose, shape, nowTick, in limit, region);
+    }
+
+#if !C2_ATOMIC_TEST
+    // A10 已封闭的无计划实点重核。在同一次调用内沿用刚撤销的记录，不跨回调、重入或时间步。
+    internal FatRegionResult RecheckMeasured(EntityHandle entity, Position position, Rotation orientation,
+        long poseVersion, int acceptedWriteCount, long shapeVersion, ShapeConfig shape, long nowTick)
+    {
+        FatRegionResult invalidated = InvalidateRegion(entity, nowTick, out EntityRegion? region);
+        if (region == null)
+        {
+            return invalidated;
+        }
+        RealPose pose = new RealPose(entity, position, orientation, poseVersion + acceptedWriteCount, shapeVersion);
+        if (!IsValidActualInput(entity, pose, shape))
+        {
+            return Failure(entity, FatRegionOutcome.InvalidInput);
+        }
+        return ApplyRegistered(entity, pose, shape, nowTick, default, region);
+    }
+#endif
+
+    private FatRegionResult ApplyRegistered(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick,
+        in OrdinaryLimit limit, EntityRegion region)
+    {
         WorldBounds tightBounds = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
         bool geometryChanged = pose.Orientation != region.LastPose.Orientation
             || pose.ShapeVersion != region.LastPose.ShapeVersion
@@ -725,6 +750,12 @@ public sealed class FatRegionBackend
     /// <summary>主动作废当前运动证据与预约修订；A/G 不变，旧票据立即失效且要求立即以实际值复查。</summary>
     public FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick)
     {
+        return InvalidateRegion(entity, nowTick, out _);
+    }
+
+    private FatRegionResult InvalidateRegion(EntityHandle entity, long nowTick, out EntityRegion? region)
+    {
+        region = null;
         if (!IsOwned(entity))
         {
             return Failure(entity, FatRegionOutcome.InvalidHandle);
@@ -733,7 +764,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidInput);
         }
-        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        if (!regions.TryGetValue(entity, out region))
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
