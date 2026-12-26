@@ -19,13 +19,9 @@ public sealed class ObserverZoneReducer
         private CellHit? second;
         private Dictionary<CellKey, ZoneHitKind>? overflow;
 
-        /// <summary>完整格键区分层和坐标，静态原点也是有效格。</summary>
+        /// <summary>两个槽和附加格表使用相同的完整格键，静态原点也是有效格。</summary>
         public bool TryGetHit(CellKey cell, out ZoneHitKind kind)
         {
-            if (overflow != null)
-            {
-                return overflow.TryGetValue(cell, out kind);
-            }
             if (first is CellHit a && a.Cell == cell)
             {
                 kind = a.Kind;
@@ -36,56 +32,49 @@ public sealed class ObserverZoneReducer
                 kind = b.Kind;
                 return true;
             }
+            if (overflow != null)
+            {
+                return overflow.TryGetValue(cell, out kind);
+            }
             kind = default;
             return false;
         }
 
-        /// <summary>同格覆盖或撤销复用原槽。第三个不同格才转入字典，空值只删除匹配格。</summary>
+        /// <summary>两格直接存储，字典只保存其余格。覆盖与撤批都按原键更新，空值只移除匹配格。</summary>
         public void SetHit(CellKey cell, ZoneHitKind? kind)
         {
-            if (overflow == null)
+            CellHit? next = kind.HasValue ? new CellHit(cell, kind.Value) : null;
+            if (first is CellHit a && a.Cell == cell)
             {
-                CellHit? next = kind.HasValue ? new CellHit(cell, kind.Value) : null;
-                if (first is CellHit a && a.Cell == cell)
-                {
-                    first = next;
-                    return;
-                }
-                if (second is CellHit b && b.Cell == cell)
-                {
-                    second = next;
-                    return;
-                }
-                if (!kind.HasValue)
-                {
-                    return;
-                }
+                first = next;
+                return;
+            }
+            if (second is CellHit b && b.Cell == cell)
+            {
+                second = next;
+                return;
+            }
+            if (!kind.HasValue)
+            {
+                overflow?.Remove(cell);
+                return;
+            }
+
+            // 槽有空位时仍须先排除表中已有的键，避免同格换带或撤批后留下两份命中。
+            if ((!first.HasValue || !second.HasValue) && (overflow == null || !overflow.ContainsKey(cell)))
+            {
                 if (!first.HasValue)
                 {
                     first = next;
-                    return;
                 }
-                if (!second.HasValue)
+                else
                 {
                     second = next;
-                    return;
                 }
-                overflow = new Dictionary<CellKey, ZoneHitKind>
-                {
-                    [first.Value.Cell] = first.Value.Kind,
-                    [second.Value.Cell] = second.Value.Kind
-                };
-                first = null;
-                second = null;
+                return;
             }
-            if (kind.HasValue)
-            {
-                overflow[cell] = kind.Value;
-            }
-            else
-            {
-                overflow.Remove(cell);
-            }
+            overflow ??= new Dictionary<CellKey, ZoneHitKind>();
+            overflow[cell] = kind.Value;
         }
 
         /// <summary>可见格有效命中数，按有效格增删同步。</summary>
