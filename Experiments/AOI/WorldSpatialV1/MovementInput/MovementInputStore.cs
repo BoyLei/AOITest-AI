@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Storage.Handles;
+using StateRow = WorldSpatial.V1.MovementInput.EntitySnapshot.StateRow;
 
 [assembly: InternalsVisibleTo("WorldSpatial.A10")]
 [assembly: InternalsVisibleTo("WorldSpatial.A23")]
@@ -14,8 +15,8 @@ namespace WorldSpatial.V1.MovementInput
     public sealed class MovementInputStore
     {
         private readonly EntityHandleStore handles;
-        private Dictionary<EntityHandle, EntitySnapshot> publishedStates;
-        private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;
+        private Dictionary<EntityHandle, StateRow> publishedStates;
+        private readonly Dictionary<EntityHandle, StateRow> stagedStates;
         private readonly Dictionary<EntityHandle, int> pendingIndex;
         private readonly List<PendingMaintenance> pending;
         private bool transactionMode;
@@ -30,8 +31,8 @@ namespace WorldSpatial.V1.MovementInput
         {
             ArgumentNullException.ThrowIfNull(handles);
             this.handles = handles;
-            publishedStates = new Dictionary<EntityHandle, EntitySnapshot>();
-            stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();
+            publishedStates = new Dictionary<EntityHandle, StateRow>();
+            stagedStates = new Dictionary<EntityHandle, StateRow>();
             pendingIndex = new Dictionary<EntityHandle, int>();
             pending = new List<PendingMaintenance>();
         }
@@ -95,10 +96,10 @@ namespace WorldSpatial.V1.MovementInput
                 default,
                 1,
                 1);
-            stagedStates[handle] = state;
+            stagedStates[handle] = state.Row;
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
-                publishedStates[handle] = state;
+                publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.Created, true, state);
             return WriteStatus.Queued;
@@ -166,7 +167,23 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
         public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
         {
-            return publishedStates.TryGetValue(handle, out state);
+            return TryRead(publishedStates, handle, out state);
+        }
+
+        private static bool TryRead(Dictionary<EntityHandle, StateRow> states, EntityHandle handle, out EntitySnapshot state)
+        {
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            ref StateRow row = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
+            if (!Unsafe.IsNullRef(ref row))
+#else
+            if (states.TryGetValue(handle, out StateRow row))
+#endif
+            {
+                state = row.Snapshot();
+                return true;
+            }
+            state = default;
+            return false;
         }
 
         /// <summary>仅在当前方法内借读已发布快照所需的受理字段，不向调用方暴露引用。</summary>
@@ -175,7 +192,7 @@ namespace WorldSpatial.V1.MovementInput
         {
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
             {
-                ref EntitySnapshot published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);
+                ref StateRow published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);
                 if (!Unsafe.IsNullRef(ref published))
                 {
                     position = published.Position;
@@ -210,7 +227,7 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
         public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
         {
-            return stagedStates.TryGetValue(handle, out state);
+            return TryRead(stagedStates, handle, out state);
         }
 
         /// <summary>暂存创建；非法位置、非法体型、重复活体业务 ID 或无效行返回默认 Handle，不产生待维护项。</summary>
@@ -239,10 +256,10 @@ namespace WorldSpatial.V1.MovementInput
                 default,
                 1,
                 1);
-            stagedStates[handle] = state;
+            stagedStates[handle] = state.Row;
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
-                publishedStates[handle] = state;
+                publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.Created, true, state);
             return handle;
@@ -259,7 +276,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
-            EntitySnapshot state = stagedStates[handle];
+            EntitySnapshot state = stagedStates[handle].Snapshot();
             stagedStates.Remove(handle);
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
@@ -296,16 +313,16 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = stagedStates[handle].Snapshot();
             EntitySnapshot state = previous with
             {
                 Orientation = orientation,
                 PoseVersion = previous.PoseVersion + 1
             };
-            stagedStates[handle] = state;
+            stagedStates[handle] = state.Row;
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
-                publishedStates[handle] = state;
+                publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.Orientation, true, state);
             return WriteStatus.Queued;
@@ -322,16 +339,16 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = stagedStates[handle].Snapshot();
             EntitySnapshot state = previous with
             {
                 Shape = shape,
                 ShapeVersion = previous.ShapeVersion + 1
             };
-            stagedStates[handle] = state;
+            stagedStates[handle] = state.Row;
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
-                publishedStates[handle] = state;
+                publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.Shape, true, state);
             return WriteStatus.Queued;
@@ -341,7 +358,7 @@ namespace WorldSpatial.V1.MovementInput
         public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
         {
             if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
-                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+                !TryGetLatest(handle, out EntitySnapshot previous))
             {
                 return WriteStatus.InvalidHandle;
             }
@@ -354,10 +371,10 @@ namespace WorldSpatial.V1.MovementInput
                 HasMotionPlan = true,
                 MotionPlan = plan
             };
-            stagedStates[handle] = state;
+            stagedStates[handle] = state.Row;
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
-                publishedStates[handle] = state;
+                publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.Motion, true, state);
             return WriteStatus.Queued;
@@ -370,16 +387,16 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = stagedStates[handle].Snapshot();
             EntitySnapshot state = previous with
             {
                 HasMotionPlan = false,
                 MotionPlan = default
             };
-            stagedStates[handle] = state;
+            stagedStates[handle] = state.Row;
             if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
             {
-                publishedStates[handle] = state;
+                publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
             return WriteStatus.Queued;
@@ -409,13 +426,14 @@ namespace WorldSpatial.V1.MovementInput
         private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount,
             bool clearMotion, bool recordPending = true)
         {
-            EntitySnapshot state;
+            bool publish = transactionMode && !ReferenceEquals(publishedStates, stagedStates);
+            StateRow state;
             {
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
-                ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
-                if (Unsafe.IsNullRef(ref previous))
+                ref StateRow row = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
+                if (Unsafe.IsNullRef(ref row))
 #else
-                if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+                if (!stagedStates.TryGetValue(handle, out StateRow row))
 #endif
                 {
                     return WriteStatus.InvalidHandle;
@@ -424,26 +442,32 @@ namespace WorldSpatial.V1.MovementInput
                 {
                     return WriteStatus.InvalidInput;
                 }
-                state = previous with
+
+                // 先算完可能溢出的版本。失败前不修改槽，引用不跨字典操作。
+                long nextVersion = row.PoseVersion + acceptedWriteCount;
+                row.Position = position;
+                row.PoseVersion = nextVersion;
+                if (clearMotion)
                 {
-                    Position = position,
-                    PoseVersion = previous.PoseVersion + acceptedWriteCount,
-                    HasMotionPlan = !clearMotion && previous.HasMotionPlan,
-                    MotionPlan = clearMotion ? default : previous.MotionPlan
-                };
-#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
-                previous = state;
-#else
-                stagedStates[handle] = state;
+                    row.HasMotionPlan = false;
+                    row.MotionPlan = default;
+                }
+#if !NET6_0_OR_GREATER || UNITY_5_3_OR_NEWER
+                stagedStates[handle] = row;
 #endif
+                if (!publish && !recordPending)
+                {
+                    return WriteStatus.Queued;
+                }
+                state = row;
             }
-            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            if (publish)
             {
                 publishedStates[handle] = state;
             }
             if (recordPending)
             {
-                RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
+                RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state.Snapshot());
             }
             return WriteStatus.Queued;
         }
@@ -481,7 +505,7 @@ namespace WorldSpatial.V1.MovementInput
                 handles.Commit();
                 foreach (PendingMaintenance item in pending)
                 {
-                    if (stagedStates.TryGetValue(item.Entity, out EntitySnapshot state))
+                    if (stagedStates.TryGetValue(item.Entity, out StateRow state))
                         publishedStates[item.Entity] = state;
                     else
                         publishedStates.Remove(item.Entity);
@@ -496,7 +520,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 foreach (PendingMaintenance item in pending)
                 {
-                    if (publishedStates.TryGetValue(item.Entity, out EntitySnapshot state))
+                    if (publishedStates.TryGetValue(item.Entity, out StateRow state))
                         stagedStates[item.Entity] = state;
                     else
                         stagedStates.Remove(item.Entity);
