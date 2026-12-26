@@ -503,6 +503,17 @@ public sealed class SpatialPublication
 
     private static void ApplyMemberChecked(ICellMembershipStore store, in CellDelta change)
     {
+#if !C2_ATOMIC_TEST
+        // 内置密封存储返回实际节点变更结果。外接存储仍按原接口写入并读回。
+        if (store is MembershipBuckets buckets)
+        {
+            if (buckets.TryChange(change.Cell, change.Entity, change.Added))
+            {
+                return;
+            }
+        }
+        else
+#endif
         if (change.Added)
         {
             store.Add(change.Cell, change.Entity);
