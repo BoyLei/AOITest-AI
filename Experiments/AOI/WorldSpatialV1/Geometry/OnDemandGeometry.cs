@@ -65,16 +65,24 @@ public sealed class OnDemandGeometry
     /// <summary>调用方已校验姿态、形状与余量，并用同一姿态和形状计算了紧盒。扩展成功后才记一次登记。</summary>
     internal RegistrationExtent FinishRegistrationExtent(RealPose pose, WorldBounds bounds, double margin)
     {
+        WorldBounds result = FinishRegistrationBounds(bounds, margin);
+        return new RegistrationExtent(CreateKey(pose), result);
+    }
+
+    /// <summary>使用已校验的紧盒和余量完成扩边。仅需边界的调用方无需传入姿态或生成版本键。</summary>
+    internal WorldBounds FinishRegistrationBounds(WorldBounds bounds, double margin)
+    {
         if (margin > 0)
         {
             bounds = bounds.Expand(margin);
         }
         if (!bounds.IsValid)
         {
-            throw new ArgumentOutOfRangeException(nameof(pose));
+            // 保留完整登记入口的原异常参数名。
+            throw new ArgumentOutOfRangeException("pose");
         }
         RegistrationScalarCount++;
-        return new RegistrationExtent(CreateKey(pose), bounds);
+        return bounds;
     }
 
     /// <summary>

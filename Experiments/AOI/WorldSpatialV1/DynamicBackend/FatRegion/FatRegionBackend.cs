@@ -652,7 +652,7 @@ public sealed class FatRegionBackend
         RecheckCount++;
         long priorRevision = region.ReservationRevision;
         WorldBounds priorFat = region.FatBounds;
-        if (TrySelectFatBoundsWithinCoverage(region, pose, tightBounds, out WorldBounds selected))
+        if (TrySelectFatBoundsWithinCoverage(region, tightBounds, out WorldBounds selected))
         {
             if (geometryChanged)
             {
@@ -1020,7 +1020,7 @@ public sealed class FatRegionBackend
     }
 
     /// <summary>单格内沿用已覆盖外盒的包含证明；其余紧盒逐格核实，未覆盖时交给重建路径。</summary>
-    private bool TrySelectFatBoundsWithinCoverage(EntityRegion region, RealPose pose, WorldBounds tightBounds,
+    private bool TrySelectFatBoundsWithinCoverage(EntityRegion region, WorldBounds tightBounds,
         out WorldBounds selected)
     {
         selected = default;
@@ -1050,7 +1050,7 @@ public sealed class FatRegionBackend
             }
         }
 
-        WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin).Bounds;
+        WorldBounds candidate = geometry.FinishRegistrationBounds(tightBounds, settings.SafetyMargin);
         FatCoverageRules.GetCellRange(candidate, settings.Layer, settings.CellWidth,
             out int fatMinX, out int fatMaxX, out int fatMinZ, out int fatMaxZ);
         bool sameRange = minX == fatMinX && maxX == fatMaxX && minZ == fatMinZ && maxZ == fatMaxZ;
