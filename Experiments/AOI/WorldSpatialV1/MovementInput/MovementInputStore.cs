@@ -15,8 +15,9 @@ namespace WorldSpatial.V1.MovementInput
     public sealed class MovementInputStore
     {
         private readonly EntityHandleStore handles;
-        private Dictionary<EntityHandle, StateRow> publishedStates;
-        private readonly Dictionary<EntityHandle, StateRow> stagedStates;
+        private readonly int initialCapacity;
+        private StateTable publishedStates;
+        private readonly StateTable stagedStates;
         private readonly Dictionary<EntityHandle, int> pendingIndex;
         private readonly List<PendingMaintenance> pending;
         private bool transactionMode;
@@ -31,8 +32,8 @@ namespace WorldSpatial.V1.MovementInput
         {
             ArgumentNullException.ThrowIfNull(handles);
             this.handles = handles;
-            publishedStates = new Dictionary<EntityHandle, StateRow>();
-            stagedStates = new Dictionary<EntityHandle, StateRow>();
+            publishedStates = new StateTable(handles.Owner);
+            stagedStates = new StateTable(handles.Owner);
             pendingIndex = new Dictionary<EntityHandle, int>();
             pending = new List<PendingMaintenance>();
         }
@@ -45,6 +46,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 throw new InvalidOperationException();
             }
+            stagedStates.UseClosed(initialCapacity);
             publishedStates = stagedStates;
         }
 
@@ -52,6 +54,7 @@ namespace WorldSpatial.V1.MovementInput
         public MovementInputStore(WorldSession owner, int initialCapacity = 16, long generationLimit = long.MaxValue)
             : this(new EntityHandleStore(owner, initialCapacity, generationLimit))
         {
+            this.initialCapacity = initialCapacity;
         }
 
         /// <summary>共享的真实身份槽表；外部读取身份可经此访问，不要绕过本类单独 Commit 或 AbortPending。</summary>
@@ -170,10 +173,16 @@ namespace WorldSpatial.V1.MovementInput
             return TryRead(publishedStates, handle, out state);
         }
 
-        private static bool TryRead(Dictionary<EntityHandle, StateRow> states, EntityHandle handle, out EntitySnapshot state)
+        private static bool TryRead(StateTable states, EntityHandle handle, out EntitySnapshot state)
         {
+            if (states.ordinary == null)
+            {
+                int index = states.Find(handle);
+                state = index >= 0 ? states.values[index].Snapshot() : default;
+                return index >= 0;
+            }
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
-            ref StateRow row = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states, handle);
+            ref StateRow row = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states.ordinary, handle);
             if (!Unsafe.IsNullRef(ref row))
 #else
             if (states.TryGetValue(handle, out StateRow row))
@@ -192,7 +201,11 @@ namespace WorldSpatial.V1.MovementInput
         {
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
             {
-                ref StateRow published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);
+                var dictionary = publishedStates.ordinary;
+                int index = dictionary == null ? publishedStates.Find(handle) : -1;
+                ref StateRow published = ref (dictionary != null
+                    ? ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(dictionary, handle)
+                    : ref (index >= 0 ? ref publishedStates.values[index] : ref Unsafe.NullRef<StateRow>()));
                 if (!Unsafe.IsNullRef(ref published))
                 {
                     position = published.Position;
@@ -429,15 +442,27 @@ namespace WorldSpatial.V1.MovementInput
             bool publish = transactionMode && !ReferenceEquals(publishedStates, stagedStates);
             StateRow state;
             {
-#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
-                ref StateRow row = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
-                if (Unsafe.IsNullRef(ref row))
-#else
-                if (!stagedStates.TryGetValue(handle, out StateRow row))
-#endif
+                var dictionary = stagedStates.ordinary;
+                int index = dictionary == null ? stagedStates.Find(handle) : -1;
+                if (dictionary == null && index < 0)
                 {
                     return WriteStatus.InvalidHandle;
                 }
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                ref StateRow row = ref (dictionary == null ? ref stagedStates.values[index]
+                    : ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(dictionary, handle));
+                if (Unsafe.IsNullRef(ref row))
+                {
+                    return WriteStatus.InvalidHandle;
+                }
+#else
+                StateRow local = default;
+                if (dictionary != null && !dictionary.TryGetValue(handle, out local))
+                {
+                    return WriteStatus.InvalidHandle;
+                }
+                ref StateRow row = ref (dictionary == null ? ref stagedStates.values[index] : ref local);
+#endif
                 if (acceptedWriteCount <= 0 || !IsFinite(position))
                 {
                     return WriteStatus.InvalidInput;
@@ -453,7 +478,10 @@ namespace WorldSpatial.V1.MovementInput
                     row.MotionPlan = default;
                 }
 #if !NET6_0_OR_GREATER || UNITY_5_3_OR_NEWER
-                stagedStates[handle] = row;
+                if (dictionary != null)
+                {
+                    dictionary[handle] = local;
+                }
 #endif
                 if (!publish && !recordPending)
                 {
@@ -556,6 +584,222 @@ namespace WorldSpatial.V1.MovementInput
                 return stagedStates.ContainsKey(handle);
             }
             return handles.TryResolveWritable(handle, out _) && stagedStates.ContainsKey(handle);
+        }
+
+        /// <summary>独立调用仍用原字典。仅空的封闭点流把发布与工作绑定到同一份连续行。</summary>
+        private sealed class StateTable
+        {
+            private readonly WorldSession owner;
+            private EntityHandle[] keys = Array.Empty<EntityHandle>();
+            private int[] slots = Array.Empty<int>();
+            private Dictionary<EntityHandle, int>? spill;
+            private int used;
+            private int firstCapacity;
+
+            internal Dictionary<EntityHandle, StateRow>? ordinary = new Dictionary<EntityHandle, StateRow>();
+            internal StateRow[] values = Array.Empty<StateRow>();
+            internal int Count => ordinary?.Count ?? used;
+
+            internal StateTable(WorldSession owner)
+            {
+                this.owner = owner;
+            }
+
+            /// <summary>容量是已有构造参数给出的提示。扩容不改变行号或例外键的原归属。</summary>
+            internal void UseClosed(int capacity)
+            {
+                // 宿主已安装兴趣分区。分配留到首次实际行写入，避免启用中途失败。
+                firstCapacity = capacity;
+                ordinary = null;
+            }
+
+            private void Grow(int capacity)
+            {
+                var newSlots = new int[capacity];
+                var newKeys = new EntityHandle[capacity];
+                var newValues = new StateRow[capacity];
+                Array.Copy(slots, newSlots, slots.Length);
+                Array.Copy(keys, newKeys, used);
+                Array.Copy(values, newValues, used);
+                slots = newSlots;
+                keys = newKeys;
+                values = newValues;
+            }
+
+            /// <summary>仅限当前操作使用。直索保存行号加一，空槽或其他代仍须查例外表。</summary>
+            internal int Find(EntityHandle handle)
+            {
+                if (handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)
+                {
+                    return -1;
+                }
+                if (handle.Slot < slots.Length)
+                {
+                    int marker = slots[handle.Slot];
+                    if (marker < 0 || marker > used)
+                    {
+                        throw new InvalidOperationException("Invalid movement slot.");
+                    }
+                    if (marker != 0)
+                    {
+                        EntityHandle installed = keys[marker - 1];
+                        if (installed == handle)
+                        {
+                            return marker - 1;
+                        }
+                        if (installed.Slot != handle.Slot || installed.Owner != owner || installed.Generation <= 0)
+                        {
+                            throw new InvalidOperationException("Invalid movement identity.");
+                        }
+                    }
+                }
+                if (spill == null || spill.Count == 0 || !spill.TryGetValue(handle, out int index))
+                {
+                    return -1;
+                }
+                if (index < 0 || index >= used || keys[index] != handle)
+                {
+                    throw new InvalidOperationException("Invalid movement exception index.");
+                }
+                return index;
+            }
+
+            internal bool ContainsKey(EntityHandle handle)
+            {
+                return ordinary != null ? ordinary.ContainsKey(handle) : Find(handle) >= 0;
+            }
+
+            internal bool TryGetValue(EntityHandle handle, out StateRow value)
+            {
+                if (ordinary != null)
+                {
+                    return ordinary.TryGetValue(handle, out value);
+                }
+                int index = Find(handle);
+                value = index >= 0 ? values[index] : default;
+                return index >= 0;
+            }
+
+            internal StateRow this[EntityHandle handle]
+            {
+                get
+                {
+                    return TryGetValue(handle, out StateRow value) ? value : throw new KeyNotFoundException();
+                }
+                set
+                {
+                    if (ordinary != null)
+                    {
+                        ordinary[handle] = value;
+                        return;
+                    }
+                    int index = Find(handle);
+                    if (index >= 0)
+                    {
+                        values[index] = value;
+                        return;
+                    }
+                    Append(handle, in value);
+                }
+            }
+
+            /// <summary>先备齐可能扩容的容器，再安装完整身份与状态。高槽不参与容量计算。</summary>
+            private void Append(EntityHandle handle, in StateRow value)
+            {
+                if (handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)
+                {
+                    throw new InvalidOperationException("Invalid movement key.");
+                }
+                int next = checked(used + 1);
+                int capacity = values.Length;
+                if (used == capacity)
+                {
+                    capacity = used == 0 && firstCapacity > 0
+                        ? firstCapacity
+                        : (int)Math.Min(int.MaxValue, Math.Max(4L, 2L * used));
+                }
+                bool direct = handle.Slot < capacity && (handle.Slot >= slots.Length || slots[handle.Slot] == 0);
+                if (!direct)
+                {
+                    spill ??= new Dictionary<EntityHandle, int>();
+                    spill.EnsureCapacity(checked(spill.Count + 1));
+                }
+                if (capacity > values.Length)
+                {
+                    Grow(capacity);
+                }
+                if (direct)
+                {
+                    slots[handle.Slot] = next;
+                }
+                else
+                {
+                    spill!.Add(handle, used);
+                }
+                keys[used] = handle;
+                values[used] = value;
+                used = next;
+            }
+
+            /// <summary>删除与换尾均需确认旧行恰有一个索引指向它。</summary>
+            private bool IsDirect(EntityHandle handle, int index)
+            {
+                if (index < 0 || index >= used || keys[index] != handle ||
+                    handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)
+                {
+                    throw new InvalidOperationException("Invalid movement row.");
+                }
+                bool direct = handle.Slot < slots.Length && slots[handle.Slot] == index + 1;
+                int offset = -1;
+                bool extra = spill != null && spill.TryGetValue(handle, out offset);
+                if (direct == extra || (extra && offset != index))
+                {
+                    throw new InvalidOperationException("Invalid movement row ownership.");
+                }
+                return direct;
+            }
+
+            internal void Remove(EntityHandle handle)
+            {
+                if (ordinary != null)
+                {
+                    ordinary.Remove(handle);
+                    return;
+                }
+                int index = Find(handle);
+                if (index < 0)
+                {
+                    return;
+                }
+                int tail = used - 1;
+                EntityHandle moving = keys[tail];
+                bool direct = IsDirect(handle, index);
+                bool moveDirect = index != tail && IsDirect(moving, tail);
+                if (direct)
+                {
+                    slots[handle.Slot] = 0;
+                }
+                else if (!spill!.Remove(handle))
+                {
+                    throw new InvalidOperationException("Missing movement exception.");
+                }
+                if (index != tail)
+                {
+                    if (moveDirect)
+                    {
+                        slots[moving.Slot] = index + 1;
+                    }
+                    else
+                    {
+                        spill![moving] = index;
+                    }
+                    keys[index] = moving;
+                    values[index] = values[tail];
+                }
+                keys[tail] = default;
+                values[tail] = default;
+                used = tail;
+            }
         }
 
         private static bool IsFinite(Position position)
