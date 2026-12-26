@@ -80,6 +80,10 @@ public sealed partial class DeadlineAoiHost
             return false;
         }
         interest = new InterestPartition(this, width, pointFirst, coldGridRegistration);
+        if (pointFirst)
+        {
+            movement.UseClosedPointState();
+        }
         return true;
     }
 

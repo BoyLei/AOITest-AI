@@ -14,7 +14,7 @@ namespace WorldSpatial.V1.MovementInput
     public sealed class MovementInputStore
     {
         private readonly EntityHandleStore handles;
-        private readonly Dictionary<EntityHandle, EntitySnapshot> publishedStates;
+        private Dictionary<EntityHandle, EntitySnapshot> publishedStates;
         private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;
         private readonly Dictionary<EntityHandle, int> pendingIndex;
         private readonly List<PendingMaintenance> pending;
@@ -34,6 +34,17 @@ namespace WorldSpatial.V1.MovementInput
             stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();
             pendingIndex = new Dictionary<EntityHandle, int>();
             pending = new List<PendingMaintenance>();
+        }
+
+        /// <summary>仅空的 PointFirst 封闭宿主使用。受理队列独立，写期外不调用暂存写，闭写失败即废弃世界。</summary>
+        internal void UseClosedPointState()
+        {
+            if (transactionMode || pending.Count != 0 || pendingIndex.Count != 0
+                || publishedStates.Count != 0 || stagedStates.Count != 0)
+            {
+                throw new InvalidOperationException();
+            }
+            publishedStates = stagedStates;
         }
 
         /// <summary>创建独立的世界会话写入存储；容量仅预分配，不是硬上限。</summary>
@@ -85,7 +96,10 @@ namespace WorldSpatial.V1.MovementInput
                 1,
                 1);
             stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state;
+            }
             RecordPending(handle, MaintenanceReason.Created, true, state);
             return WriteStatus.Queued;
         }
@@ -226,7 +240,10 @@ namespace WorldSpatial.V1.MovementInput
                 1,
                 1);
             stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state;
+            }
             RecordPending(handle, MaintenanceReason.Created, true, state);
             return handle;
         }
@@ -244,7 +261,10 @@ namespace WorldSpatial.V1.MovementInput
             }
             EntitySnapshot state = stagedStates[handle];
             stagedStates.Remove(handle);
-            if (transactionMode) publishedStates.Remove(handle);
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates.Remove(handle);
+            }
             RecordPending(handle, MaintenanceReason.Removed, false, state);
             return WriteStatus.Queued;
         }
@@ -283,7 +303,10 @@ namespace WorldSpatial.V1.MovementInput
                 PoseVersion = previous.PoseVersion + 1
             };
             stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state;
+            }
             RecordPending(handle, MaintenanceReason.Orientation, true, state);
             return WriteStatus.Queued;
         }
@@ -306,7 +329,10 @@ namespace WorldSpatial.V1.MovementInput
                 ShapeVersion = previous.ShapeVersion + 1
             };
             stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state;
+            }
             RecordPending(handle, MaintenanceReason.Shape, true, state);
             return WriteStatus.Queued;
         }
@@ -329,7 +355,10 @@ namespace WorldSpatial.V1.MovementInput
                 MotionPlan = plan
             };
             stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state;
+            }
             RecordPending(handle, MaintenanceReason.Motion, true, state);
             return WriteStatus.Queued;
         }
@@ -348,7 +377,10 @@ namespace WorldSpatial.V1.MovementInput
                 MotionPlan = default
             };
             stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state;
+            }
             RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
             return WriteStatus.Queued;
         }
@@ -405,7 +437,10 @@ namespace WorldSpatial.V1.MovementInput
                 stagedStates[handle] = state;
 #endif
             }
-            if (transactionMode) publishedStates[handle] = state;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state;
+            }
             if (recordPending)
             {
                 RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
@@ -437,7 +472,7 @@ namespace WorldSpatial.V1.MovementInput
             return status;
         }
 
-        // Full33 closed host writes both stores inline. Direct standalone callers
+        // PointFirst shares one store. Other closed hosts write both stores inline. Direct standalone callers
         // still stage until Commit and discard unpublished changes via AbortPending.
         public void Commit()
         {
