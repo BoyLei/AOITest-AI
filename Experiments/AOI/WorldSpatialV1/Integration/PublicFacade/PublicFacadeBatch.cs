@@ -441,6 +441,21 @@ public sealed partial class DeadlineAoiHost
     }
 #endif
 
+    private bool ValidatePublishedPoint(in PublicPositionWrite sample)
+    {
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        // Registered point-stream shapes are bounded at creation and cannot rotate or change shape.
+        // Check the same complete published key without copying a snapshot just to prove placement again.
+        if (PointFirst && IsMeasured(sample.Entity) && MeasuredGrid.Supports(sample.Position)
+            && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large)
+        {
+            return movement.ContainsEntity(sample.Entity, latest: false);
+        }
+#endif
+        return movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
+            && PublicCanPlace(sample.Position, state.Shape, state.Orientation);
+    }
+
     private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
         int transformCapacityHint,
         out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
@@ -491,8 +506,7 @@ public sealed partial class DeadlineAoiHost
             for (int i = 0; i < simulationStart; i++)
             {
                 PublicPositionWrite sample = positions[operations[i].PositionIndex];
-                if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
-                    || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+                if (!ValidatePublishedPoint(in sample))
                 {
                     return false;
                 }
@@ -536,8 +550,7 @@ public sealed partial class DeadlineAoiHost
                         }
                     }
 #endif
-                    if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
-                        || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+                    if (!ValidatePublishedPoint(in sample))
                     {
                         return false;
                     }
