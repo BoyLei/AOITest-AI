@@ -55,13 +55,13 @@ public sealed class FatRegionBackend
         public CellKey[] OrderedCells { get; set; }
 
         /// <summary>最近一次权威实际位姿。</summary>
-        public RealPose LastPose { get; set; }
+        public RealPose LastPose;
 
         /// <summary>最近一次权威冷形状配置。</summary>
         public ShapeConfig Shape { get; set; }
 
         /// <summary>当前有效运动计划；null 表示没有可信运动依据。</summary>
-        public MotionPlan? Plan { get; set; }
+        public MotionPlan? Plan;
 
         /// <summary>单调预约修订号；每次重签或作废递增。</summary>
         public long ReservationRevision { get; set; }
