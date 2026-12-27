@@ -509,7 +509,7 @@ public sealed class ObserverChangeDispatcher
         }
         handles.Sort(CompareObservers);
         long snapshotVersion = ReadSourceVersion();
-        Dictionary<ObserverHandle, List<CellKey>> requests = new();
+        Dictionary<ObserverHandle, List<CellKey>>? requests = null;
         foreach (ObserverHandle handle in handles)
         {
 #if C2_ATOMIC_TEST
@@ -543,7 +543,7 @@ public sealed class ObserverChangeDispatcher
                         {
                             return MemberDispatchStatus.VersionMismatch;
                         }
-                        requests.Add(handle, entering);
+                        (requests ??= new()).Add(handle, entering);
                     }
                     continue;
                 }
@@ -559,7 +559,7 @@ public sealed class ObserverChangeDispatcher
                             {
                                 return MemberDispatchStatus.VersionMismatch;
                             }
-                            requests.Add(handle, entering);
+                            (requests ??= new()).Add(handle, entering);
                         }
                     }
                     continue;
@@ -569,7 +569,7 @@ public sealed class ObserverChangeDispatcher
                     return MemberDispatchStatus.SnapshotStale;
                 }
                 IEnumerable<CellKey> target = hasUpdate ? SubscribedCells(update.Cells!) : SubscribedCells(old);
-                requests.Add(handle, new List<CellKey>(target));
+                (requests ??= new()).Add(handle, new List<CellKey>(target));
                 continue;
             }
             if (!hasUpdate)
@@ -580,20 +580,24 @@ public sealed class ObserverChangeDispatcher
             {
                 return MemberDispatchStatus.VersionMismatch;
             }
-            requests.Add(handle, new List<CellKey>(SubscribedCells(update.Cells!)));
+            (requests ??= new()).Add(handle, new List<CellKey>(SubscribedCells(update.Cells!)));
         }
-        Dictionary<ObserverHandle, Dictionary<CellKey, HashSet<EntityHandle>>> snapshots = new();
-        foreach (KeyValuePair<ObserverHandle, List<CellKey>> pair in requests)
+        Dictionary<ObserverHandle, Dictionary<CellKey, HashSet<EntityHandle>>>? snapshots = null;
+        if (requests is not null)
         {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.ObserverChangeDispatcher.475", 1);
-#endif
-            MemberDispatchStatus readStatus = ReadSnapshotCells(pair.Value, snapshotVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? map);
-            if (readStatus != MemberDispatchStatus.Applied)
+            snapshots = new();
+            foreach (KeyValuePair<ObserverHandle, List<CellKey>> pair in requests)
             {
-                return readStatus;
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Observer.ObserverChangeDispatcher.475", 1);
+#endif
+                MemberDispatchStatus readStatus = ReadSnapshotCells(pair.Value, snapshotVersion, out Dictionary<CellKey, HashSet<EntityHandle>>? map);
+                if (readStatus != MemberDispatchStatus.Applied)
+                {
+                    return readStatus;
+                }
+                snapshots.Add(pair.Key, map!);
             }
-            snapshots.Add(pair.Key, map!);
         }
         List<ObserverPlan> plans = new();
         foreach (ObserverHandle handle in handles)
@@ -621,7 +625,7 @@ public sealed class ObserverChangeDispatcher
                     {
                         continue;
                     }
-                    Dictionary<CellKey, HashSet<EntityHandle>>? map = snapshots.TryGetValue(handle, out Dictionary<CellKey, HashSet<EntityHandle>>? foundMap) ? foundMap : null;
+                    Dictionary<CellKey, HashSet<EntityHandle>>? map = snapshots is not null && snapshots.TryGetValue(handle, out Dictionary<CellKey, HashSet<EntityHandle>>? foundMap) ? foundMap : null;
                     ObserverState transitioned = BuildTransitionedState(old, cells, map, version);
                     ObserverMemberChange[] transitionedChanges = BuildNetChanges(old, transitioned);
                     plans.Add(new ObserverPlan(handle, transitioned, transitionedChanges, MemberFlowKind.Delta, version, false));
@@ -633,7 +637,7 @@ public sealed class ObserverChangeDispatcher
                     if (hasUpdate)
                     {
                         SubscriptionCellSet cells = update.Cells!;
-                        Dictionary<CellKey, HashSet<EntityHandle>>? map = snapshots.TryGetValue(handle, out Dictionary<CellKey, HashSet<EntityHandle>>? foundMap) ? foundMap : null;
+                        Dictionary<CellKey, HashSet<EntityHandle>>? map = snapshots is not null && snapshots.TryGetValue(handle, out Dictionary<CellKey, HashSet<EntityHandle>>? foundMap) ? foundMap : null;
                         next = BuildMergedState(old, cells, map, net, version);
                     }
                     else
@@ -657,11 +661,11 @@ public sealed class ObserverChangeDispatcher
                 long eventVersion;
                 if (hasUpdate)
                 {
-                    rebuilt = BuildState(update.Cells!, snapshots[handle], snapshotVersion);
+                    rebuilt = BuildState(update.Cells!, snapshots![handle], snapshotVersion);
                 }
                 else
                 {
-                    rebuilt = BuildRebuiltState(old, snapshots[handle], snapshotVersion);
+                    rebuilt = BuildRebuiltState(old, snapshots![handle], snapshotVersion);
                 }
                 eventVersion = snapshotVersion;
                 ObserverMemberChange[] rebuiltChanges = BuildNetChanges(old, rebuilt);
@@ -672,7 +676,7 @@ public sealed class ObserverChangeDispatcher
             {
                 continue;
             }
-            ObserverState initial = BuildState(update.Cells!, snapshots[handle], version);
+            ObserverState initial = BuildState(update.Cells!, snapshots![handle], version);
             ObserverMemberChange[] initialChanges = BuildInitialChanges(initial);
             plans.Add(new ObserverPlan(handle, initial, initialChanges, MemberFlowKind.Snapshot, version, false));
         }
