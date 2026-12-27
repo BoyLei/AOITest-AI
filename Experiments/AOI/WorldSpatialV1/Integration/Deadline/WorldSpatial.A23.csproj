@@ -12,6 +12,7 @@
     <Compile Include="DeadlineAoiHost.cs" />
     <Compile Include="DeadlineAtomicCommit.cs" />
     <Compile Include="DeadlineLayerPrecision.cs" />
+    <Compile Include="../PublicFacade/ReturnRegion.cs" Link="ReturnRegion.cs" />
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
     <ProjectReference Include="../../Storage/Rows/WorldSpatial.A02.csproj" />
     <ProjectReference Include="../../MovementInput/WorldSpatial.A03.csproj" />
