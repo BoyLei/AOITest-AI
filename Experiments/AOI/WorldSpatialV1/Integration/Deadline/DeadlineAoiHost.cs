@@ -98,7 +98,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
 #if AOI_INTEREST_R2
         /// <summary>只在已有同代时钟记录且既无活票也无待裁决票时进入。</summary>
-        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, in EntitySnapshot state,
+        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, in EntitySnapshot.StateRow state,
             out WriteStatus result)
         {
             result = WriteStatus.Conflict;
@@ -549,19 +549,35 @@ public sealed partial class DeadlineAoiHost : IDisposable
         bool stablePoint = false)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot snapshot))
-        {
-            return WriteStatus.InvalidHandle;
-        }
-        bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
+        EntitySnapshot snapshot;
+        LayerCoverageState previous;
+        bool explicitCoverage;
 #if AOI_INTEREST_R2
-        if (stablePoint && transactionStaging && atomicHostActive && !explicitCoverage &&
-            layerRouter.TryGetRoute(entity, out _) &&
-            safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, in snapshot, out WriteStatus resultStatus))
+        if (stablePoint && transactionStaging && atomicHostActive && PointFirst)
         {
-            return resultStatus;
+            ReadOnlySpan<EntitySnapshot.StateRow> current = movement.ReadClosedRow(entity);
+            if (current.IsEmpty)
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            explicitCoverage = layerStates.TryGetValue(entity, out previous);
+            if (!explicitCoverage && layerRouter.TryGetRoute(entity, out _) &&
+                safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, in current[0], out WriteStatus resultStatus))
+            {
+                return resultStatus;
+            }
+            // 覆盖未写入时才回退。普通维护仍取得独立快照。
+            snapshot = current[0].Snapshot();
         }
+        else
 #endif
+        {
+            if (!TryGetMaintenanceEntity(entity, out snapshot))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            explicitCoverage = layerStates.TryGetValue(entity, out previous);
+        }
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : default;
         SafetySampleResult result;
         if (atomicHostActive)

@@ -507,7 +507,7 @@ public sealed class SafetyWindowBook
 #if AOI_INTEREST_R2
     /// <summary>仅无证无计划的真实点流可用。返回 false 表示尚未更改任何状态，已写后失败绝不重走普通链。</summary>
     internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, long nowTick, int count,
-        in EntitySnapshot state, out WriteStatus result)
+        in EntitySnapshot.StateRow state, out WriteStatus result)
     {
         result = WriteStatus.Conflict;
         if (!DirectHost || state.HasMotionPlan || !IsOwned(entity) || count <= 0 || nowTick < 0 ||
@@ -516,7 +516,7 @@ public sealed class SafetyWindowBook
             return false;
         }
         RealPose pose = new RealPose(entity, position, state.Orientation, state.PoseVersion + count, state.ShapeVersion);
-        if (!backend.TryMoveCoveredUnit(entity, in pose, in state.Row.Shape, nowTick))
+        if (!backend.TryMoveCoveredUnit(entity, in pose, in state.Shape, nowTick))
         {
             return false;
         }

@@ -242,6 +242,15 @@ namespace WorldSpatial.V1.MovementInput
 #endif
         }
 
+#if AOI_INTEREST_R2
+        // 仅供封闭点流同步读取当前行。写入前用完，禁止缓存或作为公开快照返回。
+        internal ReadOnlySpan<StateRow> ReadClosedRow(EntityHandle handle)
+        {
+            int index = stagedStates.Find(handle);
+            return index < 0 ? default : stagedStates.values.AsSpan(index, 1);
+        }
+#endif
+
         /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
         public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
         {
