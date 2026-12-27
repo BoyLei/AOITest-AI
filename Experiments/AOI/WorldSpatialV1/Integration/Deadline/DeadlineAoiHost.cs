@@ -29,10 +29,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private sealed class PublicationMemberSource : ICellMemberSource, ICellSnapshotSource
     {
         private readonly SpatialPublication publication;
+        private readonly DeadlineAoiHost host;
         private EntityHandle[] buffer;
 
-        public PublicationMemberSource(SpatialPublication publication)
+        public PublicationMemberSource(SpatialPublication publication, DeadlineAoiHost host)
         {
+            this.host = host;
             this.publication = publication;
         }
 
@@ -43,11 +45,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
             destination.Clear();
             // 单写者同步读取，仅复制本次写入的值，A13/A14 不持有此临时数组。
             buffer ??= new EntityHandle[16];
-            ReadCount count = publication.ReadCell(cell, buffer);
+            ReadCount count = host.ReadActiveCell(cell, buffer);
             if (count.Status == ReadStatus.InsufficientCapacity)
             {
                 buffer = new EntityHandle[count.Required];
-                count = publication.ReadCell(cell, buffer);
+                count = host.ReadActiveCell(cell, buffer);
             }
             for (int i = 0; i < count.Written; i++)
             {
@@ -334,7 +336,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes, publicWheel);
         safety = new SafetyGate(dueBook, movement, backend, safetyWindows, this.options.PredictionEnabled);
         publication = SpatialPublication.Create(owner, journalCapacity);
-        memberSource = new PublicationMemberSource(publication);
+        memberSource = new PublicationMemberSource(publication, this);
         subscriptions = new ObserverSubscriptionRegistry(owner, this.options.CellWidth, memberSource, IsLiveEntity, this.options.Layer);
         dispatcher = new ObserverChangeDispatcher(owner, memberSource, 0);
         reducer = new ObserverZoneReducer(owner);
@@ -412,7 +414,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     /// <summary>A18 已发布版本内当前成员格读取（供外部核对已提交快照）。</summary>
     public ReadCount ReadPublishedCell(CellKey cell, Span<EntityHandle> destination)
     {
-        return publication.ReadCell(cell, destination);
+        return ReadActiveCell(cell, destination);
     }
 
     /// <summary>清空本机保存的已发布净批次历史，不影响世界状态或其他观察者。</summary>
@@ -499,7 +501,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return WriteStatus.Conflict;
         }
 #if AOI_INTEREST_R2
-        if (!IsCold(entity))
+        if (interest?.Unhide(entity) == true || !IsCold(entity))
 #endif
         {
             FatRegionResult removed = backend.Remove(entity);
@@ -834,7 +836,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     {
         ThrowIfDisposed();
         snapshot = null;
-        if (!movement.TryGetPublished(entity, out EntitySnapshot state) ||
+        if (IsCold(entity) || !movement.TryGetPublished(entity, out EntitySnapshot state) ||
             !backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
         {
             return false;

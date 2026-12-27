@@ -111,7 +111,8 @@ public sealed partial class DeadlineAoiHost
     public bool TryGetDynamicRoute(EntityHandle entity, out DynamicRoute route)
     {
         ThrowIfDisposed();
-        return layerRouter.TryGetRoute(entity, out route);
+        route = DynamicRoute.None;
+        return !IsCold(entity) && layerRouter.TryGetRoute(entity, out route);
     }
 
     /// <summary>显式应用实体完整实际细格覆盖到 A07，并把全量粗格差量发布到观察者（Large 不以代表格代替完整覆盖）。</summary>

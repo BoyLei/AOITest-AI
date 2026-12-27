@@ -240,7 +240,11 @@ public sealed partial class DeadlineAoiHost
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool PointTouches(int slot, in Position p, bool cached)
         {
-            ReadOnlySpan<PointBand> ranges = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(bands);
+            return WithinBands(slot, in p, cached, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(bands));
+        }
+
+        private bool WithinBands(int slot, in Position p, bool cached, ReadOnlySpan<PointBand> ranges)
+        {
             if (!entries[slot].Different)
             {
                 int code = cached && ColdGridRegistration && entries[slot].Cold ? codes[slot] : -1;
@@ -325,6 +329,13 @@ public sealed partial class DeadlineAoiHost
                     entry.PointChanged = true;
                     entry.Classified = false;
                 }
+                else if (Locked && Held(Handle(slot)))
+                {
+                    if (!MoveHeld(Handle(slot), ref entry, PointTouches(slot, in sample.Point, false)))
+                    {
+                        return false;
+                    }
+                }
                 else if (PointTouches(slot, in sample.Point, false))
                 {
                     if (!Wake(Handle(slot), ref entry))
@@ -342,8 +353,18 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>热退只撤一次原热成员。远端落点不能先登记为新的热格。</summary>
-        private bool DropPoint(EntityHandle h, ref Entry entry)
+        private bool DropPoint(EntityHandle h, ref Entry entry, long writes = 0)
         {
+            if (AtOrigin(h.Slot) && host.movement.TryGetLatest(h, out EntitySnapshot originState) &&
+                !originState.HasMotionPlan && !host.dueBook.TryGetAppointment(h, out _) &&
+                !host.safety.TryGetCertificate(h, out _))
+            {
+                if (writes != 0 && host.SetPositionCore(h, points[h.Slot], checked((int)writes)) != WriteStatus.Queued)
+                {
+                    return false;
+                }
+                return Hide(h, ref entry);
+            }
             if (!host.movement.TryGetLatest(h, out EntitySnapshot state) ||
                 (state.HasMotionPlan && host.PublicInvalidateMotion(h) != WriteStatus.Queued) ||
                 !Park(h, ref entry))
@@ -373,6 +394,10 @@ public sealed partial class DeadlineAoiHost
             {
                 points[slot] = p;
                 entry.Unapplied = checked(entry.Unapplied + sample.PositionWriteCount);
+                if (Locked && Held(h))
+                {
+                    return MoveHeld(h, ref entry, hot) ? WriteStatus.Queued : WriteStatus.Conflict;
+                }
                 if (hot)
                 {
                     return Wake(h, ref entry) ? WriteStatus.Queued : WriteStatus.Conflict;
@@ -383,11 +408,11 @@ public sealed partial class DeadlineAoiHost
             if (!hot)
             {
                 points[slot] = p;
-                if (!DropPoint(h, ref entry))
+                if (!DropPoint(h, ref entry, sample.PositionWriteCount))
                 {
                     return WriteStatus.Conflict;
                 }
-                entry.Unapplied = sample.PositionWriteCount;
+                entry.Unapplied = Held(h) ? 0 : sample.PositionWriteCount;
                 return WriteStatus.Queued;
             }
             WriteStatus result = host.SetPositionCore(h, p, sample.PositionWriteCount, stableObserver);
@@ -407,6 +432,10 @@ public sealed partial class DeadlineAoiHost
             bool hot = PointTouches(slot, in points[slot], !moved);
             if (entry.Cold)
             {
+                if ((hot || moved) && Locked && Held(Handle(slot)))
+                {
+                    return MoveHeld(Handle(slot), ref entry, hot);
+                }
                 if (hot)
                 {
                     return Wake(Handle(slot), ref entry);
@@ -420,11 +449,11 @@ public sealed partial class DeadlineAoiHost
             long writes = entry.Unapplied;
             if (!hot)
             {
-                if (!DropPoint(Handle(slot), ref entry))
+                if (!DropPoint(Handle(slot), ref entry, writes))
                 {
                     return false;
                 }
-                entry.Unapplied = writes;
+                entry.Unapplied = Held(Handle(slot)) ? 0 : writes;
                 return true;
             }
             if (moved)

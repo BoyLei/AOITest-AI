@@ -18,6 +18,7 @@
     <Compile Include="AoiRuntimeDefaults.cs" />
     <Compile Include="MeasuredGrid.cs" />
     <Compile Include="InterestHost.cs" />
+    <Compile Include="ReturnRegion.cs" />
     <Compile Include="InterestFacade.cs" />
     <Compile Include="AuthorityInput.cs" />
     <Compile Include="AuthorityLedger.cs" />

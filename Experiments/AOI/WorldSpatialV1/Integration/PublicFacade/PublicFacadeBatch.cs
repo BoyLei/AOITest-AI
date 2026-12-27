@@ -324,6 +324,7 @@ public sealed partial class DeadlineAoiHost
         dispatcher.OpenNotices();
         {
 #if AOI_INTEREST_R2
+            interest?.BeginRegion();
             bool reconcile = interest != null && interest.Prepare(observerBatch, acceptedRectangles);
 #if AOI_INTEREST_R2 && W1_SCOPE
         Authority?.Scope.Steps.Add("prepare");
@@ -351,7 +352,7 @@ public sealed partial class DeadlineAoiHost
 #if W1_SCOPE
         if (reconcile) Authority?.Scope.Steps.Add("reconcile");
 #endif
-        if (reconcile && !interest.Reconcile())
+        if ((reconcile && !interest.Reconcile()) || (interest != null && !interest.FinishRegion()))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -386,7 +387,11 @@ public sealed partial class DeadlineAoiHost
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
             bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
-            bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
+            bool stateChanged = entityChanged
+#if AOI_INTEREST_R2
+                || interest?.HasQualification == true
+#endif
+                || staticChanged || processedDue > 0 || observerChanged;
     #if AOI_INTEREST_R2 && W1_SCOPE
         Authority?.Scope.Steps.Add("publish");
 #endif
@@ -396,6 +401,12 @@ public sealed partial class DeadlineAoiHost
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
             CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+#if AOI_INTEREST_R2
+            if (versionChanged && interest != null)
+            {
+                netChanges = interest.ActiveChanges(netChanges);
+            }
+#endif
             if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);

@@ -243,7 +243,7 @@ public sealed partial class DeadlineAoiHost
         out EntitySnapshot current, out PrecisionCoverage coverage)
     {
         coverage = null;
-        if (!movement.TryGetPublished(entity, out current) || !backend.TryGetReservation(entity, out _))
+        if (!movement.TryGetPublished(entity, out current) || IsCold(entity) || !backend.TryGetReservation(entity, out _))
         {
             return false;
         }

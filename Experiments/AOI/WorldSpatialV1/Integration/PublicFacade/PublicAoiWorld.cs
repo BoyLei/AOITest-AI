@@ -1372,6 +1372,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private void ClearPendingState()
     {
 #if AOI_INTEREST_R2
+        host.RegionRequest = 0;
         acceptedBeforeClear |= pending.Count != 0 || host.PendingColdCount != 0;
         authority?.Finish(false);
 #if W1_SCOPE

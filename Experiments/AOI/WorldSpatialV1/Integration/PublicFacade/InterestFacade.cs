@@ -16,6 +16,19 @@ public sealed partial class PublicAoiWorld
     private bool legacyRestored;
     private int failedStagedCount;
 
+    /// <summary>私有原型入口。本批封闭前只排队，锁住移动前的单个视野，归位按上层新视域。</summary>
+    public WriteStatus QueueReturnRegion(bool begin)
+    {
+        ThrowIfDisposed();
+        if (externalReadDepth != 0 || !host.PointFirst || authority != null || ObserverCount != 1 ||
+            host.RegionRequest != 0 || begin == host.HasRegion)
+        {
+            return WriteStatus.Conflict;
+        }
+        host.RegionRequest = begin ? 1 : 2;
+        return WriteStatus.Queued;
+    }
+
     private void ResetColdPolicy()
     {
         coldBlocked = false;
