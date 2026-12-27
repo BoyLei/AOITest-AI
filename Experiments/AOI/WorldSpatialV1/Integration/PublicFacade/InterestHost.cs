@@ -70,6 +70,18 @@ public sealed partial class DeadlineAoiHost
     internal EntityHandle ColdHandle(int slot) => interest.Handle(slot);
     internal void ClearColdBatch() => interest?.ClearPending();
 
+    /// <summary>点流仅单格闭写直接暂存，其他情况保留原发布顺序。</summary>
+    private bool PublishTransition(EntityHandle h, ReadOnlySpan<CellKey> cells, bool added)
+    {
+        if (PointFirst && transactionStaging && cells.Length == 1)
+        {
+            CellDelta delta = new CellDelta(h, cells[0], added);
+            return publication.Stage(delta) == WriteStatus.Queued;
+        }
+        List<CellDelta> changes = added ? DiffCells(h, ReadOnlySpan<CellKey>.Empty, cells) : DiffCells(h, cells, ReadOnlySpan<CellKey>.Empty);
+        return PublishMembershipChanges(changes);
+    }
+
     internal bool PointFirst => interest != null && interest.PointFirst;
     internal bool ColdGridRegistration => interest != null && interest.ColdGridRegistration;
 
@@ -960,18 +972,11 @@ public sealed partial class DeadlineAoiHost
                 {
                     return false;
                 }
-                List<CellDelta> changes;
-                {
-                    // 显式层仍跳过路由。A07 不回写 A08，差分复制完成即结束借用。
-                    bool explicitLayer = host.layerStates.ContainsKey(h);
-                    ReadOnlySpan<CellKey> cells = host.backend.ReadRegisteredCells(h);
-                    if (!explicitLayer && !host.SyncRouterCells(h, cells, allowReuse: false))
-                    {
-                        return false;
-                    }
-                    changes = DiffCells(h, ReadOnlySpan<CellKey>.Empty, cells);
-                }
-                if (!host.PublishMembershipChanges(changes))
+                // 显式层跳过路由。路由和暂存共用本次登记格，发布前由暂存路径复制。
+                bool explicitLayer = host.layerStates.ContainsKey(h);
+                ReadOnlySpan<CellKey> cells = host.backend.ReadRegisteredCells(h);
+                if ((!explicitLayer && !host.SyncRouterCells(h, cells, allowReuse: false))
+                    || !host.PublishTransition(h, cells, true))
                 {
                     return false;
                 }
@@ -1012,7 +1017,7 @@ public sealed partial class DeadlineAoiHost
             if (before.IsEmpty || host.dueBook.TryGetAppointment(h, out _) || host.safety.TryGetCertificate(h, out _)
                 || host.backend.Remove(h).Outcome != FatRegionOutcome.Removed
                 || host.layerRouter.Remove(h).Status != LayerRouteStatus.Applied
-                || !host.PublishMembershipChanges(DiffCells(h, before, ReadOnlySpan<CellKey>.Empty)))
+                || !host.PublishTransition(h, before, false))
             {
                 return false;
             }
