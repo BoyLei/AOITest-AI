@@ -766,6 +766,31 @@ public sealed class EntityDueBook : IDisposable
         return new DueUpdateResult(DueUpdateStatus.Parked, default);
     }
 
+#if AOI_INTEREST_R2
+    /// <summary>仅供原子批稳定点尝试覆盖。首次和同代都必须无票且无待决。</summary>
+    internal bool CanTryCoveredPoint(EntityHandle entity, out bool first)
+    {
+        ThrowIfDisposed();
+        first = false;
+        if (!IsOwned(entity))
+        {
+            return false;
+        }
+
+        long watermark = Watermark(entity.Slot);
+        first = watermark == 0;
+        return (first || watermark == entity.Generation)
+            && !appointments.ContainsKey(entity.Slot) && !pendingDue.ContainsKey(entity.Slot);
+    }
+
+    /// <summary>仅限上述首次判定后同一事务内覆盖写入成功，期间无票据变动。</summary>
+    internal void RecordFirstCoveredPoint(EntityHandle entity)
+    {
+        generationWatermarks.EnsureCapacity(checked(generationWatermarks.Count + 1));
+        SetWatermark(entity.Slot, entity.Generation);
+    }
+#endif
+
     /// <summary>核对当前世代的槽是否已无预约和待裁决票，供到期重核结束时判断撤票是否无操作。</summary>
     internal bool IsCurrentSlotIdle(EntityHandle entity)
     {

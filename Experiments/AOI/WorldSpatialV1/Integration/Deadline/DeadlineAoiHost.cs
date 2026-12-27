@@ -99,13 +99,22 @@ public sealed partial class DeadlineAoiHost : IDisposable
         }
 
 #if AOI_INTEREST_R2
-        /// <summary>只在已有同代时钟记录且既无活票也无待裁决票时进入。</summary>
+        /// <summary>仅原子批稳定点调用。首次覆盖成功后才记录代次，未覆盖仍交普通维护。</summary>
         internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, in EntitySnapshot.StateRow state,
             out WriteStatus result)
         {
             result = WriteStatus.Conflict;
-            return dueBook.IsCurrentSlotIdle(entity) &&
-                inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, in state, out result);
+            if (!dueBook.CanTryCoveredPoint(entity, out bool first) ||
+                !inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, in state, out result))
+            {
+                return false;
+            }
+
+            if (first && result == WriteStatus.Queued)
+            {
+                dueBook.RecordFirstCoveredPoint(entity);
+            }
+            return true;
         }
 #endif
 
