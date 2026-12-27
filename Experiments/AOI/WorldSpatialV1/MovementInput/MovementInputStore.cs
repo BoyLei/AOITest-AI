@@ -514,6 +514,24 @@ namespace WorldSpatial.V1.MovementInput
             if (hasWorkingSnapshot && transactionMode
                 && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0)
             {
+                // 仅封闭点流共用同一张表。保留完整柄查找与输入校验，不创建普通字典所需的整行临时值。
+                if (stagedStates.ordinary == null && ReferenceEquals(publishedStates, stagedStates))
+                {
+                    int index = stagedStates.Find(handle);
+                    if (index < 0) return WriteStatus.InvalidHandle;
+                    if (acceptedWriteCount <= 0 || !IsFinite(position)) return WriteStatus.InvalidInput;
+                    ref StateRow row = ref stagedStates.values[index];
+                    long nextVersion = row.PoseVersion + acceptedWriteCount;
+                    row.Position = position;
+                    row.PoseVersion = nextVersion;
+                    // 创建和清除计划都成对写入 false/default。
+                    if (!keepMotion && row.HasMotionPlan)
+                    {
+                        row.HasMotionPlan = false;
+                        row.MotionPlan = default;
+                    }
+                    return WriteStatus.Queued;
+                }
                 return WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: !keepMotion, recordPending: false);
             }
             else
