@@ -541,7 +541,11 @@ public sealed partial class DeadlineAoiHost
         {
             return true;
         }
-        ReadOnlySpan<CellKey> cells = backend.ReadRegisteredCells(entity);
+        return SyncRouterCells(entity, backend.ReadRegisteredCells(entity), allowReuse);
+    }
+
+    private bool SyncRouterCells(EntityHandle entity, ReadOnlySpan<CellKey> cells, bool allowReuse)
+    {
         if (cells.IsEmpty)
         {
             return false;

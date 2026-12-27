@@ -956,9 +956,22 @@ public sealed partial class DeadlineAoiHost
             }
             if (PointFirst)
             {
-                if (host.backend.Register(h, ToRealPose(h, current), current.Shape, null, host.dueBook.NowTick).Outcome != FatRegionOutcome.Registered
-                    || !host.SyncRouterFromA08(h, allowReuse: false)
-                    || !host.PublishMembershipChanges(DiffCells(h, ReadOnlySpan<CellKey>.Empty, host.backend.ReadRegisteredCells(h))))
+                if (host.backend.Register(h, ToRealPose(h, current), current.Shape, null, host.dueBook.NowTick).Outcome != FatRegionOutcome.Registered)
+                {
+                    return false;
+                }
+                List<CellDelta> changes;
+                {
+                    // 显式层仍跳过路由。A07 不回写 A08，差分复制完成即结束借用。
+                    bool explicitLayer = host.layerStates.ContainsKey(h);
+                    ReadOnlySpan<CellKey> cells = host.backend.ReadRegisteredCells(h);
+                    if (!explicitLayer && !host.SyncRouterCells(h, cells, allowReuse: false))
+                    {
+                        return false;
+                    }
+                    changes = DiffCells(h, ReadOnlySpan<CellKey>.Empty, cells);
+                }
+                if (!host.PublishMembershipChanges(changes))
                 {
                     return false;
                 }
