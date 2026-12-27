@@ -497,9 +497,19 @@ public sealed class FatRegionBackend
             a.Kind == b.Kind && SamePoint(a.LocalCenter, b.LocalCenter) && SamePoint(a.Size, b.Size) &&
             a.Radius.Equals(b.Radius) && a.Height.Equals(b.Height);
 
-        if (settings.CellWidth != 8 || settings.SafetyMargin != .25 || !SameRotation(pose.Orientation, Rotation.Identity) ||
+        // 仅与固定的 0、1 比较。变量之间仍须保留 Double.Equals 的双 NaN 语义。
+        static bool IsIdentity(in Rotation value) =>
+            value.X == 0d && value.Y == 0d && value.Z == 0d && value.W == 1d;
+
+        static bool IsOrigin(in Position value) =>
+            value.X == 0d && value.Y == 0d && value.Z == 0d;
+
+        static bool IsUnitSize(in Position value) =>
+            value.X == 1d && value.Y == 1d && value.Z == 1d;
+
+        if (settings.CellWidth != 8 || settings.SafetyMargin != .25 || !IsIdentity(pose.Orientation) ||
             pose.PoseVersion < 0 || pose.ShapeVersion < 0 || shape.Kind != ShapeKind.Box ||
-            !SamePoint(shape.LocalCenter, default) || !SamePoint(shape.Size, new Position(1, 1, 1)) ||
+            !IsOrigin(shape.LocalCenter) || !IsUnitSize(shape.Size) ||
             !regions.TryGetValue(entity, out EntityRegion? region) || region.Plan.HasValue ||
             !SameRotation(region.LastPose.Orientation, pose.Orientation) || region.LastPose.ShapeVersion != pose.ShapeVersion ||
             !SameShape(region.Shape, in shape) || region.Cells.Count == 0)
