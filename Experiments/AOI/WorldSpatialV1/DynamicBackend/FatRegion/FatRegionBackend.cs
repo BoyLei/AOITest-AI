@@ -468,12 +468,23 @@ public sealed class FatRegionBackend
     /// <summary>无计划单位盒在旧外盒内时，原格逐体不变。仍按本拍更新两盒、姿态和两次预约修订。</summary>
     internal bool TryMoveCoveredUnit(EntityHandle entity, in RealPose pose, in ShapeConfig shape, long nowTick)
     {
-        if (settings.CellWidth != 8 || settings.SafetyMargin != .25 || pose.Orientation != Rotation.Identity ||
+        // 保留记录类型的字段比较顺序及 Double.Equals 对 NaN、正负零的语义。
+        static bool SameRotation(in Rotation a, in Rotation b) =>
+            a.X.Equals(b.X) && a.Y.Equals(b.Y) && a.Z.Equals(b.Z) && a.W.Equals(b.W);
+
+        static bool SamePoint(in Position a, in Position b) =>
+            a.X.Equals(b.X) && a.Y.Equals(b.Y) && a.Z.Equals(b.Z);
+
+        static bool SameShape(in ShapeConfig a, in ShapeConfig b) =>
+            a.Kind == b.Kind && SamePoint(a.LocalCenter, b.LocalCenter) && SamePoint(a.Size, b.Size) &&
+            a.Radius.Equals(b.Radius) && a.Height.Equals(b.Height);
+
+        if (settings.CellWidth != 8 || settings.SafetyMargin != .25 || !SameRotation(pose.Orientation, Rotation.Identity) ||
             pose.PoseVersion < 0 || pose.ShapeVersion < 0 || shape.Kind != ShapeKind.Box ||
-            shape.LocalCenter != default || shape.Size != new Position(1, 1, 1) ||
+            !SamePoint(shape.LocalCenter, default) || !SamePoint(shape.Size, new Position(1, 1, 1)) ||
             !regions.TryGetValue(entity, out EntityRegion? region) || region.Plan.HasValue ||
-            region.LastPose.Orientation != pose.Orientation || region.LastPose.ShapeVersion != pose.ShapeVersion ||
-            region.Shape != shape || region.Cells.Count == 0)
+            !SameRotation(region.LastPose.Orientation, pose.Orientation) || region.LastPose.ShapeVersion != pose.ShapeVersion ||
+            !SameShape(region.Shape, in shape) || region.Cells.Count == 0)
         {
             return false;
         }
