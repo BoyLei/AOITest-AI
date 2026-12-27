@@ -1421,21 +1421,13 @@ public sealed partial class DeadlineAoiHost
                 return false;
             }
         }
-        List<CellDelta> changes = new List<CellDelta>(netChanges.Length);
+        CellMembershipChange[] subscriptionChanges = new CellMembershipChange[netChanges.Length];
         for (int i = 0; i < netChanges.Length; i++)
-        {
-#if C2_ATOMIC_TEST
-            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.844", 1);
-#endif
-            changes.Add(netChanges[i]);
-        }
-        CellMembershipChange[] subscriptionChanges = new CellMembershipChange[changes.Count];
-        for (int i = 0; i < changes.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.849", 1);
 #endif
-            CellDelta change = changes[i];
+            CellDelta change = netChanges[i];
             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
         }
         if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
@@ -1461,7 +1453,7 @@ public sealed partial class DeadlineAoiHost
         // A13 已校验全部实体。两端都无观察者且本批无订阅操作时，A14 仍须推进发布版本。
         CellMemberDelta[] deltas = prepared == null && subscriptions.ObserverCount == 0 && dispatcher.ObserverCount == 0
             ? Array.Empty<CellMemberDelta>()
-            : BuildMemberDeltas(changes);
+            : BuildMemberDeltas(subscriptionChanges);
         MemberDispatchStatus dispatch = dispatcher.ApplyVersionCore(version, deltas, pendingUpdates.ToArray(), frozenSubscriptions: true);
         if (dispatch != MemberDispatchStatus.Applied && dispatch != MemberDispatchStatus.Unchanged)
         {

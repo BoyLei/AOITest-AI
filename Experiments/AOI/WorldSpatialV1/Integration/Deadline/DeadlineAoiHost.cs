@@ -1253,7 +1253,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return false;
         }
-        CellMemberDelta[] deltas = BuildMemberDeltas(changes);
+        CellMemberDelta[] deltas = BuildMemberDeltas(subscriptionChanges);
         ReadOnlySpan<ObserverSubscriptionUpdate> updateSpan = observerUpdates == null ? ReadOnlySpan<ObserverSubscriptionUpdate>.Empty : observerUpdates.ToArray();
         MemberDispatchStatus status = dispatcher.ApplyVersion(version, deltas, updateSpan);
         if (status != MemberDispatchStatus.Applied && status != MemberDispatchStatus.Unchanged)
@@ -1266,17 +1266,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
         return true;
     }
 
-    private static CellMemberDelta[] BuildMemberDeltas(List<CellDelta> changes)
+    private static CellMemberDelta[] BuildMemberDeltas(CellMembershipChange[] changes)
     {
         Dictionary<CellKey, List<EntityHandle>> added = new();
         Dictionary<CellKey, List<EntityHandle>> removed = new();
         List<CellKey> order = new();
-        for (int i = 0; i < changes.Count; i++)
+        for (int i = 0; i < changes.Length; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1029", 1);
 #endif
-            CellDelta change = changes[i];
+            CellMembershipChange change = changes[i];
             if (!added.ContainsKey(change.Cell) && !removed.ContainsKey(change.Cell))
             {
                 order.Add(change.Cell);
