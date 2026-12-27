@@ -432,7 +432,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             return WriteStatus.InvalidHandle;
         }
 #if AOI_INTEREST_R2
-        CheckPendingWriteCapacity(keepCold: !host.IsCold(handle));
+        // 展开冷段会改写验证槽和位置索引，但不改变在册身份与冷热状态。
+        bool measured = host.ClassifyPosition(handle, out bool cold);
+        CheckPendingWriteCapacity(keepCold: !cold);
 #else
         CheckPendingWriteCapacity();
 #endif
@@ -460,7 +462,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         // 点流体型创建时已限域且禁止改形与转向。只对已发布点流纯首写复用该结论，
         // 混写、重复、超域、尚未发布及普通实体照旧补读完整变换。
         if (slot.Batch != validationBatch && slot.Batch != -validationBatch
-            && (fixedPointBatch ? host.IsMeasured(handle) : host.IsCold(handle)) && MeasuredGrid.Supports(in position))
+            && (fixedPointBatch ? measured : cold) && MeasuredGrid.Supports(in position))
         {
             slot.Index = QueuePositionOperation(handle, position);
             slot.Batch = validationBatch;

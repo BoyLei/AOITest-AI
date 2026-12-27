@@ -101,6 +101,15 @@ public sealed partial class DeadlineAoiHost
 
     internal bool IsMeasured(EntityHandle h) => interest != null && interest.Contains(h);
     internal bool IsCold(EntityHandle h) => interest != null && interest.IsCold(h);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool ClassifyPosition(EntityHandle h, out bool cold)
+    {
+        if (interest != null) return interest.ClassifyPosition(h, out cold);
+        cold = false;
+        return false;
+    }
+
     internal bool AllowsCell(CellKey cell) => interest == null || interest.Includes(cell);
 
     /// <summary>热实体取原 A03，冷实体只读已提交的权威数组，绝不读未发布的坐标段。</summary>
@@ -576,6 +585,14 @@ public sealed partial class DeadlineAoiHost
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool IsCold(EntityHandle h) => Contains(h) && entries[h.Slot].Cold;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool ClassifyPosition(EntityHandle h, out bool cold)
+        {
+            bool measured = Contains(h);
+            cold = measured && entries[h.Slot].Cold;
+            return measured;
+        }
 
         /// <summary>只受理已发布冷实体的有效首写。若已存在普通槽，先保证段表容量。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
