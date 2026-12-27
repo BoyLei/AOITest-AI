@@ -178,8 +178,13 @@ namespace WorldSpatial.V1.MovementInput
             if (states.ordinary == null)
             {
                 int index = states.Find(handle);
-                state = index >= 0 ? states.values[index].Snapshot() : default;
-                return index >= 0;
+                if (index < 0)
+                {
+                    state = default;
+                    return false;
+                }
+                state = states.values[index].Snapshot();
+                return true;
             }
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
             ref StateRow row = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states.ordinary, handle);
