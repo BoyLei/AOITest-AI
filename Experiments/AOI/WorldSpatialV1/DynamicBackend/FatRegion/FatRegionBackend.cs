@@ -465,6 +465,24 @@ public sealed class FatRegionBackend
     public long RegistrationScalarCount => geometry.RegistrationScalarCount;
 
 #if AOI_INTEREST_R2
+    // 仅证实完整相邻双格或 2x2。正证失败仍走原集合，保留越界异常与非矩形语义。
+    private static bool CoversSmallGrid(CellKey[] keys, IndexLayer layer, in WorldBounds box)
+    {
+        if (keys.Length != 2 && keys.Length != 4) return false;
+        CellKey a = keys[0], b = keys[keys.Length - 1];
+        if (a.Layer != layer || b.Layer != layer) return false;
+        long dx = (long)b.X - a.X, dz = (long)b.Z - a.Z;
+        if (keys.Length == 2)
+        {
+            if (!((dx == 1 && dz == 0) || (dx == 0 && dz == 1))) return false;
+        }
+        else if (dx != 1 || dz != 1 ||
+            keys[1].Layer != layer || keys[1].X != a.X || keys[1].Z != b.Z ||
+            keys[2].Layer != layer || keys[2].X != b.X || keys[2].Z != a.Z) return false;
+        return box.IsValid && box.MinX >= a.X * 8d && box.MaxX < (b.X + 1d) * 8d &&
+            box.MinZ >= a.Z * 8d && box.MaxZ < (b.Z + 1d) * 8d;
+    }
+
     /// <summary>无计划单位盒在旧外盒内时，原格逐体不变。仍按本拍更新两盒、姿态和两次预约修订。</summary>
     internal bool TryMoveCoveredUnit(EntityHandle entity, in RealPose pose, in ShapeConfig shape, long nowTick)
     {
@@ -521,7 +539,9 @@ public sealed class FatRegionBackend
         }
         else
         {
-            covered = FatCoverageRules.AreCellsCovered(region.Cells, candidate, settings.Layer, settings.CellWidth);
+            covered = (region.OrderedCells.Length == region.Cells.Count &&
+                CoversSmallGrid(region.OrderedCells, settings.Layer, in candidate)) ||
+                FatCoverageRules.AreCellsCovered(region.Cells, candidate, settings.Layer, settings.CellWidth);
         }
         region.LastPose = pose;
         region.Shape = shape;
