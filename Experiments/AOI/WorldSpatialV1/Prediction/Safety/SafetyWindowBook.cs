@@ -516,7 +516,7 @@ public sealed class SafetyWindowBook
             return false;
         }
         RealPose pose = new RealPose(entity, position, state.Orientation, state.PoseVersion + count, state.ShapeVersion);
-        if (!backend.TryMoveCoveredUnit(entity, in pose, state.Shape, nowTick))
+        if (!backend.TryMoveCoveredUnit(entity, in pose, in state.Row.Shape, nowTick))
         {
             return false;
         }
