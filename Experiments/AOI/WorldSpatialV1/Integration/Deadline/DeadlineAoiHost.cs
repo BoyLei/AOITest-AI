@@ -629,8 +629,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedAndReissued:
                 InvalidateExplicitCoverage(entity);
-                return RearmFromCertificate(entity, result.Certificate)
-                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
+                if (!RearmFromCertificate(entity, result.Certificate))
+                {
+                    return WriteStatus.Conflict;
+                }
+                ReadOnlySpan<CellKey> reissuedCells = ReadObserverCells(entity);
+                // A08 登记数组整组替换，重挂完成后仅在同次借读的非空跨度完全同址时省略空差集。
+                if (atomicHostActive && transactionStaging && !explicitCoverage && !before.IsEmpty && before == reissuedCells)
+                {
+                    return WriteStatus.Queued;
+                }
+                return PublishMembershipChanges(DiffCells(entity, before, reissuedCells))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
                 InvalidateExplicitCoverage(entity);
