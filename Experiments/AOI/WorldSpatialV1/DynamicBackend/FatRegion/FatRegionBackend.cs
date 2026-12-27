@@ -722,6 +722,10 @@ public sealed class FatRegionBackend
     /// <summary>原公开入口不附上限。仅 A10 可为本次真实普通样本带入已核过的旧预约。</summary>
     internal FatRegionResult ApplyOrdinaryActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick,
         in OrdinaryLimit limit)
+        => ApplyActualCore(entity, pose, shape, nowTick, in limit, null);
+
+    private FatRegionResult ApplyActualCore(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick,
+        in OrdinaryLimit limit, EntityRegion? region)
     {
         if (!IsOwned(entity))
         {
@@ -731,7 +735,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidInput);
         }
-        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        if (region is null && !regions.TryGetValue(entity, out region))
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
@@ -829,7 +833,26 @@ public sealed class FatRegionBackend
 
     /// <summary>主动作废当前运动证据与预约修订；A/G 不变，旧票据立即失效且要求立即以实际值复查。</summary>
     public FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick)
+        => InvalidateMotionCore(entity, nowTick, out _);
+
+#if !C2_ATOMIC_TEST
+    // Single writer, no callback between invalidation and recheck. Never retain a row across calls.
+    internal FatRegionResult InvalidateAndApplySample(EntityHandle entity, long nowTick, Position position,
+        Rotation orientation, long poseVersion, int acceptedWriteCount, long shapeVersion, ShapeConfig shape, in OrdinaryLimit limit)
     {
+        FatRegionResult invalidated = InvalidateMotionCore(entity, nowTick, out EntityRegion? region);
+        if (invalidated.Outcome != FatRegionOutcome.MotionInvalidated)
+        {
+            return invalidated;
+        }
+        RealPose proposed = new RealPose(entity, position, orientation, poseVersion + acceptedWriteCount, shapeVersion);
+        return ApplyActualCore(entity, proposed, shape, nowTick, in limit, region);
+    }
+#endif
+
+    private FatRegionResult InvalidateMotionCore(EntityHandle entity, long nowTick, out EntityRegion? region)
+    {
+        region = null;
         if (!IsOwned(entity))
         {
             return Failure(entity, FatRegionOutcome.InvalidHandle);
@@ -838,7 +861,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidInput);
         }
-        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        if (!regions.TryGetValue(entity, out region))
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
