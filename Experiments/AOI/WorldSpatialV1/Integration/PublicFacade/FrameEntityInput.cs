@@ -94,7 +94,7 @@ public sealed partial class PublicAoiWorld
     private void AddOrdinaryCreate(EntityHandle h,Position p,ShapeConfig shape)
     {
         var row=new FrameEntityChange {Entity=h,Position=p,Rotation=Rotation.Identity,Shape=shape,Created=true,Accepted=1};
-        AppendFinal(in row); directPointAccepted++;frameOrdinaryCreates++;frameDirectLifecycle=true;
+        AppendFinal(in row); directPointAccepted++;frameOrdinaryCreates++;
     }
 
     private void MarkMeasuredFinal(EntityHandle h)
