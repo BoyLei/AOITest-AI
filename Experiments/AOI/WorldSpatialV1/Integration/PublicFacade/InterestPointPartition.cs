@@ -15,7 +15,7 @@ public sealed partial class DeadlineAoiHost
         internal bool LastPartitionUsed => lastPartitionUsed;
         internal int LastPartitionHot => lastPartitionHot;
         internal int LastPartitionCold => lastPartitionCold;
-        internal bool CanPartitionFinalStates => PointFirst && !Locked && host.Authority == null;
+        internal bool CanPartitionFinalStates => PointFirst && !Locked;
 
         // General shapes can rotate freely: use a conservative sphere around the entity origin.
         // Fixed measured footprints retain their existing exact coarse predicate.
@@ -36,8 +36,9 @@ public sealed partial class DeadlineAoiHost
             return false;
         }
 
-        private bool Classify(ref FrameEntityChange row)
+        private bool Classify(ref FrameEntityChange row,out EntitySnapshot? current)
         {
+            current=null;
             if (!row.Created && Contains(row.Entity) && entries[row.Entity.Slot].Pinned) return true;
             if (row.Measured)
             {
@@ -61,9 +62,11 @@ public sealed partial class DeadlineAoiHost
                 return false;
             }
             // Trusted active plan and explicit coverage are compatibility requirements, not cold point samples.
-            row.Radius = !row.Created && !row.ShapeChanged && Contains(row.Entity) && entries[row.Entity.Slot].Generic
+            if(!row.Created && host.TryGetMaintenanceEntity(row.Entity,out EntitySnapshot old)) current=old;
+            row.Radius = current.HasValue && current.Value.Shape==row.Shape && Contains(row.Entity) && entries[row.Entity.Slot].Generic
                 ? entries[row.Entity.Slot].GenericRadius : GenericRadius(in row.Shape);
-            if (!row.Created && (row.HasOld ? row.HasPlan : host.TryGetMaintenanceEntity(row.Entity,out EntitySnapshot old) && old.HasMotionPlan)) return true;
+            // Do not erase trusted actual motion semantics for a live compatibility/plan state.
+            if(current.HasValue && current.Value.HasMotionPlan)return true;
             return GenericTouches(in row.Position,row.Radius);
         }
 
@@ -85,15 +88,16 @@ public sealed partial class DeadlineAoiHost
             while (i<end)
             {
                 ref FrameEntityChange row=ref frame[i];
-                if (!row.Applied && Classify(ref row))
+                EntitySnapshot? current=null;
+                if (!row.Applied && Classify(ref row,out current))
                 {
-                    if (!ApplyHotState(in row, ref applied, ref changed)) return false;
+                    if (!ApplyHotState(in row, ref applied, ref changed,current)) return false;
                     i++;
                     continue;
                 }
                 if (!row.Applied)
                 {
-                    if (!ApplyColdState(in row, ref applied, ref changed)) return false;
+                    if (!ApplyColdState(in row, ref applied, ref changed,current)) return false;
                     row.Applied=true;
                 }
                 --end;
@@ -179,14 +183,14 @@ public sealed partial class DeadlineAoiHost
             return Park(h, ref e);
         }
 
-        private bool StoreGeneric(in FrameEntityChange row, ref bool changed)
+        private bool StoreGeneric(in FrameEntityChange row, ref bool changed,EntitySnapshot? current)
         {
-            if (row.HasOld && !row.PoseChanged && !row.ShapeChanged) return true;
+            if(current.HasValue && current.Value.Position==row.Position && current.Value.Orientation==row.Rotation && current.Value.Shape==row.Shape)return true;
             if (host.movement.WriteAndCommitColdFinal(row.Entity,row.Position,row.Rotation,row.Shape)!=WriteStatus.Queued) return false;
             changed=true; return true;
         }
 
-        private bool ApplyColdState(in FrameEntityChange row, ref int applied, ref bool changed)
+        private bool ApplyColdState(in FrameEntityChange row, ref int applied, ref bool changed,EntitySnapshot? current)
         {
             if (row.Created) return CreateState(in row,false,ref applied,ref changed);
             if (row.Measured) return ApplyMeasured(in row,false,ref applied,ref changed);
@@ -195,24 +199,24 @@ public sealed partial class DeadlineAoiHost
             ref Entry e=ref entries[h.Slot];
             bool justParked=!e.Cold;
             if (justParked) { if (!DropGeneric(h,ref e)) return false; changed=true; }
-            if (!StoreGeneric(in row,ref changed)) return false;
+            if (!StoreGeneric(in row,ref changed,current)) return false;
             TrackGeneric(h,row.Position,true,row.Radius,justParked);
             applied+=row.Accepted; return true;
         }
 
-        private bool ApplyHotState(in FrameEntityChange row, ref int applied, ref bool changed)
+        private bool ApplyHotState(in FrameEntityChange row, ref int applied, ref bool changed,EntitySnapshot? current)
         {
             if (row.Created) return CreateState(in row,true,ref applied,ref changed);
             if (row.Measured) return ApplyMeasured(in row,true,ref applied,ref changed);
             EntityHandle h=row.Entity;
             if (Contains(h) && entries[h.Slot].Cold)
             {
-                if (!StoreGeneric(in row,ref changed)) return false;
+                if (!StoreGeneric(in row,ref changed,current)) return false;
                 points[h.Slot]=row.Position;
                 if (!Wake(h,ref entries[h.Slot])) return false;
                 changed=true; applied+=row.Accepted;
             }
-            else if (!host.ApplyFinalEntity(in row,ref applied,ref changed)) return false;
+            else if (!host.ApplyFinalEntity(in row,ref applied,ref changed,current)) return false;
             TrackGeneric(h,row.Position,false,row.Radius); return true;
         }
 

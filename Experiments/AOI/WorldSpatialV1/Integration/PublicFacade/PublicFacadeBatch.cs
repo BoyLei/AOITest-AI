@@ -32,7 +32,8 @@ internal enum PublicBatchKind
     UpdateObserver,
     RemoveObserver,
     ImportStatic,
-    UnloadStatic
+    UnloadStatic,
+    FinalSnapshot
 }
 
 /// <summary>唯一受理序列的物理槽。位置和运动共用下标字段，合并坐标不改变槽序。</summary>
@@ -90,6 +91,8 @@ internal sealed class PublicBatchOperation
     public PublicBatchKind Kind { get; init; }
     public EntityHandle Entity { get; init; }
     public long EntityId { get; init; }
+    public int ReservedRow { get; init; } = -1;
+    internal FrameEntityChange FinalSnapshot { get; init; }
     public Position Position { get; init; }
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
@@ -290,7 +293,7 @@ public sealed partial class DeadlineAoiHost
     internal PublicBatchTickResult PublicCommitTick(long nowTick, FrameInputBatch input, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null, bool frameHasOrientation = false,
-        Span<FrameEntityChange> sealedEntities = default, bool entityLifecycle = false, bool entityObservers = false)
+        Span<FrameEntityChange> sealedEntities = default, bool entityLifecycle = false, bool entityObservers = false, int ordinaryCreates=0)
     {
         ThrowIfDisposed();
         // Compatibility timeline replays all old semantics unchanged; ordinary inputs reside in their own lane.
@@ -305,7 +308,13 @@ public sealed partial class DeadlineAoiHost
         // Admission already checked each intermediate ordinary pose. Before entering closed state, seal and
         // validate final records exactly once; only the complete pure-pose proof replaces the old replay.
         // Other commands and all unfitted rows retain original geometry validation and execution.
-        bool finalPosePreflight = !sealedEntities.IsEmpty && !entityLifecycle;
+        // Only compatibility/lifecycle tokens present in the legacy lane need old validation.
+        bool finalPosePreflight = !sealedEntities.IsEmpty && input.EntityOperations.Count==0
+            && positions.Count==0 && motions.Count==0 && input.CompatibilityDerivations.Count==0
+#if AOI_INTEREST_R2
+            && PendingColdCount==0
+#endif
+            ;
         // Legacy trusted motion/invalidation/coverage may split one measured entity into several ordered
         // samples. Preserve the original count and safety path for any frame with such a dependency.
         bool effectivePoints = false;
@@ -340,7 +349,7 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
         useFramePoses = frameHasOrientation && PrepareFramePoses(operations, positions, motions, out _);
 #endif
-        ReserveForRegistrations(acceptedCreateCount);
+        ReserveForRegistrations(checked(acceptedCreateCount+ordinaryCreates));
         int processedDue = 0;
         int applied = 0;
         bool staticChanged = false;
@@ -366,10 +375,14 @@ public sealed partial class DeadlineAoiHost
         Authority?.Scope.Steps.Add("advance");
 #endif
             }
-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, useFramePoses, orderedPointArray, sealedEntities, entityLifecycle, effectivePoints, ref applied, out bool entityChanged))
-            {
-                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
-            }
+            bool ordinaryChanged=false;
+            // Distinct ordinary records are owned by this Span; compatibility events retain their
+            // affected slot only. Ordinary removals must precede later same-slot legacy reservations.
+            if (!sealedEntities.IsEmpty && !ApplyFinalEntityStates(sealedEntities,entityLifecycle,ref applied,out ordinaryChanged))
+                return new PublicBatchTickResult(false,false,0,0,oldVersion);
+            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, useFramePoses, orderedPointArray, effectivePoints, ref applied, out bool entityChanged))
+                return new PublicBatchTickResult(false,false,0,0,oldVersion);
+            entityChanged |= ordinaryChanged;
 #if AOI_INTEREST_R2
     #if W1_SCOPE
         Authority?.Scope.Steps.Add("apply");
@@ -690,7 +703,7 @@ public sealed partial class DeadlineAoiHost
                     if (op.Entity == default || transforms.ContainsKey(op.Entity)
                         || movement.Handles.TryResolveCommitted(op.Entity, out _)
                         || !movement.Handles.TryResolveRecordedRow(op.Entity, out int reservedRow)
-                        || reservedRow != (long)DenseRowCount + i
+                        || reservedRow != (op.ReservedRow>=0 ? op.ReservedRow : (long)DenseRowCount + i)
                         || !PublicAoiWorld.IsValidShape(op.Shape)
                         || !PublicCanPlace(op.Position, op.Shape, Rotation.Identity))
                     {
@@ -705,6 +718,22 @@ public sealed partial class DeadlineAoiHost
                     // 净取消、删后重生仍是已受理 Create，保守上界不使用净活体数。
                     acceptedCreateCount++;
                     break;
+                case PublicBatchKind.FinalSnapshot:
+                {
+                    FrameEntityChange final=op.FinalSnapshot;
+                    if(final.Entity!=op.Entity || final.Removed || !PublicAoiWorld.IsValidShape(final.Shape)
+                        || !PublicAoiWorld.IsValidRotation(final.Rotation) || !PublicCanPlace(final.Position,final.Shape,final.Rotation))
+                        return false;
+                    if(final.Created)
+                    {
+                        if (transforms.ContainsKey(final.Entity) || movement.Handles.TryResolveCommitted(final.Entity,out _)
+                            || !movement.Handles.TryResolveRecordedRow(final.Entity,out _))return false;
+                        acceptedCreateCount++;
+                    }
+                    else if(!ResolveSimulated(final.Entity,transforms,out _)) return false;
+                    transforms[final.Entity]=new SimulatedTransform{Position=final.Position,Rotation=final.Rotation,Shape=final.Shape};
+                    break;
+                }
                 case PublicBatchKind.SetShape:
                 {
                     if (!ResolveSimulated(op.Entity, transforms, out SimulatedTransform transform, cacheOnRead: false))
@@ -919,7 +948,7 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
-    private bool ApplyFinalEntity(in FrameEntityChange row, ref int applied, ref bool changed)
+    private bool ApplyFinalEntity(in FrameEntityChange row, ref int applied, ref bool changed, EntitySnapshot? current=null)
     {
         {
             if (row.Removed)
@@ -958,16 +987,10 @@ public sealed partial class DeadlineAoiHost
                     return true;
                 }
 #endif
-                bool positionChanged,rotationChanged,shapeChanged;
-                if (row.HasOld)
-                {
-                    positionChanged=row.OldPosition!=row.Position; rotationChanged=row.OldRotation!=row.Rotation; shapeChanged=row.ShapeChanged;
-                }
-                else
-                {
-                    if (!TryGetMaintenanceEntity(row.Entity,out EntitySnapshot previous)) return false;
-                    positionChanged=previous.Position!=row.Position; rotationChanged=previous.Orientation!=row.Rotation; shapeChanged=previous.Shape!=row.Shape;
-                }
+                EntitySnapshot previous;
+                if(current.HasValue)previous=current.Value;
+                else if(!TryGetMaintenanceEntity(row.Entity,out previous))return false;
+                bool positionChanged=previous.Position!=row.Position,rotationChanged=previous.Orientation!=row.Rotation,shapeChanged=previous.Shape!=row.Shape;
                 if (rotationChanged || shapeChanged)
                 {
                     if (PublicSetEffectiveTransform(row.Entity, row.Position, row.Rotation, row.Shape) != WriteStatus.Queued) return false;
@@ -985,12 +1008,10 @@ public sealed partial class DeadlineAoiHost
     }
 
     private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
-        bool hasLayerCoverage, bool useFramePoses, bool orderedPointArray, Span<FrameEntityChange> sealedEntities, bool entityLifecycle, bool effectivePoints,
+        bool hasLayerCoverage, bool useFramePoses, bool orderedPointArray, bool effectivePoints,
         ref int applied, out bool stateChanged)
     {
         stateChanged = false;
-        if (!sealedEntities.IsEmpty)
-            return ApplyFinalEntityStates(sealedEntities, entityLifecycle, ref applied, out stateChanged);
 #if AOI_INTEREST_R2
         int coldCount = PendingColdCount;
 #if !C2_ATOMIC_TEST
@@ -1066,6 +1087,10 @@ public sealed partial class DeadlineAoiHost
             }
             switch (slot.Kind)
             {
+                case PublicBatchKind.FinalSnapshot:
+                    FrameEntityChange prefix=op.FinalSnapshot;
+                    if(!ApplyFinalEntity(in prefix,ref applied,ref stateChanged))return false;
+                    break;
                 case PublicBatchKind.Create:
                     if (!ApplyReservedCreate(op))
                     {

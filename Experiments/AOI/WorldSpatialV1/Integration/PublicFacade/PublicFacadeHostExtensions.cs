@@ -74,7 +74,7 @@ public sealed partial class DeadlineAoiHost
         }
     }
 
-    internal bool PublicHasExplicitCoverage(EntityHandle entity) => layerStates.ContainsKey(entity);
+    internal bool PublicHasExplicitCoverage(EntityHandle entity) => layerStates.Count!=0 && layerStates.ContainsKey(entity);
 
     private WriteStatus PublicSetEffectiveTransform(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape)
     {

@@ -184,9 +184,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     /// <summary>当前待提交批内的已受理写数量（含暂存与普通入口）。</summary>
 #if AOI_INTEREST_R2
     public int PendingStagedCount => disposed ? failedStagedCount
-        : checked(pending.Count + mergedPositionWriteCount + host.PendingColdCount + directPointAccepted);
+        : checked(pending.Count + mergedPositionWriteCount + host.PendingColdCount + directPointAccepted + compatibilityExtraAccepted);
 #else
-    public int PendingStagedCount => checked(pending.Count + mergedPositionWriteCount);
+    public int PendingStagedCount => checked(pending.Count + mergedPositionWriteCount + directPointAccepted + compatibilityExtraAccepted);
 #endif
 
     internal int DenseRowCount => host.DenseRowCount;
@@ -318,22 +318,32 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return default(EntityHandle);
         }
         CheckPendingWriteCapacity();
-        int provisionalRow = host.DenseRowCount + pending.Count;
+        #if C2_ATOMIC_TEST
+        int provisionalRow=host.DenseRowCount+pending.Count;
+#else
+        int provisionalRow=checked(host.DenseRowCount+PendingStagedCount);
+#endif
         EntityHandle handle = host.PublicReserveCreate(entityId, provisionalRow);
         if (handle == default(EntityHandle))
         {
             return default(EntityHandle);
         }
+        if(UsesOrdinary(handle))
+        {
+            AddOrdinaryCreate(handle,initialPosition,shape);
+            return handle;
+        }
+        compatibilitySlots.Add(handle.Slot);
         ReserveTransformRow();
         frameInput.AppendEntity(new PublicBatchOperation
         {
             Kind = PublicBatchKind.Create,
             Entity = handle,
             EntityId = entityId,
+            ReservedRow=provisionalRow,
             Position = initialPosition,
             Shape = shape
         });
-        RecordFinal(handle,PublicBatchKind.Create,default,initialPosition,shape:shape);
         StoreTransform(handle, new PendingTransform
         {
             Position = initialPosition,
@@ -360,8 +370,13 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.InvalidHandle;
         }
+        if (UsesOrdinary(handle))
+        {
+            AddOrdinaryRemove(handle);
+            return WriteStatus.Queued;
+        }
+        compatibilitySlots.Add(handle.Slot);
         frameInput.AppendEntity(new PublicBatchOperation { Kind = PublicBatchKind.Remove, Entity = handle });
-        RecordFinal(handle,PublicBatchKind.Remove,default);
 #if AOI_INTEREST_R2
         authority?.Removing(handle);
 #endif
@@ -382,6 +397,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.Conflict;
         }
+#if !AOI_INTEREST_R2
+        if(TryOrdinaryEdit(handle,PublicBatchKind.SetPosition,position,default,default,out WriteStatus direct))return direct;
+#endif
 #if AOI_INTEREST_R2
         if (authority?.Active(handle) is AuthorityEntry current)
         {
@@ -423,10 +441,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     private WriteStatus QueueMeasuredPosition(in EntityHandle handle, in Position position, bool fixedPointBatch = false)
     {
         // 空普通队列没有合并写。混排用物理槽作锚，达上限仍由原入口先判断错误身份。
-#if !C2_ATOMIC_TEST
-        if (TryDirectMeasured(handle,position,out WriteStatus direct)) return direct;
-        MaterializeDirectPoints();
-#endif
+        if (TryOrdinaryEdit(handle,PublicBatchKind.SetPosition,position,default,default,out WriteStatus direct)) return direct;
         int regular = pending.Count;
         if (authority == null && host.PointFirst) return QueueRegularPosition(handle, position, fixedPointBatch);
         if ((regular == 0 || (!coldBlocked && regular + mergedPositionWriteCount < int.MaxValue - host.PendingColdCount))
@@ -465,7 +480,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             {
                 return WriteStatus.InvalidInput;
             }
-            RecordFinal(handle,PublicBatchKind.SetPosition,in row.Transform,position,measured: IsFrameMeasured(handle));
             QueueValidatedPosition(handle, position, ref row.Transform);
             return WriteStatus.Queued;
         }
@@ -479,12 +493,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             slot.Index = QueuePositionOperation(handle, position);
             slot.Batch = validationBatch;
             validationCount++;
-            if (host.TryReadMeasuredSeed(handle,out Position previousPoint,out ShapeConfig fixedShape))
-            {
-                PendingTransform seed=new PendingTransform {Position=previousPoint,Orientation=Rotation.Identity,Shape=fixedShape};
-                RecordFinal(handle,PublicBatchKind.SetPosition,in seed,position,measured:true);
-            }
-            else frameDirectInvalid=true;
             return WriteStatus.Queued;
         }
 #endif
@@ -497,7 +505,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         if (slot.Batch != validationBatch && slot.Batch != -validationBatch)
         {
             int index = QueuePositionOperation(handle, position);
-            RecordFinal(handle,PublicBatchKind.SetPosition,in transform,position,measured:IsFrameMeasured(handle));
             slot.Index = index;
             slot.Batch = validationBatch;
             validationCount++;
@@ -512,7 +519,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             transform.PositionIndex = slot.Index;
         }
         ReserveTransformRow();
-        RecordFinal(handle,PublicBatchKind.SetPosition,in transform,position,measured:IsFrameMeasured(handle));
         QueueValidatedPosition(handle, position, ref transform);
         StoreTransform(handle, transform);
         return WriteStatus.Queued;
@@ -553,6 +559,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.Conflict;
         }
 #endif
+        if(TryOrdinaryEdit(handle,PublicBatchKind.SetOrientation,default,orientation,default,out WriteStatus direct))return direct;
         CheckPendingWriteCapacity();
         if (!IsValidRotation(orientation) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
             !host.PublicCanPlace(transform.Position, transform.Shape, orientation))
@@ -566,7 +573,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Orientation = orientation
         });
         frameHasOrientation = true;
-        RecordFinal(handle,PublicBatchKind.SetOrientation,in transform,rotation:orientation);
         PendingTransform updated = transform;
         updated.Orientation = orientation;
         updated.MotionRevision = null;
@@ -593,6 +599,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.Conflict;
         }
 #endif
+        if(TryOrdinaryEdit(handle,PublicBatchKind.SetShape,default,default,shape,out WriteStatus direct))return direct;
         CheckPendingWriteCapacity();
         if (!IsValidShape(shape) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
             !host.PublicCanPlace(transform.Position, shape, transform.Orientation))
@@ -605,7 +612,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Entity = handle,
             Shape = shape
         });
-        RecordFinal(handle,PublicBatchKind.SetShape,in transform,shape:shape);
         PendingTransform updated = transform;
         updated.Shape = shape;
         updated.MotionRevision = null;
@@ -643,6 +649,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.InvalidInput;
         }
+        MakeCompatibility(handle);
+        // Re-read just the affected legacy validation row after moving its ordinary prefix.
+        if (!TryGetValidationTransform(handle,out transform)) return WriteStatus.InvalidHandle;
         QueueMotionOperation(handle, plan);
         transform.MotionRevision = plan.Revision;
         transform.PositionIndex = null;
@@ -678,6 +687,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.InvalidHandle;
         }
+        MakeCompatibility(handle);
+        if (!TryGetValidationTransform(handle,out transform)) return WriteStatus.InvalidHandle;
         frameInput.AppendCompatibilityDerivation(new PublicBatchOperation { Kind = PublicBatchKind.InvalidateMotion, Entity = handle });
         transform.MotionRevision = null;
         transform.PositionIndex = null;
@@ -842,7 +853,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
 #endif
             result = host.PublicCommitTick(nowTick, frameInput, BeginStaticDomain, staticObservers,
                 validationCount, pendingRectangles, frameHasOrientation,
-                sealedEntities ? frameEntityChanges.AsSpan(0, frameEntityCount) : default, entityLifecycle, entityObservers);
+                sealedEntities ? frameEntityChanges.AsSpan(0, frameEntityCount) : default, entityLifecycle, entityObservers, frameOrdinaryCreates);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();
@@ -996,6 +1007,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.InvalidInput;
         }
         CheckPendingWriteCapacity();
+        MakeCompatibility(entity);
         frameInput.AppendCompatibilityDerivation(new PublicBatchOperation
         {
             Kind = PublicBatchKind.LayerCoverage,
@@ -1066,6 +1078,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.InvalidInput, routeForDecision, false, 0, 0, 0, 0);
         }
         CheckPendingWriteCapacity();
+        MakeCompatibility(entity);
         frameInput.AppendCompatibilityDerivation(new PublicBatchOperation
         {
             Kind = PublicBatchKind.LayerCoverage,
@@ -1165,9 +1178,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     private void CheckPendingWriteCapacity()
 #endif
     {
-#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
-        MaterializeDirectPoints();
-#endif
         if (PendingStagedCount == int.MaxValue)
         {
             throw new OverflowException("Pending write count cannot represent another accepted operation.");
@@ -1290,6 +1300,15 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     /// <summary>首个纯位置段只改变末坐标。首次混写前补读同一批的已发布形状、朝向和计划修订。</summary>
     private bool TryGetValidationTransform(EntityHandle handle, out PendingTransform transform)
     {
+        int direct=FindFinal(handle);
+        if(direct>=0)
+        {
+            ref FrameEntityChange frame=ref frameEntityChanges[direct];
+            transform=new PendingTransform {Position=frame.Position,Orientation=frame.Rotation,Shape=frame.Shape};
+            if(!frame.Created && frame.RotationWrites==0 && frame.ShapeWrites==0)
+                host.PublicTryGetPublishedTransform(handle,out _,out _,out _,out transform.MotionRevision);
+            return !frame.Removed;
+        }
         ref ValidationSlot slot = ref GetValidationSlot(handle.Slot);
         bool present = slot.Batch == validationBatch || slot.Batch == -validationBatch;
         if (present && slot.Index < 0)

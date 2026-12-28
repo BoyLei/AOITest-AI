@@ -37,7 +37,7 @@ internal sealed class FrameInputBatch
     // ordered. They are not part of the new narrow entity-state surface.
     internal void AppendCompatibilityDerivation(PublicBatchOperation operation)
     {
-        if (operation.Kind is not (PublicBatchKind.InvalidateMotion or PublicBatchKind.LayerCoverage))
+        if (operation.Kind is not (PublicBatchKind.InvalidateMotion or PublicBatchKind.LayerCoverage or PublicBatchKind.FinalSnapshot))
             throw new InvalidOperationException("Not an ordered compatibility operation.");
         Add(CompatibilityDerivations, FrameInputLane.LegacyDerived, operation);
     }
