@@ -150,7 +150,10 @@ public sealed partial class DeadlineAoiHost
         private readonly record struct Footprint(double OffsetX, double OffsetZ, double Radius);
         private Dictionary<int, Footprint> footprints;
         private Dictionary<int, CellKey> wideCodes;
-        private readonly record struct PointBand(double L, double R, double B, double T, int X0, int X1, int Z0, int Z1);
+        private readonly record struct PointBand(double L, double R, double B, double T, int X0, int X1, int Z0, int Z1)
+        {
+            internal readonly double UnitL=L-.5, UnitR=R+.5, UnitB=B-.5, UnitT=T+.5;
+        }
         private readonly PortableSpanList<PointBand> bands;
         // 仅改可见范围时预载并集仍可能不变，不能以未扫带代替本拍未操作视野。
         private bool stableObserver;
@@ -272,7 +275,7 @@ public sealed partial class DeadlineAoiHost
                     {
                         continue;
                     }
-                    if (p.X >= a.L - .5 && p.X <= a.R + .5 && p.Z >= a.B - .5 && p.Z <= a.T + .5)
+                    if (p.X >= a.UnitL && p.X <= a.UnitR && p.Z >= a.UnitB && p.Z <= a.UnitT)
                     {
                         return true;
                     }

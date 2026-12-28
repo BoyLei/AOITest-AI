@@ -41,15 +41,17 @@ public sealed partial class DeadlineAoiHost
             ShapeConfig shape=row.Shape;
             Position p=row.Position;
             // Same footprint formula as the fixed-point entry, before binding its slot.
-            double radius=.5;
-            if (shape.Kind!=ShapeKind.Box || shape.Size.X!=1 || shape.Size.Z!=1 || shape.LocalCenter.X!=0 || shape.LocalCenter.Z!=0)
+            if (shape.Kind==ShapeKind.Box && shape.Size.X==1 && shape.Size.Z==1 && shape.LocalCenter.X==0 && shape.LocalCenter.Z==0)
             {
-                radius=shape.Radius;
-                if (shape.Kind==ShapeKind.Box)
-                {
-                    double x=shape.Size.X*.5,z=shape.Size.Z*.5;
-                    radius=Math.Max(Math.Max(x,z),Math.Sqrt(x*x+z*z));
-                }
+                foreach (ref readonly PointBand b in bands.AsSpan())
+                    if(p.X>=b.UnitL && p.X<=b.UnitR && p.Z>=b.UnitB && p.Z<=b.UnitT) return true;
+                return false;
+            }
+            double radius=shape.Radius;
+            if (shape.Kind==ShapeKind.Box)
+            {
+                double x=shape.Size.X*.5,z=shape.Size.Z*.5;
+                radius=Math.Max(Math.Max(x,z),Math.Sqrt(x*x+z*z));
             }
             double px=p.X+shape.LocalCenter.X,pz=p.Z+shape.LocalCenter.Z;
             foreach (ref readonly PointBand b in bands.AsSpan())
