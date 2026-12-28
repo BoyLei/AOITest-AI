@@ -1,0 +1,48 @@
+--- a/Prediction/IncrementalLooseGridCandidate.cs
++++ b/Prediction/IncrementalLooseGridCandidate.cs
+@@ -145,7 +145,7 @@
+         public int BucketCount => buckets.Count;
+         public long RejectedEvents { get; private set; }
+ 
+-        public IncrementalLooseGridCandidate(float fineCell = 8, float coarseCell = 0, float fatMargin = 1, int finePromoteCells = 16, int fineDemoteCells = 8, int coarsePromoteCells = 64, int coarseDemoteCells = 32, int predictionWindowMs = 200, PredictionStrategy predictionStrategy = PredictionStrategy.Early)
++        public IncrementalLooseGridCandidate(float fineCell = 8, float coarseCell = 0, float fatMargin = 1, int finePromoteCells = 16, int fineDemoteCells = 8, int coarsePromoteCells = 64, int coarseDemoteCells = 32, int predictionWindowMs = 200, PredictionStrategy predictionStrategy = PredictionStrategy.Deferred)
+         {
+             if (coarseCell == 0)
+             {
+--- a/BuilderChecks/R8Deferred.cs
++++ b/BuilderChecks/R8Deferred.cs
+@@ -40,6 +40,23 @@
+ 
+     private static void Main()
+     {
++        // 默认入口：200ms 后目标中心为 8.2，真实中心仍为 7.6。
++        var grid = new IncrementalLooseGridCandidate(fatMargin: .5f);
++        Check(grid.QueueUpsert(0, 1, B(7.6f)), "initial default entity");
++        grid.FlushDirty();
++        Check(grid.TryReadPrediction(0, 1, out _, out var original, out _, out _, out _), "initial Fat");
++        Check(B(8.2f).max.x > original.max.x, "target exceeds registered Fat");
++        Submit(grid, 0, 7.6f);
++        Check(grid.TotalFullPredictionCalculations == 1 && grid.TotalSpatialReindexes == 1 &&
++            grid.LastBucketAdds == 0 && grid.LastBucketRemoves == 0, "target alone cannot move registration");
++        Check(grid.TryReadPrediction(0, 1, out _, out var retained, out _, out _, out _) &&
++            retained.min.x == original.min.x && retained.max.x == original.max.x, "registered Fat unchanged");
++        Submit(grid, 1, 7.72f);
++        Submit(grid, 2, 7.86f);
++        Submit(grid, 3, 8.12f);
++        Check(grid.TotalSpatialReindexes == 2 && grid.TotalDeferredCandidateCommits == 1,
++            "default commits once on real exit before deadline");
++
+         var a = Seed();
+         Check(a.TotalSpatialReindexes == 1 && a.TotalFullPredictionCalculations == 1, "prediction does not mutate old registration");
+         for (int t = 1; t < 4; t++) Submit(a, t, 7.6f + t * .145f);
+--- a/BuilderChecks/SessionFixSmoke.cs
++++ b/BuilderChecks/SessionFixSmoke.cs
+@@ -22,7 +22,7 @@
+     }
+     static IncrementalLooseGridCandidate Seed()
+     {
+-        var a=new IncrementalLooseGridCandidate();
++        var a=new IncrementalLooseGridCandidate(predictionStrategy: PredictionStrategy.Early);
+         C(a.QueueUpsert(0,1,B(0)),"create"); a.FlushDirty();
+         for(int sub=0;sub<3;sub++)
+         {

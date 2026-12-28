@@ -1,0 +1,115 @@
+--- Prediction/IncrementalLooseGridCandidate.cs (frozen)
++++ Prediction/IncrementalLooseGridCandidate.cs (diagnostic)
+@@ -10,6 +10,22 @@
+     /// </summary>
+     public sealed partial class IncrementalLooseGridCandidate : IActiveAoiCandidate
+     {
++        public static readonly long[,,] Diag = new long[3,8,12];
++        public static readonly int[] DiagRepeatBySlot = new int[17689];
++        public static int DiagTick = -1;
++        private int diagMask;
++        private float diagOver, diagTravel;
++        private static bool DiagContains(Bounds outer, Bounds inner)
++        {
++            Vector3 a = outer.min, b = outer.max, c = inner.min, d = inner.max;
++            return a.x <= c.x && a.y <= c.y && a.z <= c.z && b.x >= d.x && b.y >= d.y && b.z >= d.z;
++        }
++        private static float Over(Bounds outer, Bounds inner)
++        {
++            Vector3 a = outer.min - inner.min, b = inner.max - outer.max;
++            return Math.Max(0f, Math.Max(Math.Max(a.x,b.x),Math.Max(a.z,b.z)));
++        }
++
+         /// <summary>在指定层标识一个有符号XZ格。</summary>
+         private readonly struct CellKey : IEquatable<CellKey>
+         {
+@@ -335,6 +351,8 @@
+                 bool registered = entry.Alive && !replaced && entry.Layer >= 0;
+                 bool bodyInside = registered && Contains(entry.Fat, entry.Body);
+                 bool forceGeometry = registered && bodyInside && shrank && CanDemote(entry);
++                diagMask = 0; diagOver = diagTravel = 0;
++                long oldSeed = entry.PredictionSeedTick;
+                 bool planBuilt = TryPrepareFixedPlan(entry, change, registered, bodyInside, forceGeometry,
+                     out Bounds plannedFat, out bool existingCovers, out bool segmentProven);
+ 
+@@ -350,7 +368,29 @@
+                 bool needsRegistration = !registered || !bodyInside || forceGeometry || planBuilt && !existingCovers;
+                 if (needsRegistration)
+                 {
++                    int beforeAdds = LastBucketAdds, beforeRemoves = LastBucketRemoves;
+                     Reindex(entry, planBuilt ? plannedFat : MakeFat(entry.Body));
++                    if (DiagTick >= 60)
++                    {
++                        int phase = DiagTick % 3;
++                        int kind = !registered ? 0 : !bodyInside ? 1 : forceGeometry ? 2 : diagMask;
++                        Diag[phase,kind,0]++;
++                        Diag[phase,kind,1] += LastBucketAdds - beforeAdds;
++                        Diag[phase,kind,2] += LastBucketRemoves - beforeRemoves;
++                        if (kind >= 3)
++                        {
++                            DiagRepeatBySlot[slot]++;
++                            Diag[phase,kind,3] += diagOver <= .1f ? 1 : 0;
++                            Diag[phase,kind,4] += diagOver <= .25f ? 1 : 0;
++                            Diag[phase,kind,5] += diagOver <= .5f ? 1 : 0;
++                            Diag[phase,kind,6] += diagOver <= 1f ? 1 : 0;
++                            Diag[phase,kind,7] += (long)Math.Round(diagOver*1000000);
++                            Diag[phase,kind,8] += (long)Math.Round(diagTravel*1000000);
++                            Diag[phase,kind,9] += oldSeed >= 0 && entry.Motion.Tick - oldSeed >= 4 ? 1 : 0;
++                            Diag[phase,kind,10] += (int)entry.Motion.Reasons == 0 ? 1 : 0;
++                            Diag[phase,kind,11] += beforeAdds == LastBucketAdds && beforeRemoves == LastBucketRemoves ? 1 : 0;
++                        }
++                    }
+                 }
+ 
+                 // 完整计划已经用当前实际端点与最终Fat完成安全证明，避免在同一次提交重复计算。
+--- Prediction/IncrementalLooseGridCandidate.Prediction.cs (frozen)
++++ Prediction/IncrementalLooseGridCandidate.Prediction.cs (diagnostic)
+@@ -319,6 +319,21 @@
+                 return true;
+             }
+ 
++            if (DiagTick >= 60 && !forceNewGeometry && entry.Layer >= 0)
++            {
++                bool targetOutside = !DiagContains(entry.Fat, target);
++                bool endpointOutside = hasLinearSegment && (!DiagContains(entry.Fat, start) || !DiagContains(entry.Fat, end) ||
++                    (distinctAuthorityOrigin && !DiagContains(entry.Fat, authorityOrigin)));
++                diagMask = targetOutside ? (endpointOutside ? 5 : 3) : (endpointOutside ? 4 : 6);
++                diagOver = Over(entry.Fat,target);
++                if (hasLinearSegment)
++                {
++                    diagOver = Math.Max(diagOver, Math.Max(Over(entry.Fat,start),Over(entry.Fat,end)));
++                    if (distinctAuthorityOrigin) diagOver = Math.Max(diagOver, Over(entry.Fat,authorityOrigin));
++                }
++                diagTravel = (float)Math.Sqrt(displacement.x*displacement.x + displacement.z*displacement.z);
++            }
++
+             Vector3 min = entry.Body.min, max = entry.Body.max;
+             IncludePlanBounds(ref min, ref max, target);
+             if (hasLinearSegment)
+--- benchmark frozen
++++ benchmark diagnostic
+@@ -458,6 +458,7 @@
+             }
+ 
+             long t2=Stopwatch.GetTimestamp(),alloc2=GC.GetAllocatedBytesForCurrentThread();
++            IncrementalLooseGridCandidate.DiagTick = tick;
+             index.FlushDirty();
+ #if R4
+             foreach(var a in anchorsPending)
+@@ -507,6 +508,16 @@
+             }
+         }
+ 
++        for (int phase=0;phase<3;phase++)
++        for (int kind=0;kind<8;kind++)
++        {
++            var vals=new long[12];
++            for (int i=0;i<vals.Length;i++) vals[i]=IncrementalLooseGridCandidate.Diag[phase,kind,i];
++            Console.Error.WriteLine($"{phase},{kind},"+string.Join(",",vals));
++        }
++        var f = new int[301];
++        foreach (int count in IncrementalLooseGridCandidate.DiagRepeatBySlot) f[count]++;
++        Console.Error.WriteLine("frequency,"+string.Join(",",f));
+         GC.KeepAlive(index);
+     }
+ 

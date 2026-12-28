@@ -1,0 +1,18 @@
+{
+  "planSha256": "58961d4003a9bab70dc1204694da64075326a2487398fd51f7133063c26f2ecc",
+  "cardCount": 60,
+  "implemented": [
+    "ST-C00"
+  ],
+  "guards": {
+    "unknown-id": "N-C00.UNKNOWN_CARD",
+    "not-implemented": "N-C00.UNIMPLEMENTED_CARD",
+    "wrong-binding": "N-C00.BINDING_SHA",
+    "wrong-source": "N-C00.LEAF_SHA",
+    "wrong-plan": "N-C00.PLAN_SHA",
+    "missing-marker": "N-C00.FAULT_NOT_INJECTED",
+    "zero-assertions": "N-C00.ZERO_ASSERTIONS",
+    "wrong-failure": "N-C00.WRONG_NEGATIVE",
+    "wrong-provider": "N-C00.PROVIDER_ID"
+  }
+}

@@ -1,0 +1,9 @@
+complete segment: reuse=1 A=0 PHit=1 prefix=0 reindex=0 bodyWrites=1
+prefix t=SafeThrough: reuse=1 A=0 PHit=1 prefix=1 reindex=0 bodyWrites=1
+above prefix and real A exit: reuse=0 A=1 PHit=1 prefix=0 reindex=1 bodyWrites=1
+coalesced: reuse=0 A=1 PHit=1 prefix=0 reindex=0 bodyWrites=1
+out of order invalidates: reuse=0 A=1 PHit=1 prefix=0 reindex=0 bodyWrites=1
+invalid rejected event never becomes sample: reuse=1 A=0 PHit=1 prefix=0 reindex=0 bodyWrites=1
+clock expiry: reuse=0 A=1 PHit=0 prefix=0 reindex=0 bodyWrites=1
+aborted session: reuse=0 A=1 PHit=0 prefix=0 reindex=0 bodyWrites=1
+PASS 140 assertions; baseline=False.

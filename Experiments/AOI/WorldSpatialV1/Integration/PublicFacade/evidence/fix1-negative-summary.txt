@@ -1,0 +1,16 @@
+lookup-empty exit=1 stdout=A24 NEGATIVE lookup-empty HIT A24 self-test failed: identity.lookupAfterCreate
+lookup-stale exit=1 stdout=A24 NEGATIVE lookup-stale HIT A24 self-test failed: identity.respawnLookupNewGeneration
+old-generation-alias exit=1 stdout=A24 NEGATIVE old-generation-alias HIT A24 self-test failed: identity.oldGenerationNotFound
+bucket-bypass exit=1 stdout=A24 NEGATIVE bucket-bypass HIT A24 self-test failed: identity.tailSwapMovePublished
+static-dynamic exit=1 stdout=A24 NEGATIVE static-dynamic HIT A24 self-test failed: static.importCounts
+bulk-truncate exit=1 stdout=A24 NEGATIVE bulk-truncate HIT A24 self-test failed: query.visibleInsufficientAtomic
+early-notify exit=1 stdout=A24 NEGATIVE early-notify HIT A24 self-test failed: notify.callbackSameCommittedVersion
+duplicate-notify exit=1 stdout=A24 NEGATIVE duplicate-notify HIT A24 self-test failed: notify.singleCallback
+borrow-tamper exit=1 stdout=A24 NEGATIVE borrow-tamper HIT A24 self-test failed: notify.singleNetChangeDelivered
+reentrant-pollute exit=1 stdout=A24 NEGATIVE reentrant-pollute HIT A24 self-test failed: notify.duringCallbackOldState
+reentrant-nested-tick exit=1 stdout=A24 NEGATIVE reentrant-nested-tick HIT A24 self-test failed: notify.nestedTickReentrant
+reentrant-abort-drop exit=1 stdout=A24 NEGATIVE reentrant-abort-drop HIT A24 self-test failed: notify.abortedQueuedNotApplied
+callback-layer-immediate exit=1 stdout=A24 NEGATIVE callback-layer-immediate HIT A24 self-test failed: notify.layerCallbackConflict
+wrong-fish exit=1 stdout=A24 NEGATIVE wrong-fish HIT A24 self-test failed: tick.providerKindExplicit
+silent-fallback exit=1 stdout=A24 NEGATIVE silent-fallback HIT A24 self-test failed: tick.providerKindExplicit
+precision-layer-mismatch exit=1 stdout=A24 NEGATIVE precision-layer-mismatch HIT A24 self-test failed: precision.layerAlignedInsideNoBody

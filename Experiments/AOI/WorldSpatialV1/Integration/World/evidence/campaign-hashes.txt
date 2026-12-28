@@ -1,0 +1,24 @@
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign geometry --provider Reference --hash
+{"campaign":"geometry","provider":"Reference","campaignHash":"bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":9,"framesHash":"778410344c5167450b7bec98436680a8fcd0049d601e39d668b6efe065c554e1"}
+exit=0
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign geometry --provider FishMMO --hash
+{"campaign":"geometry","provider":"FishMMO","campaignHash":"bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":9,"framesHash":"2360154dc7e29cdb1bffbcd91844c9bfdbf6cac4a9e10fcb206803370ed0fd29"}
+exit=0
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign motion --provider Reference --hash
+{"campaign":"motion","provider":"Reference","campaignHash":"e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":33,"framesHash":"dfdecfe580e6492fb3be283f446773c8418195ee1f59f86885439968bdee305b"}
+exit=0
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign motion --provider FishMMO --hash
+{"campaign":"motion","provider":"FishMMO","campaignHash":"e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":33,"framesHash":"a52c1b4b0fd5bfeba4132be2b18a8cdd2ed874bb371e27e42e7eb96846b3841d"}
+exit=0
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign observer --provider Reference --hash
+{"campaign":"observer","provider":"Reference","campaignHash":"65f3407701164cae0a364b97b786e041b9b9250b7c78003486bf7a08ba49da5b","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":7,"framesHash":"89768e84df6914a0a121873fa5c6640db6cd986404e2db4df65c398567dffc0c"}
+exit=0
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign observer --provider FishMMO --hash
+{"campaign":"observer","provider":"FishMMO","campaignHash":"65f3407701164cae0a364b97b786e041b9b9250b7c78003486bf7a08ba49da5b","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":7,"framesHash":"6cfc091db7d8e44168ef2c61de38c6c6448a1ef089be49c7a88a741eed27f47a"}
+exit=0
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign joint --provider Reference --hash
+{"campaign":"joint","provider":"Reference","campaignHash":"e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":18,"framesHash":"f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0"}
+exit=0
+cmd: dotnet run --project CampaignRunner/CampaignRunner.csproj -c Release -- --campaign joint --provider FishMMO --hash
+{"campaign":"joint","provider":"FishMMO","campaignHash":"e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":18,"framesHash":"b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56"}
+exit=0

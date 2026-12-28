@@ -1,0 +1,4 @@
+PASS deadline match: real move commits candidate once
+PASS deadline miss: keeps old registration and renews
+PASS early actual exit, off-target fallback, teleport, session and generation
+PASS ALL 134 local assertions

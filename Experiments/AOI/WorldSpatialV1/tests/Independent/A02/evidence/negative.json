@@ -1,0 +1,104 @@
+{
+  "runs": [
+    {
+      "actualRed": [],
+      "checks": 2861,
+      "exit": 0,
+      "expectedRed": null,
+      "fault": "none",
+      "log": "none.jsonl.gz",
+      "ok": true,
+      "sha": "3e15234321a65722f1d4d5906df5401f6bf89ee2d1242d53d024f27037de809e"
+    },
+    {
+      "actualRed": [
+        "tail.remap.handle"
+      ],
+      "checks": 2861,
+      "exit": 3,
+      "expectedRed": "tail.remap.handle",
+      "fault": "forget-tail-remap",
+      "log": "forget-tail-remap.jsonl.gz",
+      "ok": true,
+      "sha": "f0d4d7c87849cef7d7728fbd72ac58734e014511b5a08e39eecf11325c7517d7"
+    },
+    {
+      "actualRed": [
+        "tail.remap.cold",
+        "tail.remap.coldReadsAfter"
+      ],
+      "checks": 2861,
+      "exit": 3,
+      "expectedRed": "tail.remap.cold",
+      "fault": "drop-tail-cold",
+      "log": "drop-tail-cold.jsonl.gz",
+      "ok": true,
+      "sha": "9b60edc814544b039de8a4b985bb13d0c788af70048aa2e3546d18c8c3f99773"
+    },
+    {
+      "actualRed": [
+        "middle.remove.count"
+      ],
+      "checks": 2861,
+      "exit": 3,
+      "expectedRed": "middle.remove.count",
+      "fault": "dense-hole",
+      "log": "dense-hole.jsonl.gz",
+      "ok": true,
+      "sha": "85915296959fc86f72bb6ee58f9e51ea264836301059b6fa9c1bf6f3d15703c2"
+    },
+    {
+      "actualRed": [
+        "authoritative.liveUpdate"
+      ],
+      "checks": 2861,
+      "exit": 3,
+      "expectedRed": "authoritative.liveUpdate",
+      "fault": "pose-mirror",
+      "log": "pose-mirror.jsonl.gz",
+      "ok": true,
+      "sha": "b8dc45c9991b0bda094e9638895315b6563ebc44c02d11781eaa41a955c3f57a"
+    },
+    {
+      "actualRed": [
+        "isolation.afterHotRead",
+        "isolation.coldCountedOnce",
+        "isolation.failedColdNoCount"
+      ],
+      "checks": 2861,
+      "exit": 3,
+      "expectedRed": "isolation.afterHotRead",
+      "fault": "hot-reads-cold",
+      "log": "hot-reads-cold.jsonl.gz",
+      "ok": true,
+      "sha": "c62bbd2ae8d4c0c16e5b92f76fbdf68d7d9455b3e1cb2c1fabd0cb11dca0d6e8"
+    },
+    {
+      "actualRed": [
+        "resize.version"
+      ],
+      "checks": 2861,
+      "exit": 3,
+      "expectedRed": "resize.version",
+      "fault": "resize-no-version",
+      "log": "resize-no-version.jsonl.gz",
+      "ok": true,
+      "sha": "eccd3069b0e11d5b327642a49debaa00f8a1a456aee95dead9ad5ef463b2b549"
+    },
+    {
+      "actualRed": [
+        "oldHandle.reject",
+        "oldHandle.noNewMutation",
+        "oldHandle.noNewRemoval"
+      ],
+      "checks": 2861,
+      "exit": 3,
+      "expectedRed": "oldHandle.reject",
+      "fault": "stale-handle-alias",
+      "log": "stale-handle-alias.jsonl.gz",
+      "ok": true,
+      "sha": "b112da8d3298fcc28155200b072e74bc5f40f3f772617ee7ed01b19ea0c65140"
+    }
+  ],
+  "suite": "A02"
+}

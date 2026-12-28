@@ -1,0 +1,7 @@
+raw_due12_fired12=0
+trace n=17689, dense=False, adds/sets=17689, delivered=13266, active_ticks=1025, build_ms=33.381, build_alloc=1790952, drain_ms=8.395, p95_ms=0.007764, max_ms=1.494058, drain_alloc_incl_monitor=73832
+trace n=17689, dense=True, adds/sets=17689, delivered=13266, active_ticks=1, build_ms=3.309, build_alloc=941928, drain_ms=15.332, p95_ms=15.322736, max_ms=15.322736, drain_alloc_incl_monitor=200
+trace n=1000000, dense=False, adds/sets=1000000, delivered=750000, active_ticks=1025, build_ms=310.534, build_alloc=122594464, drain_ms=520.853, p95_ms=0.904263, max_ms=13.648481, drain_alloc_incl_monitor=73832
+trace n=1000000, dense=True, adds/sets=1000000, delivered=750000, active_ticks=1, build_ms=553.969, build_alloc=75443520, drain_ms=449.951, p95_ms=449.944346, max_ms=449.944346, drain_alloc_incl_monitor=8264
+upstream forced ID boundary: live timer returned reserved invalid ID zero
+PASS assertions=2800733

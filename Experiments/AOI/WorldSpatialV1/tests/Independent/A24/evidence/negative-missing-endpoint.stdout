@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.precision.endpointFallback","ok":false}
+{"kind":"assert","id":"fish.precision.endpointFallback","ok":false}
+{"kind":"faultResult","fault":"missing-endpoint","expectedRed":["ref.precision.endpointFallback","fish.precision.endpointFallback"],"redIds":["ref.precision.endpointFallback","fish.precision.endpointFallback"],"hit":true,"checks":1170,"failures":2}

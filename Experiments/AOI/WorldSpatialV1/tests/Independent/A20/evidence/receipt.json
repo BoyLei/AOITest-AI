@@ -1,0 +1,45 @@
+{
+  "taskId": "A20",
+  "card": "O04 full-capacity / lease / allocation positive control",
+  "productCommit": "e1fc56a54ccbfcc5c203ed01a1ebd66bcf418113",
+  "runtime": "dotnet 10.0.15",
+  "architecture": "Arm64",
+  "status": "PASS",
+  "assertions": 76,
+  "failures": 0,
+  "firstError": "none",
+  "cases": [
+    "T01 capacity-minus-one/exact-full/plus-one/next-batch-after-expansion",
+    "T02 full-capacity-fallback-and-published-frame-protection",
+    "T03 clear-no-old-world-and-no-reference-retention",
+    "T04a single-thread-zero-allocation-hot-path",
+    "T04b two-worker-thread-zero-allocation-hot-path",
+    "T05 initialization-and-expansion-single-column",
+    "T06 lifecycle-and-api-negative-controls",
+    "T07 deliberate-per-frame-allocation-red-control"
+  ],
+  "negativeControls": [
+    "short destination throws and does not truncate",
+    "append after Seal / after Release / default lease throws",
+    "expired Release returns false",
+    "deliberate per-frame allocation subprocess exits 1"
+  ],
+  "unverified": [
+    "Unity runtime/profiler and full AOI world integration (not in A20 scope)"
+  ],
+  "productSha256": {
+    "ScratchBuffers/ScratchBuffer.cs": "d374b83d5b68bc888eca6c8cdc9e514f425406313bbc2152913012f0110e929a",
+    "ScratchBuffers/ScratchBufferLease.cs": "0ed34a95d0b0df3205ff7bb245a2b88d955154625d0cd7f39e3dfee39829607f",
+    "ScratchBuffers/ScratchBufferPool.cs": "e7d8171011672de57c93a7529349637be57c23a09656cf1c8afa3be8fa00d7a5",
+    "ScratchBuffers/ScratchBufferState.cs": "95ba8a3bb21cdd5ac8dbc7716468780fc98158e0321628ddecc1fbfc18417e2c",
+    "ScratchBuffers/WorldSpatial.A20.csproj": "999435b12f262e555332f6c5e725b18b81b469c6bc2e5844e4301f46f6482f68"
+  },
+  "suiteSha256": {
+    "Independent.csproj": "72bab8186e5e20fbd3bf50c00a7b967309ba7788a07c3c0323362f44a836da94",
+    "Program.cs": "3282c097f90d0cbc1ed8152b150625a22b9f388741c4ce5484518004eba220e4",
+    "Harness.cs": "bc72babe0e2e3535833afd94a8b7884e6ac8001723f4d8b5d74f73b273cf63c4",
+    "FunctionalCases.cs": "683f957f3d0a2043d60539485c3a9b11ff8b7631ead614edb8f70d1e60a6b82b",
+    "AllocationCases.cs": "d3a819a9e036d3691adae1206248911b93e885c40bafce0b21e01a0984a2c210"
+  },
+  "evidence": ["evidence/receipt.json", "evidence/trace.jsonl"]
+}

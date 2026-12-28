@@ -1,0 +1,132 @@
+{
+  "suite": "A16",
+  "task": "O03真精判与缓存｜观察执行席",
+  "startedUtc": "2026-12-23T14:59:30.442735+00:00",
+  "finishedUtc": "2026-12-23T14:59:40.564416+00:00",
+  "productSha": "3e417ba7530413830b7809cc42bccfcbc010a3a9aac0d145917234c430ca1f47",
+  "suiteSha": "abd7fd716734d2241194fefe03610fdf333662c57fb499034c7b0779165b5c6b",
+  "sdk": "10.0.404",
+  "status": "PASS",
+  "runs": [
+    {
+      "fault": "none",
+      "expectedRed": null,
+      "actualRed": [],
+      "checks": 266,
+      "exit": 0,
+      "log": "none.jsonl",
+      "sha": "5ebaa49c981e4514eef5e945fd4b70efea029b094d5d1a28735b08063d63b3ad",
+      "ok": true
+    },
+    {
+      "fault": "height-ignore",
+      "expectedRed": "o03.ySensitive.outside",
+      "actualRed": [
+        "o03.ySensitive.outside",
+        "o03.ySensitive.outsideDecision",
+        "o03.ySensitive.outsideBody",
+        "o03.ySensitive.touchingDecision"
+      ],
+      "checks": 267,
+      "exit": 3,
+      "log": "height-ignore.jsonl",
+      "sha": "914e7af5f0dc52c3d06ce444b69e7a04480e8f1e7192533c0e929920f6190eb2",
+      "ok": true
+    },
+    {
+      "fault": "ignore-incomplete-coverage",
+      "expectedRed": "o03.incomplete.decision",
+      "actualRed": [
+        "o03.incomplete.decision",
+        "o03.incomplete.bodyBuilt",
+        "o03.incomplete.exactCount",
+        "o03.incomplete.noProof",
+        "o03.incomplete.bodyCount"
+      ],
+      "checks": 267,
+      "exit": 3,
+      "log": "ignore-incomplete-coverage.jsonl",
+      "sha": "d473d26949efa8eb58948c20b99907d0489f684be3a72fdfe4ee82791b384088",
+      "ok": true
+    },
+    {
+      "fault": "build-on-proof",
+      "expectedRed": "o03.proof.inside.noBodyBuild",
+      "actualRed": [
+        "o03.proof.inside.noBodyBuild",
+        "o03.proof.inside.noGeometryBody",
+        "o03.proof.inside.noExtraBuild",
+        "o03.proof.outside.noBodyBuild",
+        "o03.proof.outside.noGeometryBody",
+        "o03.incomplete.bodyBuilt",
+        "o03.empty.bodyBuilt",
+        "o03.mixed.bodyBuilt",
+        "o03.unknown.bodyBuilt",
+        "o03.ySensitive.outsideBody",
+        "o03.negative.insideNoBody",
+        "o03.negativeTangent.bodyBuilt",
+        "o03.negative.outsideNoBody",
+        "o03.nonRect.insideNoBody",
+        "o03.nonRect.holeBodyBuilt",
+        "o03.nonRect.outsideNoBody",
+        "o03.frontEdge.bodyBuilt",
+        "o03.deform.bodyBuilt",
+        "o03.deform.bodyRebuilt",
+        "o03.far.noBodyBuild",
+        "o03.far.noGeometryBody",
+        "o03.local.reuseBodyZero",
+        "o03.local.exactBuilt",
+        "o03.local.otherObserverBodyReuse"
+      ],
+      "checks": 267,
+      "exit": 3,
+      "log": "build-on-proof.jsonl",
+      "sha": "78221ba911fd370633c74492022cd2106f174e709b9631f6070aed8aa47c1c99",
+      "ok": true
+    },
+    {
+      "fault": "stale-view-cache",
+      "expectedRed": "o03.turn.result",
+      "actualRed": [
+        "o03.turn.result",
+        "o03.turn.fromCache",
+        "o03.turn.invalidation",
+        "o03.turn.exactCalls"
+      ],
+      "checks": 267,
+      "exit": 3,
+      "log": "stale-view-cache.jsonl",
+      "sha": "f2716568a2f2d0ec5ed096d973a1d02e76653265d75f905e6c880a3ff1ac7dd2",
+      "ok": true
+    },
+    {
+      "fault": "stale-static-cache",
+      "expectedRed": "o03.static.geometryInvalidates",
+      "actualRed": [
+        "o03.static.geometryInvalidates",
+        "o03.static.geometryVerdict",
+        "o03.static.geometryInvalidationCount",
+        "o03.static.firstAndChange"
+      ],
+      "checks": 267,
+      "exit": 3,
+      "log": "stale-static-cache.jsonl",
+      "sha": "2e53b6376715c4135b920c64ef28f019fe53681a9a24e34df19d0c3d8e6b6a8b",
+      "ok": true
+    }
+  ],
+  "evidence": {
+    "build-on-proof.jsonl": "78221ba911fd370633c74492022cd2106f174e709b9631f6070aed8aa47c1c99",
+    "build-on-proof.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "height-ignore.jsonl": "914e7af5f0dc52c3d06ce444b69e7a04480e8f1e7192533c0e929920f6190eb2",
+    "height-ignore.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ignore-incomplete-coverage.jsonl": "d473d26949efa8eb58948c20b99907d0489f684be3a72fdfe4ee82791b384088",
+    "ignore-incomplete-coverage.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "none.jsonl": "5ebaa49c981e4514eef5e945fd4b70efea029b094d5d1a28735b08063d63b3ad",
+    "none.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stale-static-cache.jsonl": "2e53b6376715c4135b920c64ef28f019fe53681a9a24e34df19d0c3d8e6b6a8b",
+    "stale-static-cache.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stale-view-cache.jsonl": "f2716568a2f2d0ec5ed096d973a1d02e76653265d75f905e6c880a3ff1ac7dd2",
+    "stale-view-cache.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

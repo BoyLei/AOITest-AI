@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="MaintenanceReason.cs" />
+    <Compile Include="EntitySnapshot.cs" />
+    <Compile Include="PendingMaintenance.cs" />
+    <Compile Include="MovementInputStore.cs" />
+    <ProjectReference Include="../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../Storage/Handles/WorldSpatial.Handles.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,3 @@
+COMMAND: dotnet $CSharpGateDll 14.0 <A08 7 product/selftest C# + independent Program.cs>
+EXIT=0
+Checked C# files: 9; violations: 0

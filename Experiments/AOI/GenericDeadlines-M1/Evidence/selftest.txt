@@ -1,0 +1,15 @@
+M1a interchangeable reference PASS 6
+M1a interchangeable fake PASS 6
+M1b cross-world / partial / cancellation / re-arm PASS 16
+M1b boundaries / lifecycle PASS 19
+M1b single-step counter boundaries PASS 12
+M1c application fixture PASS 17
+M1b differential stable-order replay PASS 100527
+bulk round=0, count=17689, delivered=13266, allocatedBytes=0
+bulk round=1, count=17689, delivered=13266, allocatedBytes=0
+bulk round=2, count=17689, delivered=13266, allocatedBytes=0
+bulk round=3, count=17689, delivered=13266, allocatedBytes=0
+bulk round=4, count=17689, delivered=13266, allocatedBytes=0
+bulk round=5, count=17689, delivered=13266, allocatedBytes=0
+M1b bounded hot path PASS 238811
+PASS groups=8, assertions=339414

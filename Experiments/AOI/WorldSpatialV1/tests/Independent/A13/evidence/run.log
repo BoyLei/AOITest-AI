@@ -1,0 +1,8 @@
+none exit=0
+omit-diff exit=3
+rescan-static exit=3
+double-read-entering exit=3
+ignore-validation exit=3
+ignore-v-priority exit=3
+stale-observer exit=3
+cross-observer-leak exit=3

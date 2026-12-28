@@ -1,0 +1,5 @@
+ASSERT 1 PASS off.ref.motion.initial | actual=provider=reference-deadline-m1;entity=0
+ASSERT 2 PASS off.ref.residue.afterAdd | actual=pred=0;issued=0;cert=0;observedCert=0;tryCert=False;tryAppt=False;snapCert=False;rejectedDue=0;processedDue=0;poseOnly=0
+ASSERT 3 PASS off.ref.setMotion.noPredictionAndNoCertificate | actual=status=Queued;pred=0;issued=0;cert=0;poseOnly=0;recheckSamples=0
+ASSERT 4 FAIL off.ref.setMotion.realGuaranteedLinearPlanStored | actual=hasPlan=True;plan=5,0,0:5000:1:InstantaneousOnly;expected=5,0,0:5000:1:GuaranteedLinear
+FAULT instantaneous-only HIT off.ref.setMotion.realGuaranteedLinearPlanStored | actual=hasPlan=True;plan=5,0,0:5000:1:InstantaneousOnly;expected=5,0,0:5000:1:GuaranteedLinear

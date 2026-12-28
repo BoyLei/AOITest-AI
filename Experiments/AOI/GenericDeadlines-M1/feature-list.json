@@ -1,0 +1,1 @@
+[{"id":"M1a","scope":"Opaque ticket, domain, delivery, external provider interface","pass":true},{"id":"M1b","scope":"Bounded stable reference and lifecycle","pass":true},{"id":"M1c","scope":"Black-box validation, separate host fixture and allocation probes","pass":true}]

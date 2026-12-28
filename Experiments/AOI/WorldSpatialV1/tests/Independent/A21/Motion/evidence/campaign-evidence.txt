@@ -1,0 +1,19 @@
+schema=A21-WorldScript-v1
+fixtureHash=1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3
+id=geometry|version=1|frames=9|ticksPerSecond=1000|campaignHash=bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594|fixtureHash=1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3
+id=motion|version=1|frames=33|ticksPerSecond=1000|campaignHash=e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250|fixtureHash=1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3
+id=observer|version=1|frames=7|ticksPerSecond=1000|campaignHash=65f3407701164cae0a364b97b786e041b9b9250b7c78003486bf7a08ba49da5b|fixtureHash=1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3
+id=joint|version=1|frames=18|ticksPerSecond=1000|campaignHash=e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10|fixtureHash=1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3
+LIST_EXIT=0
+HASH motion Reference:
+{"campaign":"motion","provider":"Reference","campaignHash":"e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":33,"framesHash":"dfdecfe580e6492fb3be283f446773c8418195ee1f59f86885439968bdee305b"}
+EXIT=0
+HASH motion FishMMO:
+{"campaign":"motion","provider":"FishMMO","campaignHash":"e2a58abd9e1a406e7df6e13c5380244e4d5098c93b36998206a7c9cedb3d4250","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":33,"framesHash":"a52c1b4b0fd5bfeba4132be2b18a8cdd2ed874bb371e27e42e7eb96846b3841d"}
+EXIT=0
+HASH joint Reference:
+{"campaign":"joint","provider":"Reference","campaignHash":"e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":18,"framesHash":"f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0"}
+EXIT=0
+HASH joint FishMMO:
+{"campaign":"joint","provider":"FishMMO","campaignHash":"e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":18,"framesHash":"b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56"}
+EXIT=0

@@ -1,0 +1,8 @@
+CMD: CampaignRunner --campaign geometry --provider Reference --hash
+{"campaign":"geometry","provider":"Reference","campaignHash":"bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":9,"framesHash":"778410344c5167450b7bec98436680a8fcd0049d601e39d668b6efe065c554e1"}
+CMD: CampaignRunner --campaign geometry --provider FishMMO --hash
+{"campaign":"geometry","provider":"FishMMO","campaignHash":"bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":9,"framesHash":"2360154dc7e29cdb1bffbcd91844c9bfdbf6cac4a9e10fcb206803370ed0fd29"}
+CMD: CampaignRunner --campaign joint --provider Reference --hash
+{"campaign":"joint","provider":"Reference","campaignHash":"e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":18,"framesHash":"f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0"}
+CMD: CampaignRunner --campaign joint --provider FishMMO --hash
+{"campaign":"joint","provider":"FishMMO","campaignHash":"e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10","fixtureHash":"1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3","frames":18,"framesHash":"b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56"}

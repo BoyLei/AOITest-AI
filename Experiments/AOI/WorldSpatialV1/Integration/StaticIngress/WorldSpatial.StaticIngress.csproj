@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="StaticBakeManifest.cs" />
+    <Compile Include="StaticHostContext.cs" />
+    <Compile Include="CheckedStaticSceneImporter.cs" />
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../PublicFacade/WorldSpatial.A24.csproj" />
+  </ItemGroup>
+</Project>

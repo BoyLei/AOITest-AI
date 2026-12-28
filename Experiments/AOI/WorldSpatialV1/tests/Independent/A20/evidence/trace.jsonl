@@ -1,0 +1,83 @@
+{"case":"T01","check":"fixed-prewarm","status":"PASS","detail":"prewarm=2;capacity=8;all counters zero"}
+{"case":"T01","check":"batch-A-begin","status":"PASS","detail":"state=Writing;used=0;capacity=8;expansion=0"}
+{"case":"T01","check":"capacity-minus-one","status":"PASS","detail":"used=7;capacity=8;expansion=0"}
+{"case":"T01","check":"batch-A-items","status":"PASS","detail":"length=7;values match independent oracle"}
+{"case":"T01","check":"batch-A-read-accounting","status":"PASS","detail":"totalRead=7;totalWritten=7"}
+{"case":"T01","check":"batch-A-copy-no-tail","status":"PASS","detail":"copied=7;capacity tail unchanged sentinel=-999"}
+{"case":"T01","check":"batch-A-copy-accounting","status":"PASS","detail":"totalRead=14"}
+{"case":"T01","check":"short-destination-throws","status":"PASS","detail":"expected=ArgumentException;actual=ArgumentException"}
+{"case":"T01","check":"short-destination-no-truncation","status":"PASS","detail":"destination untouched;totalRead unchanged=14"}
+{"case":"T01","check":"batch-A-release","status":"PASS","detail":"used=0;state=Free;expired release=false"}
+{"case":"T01","check":"exact-full","status":"PASS","detail":"used=8;capacity=8;expansion=0"}
+{"case":"T01","check":"batch-B-no-stale-tail","status":"PASS","detail":"length=8;values match independent oracle"}
+{"case":"T01","check":"over-capacity-expands","status":"PASS","detail":"used=9;capacity=16;expansion=1;peakUsed=9"}
+{"case":"T01","check":"batch-C-no-truncation","status":"PASS","detail":"length=9;values match independent oracle"}
+{"case":"T01","check":"next-batch-after-expansion","status":"PASS","detail":"used=3;itemsLength=3;expansion still 1"}
+{"case":"T01","check":"batch-D-no-old-world","status":"PASS","detail":"length=3;values match independent oracle"}
+{"case":"T01","check":"pool-accounting","status":"PASS","detail":"rent=4;release=4;reuse=3;fallback=0;bufferCount=2;free=2;active=0;expansion=1;written=27;read=37"}
+{"case":"T02","check":"two-published-frames","status":"PASS","detail":"distinct buffers;free=0;active=2;fallback=0"}
+{"case":"T02","check":"published-not-free","status":"PASS","detail":"both published and must not be selected by Rent"}
+{"case":"T02","check":"fallback-is-independent","status":"PASS","detail":"fallback=1;bufferCount=3;distinct from published frames"}
+{"case":"T02","check":"published-frame-1-intact","status":"PASS","detail":"length=8;values match independent oracle"}
+{"case":"T02","check":"published-frame-2-intact","status":"PASS","detail":"length=5;values match independent oracle"}
+{"case":"T02","check":"fallback-frame-intact","status":"PASS","detail":"length=8;values match independent oracle"}
+{"case":"T02","check":"append-after-seal-rejected","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T02","check":"double-seal-rejected","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T02","check":"release-published-frame","status":"PASS","detail":"Release=true"}
+{"case":"T02","check":"released-buffer-cleared","status":"PASS","detail":"used=0;state=Free"}
+{"case":"T02","check":"reuse-released-only","status":"PASS","detail":"reused raw1;fallback stays 1;no new buffer"}
+{"case":"T02","check":"expired-lease-inactive","status":"PASS","detail":"old lease IsActive=false;Release=false"}
+{"case":"T02","check":"expired-append-rejected","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T02","check":"expired-items-rejected","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T02","check":"reused-frame-fresh","status":"PASS","detail":"length=2;values match independent oracle"}
+{"case":"T02","check":"published-frame-2-still-intact","status":"PASS","detail":"length=5;values match independent oracle"}
+{"case":"T02","check":"published-frame-3-still-intact","status":"PASS","detail":"length=8;values match independent oracle"}
+{"case":"T02","check":"pool-final-state","status":"PASS","detail":"free=3;active=0;rent=4;release=4;fallback=1"}
+{"case":"T03","check":"old-world-copy","status":"PASS","detail":"copied=8"}
+{"case":"T03","check":"old-world-used-cleared","status":"PASS","detail":"used=0;state=Free"}
+{"case":"T03","check":"old-world-released","status":"PASS","detail":"free=1;active=0"}
+{"case":"T03","check":"old-references-cleared","status":"PASS","detail":"old world weak references collected=True;refs=8"}
+{"case":"T03","check":"new-world-used-only","status":"PASS","detail":"used=3;itemsLength=3;capacity=16"}
+{"case":"T03","check":"new-world-values","status":"PASS","detail":"length=3;values match independent oracle"}
+{"case":"T05","metric":"init-alloc-bytes","detail":"184"}
+{"case":"T05","check":"empty-initial-capacity","status":"PASS","detail":"prewarm=1;initialCapacity=0;free=1"}
+{"case":"T05","check":"first-begin-zero-capacity","status":"PASS","detail":"capacity=0;expansion=0"}
+{"case":"T05","metric":"expansion-alloc-bytes","detail":"144"}
+{"case":"T05","check":"expansion-single-column","status":"PASS","detail":"used=5;capacity=8;expansion=2;fallback=0;bufferCount=1"}
+{"case":"T05","check":"expansion-order-preserved","status":"PASS","detail":"length=5;values match independent oracle"}
+{"case":"T05","check":"post-expansion-batch-order","status":"PASS","detail":"length=5;values match independent oracle"}
+{"case":"T05","metric":"post-expansion-steady-alloc-bytes","detail":"0"}
+{"case":"T05","check":"post-expansion-steady-zero-alloc","status":"PASS","detail":"steadyBytes=0;expansion still 2"}
+{"case":"T06","check":"negative-prewarm-rejected","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"T06","check":"negative-capacity-rejected","status":"PASS","detail":"expected=ArgumentOutOfRangeException;actual=ArgumentOutOfRangeException"}
+{"case":"T06","check":"default-lease-inactive","status":"PASS","detail":"IsActive=false"}
+{"case":"T06","check":"default-lease-release-false","status":"PASS","detail":"Release=false"}
+{"case":"T06","check":"default-buffer-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"default-used-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"default-append-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"default-seal-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"default-copyto-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"insufficient-destination-throws","status":"PASS","detail":"expected=ArgumentException;actual=ArgumentException"}
+{"case":"T06","check":"failed-copy-no-side-effect","status":"PASS","detail":"used=2;totalRead=0"}
+{"case":"T06","check":"double-release-false","status":"PASS","detail":"Release=false"}
+{"case":"T06","check":"released-append-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"released-seal-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"released-copyto-throws","status":"PASS","detail":"expected=InvalidOperationException;actual=InvalidOperationException"}
+{"case":"T06","check":"lifecycle-accounting","status":"PASS","detail":"active=0;free=1;rent=1;release=1"}
+{"case":"T04a","metric":"main-alloc-bytes","detail":"0"}
+{"case":"T04a","check":"main-zero-alloc","status":"PASS","detail":"allocatedBytes=0"}
+{"case":"T04a","check":"main-gc-counts","status":"PASS","detail":"gc0=0;gc1=0;gc2=0"}
+{"case":"T04a","check":"main-oracle-checksum","status":"PASS","detail":"expected=727309440;actual=727309440"}
+{"case":"T04a","check":"main-pool-counters","status":"PASS","detail":"rent=272;release=272;reuse=271;fallback=0;expansion=0;written=3264;read=6528"}
+{"case":"T04b","metric":"worker-A-alloc-bytes","detail":"0"}
+{"case":"T04b","check":"worker-A-zero-alloc","status":"PASS","detail":"allocatedBytes=0"}
+{"case":"T04b","check":"worker-A-gc-counts","status":"PASS","detail":"gc0=0;gc1=0;gc2=0"}
+{"case":"T04b","check":"worker-A-oracle-checksum","status":"PASS","detail":"expected=108757920;actual=108757920"}
+{"case":"T04b","check":"worker-A-pool-counters","status":"PASS","detail":"rent=136;release=136;reuse=135;fallback=0;expansion=0;written=1088;read=2176"}
+{"case":"T04b","metric":"worker-B-alloc-bytes","detail":"0"}
+{"case":"T04b","check":"worker-B-zero-alloc","status":"PASS","detail":"allocatedBytes=0"}
+{"case":"T04b","check":"worker-B-gc-counts","status":"PASS","detail":"gc0=0;gc1=0;gc2=0"}
+{"case":"T04b","check":"worker-B-oracle-checksum","status":"PASS","detail":"expected=108757920;actual=108757920"}
+{"case":"T04b","check":"worker-B-pool-counters","status":"PASS","detail":"rent=136;release=136;reuse=135;fallback=0;expansion=0;written=1088;read=2176"}
+{"case":"T07","metric":"red-control-exit","detail":"1"}
+{"case":"T07","check":"deliberate-per-frame-allocation-red","status":"PASS","detail":"exit=1;expectedFailMarker=True;stderr="}

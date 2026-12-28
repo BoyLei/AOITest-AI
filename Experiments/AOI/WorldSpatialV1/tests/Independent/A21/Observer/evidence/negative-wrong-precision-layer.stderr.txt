@@ -1,0 +1,1 @@
+A21 OBSERVER NEGATIVE wrong-precision-layer HIT FAIL obs.frame0.precision[0].layer expected=Coarse actual=Fine

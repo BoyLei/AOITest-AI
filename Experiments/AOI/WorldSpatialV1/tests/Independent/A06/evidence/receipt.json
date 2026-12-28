@@ -1,0 +1,43 @@
+{
+  "taskId": "job-08c3w78f",
+  "card": "A06",
+  "scope": "F04-GDIFF 桶差分独立验收",
+  "productCommit": "6002361d6f51756763f5b7cec181d3f6170d6ef6",
+  "productMatchCommit": true,
+  "productFiles": 13,
+  "productAggregateSha256": "5cad31b71cf0a25b20b08958da4282b2ff12e865d8555b3d3958a346cfc5ae30",
+  "productSha256": {
+    "Membership/Delta/CellDeltaResult.cs": "fa7c4cdb4728aa616fa1555e97019f4ee8b64dcac919dd9522401cd292e063ef",
+    "Membership/Delta/CellDeltaRules.cs": "4d9b14ea2899459385280635858c827b506034bcfee350975a2e3fece3e1b580",
+    "Membership/Delta/CellDeltaStatus.cs": "42e49a2cfe477ca77a582f6d331ea3ddb38bdb15ca9388a601799a465ee64a6c",
+    "Membership/Delta/CellMembershipIndex.cs": "50fd4e247d67c62a2216c1cb4ef18b6729bb9a51fdd644d45017b04e598b386d",
+    "Membership/Delta/CellReadResult.cs": "5158b98bc01f70c84542630d09ad9748816cc3b6a4dc88277414cfa0526aeeca",
+    "Membership/Delta/CellReadStatus.cs": "0b973792faf917385d9c718eee3f44c150bd65c2663735a905cc20f2d7f8da80",
+    "Membership/Delta/MembershipChangeStatus.cs": "b8dfa042e84a266cc97865779a4aaf9fca178d78a2aa4461b592d8a2d7e00c65",
+    "Membership/Delta/MembershipUpdate.cs": "c97848d3c1e9515287b1df17cd9c8911c7de8c191e92520ee342fc14c800e0de",
+    "Membership/Delta/WorldSpatial.A06.csproj": "f9edf11eb31f549095732fe9c92b4f5531e5fc5460d4468063ca9d77e7b6463e"
+  },
+  "testEntry": "Experiments/AOI/WorldSpatialV1/tests/Independent/A06/Independent.csproj",
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A06/Independent.csproj -c Release",
+  "exitCode": 0,
+  "caseCount": 32,
+  "passCount": 32,
+  "failureCount": 0,
+  "pureDiffCases": 18,
+  "indexCases": 10,
+  "negativeControls": 4,
+  "oracleSequenceSteps": 80,
+  "sentinelChecks": "CellKey/EntityHandle 缓冲哨兵、Version、BucketAdds、BucketRemoves、BucketCount、EntityCount 与全格反向成员",
+  "staticGate": {
+    "command": "python3 ~/agent-standards/tools/change_gate.py check --project . --baseline <hyf-A06.json> --dotnet <dotnet> --checker <CSharpGate.dll> --language 14.0 --allow <本卡产品与测试全部新增文件>",
+    "checkedCSharpFiles": 11,
+    "violations": 0,
+    "exitCode": 0
+  },
+  "evidence": ["evidence/independent.stdout", "evidence/receipt.json"],
+  "unverified": [
+    "Unity 编辑器内行为、A21/A23/A24 正式世界装配与观察者事件批次",
+    "原工程 Assets 格式既有错误仅披露，未修改、未声称全工程通过",
+    "preflight.py 返回 STALE entry 记录，依可信现行规范正文继续"
+  ]
+}

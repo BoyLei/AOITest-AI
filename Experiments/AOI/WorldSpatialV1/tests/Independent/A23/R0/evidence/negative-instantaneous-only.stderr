@@ -1,0 +1,1 @@
+FAULT instantaneous-only HIT off.ref.setMotion.realGuaranteedLinearPlanStored | actual=hasPlan=True;plan=5,0,0:5000:1:InstantaneousOnly;expected=5,0,0:5000:1:GuaranteedLinear

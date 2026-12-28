@@ -1,0 +1,109 @@
+{
+  "status": "PASS_CONTRACT_ONLY",
+  "scope": "A00 consumer, frozen pure conventions, finite script witness; NOT E03/E07 production",
+  "os": "Linux",
+  "arch": "x86_64",
+  "card": "A00",
+  "sdk": "10.0.100",
+  "contracts": "9e6a4ba673b2a0cc25fcf8dca3bffd86584b3c8d92653f28e062b40d9dd05749",
+  "source_lock_sha": "58d270b4ffe2927981e1452e5db315ef279d6cf7f3419cf8da69dafa81689eaf",
+  "suite_sha": "df33fa0e49b73642dba495457a6edf32a70e7c62dfd59ed28277b5888b0d1f2b",
+  "runtime_assertions": 97,
+  "negative_fixture": 2,
+  "negative_compile": 4,
+  "negative_math": 2,
+  "original_receipt_sha256": "0f2f8f95875600db8d48a4c788a2e96f72f294701fbf35e4bf2c0e07dfc82b7a",
+  "commands": [
+    {
+      "label": "sdk",
+      "returncode": 0,
+      "stdout_sha": "a807ca80c392730f0b9a4114bcd64d2c7258ea2f97fbeab0b9c5b3f88194ce94",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "positive-compile",
+      "returncode": 0,
+      "stdout_sha": "bc71e48405ba5e7941588c35b9d591d2ffc1208a43914022b551d833f534d97c",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "contract-script",
+      "returncode": 0,
+      "stdout_sha": "be7f55852a82a434f8bd49912506e72c0ac3a8b7523acb8e637a6eaef2659a15",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-handle-type",
+      "returncode": 1,
+      "stdout_sha": "00739fb6ad2065121aaf9b3d38a8023698b15de1ee944792c6d35fabe2a65416",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-readonly-write",
+      "returncode": 1,
+      "stdout_sha": "011c70d1d1c9c280a47f6f61a4acb62fd69b359a6b1a46107795e826f52ed8cd",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-borrow-escape",
+      "returncode": 1,
+      "stdout_sha": "0be51f6380015cbcfa32e2e3d9ff2bd3c556b5893661c76c3902d2075509f8c3",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-missing-call",
+      "returncode": 1,
+      "stdout_sha": "d45ae825cf153319a95bb18003f54dc15ce9197b2e56daa46207a01e5650a104",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-grid-build",
+      "returncode": 0,
+      "stdout_sha": "9071bc55a60e95dc7785800ced8d132a8eb9c7c369b5978ed69c6d321364dd2a",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-grid",
+      "returncode": -6,
+      "stdout_sha": "2b3b205c9bb83e654f0dee71eb31c48155a2ae381c9060f252a652a21b71eb8d",
+      "stderr_sha": "cd85672994bef538e7a04ed37ea3f297d2d3f366188f8f826e41caaee14474e5"
+    },
+    {
+      "label": "red-due-build",
+      "returncode": 0,
+      "stdout_sha": "d7b5a126679f74c1d25ae47ebcfcc89af39f366af96d0564ec2a002761a563c4",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-due",
+      "returncode": -6,
+      "stdout_sha": "d5814bff1a3d2a950e0cc33fa5bb44433e2f954109f2e822d740aab39a1c49fa",
+      "stderr_sha": "c2d13435e54c1cdfe8bf2ac651fe62df34feb1ded367f61854133262fe9ccfd4"
+    },
+    {
+      "label": "red-empty-id-build",
+      "returncode": 0,
+      "stdout_sha": "b30138faf04d8b8a2ff346d893b761f8e557013eba3515bb574047b34c6045b7",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-empty-id",
+      "returncode": -6,
+      "stdout_sha": "55f9dfa33a6efdfe3eacf72a9df8c49ec6b524d7eca4a194b74c1254652195d9",
+      "stderr_sha": "ea8ac599852782e47fa464ef565b66d35ddb9a6c5ad1eee8d23984da9f48b8ec"
+    },
+    {
+      "label": "red-stale-generation-build",
+      "returncode": 0,
+      "stdout_sha": "12c36f96ed936ae41d5c64f4765f1784dc16b8563de90bd97faae68af681459e",
+      "stderr_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "red-stale-generation",
+      "returncode": -6,
+      "stdout_sha": "01aa18e1d1aa37a2e79def95f2fd0892f8a8767f50d397297d08ee3f46974e95",
+      "stderr_sha": "50e5c726824c8c28b8aa9ad933886ca98f7ea7c633605489b52d928f7ac3c130"
+    }
+  ],
+  "public_transcript_note": "Command labels, exit codes and stdout/stderr hashes are copied from the original execution; environment-specific argv and private machine paths are omitted."
+}

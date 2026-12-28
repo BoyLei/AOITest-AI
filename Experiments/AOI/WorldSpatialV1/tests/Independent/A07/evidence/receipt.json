@@ -1,0 +1,127 @@
+{
+  "taskId": "hyf-A07",
+  "card": "A07",
+  "scope": "F04 分层交接独立验收：动静同格/交换、阈值恰等与两侧、双向迁层前后查询、失败原子性、负坐标层隔离、远离代表格的 Large 无遗漏、无残缺覆盖冒充完整、动静联合稳定身份去重、容量不足无写",
+  "productCommit": "7a42dbdff250251865599c958bd4dde03e67b7bc",
+  "authorBaseline": "9ceee66ec53c304fb6e45ad45be6877b451c1902",
+  "branch": "detached at productCommit (no git writes by tester)",
+  "runtime": {
+    "sdk": "10.0.404",
+    "platform": "Darwin",
+    "architecture": "arm64"
+  },
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A07/Independent.csproj -c Release",
+  "exitCode": 0,
+  "caseCount": 20,
+  "passCount": 20,
+  "failCount": 0,
+  "positiveCaseCount": 13,
+  "negativeControlCount": 7,
+  "firstError": "",
+  "assertionIds": [
+    "A07-F04-STATIC-SAME-CELL",
+    "A07-F04-STATIC-READONLY",
+    "A07-F04-STATIC-DYNAMIC-SWAP",
+    "A07-F04-THRESHOLD-EXACT",
+    "A07-F04-POLICY-VALID",
+    "A07-F04-MIGRATION-VISIBLE",
+    "A07-F04-FAILURE-ATOMIC",
+    "A07-F04-LAYER-ISOLATION",
+    "A07-F04-LARGE-NOMISS",
+    "A07-F04-INCOMPLETE-COVERAGE",
+    "A07-F04-DEDUP-DYNAMIC",
+    "A07-F04-DEDUP-STATIC",
+    "A07-F04-CAPACITY-NO-WRITE"
+  ],
+  "hashFormula": "SHA-256 over sorted lines '<sha256(file)>  <relative path>\\n'",
+  "productSuite": {
+    "a07Product": {
+      "aggregateSha256": "a1ac0b01c2be7a9ac263aaecf782f2e7b00e28758d363dca8b4d35e7539b1691",
+      "files": {
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/DynamicLayerRouter.cs": "55eda9ec69a248c0324d8e13f79dc6dbded8ce9fbeba9221637d965e6d14711d",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/DynamicRoute.cs": "64f14bd188341bce55d18dd511a938877becc0cb487bf02d7dfd4c3a1b6ae436",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/LayerDecision.cs": "df7c4a717292fc1fbfa65ca349834e9a6d1a28b8f98ad2063c82787641b528dd",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/LayerPolicy.cs": "001baa57dfb0ab420b2c3b88f64272a50da62aaace1dbd32c8e3cec9897f4355",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/LayerQueryResult.cs": "3c526eff4a3b0e316b88bbe229101e5a218c284766fe8659754353efbf10a3b5",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/LayerQueryStatus.cs": "4d26033413009e3326b899e61a7192443a414a832bad6cd5590d25f0e55425de",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/LayerRouteStatus.cs": "ad28706616482d219235d5f0d923fb7b10b10260818ac7e852383ee2e925e328",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/WorldSpatial.A07.csproj": "e66e4eecd85593f5aee6e2c68dd89749df95307cff6a305de2ba207b62559740"
+      }
+    },
+    "a07AuthorSelfTest": {
+      "aggregateSha256": "7c53b0b017f00f5bfd01cb0974e9159c33eef13c854ac91fe2a4b2587b85e0cf",
+      "files": {
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/SelfTest/Program.cs": "e839557be90a1b64fdd7d811dc166c9d31265174150915a45f14e15d356f7030",
+        "Experiments/AOI/WorldSpatialV1/Membership/LayerRouter/SelfTest/SelfTest.csproj": "32327d057dcbb61c33b4dfe37d577d3b35dabc0373d407b9e2a2e4f4e10f21b9"
+      }
+    },
+    "contracts": {
+      "aggregateSha256": "d97d4e202c25168819fe1877452a192d9c05b97d1c7737646e128cb22c967fd7",
+      "files": {
+        "Experiments/AOI/WorldSpatialV1/Contracts/Ports/SpatialPrimitives.cs": "eab919f951f1ed1b5202330e59b5614ef39ccd7a93aecb2e896cdd9647383e4a",
+        "Experiments/AOI/WorldSpatialV1/Contracts/Public/IAoiWorld.cs": "9d96f03e0e7bb4aaf8a03e37c5c884cbbabc4d5630e66d9194a1e2b25b511ac2",
+        "Experiments/AOI/WorldSpatialV1/Contracts/Public/Values.cs": "d292bcfecf2ca8f5a4a6393ec762ea370a1d23ca359a447310cab88875951961",
+        "Experiments/AOI/WorldSpatialV1/Contracts/WorldSpatial.Contracts.csproj": "154e3a85381202bf9c96fb05ce9b3dd9e9624e6030263881fdad11da1fcd2a17"
+      }
+    },
+    "staticA04": {
+      "aggregateSha256": "4685199ba83df48d50959692068075f0376e08783437778d2d2a7edb249d0082",
+      "files": {
+        "Experiments/AOI/WorldSpatialV1/Static/SceneLoader.cs": "c12fcced3ac3814db89622a52ee42f83ec8aeb96bf2de49cc67f450baf701647",
+        "Experiments/AOI/WorldSpatialV1/Static/StaticObjectView.cs": "9425fe363873784e7ec317f970dbc902a3fd12fc7b0384b4e648071371294f69",
+        "Experiments/AOI/WorldSpatialV1/Static/StaticSpatialIndex.cs": "abd4fd94509d1ca1f08f62c9915ac90aae06c9a348b466e6a29c8d61f79df3e7",
+        "Experiments/AOI/WorldSpatialV1/Static/WorldSpatial.Static.csproj": "feb7b0d0c0ef19fc14d5032ed59fcd7c28950d930611b9619faa3390cef5116d"
+      }
+    },
+    "membershipDeltaA06": {
+      "aggregateSha256": "2c6ec27c289ce3e2440c1411c252dfa5d6fcfbd42034204d5274523e9a203db6",
+      "files": {
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/CellDeltaResult.cs": "fa7c4cdb4728aa616fa1555e97019f4ee8b64dcac919dd9522401cd292e063ef",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/CellDeltaRules.cs": "4d9b14ea2899459385280635858c827b506034bcfee350975a2e3fece3e1b580",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/CellDeltaStatus.cs": "42e49a2cfe477ca77a582f6d331ea3ddb38bdb15ca9388a601799a465ee64a6c",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/CellMembershipIndex.cs": "50fd4e247d67c62a2216c1cb4ef18b6729bb9a51fdd644d45017b04e598b386d",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/CellReadResult.cs": "5158b98bc01f70c84542630d09ad9748816cc3b6a4dc88277414cfa0526aeeca",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/CellReadStatus.cs": "0b973792faf917385d9c718eee3f44c150bd65c2663735a905cc20f2d7f8da80",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/MembershipChangeStatus.cs": "b8dfa042e84a266cc97865779a4aaf9fca178d78a2aa4461b592d8a2d7e00c65",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/MembershipUpdate.cs": "c97848d3c1e9515287b1df17cd9c8911c7de8c191e92520ee342fc14c800e0de",
+        "Experiments/AOI/WorldSpatialV1/Membership/Delta/WorldSpatial.A06.csproj": "f9edf11eb31f549095732fe9c92b4f5531e5fc5460d4468063ca9d77e7b6463e"
+      }
+    }
+  },
+  "testSuite": {
+    "aggregateSha256": "b4e0fa9d56c1ef288d9ab976573e5cda09b03465108f5dba1144784eba4dc565",
+    "files": {
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A07/CASES.md": "288ca8e0db0044b033c2d27cccdcb4e6acdf9c748bfbc8d7430d38281d29d655",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A07/Independent.csproj": "7e7841964d0f9702c1e2f71670ece8051dfc4049a5b8e7c473fd39395fcc2a2b",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A07/IndependentOracle.cs": "da662ef787d41629fd04614b0bf96c4bc7d65825d4537622e82ea5ea0ce53b7b",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A07/NuGet.Config": "3eb413f39fb8791745d58c6769618f9ada15a480caca042d72838817c4b7c359",
+      "Experiments/AOI/WorldSpatialV1/tests/Independent/A07/Program.cs": "21a0a92fa105517f4d769f5c82e87c78c000b0438de6307ff2c9a92dac0240db"
+    }
+  },
+  "staticGate": {
+    "command": "dotnet Jobs/Resume/GateBuild/bin/CSharpGate/release/CSharpGate.dll 14.0 <A07 product 8 cs + independent 2 cs>",
+    "checkedCSharpFiles": 10,
+    "violations": 0,
+    "exitCode": 0,
+    "rawLog": "evidence/csharp-gate.stdout"
+  },
+  "changeGate": {
+    "baseline": "Jobs/Resume/hyf-A07.json",
+    "language": "14.0",
+    "scopeFileCount": 9,
+    "checkedCSharpFiles": 2,
+    "violations": 0,
+    "exitCode": 0,
+    "rawLog": "evidence/change-gate.stdout"
+  },
+  "evidence": [
+    "evidence/independent.stdout",
+    "evidence/csharp-gate.stdout",
+    "evidence/change-gate.stdout"
+  ],
+  "unverified": [
+    "未接入 IAoiWorld、观察者发布/净事件、A08/A10/A21/A23/A24、Unity 或性能/并发",
+    "仅单线程单写者契约内验证；未验证真实调度器或跨线程",
+    "未由作者或另一席复核独立测试语义；本报告仅本非作者独测结果"
+  ]
+}

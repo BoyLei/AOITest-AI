@@ -1,0 +1,74 @@
+trace mismatched frames 0
+state mismatched frames 0
+rejected mismatched frames 0
+main_truth mismatched frames 0
+remote_truth mismatched frames 0
+reindexed mismatched frames 0
+bucket_add mismatched frames 0
+bucket_remove mismatched frames 0
+Deferred all 480 mean_ms 9.147379 p95_ms 17.850611
+Deferred all 240 mean_ms 9.66155 p95_ms 18.484885
+Deferred all 240 mean_ms 8.633207 p95_ms 16.814116
+prefix_skips 0
+certified_enqueue_skips 6710916
+full_contains 5939822
+spatial_enqueues 1008875
+reindexed 237742
+bucket_add 89477
+bucket_remove 90590
+rejected 0
+Deferred sync 160 mean_ms 13.561755 p95_ms 20.312865
+Deferred sync 80 mean_ms 14.307051 p95_ms 20.467648
+Deferred sync 80 mean_ms 12.816459 p95_ms 19.159431
+prefix_skips 0
+certified_enqueue_skips 1808890
+full_contains 5033031
+spatial_enqueues 799055
+reindexed 102866
+bucket_add 46893
+bucket_remove 46733
+rejected 0
+Deferred interpolation 320 mean_ms 6.94019 p95_ms 12.0853
+Deferred interpolation 160 mean_ms 7.338799 p95_ms 11.929212
+Deferred interpolation 160 mean_ms 6.541581 p95_ms 12.092196
+prefix_skips 0
+certified_enqueue_skips 4902026
+full_contains 906791
+spatial_enqueues 209820
+reindexed 134876
+bucket_add 42584
+bucket_remove 43857
+rejected 0
+SafeWindow all 480 mean_ms 8.110256 p95_ms 14.355747
+SafeWindow all 240 mean_ms 7.7991 p95_ms 13.078491
+SafeWindow all 240 mean_ms 8.421413 p95_ms 14.816351
+prefix_skips 169778
+certified_enqueue_skips 6880694
+full_contains 5729785
+spatial_enqueues 839097
+reindexed 237742
+bucket_add 89477
+bucket_remove 90590
+rejected 0
+SafeWindow sync 160 mean_ms 12.105473 p95_ms 16.013324
+SafeWindow sync 80 mean_ms 11.531334 p95_ms 15.511486
+SafeWindow sync 80 mean_ms 12.679612 p95_ms 16.462578
+prefix_skips 100412
+certified_enqueue_skips 1909302
+full_contains 5031092
+spatial_enqueues 698643
+reindexed 102866
+bucket_add 46893
+bucket_remove 46733
+rejected 0
+SafeWindow interpolation 320 mean_ms 6.112648 p95_ms 8.536749
+SafeWindow interpolation 160 mean_ms 5.932983 p95_ms 8.305584
+SafeWindow interpolation 160 mean_ms 6.292313 p95_ms 8.619835
+prefix_skips 69366
+certified_enqueue_skips 4971392
+full_contains 698693
+spatial_enqueues 140454
+reindexed 134876
+bucket_add 42584
+bucket_remove 43857
+rejected 0

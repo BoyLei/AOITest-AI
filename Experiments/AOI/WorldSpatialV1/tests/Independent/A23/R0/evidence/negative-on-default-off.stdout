@@ -1,0 +1,5 @@
+ASSERT 1 PASS options.ref.providerIdsFixed | actual=ref=reference-deadline-m1;fish=fishmmo-timerwheel-1155a0dee2f9;commit=1155a0dee2f99be82fb358628c88f1bb4c280577
+ASSERT 2 PASS options.ref.defaultOnExplicitOnOff | actual=default=True;explicitOn=True;off=False
+ASSERT 3 PASS on.ref.fallback.initial | actual=kind=Reference;id=reference-deadline-m1;version=1
+ASSERT 4 FAIL on.ref.default.predictionAndCertificateActive | actual=pred=0;issued=0;cert=0;certExp=0;appt=False;ticket=False;provider=reference-deadline-m1
+FAULT on-default-off HIT on.ref.default.predictionAndCertificateActive | actual=pred=0;issued=0;cert=0;certExp=0;appt=False;ticket=False;provider=reference-deadline-m1

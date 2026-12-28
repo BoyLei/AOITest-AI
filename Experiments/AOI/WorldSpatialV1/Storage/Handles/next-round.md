@@ -1,0 +1,2 @@
+# A01 · Handoff
+Integrate by the per-card remote commit workflow, and record the remote SHA after reading the actual pushed bytes. For rollback, stop this isolated component and rebuild mappings from authoritative lifetimes using a new session where identities could otherwise be reused; do not rewind an issued generation. A02 must implement actual tail row movement; A12 must guard real ticket operations; A24 must demonstrate world-facing lookup with the actual public API.

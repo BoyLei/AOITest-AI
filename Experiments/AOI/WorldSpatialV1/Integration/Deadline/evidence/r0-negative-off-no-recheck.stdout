@@ -1,0 +1,36 @@
+ASSERT 1 prediction.defaultOptionTrue
+ASSERT 2 prediction.defaultOnSetMotion
+ASSERT 3 fault.onDefaultChanged.defaultOnPredicts
+ASSERT 4 prediction.offInitiallyNoPrediction
+ASSERT 5 prediction.offAddNoPrediction
+ASSERT 6 prediction.offSetMotionQueued
+ASSERT 7 prediction.offPlanWritten
+ASSERT 8 fault.fakeOffInstantaneous.guaranteedLinearInput
+ASSERT 9 fault.fakeOffFlag.offNoPredictionAfterMotion
+ASSERT 10 fault.offResidualCert.offCertificateCountObservedZero
+ASSERT 11 prediction.offNoSamplesYet
+ASSERT 12 prediction.offOnPathSampleAccepted
+ASSERT 13 prediction.offSampleRechecksNotPoseOnly
+ASSERT 14 prediction.offSampleStillNoPrediction
+ASSERT 15 prediction.offInCellRecheckNoVersionNoNotice
+ASSERT 16 prediction.offInCellPositionAndG
+ASSERT 17 fault.offNoRecheck.positionPublished
+A23 provider reference-deadline-m1 FAULT A23 self-test failed: fault.offNoRecheck.positionPublished
+ASSERT 18 prediction.defaultOptionTrue
+ASSERT 19 prediction.defaultOnSetMotion
+ASSERT 20 fault.onDefaultChanged.defaultOnPredicts
+ASSERT 21 prediction.offInitiallyNoPrediction
+ASSERT 22 prediction.offAddNoPrediction
+ASSERT 23 prediction.offSetMotionQueued
+ASSERT 24 prediction.offPlanWritten
+ASSERT 25 fault.fakeOffInstantaneous.guaranteedLinearInput
+ASSERT 26 fault.fakeOffFlag.offNoPredictionAfterMotion
+ASSERT 27 fault.offResidualCert.offCertificateCountObservedZero
+ASSERT 28 prediction.offNoSamplesYet
+ASSERT 29 prediction.offOnPathSampleAccepted
+ASSERT 30 prediction.offSampleRechecksNotPoseOnly
+ASSERT 31 prediction.offSampleStillNoPrediction
+ASSERT 32 prediction.offInCellRecheckNoVersionNoNotice
+ASSERT 33 prediction.offInCellPositionAndG
+ASSERT 34 fault.offNoRecheck.positionPublished
+A23 provider fishmmo-timerwheel-1155a0dee2f9 FAULT A23 self-test failed: fault.offNoRecheck.positionPublished

@@ -1,0 +1,67 @@
+{
+  "taskId": "A09",
+  "card": "M03+M05 temporary sweep P and earliest conservative deadline",
+  "productCommit": "2e7d2feb961826df4972527430f26267c71b6402",
+  "previousFailedProductCommit": "694b6dca2092acac5bc5238c5835117e83792f37",
+  "verifiedBy": "dsf-A06 (non-author re-test; independent of product author)",
+  "runCommand": "dotnet run --project Experiments/AOI/WorldSpatialV1/tests/Independent/A09/Independent.csproj -c Release",
+  "exitCode": 0,
+  "cases": 49,
+  "checks": 584,
+  "errors": 0,
+  "firstError": "",
+  "nearIntegerChecks": {
+    "subtick.near.integer.below.horizon": {
+      "expected": 499,
+      "actual": 499,
+      "ok": true
+    },
+    "subtick.near.integer.below.nextCheckTick": {
+      "expected": 499,
+      "actual": 499,
+      "ok": true
+    },
+    "hole.entered.later.horizon": {
+      "expected": 79,
+      "actual": 79,
+      "ok": true
+    },
+    "hole.entered.later.nextCheckTick": {
+      "expected": 79,
+      "actual": 79,
+      "ok": true
+    }
+  },
+  "cleanStdoutSha256": "9f1cfd044bf41c7f7773f62bef164e1b7453191e6691464991f6207704ec51a4",
+  "cleanStderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "runtime": "dotnet 10.0.404",
+  "architecture": "arm64",
+  "productSha256": {
+    "Prediction/Boundaries/BoundaryFailure.cs": "93ed8fd84cffb6e80ba2563fcfd3d0b0b4cd61187cb67894050429ef87f3db21",
+    "Prediction/Boundaries/BoundaryOutcome.cs": "a43a786db9f2a38c630271405daabd03fac7396ff16b2e41e70f61f372396d19",
+    "Prediction/Boundaries/BoundaryPredictor.cs": "4ffc95aa89a78a34037e67a6397e1862118d693d150b30ad35e6e4e89474e7c4",
+    "Prediction/Boundaries/BoundaryRequest.cs": "a7380de008dc54b4151c5b8f5ab2461333c6d93ed06176cb8a74ab9ab8745d37",
+    "Prediction/Boundaries/BoundaryResult.cs": "949a63557effa9ea882f7071cc35f9033e6186d1442f33efaee090a0ae9d39dc",
+    "Prediction/Boundaries/RegionLimits.cs": "680124abb7243f1f846c01439d626dcdf60641c0dbb93e721bcc1e7808212438",
+    "Prediction/Boundaries/SelfTest/NuGet.Config": "3eb413f39fb8791745d58c6769618f9ada15a480caca042d72838817c4b7c359",
+    "Prediction/Boundaries/SelfTest/Program.cs": "2a732da5cf55817f02043fdb25745e5963fd7bc89938d08b03865b789fcf19ec",
+    "Prediction/Boundaries/SelfTest/SelfTest.csproj": "442332c6528f948e185817e669801067813fedb14d9e9ab06a504892d8210cf5",
+    "Prediction/Boundaries/SweepBounds.cs": "cf8d0ce55b6223c160d6c30e0bae4cfd8b2ece2521b0f302c2fbf25b6d25a015",
+    "Prediction/Boundaries/WorldSpatial.A09.csproj": "a95d681c46ad685fb7fc86e6679d9de209a3ac885e75c3f9f191437deb0525a5",
+    "Prediction/Boundaries/evidence/author-selftest.txt": "427f477a7b8abdcdf6e11055587493b9404ca21c1551ba64f93f2e2c3050d3e2"
+  },
+  "suiteSha256": {
+    "Independent.csproj": "517b52b3e773abfae0e7cb81c05b10bde60c95afbd6cdf0ef5b9a999bd6a260e",
+    "Program.cs": "9a2fa95fe80e252e94b5398fbdf7cfcac70ef439c8f898d4ebd9f8e17d276d32",
+    "ExactMath.cs": "970e0d1abf99eecc5410cbd7cd48d5c10b6fbccc61e19d913e2196956ac1e804",
+    "CASES.md": "cb1443193baa55dc81dfbe80f4d770cb122ab672489f87da2e61f3dd07fedec8"
+  },
+  "evidenceSha256": {
+    "evidence/clean.stdout.jsonl": "9f1cfd044bf41c7f7773f62bef164e1b7453191e6691464991f6207704ec51a4",
+    "evidence/clean.stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evidence/counterexample-hole.entered.later.json": "3b582b732b9386b114ea0460ca440704c3d4db064ebf6a08fdb4c5528a7956de",
+    "evidence/counterexample-subtick.near.integer.below.json": "8aaf4e87717ab7df97c6c257d9c8200f17f586bb6acb3e7c6f44ebaf0c0ee7a5",
+    "evidence/minimal-counterexample.json": "8aaf4e87717ab7df97c6c257d9c8200f17f586bb6acb3e7c6f44ebaf0c0ee7a5"
+  },
+  "note": "Counterexample JSON files are preserved verbatim from the 694b6dc failure as history; clean pass evidence is clean.stdout.jsonl and clean.stderr.txt on product 2e7d2fe. No source/expectation/logic/config was modified."
+}

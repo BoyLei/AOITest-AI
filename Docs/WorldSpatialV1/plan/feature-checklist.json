@@ -1,0 +1,324 @@
+{
+  "version": "C2",
+  "sourceCanonicalSha256": "b638947502acab511c5df546f746ac8f6b98a19cb2bd992608d3d310a2875648",
+  "description": "冻结时的起始清单；当前进度用功能提交及回读回执更新，不从此快照推断。",
+  "defaultEvidence": {
+    "implementation": false,
+    "localSelfTest": false,
+    "independentExample": false,
+    "independentReview": false,
+    "remoteReadback": false,
+    "featureCommitSha": null,
+    "dependencyCommitShas": [],
+    "testSuiteSha": null,
+    "testFixtureSha": null,
+    "evidence": [],
+    "reviewer": null,
+    "rollback": null
+  },
+  "excludedFromBuild": [
+    32,
+    33
+  ],
+  "tasks": [
+    {
+      "id": "A00",
+      "title": "冻结隔离基线、公共合同与适配边界",
+      "requirements": "01–31 契约前置",
+      "dependsOn": [],
+      "state": "not_started",
+      "testCase": "C00合同正控"
+    },
+    {
+      "id": "A01",
+      "title": "稳定身份与槽表",
+      "requirements": "03",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "F05身份/代次"
+    },
+    {
+      "id": "A02",
+      "title": "动态密集热行、冷形状",
+      "requirements": "02,04",
+      "dependsOn": [
+        "A01"
+      ],
+      "state": "not_started",
+      "testCase": "F05密集映射/冷热"
+    },
+    {
+      "id": "A03",
+      "title": "实际写入与批内合并",
+      "requirements": "06,30",
+      "dependsOn": [
+        "A01"
+      ],
+      "state": "not_started",
+      "testCase": "M01坐标合并＋F05失效"
+    },
+    {
+      "id": "A04",
+      "title": "静态混合索引",
+      "requirements": "01",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "F01/F02/F03/F04静态"
+    },
+    {
+      "id": "A05",
+      "title": "实际几何按需构建",
+      "requirements": "05",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "F02动静几何＋O03按需计数"
+    },
+    {
+      "id": "A06",
+      "title": "G 集合差量",
+      "requirements": "07,11",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "F04-GDIFF 桶差分"
+    },
+    {
+      "id": "A07",
+      "title": "互斥动态层与动静联合读取",
+      "requirements": "08",
+      "dependsOn": [
+        "A04",
+        "A06"
+      ],
+      "state": "not_started",
+      "testCase": "F04 分层交接"
+    },
+    {
+      "id": "A08",
+      "title": "A 抗抖及有界扩展",
+      "requirements": "09,10,14,15",
+      "dependsOn": [
+        "A05",
+        "A06"
+      ],
+      "state": "not_started",
+      "testCase": "M02/M04/M05有界扩展"
+    },
+    {
+      "id": "A09",
+      "title": "临时扫掠 P 与最早时刻函数",
+      "requirements": "13,17",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "M03/M05前缘期限"
+    },
+    {
+      "id": "A10",
+      "title": "可信安全时段",
+      "requirements": "16",
+      "dependsOn": [
+        "A03",
+        "A08",
+        "A09"
+      ],
+      "state": "not_started",
+      "testCase": "M02/M04窗口内零判断"
+    },
+    {
+      "id": "A11",
+      "title": "参考时钟与 Fish 调度接口适配",
+      "requirements": "28",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "M06-P两种真provider黑盒"
+    },
+    {
+      "id": "A12",
+      "title": "逐实体到期与撤签",
+      "requirements": "27",
+      "dependsOn": [
+        "A01",
+        "A09",
+        "A11"
+      ],
+      "state": "not_started",
+      "testCase": "M06-T单个实体重签及旧票"
+    },
+    {
+      "id": "A13",
+      "title": "观察者独立 V/U 与订阅差",
+      "requirements": "18,19",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "O01/O02 双观察者区带"
+    },
+    {
+      "id": "A14",
+      "title": "订阅格净成员分发",
+      "requirements": "20",
+      "dependsOn": [
+        "A06",
+        "A13"
+      ],
+      "state": "not_started",
+      "testCase": "O02＋F06-Obs局部补读"
+    },
+    {
+      "id": "A15",
+      "title": "多格、多观察者净状态归约",
+      "requirements": "12,21,30",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "O01净状态归约"
+    },
+    {
+      "id": "A16",
+      "title": "局部边界精判与复用",
+      "requirements": "22,23,24",
+      "dependsOn": [
+        "A05",
+        "A13"
+      ],
+      "state": "not_started",
+      "testCase": "O03真实精判与缓存"
+    },
+    {
+      "id": "A17",
+      "title": "区带事件到表现的边界",
+      "requirements": "25",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "O01-Sink批通知无资源依赖"
+    },
+    {
+      "id": "A18",
+      "title": "一次提交与隔离发布",
+      "requirements": "31",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "F06事务/重入"
+    },
+    {
+      "id": "A19",
+      "title": "连续轨迹与独立真值驱动",
+      "requirements": "26",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "M01连续回放和坏输入负控"
+    },
+    {
+      "id": "A20",
+      "title": "帧级内存复用与满容量回退",
+      "requirements": "29",
+      "dependsOn": [
+        "A00"
+      ],
+      "state": "not_started",
+      "testCase": "O04满容量/借用/分配正控"
+    },
+    {
+      "id": "A21",
+      "title": "整帧连接和迁移验证",
+      "requirements": "01–31 组合",
+      "dependsOn": [
+        "A02",
+        "A03",
+        "A04",
+        "A07",
+        "A08",
+        "A10",
+        "A12",
+        "A14",
+        "A15",
+        "A16",
+        "A17",
+        "A18",
+        "A19",
+        "A20",
+        "A23",
+        "A24"
+      ],
+      "state": "not_started",
+      "testCase": "F01–06＋M01–06＋O01–04联合"
+    },
+    {
+      "id": "A22",
+      "title": "云端端到端性能归因",
+      "requirements": "29、整体性能",
+      "dependsOn": [
+        "A21"
+      ],
+      "state": "not_started",
+      "testCase": "P01云端基线/候选串行独立复算"
+    },
+    {
+      "id": "A23",
+      "title": "真实可替换时间轮接入 AOI（本轮必做）",
+      "requirements": "27/28/31 M3 实际接入",
+      "dependsOn": [
+        "A01",
+        "A02",
+        "A03",
+        "A06",
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A11",
+        "A12",
+        "A13",
+        "A14",
+        "A15",
+        "A17",
+        "A18",
+        "A19",
+        "A20"
+      ],
+      "state": "not_started",
+      "testCase": "M06-M3公开入口真两后端＋双观察者"
+    },
+    {
+      "id": "A24",
+      "title": "七个外部接入能力的黑盒收口",
+      "requirements": "外部附录 E01–07",
+      "dependsOn": [
+        "A02",
+        "A04",
+        "A07",
+        "A10",
+        "A12",
+        "A13",
+        "A14",
+        "A15",
+        "A16",
+        "A17",
+        "A18",
+        "A20",
+        "A23"
+      ],
+      "state": "not_started",
+      "testCase": "API01–07对外合同＋公开批量/重入"
+    }
+  ]
+}

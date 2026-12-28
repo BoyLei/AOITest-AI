@@ -1,0 +1,4 @@
+differential: seed=88412, operations=60000 delivered=29157
+facade burst 353780 published pass=0 allocated=0
+facade burst 353780 published pass=1 allocated=0
+PASS facade checks=123454

@@ -1,0 +1,92 @@
+diff -ru ../R10-T200-Builder/Prediction/IncrementalLooseGridCandidate.Certified.cs ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.Certified.cs
+--- ../R10-T200-Builder/Prediction/IncrementalLooseGridCandidate.Certified.cs	2026-12-22 17:23:24.261101770 +0800
++++ ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.Certified.cs	2026-12-22 17:26:14.726303864 +0800
+@@ -72,7 +72,7 @@
+         {
+             private readonly IncrementalLooseGridCandidate owner;
+             private readonly Entry entry;
+-            private readonly long generation, session;
++            private readonly long generation, session, sourceEpoch;
+ 
+             private MotionSourceHandle(IncrementalLooseGridCandidate owner, Entry entry, long generation, long session)
+             {
+@@ -80,6 +80,7 @@
+                 this.entry = entry;
+                 this.generation = generation;
+                 this.session = session;
++                sourceEpoch = entry.MotionSourceEpoch;
+             }
+ 
+             internal static bool TryBind(IncrementalLooseGridCandidate index, int slot, long generation, out MotionSourceHandle handle)
+@@ -102,7 +103,7 @@
+             {
+                 // 同一session内slot的Entry不会被替换。墓碑及换代保留原Entry，仅Reset清表同时推进session。
+                 if (!ReferenceEquals(owner, index) || entry == null || session != index.observerSession ||
+-                    !entry.Alive || entry.Generation != generation)
++                    !entry.Alive || entry.Generation != generation || sourceEpoch!=entry.MotionSourceEpoch)
+                 {
+                     index.TotalMotionHandleRejects++;
+                     index.RejectedEvents++;
+@@ -332,7 +333,7 @@
+             RequireObserverWrite();
+             if (!observerFrameOpen || !entries.TryGetValue(slot, out var entry) || !entry.Alive ||
+                 entry.Generation != generation || entry.PublicationToken != publicationToken || entry.SpatialQueued || entry.BodyPending ||
+-                !entry.LastBodyWasAuthority || !entry.Motion.HasAuthority || entry.Motion.Tick != serverTick || entry.Motion.AuthorityVersion != authorityVersion ||
++                PresentationOwns(entry) || !entry.LastBodyWasAuthority || !entry.Motion.HasAuthority || entry.Motion.Tick != serverTick || entry.Motion.AuthorityVersion != authorityVersion ||
+                 endSampleTick < entry.Motion.SampleTick || endSampleTick - entry.Motion.SampleTick > 2)
+             {
+                 RejectedEvents++;
+@@ -558,6 +559,9 @@
+                 return false;
+             }
+ 
++            // Rejected former-source samples must NOT invalidate a pending sample from
++            // the current owner. Only a successful new RegisterSegment reacquires ownership.
++            if (PresentationOwns(entry)) { RejectedEvents++; return false; }
+             ref MotionSegment segment = ref entry.Segment;
+             bool staleIdentity = !fromHandle && (entry.Generation > generation || entry.Generation == generation && !entry.Alive) ||
+                 entry.SpatialQueued && pending.TryGetValue(slot, out var queued) &&
+diff -ru ../R10-T200-Builder/Prediction/IncrementalLooseGridCandidate.Presentation.cs ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.Presentation.cs
+--- ../R10-T200-Builder/Prediction/IncrementalLooseGridCandidate.Presentation.cs	2026-12-22 17:23:24.259893444 +0800
++++ ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.Presentation.cs	2026-12-22 17:26:14.724960554 +0800
+@@ -69,6 +69,8 @@
+         public long TotalT200DuePrefix { get; private set; }
+         public long TotalT200Merged { get; private set; }
+         public long TotalT200BodyQueues { get; private set; }
++        private bool PresentationOwns(Entry e) => e.Pres!=null && e.Pres.Active &&
++            e.Pres.Generation==e.Generation && e.Pres.Session==observerSession;
+         private bool RejectPresentation(){ RejectedEvents++; return false; }
+ 
+         public bool TryCommitPresentationPlan(int slot,long generation,long planVersion,long startFrame,Bounds actualStart,
+@@ -101,6 +103,7 @@
+                 (double)v.x*v.x+(double)v.y*v.y+(double)v.z*v.z>MaxTrustedSpeed*MaxTrustedSpeed||
+                 !entries.TryGetValue(slot,out e)||!e.Alive||e.Generation!=gen||e.SpatialQueued||e.BodyPending||
+                 e.PublicationToken!=publicationToken||!SameVector(e.Body.center,b.center)||!SameVector(e.Body.extents,b.extents)) return false;
++            if(e.MotionSourceEpoch==long.MaxValue)return false;
+             if(e.Motion.HasAuthority && (e.Motion.SampleTick!=frame || e.Motion.Tick>frame/3 ||
+                e.Motion.AuthorityVersion>frame/3+1 || e.Motion.Version>frame+1))return false;
+             var p=e.Pres;if(p==null){e.Pres=p=new PresentationState();}
+@@ -108,6 +111,12 @@
+             // Check the reachable leased span using production float evaluation at its farthest
+             // endpoint, not an unseen authority packet. Fixed-size linear motion is monotone.
+             var last=b;last.center=b.center+v*((end-frame)/60f);if(!ValidBounds(last))return false;
++            // Explicit producer takeover is common to both experiment arms. An old bare
++            // sample/handle cannot write or cancel the new owner's already queued sample.
++            // Keep old authority/tick monotonic fences for a genuine later re-registration.
++            e.MotionSourceEpoch++; e.Segment.Session=-1; e.Segment.HasTimeWindow=false;
++            e.Segment.Certified=e.Segment.EndpointProven=e.Segment.SingleR9Sample=false;
++            if(lastRegisteredEntry==e)lastRegisteredEntry=null;
+             if(p.Gate)TotalT200Revokes++;
+             p.Active=true;p.Gate=p.Queued=false;p.Version=version;p.Generation=gen;p.Session=observerSession;
+             p.Start=p.Last=frame;p.SourceEnd=end;p.Origin=b;p.V=v;p.Due=p.Seed=frame;p.Branch=0;
+diff -ru ../R10-T200-Builder/Prediction/IncrementalLooseGridCandidate.cs ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.cs
+--- ../R10-T200-Builder/Prediction/IncrementalLooseGridCandidate.cs	2026-12-22 17:22:38.515709535 +0800
++++ ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.cs	2026-12-22 17:26:14.719284319 +0800
+@@ -61,6 +61,7 @@
+             public Bounds Body, Fat;
+             public GreenPlan Green;
+             public PresentationState Pres;
++            public long MotionSourceEpoch;
+             // 任意活动槽只属于细层、粗层或大对象层之一；-1 表示尚未登记。
+             public int Layer = -1;
+             // 反向位置：大对象列表和活动列表各自密集，通过交换尾部元素删除。

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../../MovementInput/WorldSpatial.A03.csproj" />
+    <ProjectReference Include="../../DynamicBackend/FatRegion/WorldSpatial.A08.csproj" />
+    <ProjectReference Include="../Boundaries/WorldSpatial.A09.csproj" />
+    <Compile Include="SafetyCertificate.cs" />
+    <Compile Include="SafetyIssueStatus.cs" />
+    <Compile Include="SafetyIssueResult.cs" />
+    <Compile Include="SafetySampleStatus.cs" />
+    <Compile Include="SafetySampleResult.cs" />
+    <Compile Include="SafetySyncStatus.cs" />
+    <Compile Include="SafetySyncResult.cs" />
+    <Compile Include="SafetyOperationStatus.cs" />
+    <Compile Include="SafetyOperationResult.cs" />
+    <Compile Include="SafetyWindowBook.cs" />
+  </ItemGroup>
+</Project>

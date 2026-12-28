@@ -1,0 +1,3 @@
+COMMAND: dotnet $CSharpGateDll 14.0 <本卡最终树 18 个自研 .cs：Integration/PublicFacade 8 + tests/Independent/A24 10>
+Checked C# files: 18; violations: 0
+EXIT=0

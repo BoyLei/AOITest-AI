@@ -1,0 +1,63 @@
+diff -ru ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.Presentation.cs Prediction/IncrementalLooseGridCandidate.Presentation.cs
+--- ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.Presentation.cs	2026-12-22 17:26:14.724960554 +0800
++++ Prediction/IncrementalLooseGridCandidate.Presentation.cs	2026-12-22 17:31:16.108651410 +0800
+@@ -64,6 +64,7 @@
+         public long TotalT200IssueRange { get; private set; }
+         public long TotalT200MemberChecks { get; private set; }
+         public long TotalT200MetaGrowth { get; private set; }
++        public long TotalT200DueActualMetaGrowth { get; private set; }
+         public long TotalT200SignedFrames { get; private set; }
+         public long TotalT200DueFull { get; private set; }
+         public long TotalT200DuePrefix { get; private set; }
+@@ -184,7 +185,12 @@
+                 TotalT200Due++;if(p.Branch==3)TotalT200DuePrefix++;else TotalT200DueFull++;
+                 p.Gate=false;
+                 // True actual exactly once. Future P never decides which new bins to enter.
+-                TotalT200ActualChecks++;if(!Contains(e.Fat,e.Body)) {Reindex(e,MakeFat(e.Body));RetireSpatialProofs(e);}
++                TotalT200ActualChecks++;
++                if (!Contains(e.Fat, e.Body) && !TryExtendToDueActual(e))
++                {
++                    Reindex(e, MakeFat(e.Body));
++                    RetireSpatialProofs(e);
++                }
+                 if(p.SourceEnd-p.Last>=12)IssuePresentation(e,p.Last);
+             }
+             presentationDirty.Clear();
+@@ -200,7 +206,7 @@
+             presentationDirty.Clear();presentationPending=0;presentationClock=-1;
+             TotalT200PlanBuilds=TotalT200InA=TotalT200GrowFull=TotalT200Prefix=TotalT200Fallbacks=
+                 TotalT200Skips=TotalT200Due=TotalT200Revokes=TotalT200ActualChecks=TotalT200IssueContains=
+-                TotalT200IssueRange=TotalT200MemberChecks=TotalT200MetaGrowth=TotalT200SignedFrames=
++                TotalT200IssueRange=TotalT200MemberChecks=TotalT200MetaGrowth=TotalT200DueActualMetaGrowth=TotalT200SignedFrames=
+                 TotalT200DueFull=TotalT200DuePrefix=TotalT200Merged=TotalT200BodyQueues=0;
+         }
+     }
+diff -ru ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs
+--- ../R10-T200r1-Builder/Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs	2026-12-22 17:26:14.543817940 +0800
++++ Prediction/IncrementalLooseGridCandidate.PresentationGeometry.cs	2026-12-22 17:31:16.108416670 +0800
+@@ -31,6 +31,25 @@
+             TotalT200IssueRange++;var r=Range(u,width);
+             return r.Valid&&r.MinX>=registered.MinX&&r.MaxX<=registered.MaxX&&r.MinZ>=registered.MinZ&&r.MaxZ<=registered.MaxZ;
+         }
++        // A conservative prefix may end on a negatively approached boundary that is still
++        // owned by G. At due use the real body, not a future body or jitter-padded MakeFat.
++        // Original member keys are verified and never touched when only A needs to grow.
++        private bool TryExtendToDueActual(Entry e)
++        {
++            if (e.Layer != FineLayer && e.Layer != CoarseLayer || e.FatRevision == long.MaxValue)
++                return false;
++            float width = e.Layer == FineLayer ? fineCell : coarseCell;
++            if (!GetActualRectangle(e, width, out var members) ||
++                !TimeUnion(e, e.Body, e.Body, width, members, out var covered))
++                return false;
++            e.Fat = covered;
++            e.FatRevision++;
++            TotalT200MetaGrowth++;
++            TotalT200DueActualMetaGrowth++;
++            RetireSpatialProofs(e);
++            return true;
++        }
++
+         private static double ToMemberFace(float speed,float blo,float bhi,double lo,double hi)
+         {return speed>0?(hi-bhi)/speed:speed<0?(blo-lo)/-(double)speed:double.PositiveInfinity;}
+         private static bool BeforeGridEdge(float speed,float lo,float hi,double lower,double upper)

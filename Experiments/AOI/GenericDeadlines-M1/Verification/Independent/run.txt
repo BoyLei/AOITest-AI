@@ -1,0 +1,21 @@
+PASS 01 clock+absolute range 37
+PASS 02 ordering/partial ready 28
+PASS 03 capacity/world/epoch 29
+PASS 04 host ledger fixture only 31
+PASS 05 diff/1021 41187
+PASS 05 diff/17389 40826
+PASS 05 diff/85189 40447
+burst measured pass=2 delivered=17689 allocated=0
+burst measured pass=3 delivered=17689 allocated=0
+burst measured pass=4 delivered=17689 allocated=0
+burst measured pass=5 delivered=17689 allocated=0
+PASS 06 co-due/managed hot bytes 10
+capacity4 construct allocated=800 (not steady state)
+churn rounds=30000 live=2 bytes=0 inspected storage cells=26
+churn rounds=120000 live=2 bytes=0 inspected storage cells=26
+PASS 06b high churn/retained storage 27
+PASS 06c cancel after ready 22
+PASS 07 overflow injection 0
+negative control: reversed ties rejected by same verifier
+PASS 08 dependency + transparent replacement 0
+RESULT failures=0 assertions=122644 oracle_delivered=20546

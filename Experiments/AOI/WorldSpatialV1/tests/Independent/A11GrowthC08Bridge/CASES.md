@@ -1,0 +1,8 @@
+# C08桥子点非作者CB01–05（不是C08宿主）
+候选 f95071e0672fd6d7e8a8444ed8b7342a417f8d6f70af9f3d1e64f28ee65f583f，base12238946e35d5d7e0ce9dcf27e11748fdddec66a，双审桥范围8fdce430af7aa8ea8262ebc314392b9f5ec348b2384e92ab84a46b5879281e78，独立CB规格f12cd878cdddfd2bf6b19d420da5fd111fe71821b149a4749f63df9640417412。只真实A12 ReserveForHost 内部bridge，程序编译受信WorldSpatial.A23，直接调用真正internal，不反射调用桥或生产修改。使用既有条件AOI_GROWTH_TEST AfterNativeCapacityGrowth真hook及真实只读轮/容器检查。
+- CB01 cap1满真旧票，ReserveForHost(0)健康不改状态，正bound1须真物理容量至少2；现有after-native hook确见原旧票仍有效、旧原生轮、logical revision/水位/时钟原样。重复bound1与0保原物理票/容器引用并最终实际发完原票一次。
+- CB02 hint1，真实旧3被短buffer暂留（无写），新4真实future；ReserveForHost(4)在无新增到期时ready>=7、appointments/scratch>=4、physical>=5、watermark及logical sequence不变、旧ready真元组顺序不变、4新原物理票全同。相同bound与0不增长；晚due真实取7恰一次、重复空。
+- CB03 健康真实入口负数精确ArgumentOutOfRange、int.MaxValue经checked先抛OverflowException、1073741824的物理上界拒AOOE，真实旧票/容量全未变。代码已先拒超界再分配，不请求巨内存；不破坏A12公开Arm。
+- CB04 真实after-native growth处抛小OutOfMemoryException（无实际资源耗尽）命中原轮2/适配1及真实faulted。之后0和合法正数真实桥拒真实退休异常，不换provider/轮，不宣称旧物理票恢复；旧逻辑预约/旧时钟仅诊断保持。
+- CB05 真实普通A12编译无测试符号，实际Dll同一Probe.cs，可信A23、A24直调用internal编译0；普通外部相同internal调用精确不可访问诊断，普通外部公开Arm编译0。真实反射元数据唯一两友元/internal而非public。
+- 孤立产品变异仅删除+1或旧ready上界，各自仅跑CB01/02并要求确定标签红，恢复原产品源并重建；不改宿主、生产共享runner、旧历史、性能。

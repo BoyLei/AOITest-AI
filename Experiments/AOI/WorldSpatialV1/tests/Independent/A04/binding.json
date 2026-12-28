@@ -1,0 +1,26 @@
+{
+  "base": "d9f00d9fc8e9522a97583e3248bd8be5f98d2edd",
+  "contractSha": "9e6a4ba673b2a0cc25fcf8dca3bffd86584b3c8d92653f28e062b40d9dd05749",
+  "minChecks": 200,
+  "negative": {
+    "double-route": "ordinary.singleLargeRoute",
+    "drop-mesh": "ordinary.L.originalGeometry",
+    "fill-l-hole": "ordinary.cell.1.1",
+    "ignore-large": "large.cell.-2.-1",
+    "leave-stale": "ordinary.emptyClears",
+    "owner-collision": "ordinary.cell.-2.-1",
+    "sphere-aabb": "ordinary.cell.2.2"
+  },
+  "ownerFreeze": "f3560a7619554f26614d4160588370ec539b3a8319c44287b454e708eaf5e917",
+  "productDir": "Static",
+  "project": "Static/WorldSpatial.Static.csproj",
+  "sdk": "10.0.100",
+  "sourceSha": "52efb7a56c218c3a642a2b1190fed498e77078bc4ea96939c1fbe747343c1b89",
+  "sources": [
+    "Static/SceneLoader.cs",
+    "Static/StaticObjectView.cs",
+    "Static/StaticSpatialIndex.cs",
+    "Static/WorldSpatial.Static.csproj"
+  ],
+  "suite": "A04"
+}

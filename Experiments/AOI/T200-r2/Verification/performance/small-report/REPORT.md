@@ -1,0 +1,85 @@
+# 客户端真实200ms控制器与旧50ms插值的独立对照
+同Linux .NET10同程序集；策略O=v3.2桶内扩A+同一控制器入口；N=T200实验。K生产指令定时生成受控真实路径，所有产品臂均接收同一指令并承担传递、发布、查询成本，独立真值不回供；U不提供此种计划，保留原20/60Hz输入。控制组不混算，结果不是Unity实机。
+
+## K：当前时刻真正拥有未来200ms客户端路径
+- all 每臂240帧：平均 0.3079→0.1322ms（-57.06%）；P95 0.5412→0.3282ms（-39.36%）。
+- commit 每臂20帧：平均 0.5269→0.4121ms（-21.79%）；P95 0.8069→0.4768ms（-40.91%）。
+- ordinary 每臂220帧：平均 0.2880→0.1068ms（-62.93%）；P95 0.4520→0.1703ms（-62.33%）。
+- no-commit-3rd 每臂60帧：平均 0.2883→0.1234ms（-57.19%）；P95 0.4450→0.2042ms（-54.10%）。
+- seed0 镜像0平均 0.3079→0.1322ms（-57.06%），P95 0.5412→0.3282ms。
+- TotalT200PlanBuilds：0→10,000
+- TotalT200InA：0→2,984
+- TotalT200GrowFull：0→6,506
+- TotalT200Prefix：0→473
+- TotalT200Fallbacks：0→37
+- TotalT200Skips：0→107,371
+- TotalT200SignedFrames：0→117,334
+- TotalT200Due：0→9,943
+- TotalT200DueFull：0→9,468
+- TotalT200DuePrefix：0→475
+- TotalT200Revokes：0→0
+- TotalT200ActualChecks：0→9,943
+- TotalT200IssueContains：0→28,957
+- TotalT200IssueRange：0→19,432
+- TotalT200MemberChecks：0→25,843
+- TotalT200MetaGrowth：0→6,971
+- TotalT200DueActualMetaGrowth：0→0
+- TotalT200BodyQueues：0→117,314
+- TotalActualBodyWrites：120,000→120,000
+- TotalSpatialEnqueues：120,000→2,686
+- TotalSpatialReindexes：668→512
+- TotalDualAreaChecks：110,170→2,197
+- TotalDualActualFormalChecks：11,838→489
+- adds：734→706
+- removes：441→359
+- main_extra：50,419→52,098
+- remote_extra：41,734→41,783
+- main_truth：59,221→59,221
+- remote_truth：32,519→32,519
+- begin_ms均值 0.0016→0.0012ms。
+- samples_ms均值 0.1132→0.0165ms。
+- command_ms均值 0.0075→0.0253ms。
+- flush_ms均值 0.1027→0.0258ms。
+- seal_ms均值 0.0001→0.0001ms。
+- query_ms均值 0.0829→0.0634ms。
+计划首帧签发成本与11个普通发布分列；SignedFrames是批准的区间长度之和，不代替真正执行的Skips。TotalT200BodyQueues为新路径自己的发布队列，不得将TotalSpatialEnqueues下降误解为完全未入队。
+
+## U：逐次收到50ms段，不预知其后
+- all 每臂240帧：平均 0.2022→0.2165ms（+7.10%）；P95 0.3695→0.4175ms（+12.97%）。
+- sync 每臂80帧：平均 0.3193→0.3373ms（+5.63%）；P95 0.4438→0.6313ms（+42.25%）。
+- ordinary 每臂160帧：平均 0.1436→0.1561ms（+8.73%）；P95 0.2173→0.2484ms（+14.29%）。
+- seed0 镜像0平均 0.2022→0.2165ms（+7.10%），P95 0.3695→0.4175ms。
+- TotalT200PlanBuilds：0→0
+- TotalT200InA：0→0
+- TotalT200GrowFull：0→0
+- TotalT200Prefix：0→0
+- TotalT200Fallbacks：0→0
+- TotalT200Skips：0→0
+- TotalT200SignedFrames：0→0
+- TotalT200Due：0→0
+- TotalT200DueFull：0→0
+- TotalT200DuePrefix：0→0
+- TotalT200Revokes：0→0
+- TotalT200ActualChecks：0→0
+- TotalT200IssueContains：0→0
+- TotalT200IssueRange：0→0
+- TotalT200MemberChecks：0→0
+- TotalT200MetaGrowth：0→0
+- TotalT200DueActualMetaGrowth：0→0
+- TotalT200BodyQueues：0→0
+- TotalActualBodyWrites：110,246→110,246
+- TotalSpatialEnqueues：10,542→10,542
+- TotalSpatialReindexes：1,789→1,789
+- TotalDualAreaChecks：100,726→100,726
+- TotalDualActualFormalChecks：10,663→10,663
+- bucket_add：1,096→1,096
+- bucket_remove：1,073→1,073
+- main_extra：42,735→42,735
+- remote_extra：29,070→29,070
+- main_truth：48,000→48,000
+- remote_truth：28,576→28,576
+- begin_ms均值 0.0018→0.0019ms。
+- queue_ms均值 0.0537→0.0563ms。
+- flush_ms均值 0.0839→0.0846ms。
+- seal_ms均值 0.0001→0.0002ms。
+- observer_ms均值 0.0626→0.0736ms。

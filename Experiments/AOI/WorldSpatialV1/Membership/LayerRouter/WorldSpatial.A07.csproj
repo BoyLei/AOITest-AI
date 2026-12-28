@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../Delta/WorldSpatial.A06.csproj" />
+    <ProjectReference Include="../../Static/WorldSpatial.Static.csproj" />
+    <Compile Include="DynamicRoute.cs" />
+    <Compile Include="LayerPolicy.cs" />
+    <Compile Include="LayerRouteStatus.cs" />
+    <Compile Include="LayerDecision.cs" />
+    <Compile Include="LayerQueryStatus.cs" />
+    <Compile Include="LayerQueryResult.cs" />
+    <Compile Include="DynamicLayerRouter.cs" />
+  </ItemGroup>
+</Project>

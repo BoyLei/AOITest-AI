@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Probe.cs" />
+    <Reference Include="WorldSpatial.A12"><HintPath>$(RealBin)/WorldSpatial.A12.dll</HintPath></Reference>
+    <Reference Include="WorldSpatial.Contracts"><HintPath>$(RealBin)/WorldSpatial.Contracts.dll</HintPath></Reference>
+    <Reference Include="WorldSpatial.A09"><HintPath>$(RealBin)/WorldSpatial.A09.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

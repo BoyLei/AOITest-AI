@@ -1,0 +1,26 @@
+timestamp=2026-12-24T04:04:53Z
+=== uptime/load ===
+12:04  up 1 day, 21:44, 3 users, load averages: 5.44 7.64 7.57
+=== pmset therm ===
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+=== top cpu ===
+  PID  %CPU %MEM    RSS COMM
+38341  43.9  2.1 357056 node
+80209  20.2  0.5  90704 npm view @tencent-ai/codebuddy-code@latest version
+38262  15.3  0.6 106608 node
+70044  13.4  0.7 109456 node
+  776  11.6  0.1  24064 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+55726   7.1  0.2  37328 /Library/Application Support/io.wmsxwd.app/core/AtlasCore_arm64
+20277   5.8  0.7 125648 node
+  432   5.0  0.1  23712 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+75305   5.0  1.2 205072 node
+38226   4.1  0.7 116720 node
+  680   4.0  0.6 102704 /Applications/WorkBuddy.app/Contents/MacOS/Electron
+96550   3.8  0.2  39248 /usr/local/bin/node
+40273   3.6  0.7 110256 node
+  511   3.0  0.0   5984 /usr/sbin/mDNSResponder
+=== disk ===
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   245Gi   169Gi    60%    2.9M  1.8G    0%   /System/Volumes/Data

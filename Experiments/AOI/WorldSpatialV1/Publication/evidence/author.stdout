@@ -1,0 +1,13 @@
+[PASS] suspended-remove-add-sees-previous-batch
+[PASS] commit-publishes-all-layers-and-cells
+[PASS] abort-and-failed-commit-do-not-leak
+[PASS] net-noop-publishes-nothing
+[PASS] notice-reads-published-and-reentrant-writes-wait
+[PASS] abort-inside-notice-drops-only-next-writes
+[PASS] throwing-observer-does-not-block-others
+[PASS] slow-observer-cursor-and-gap-local-rebuild
+[PASS] consume-capacity-and-replay-consistency
+[PASS] registration-and-input-validation
+[PASS] commit-replays-net-deltas-not-full-copy
+[PASS] versions-are-monotonic-on-rebuild
+A18 SelfTest: checks=689, failures=0

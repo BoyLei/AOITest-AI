@@ -1,0 +1,12 @@
+A22-MANIFEST scenario=p01-move100-obs2-dense-simultaneous fixtureHash=59c8bdf1a40addaaf3336328837397092219309b58c575063a8fa0a0abe29df3 scriptSha256=b7e1c926b8bcc84650b8cfc6116ce4e9d71d92b07d8291c8e3f1f98fb670a22d entityCount=17689 deathBirth=64 observers=2 frames=11
+frame=0 tick=0 segment=First expectedDue=0 ops=17691
+frame=1 tick=20 segment=Command expectedDue=0 ops=17689
+frame=2 tick=40 segment=Normal expectedDue=0 ops=17625
+frame=3 tick=60 segment=Command expectedDue=0 ops=17753
+frame=4 tick=80 segment=Peak expectedDue=17625 ops=17625
+frame=5 tick=100 segment=Command expectedDue=0 ops=35252
+frame=6 tick=120 segment=Normal expectedDue=0 ops=17625
+frame=7 tick=140 segment=Normal expectedDue=0 ops=17625
+frame=8 tick=160 segment=Normal expectedDue=0 ops=17625
+frame=9 tick=180 segment=Peak expectedDue=17625 ops=17625
+frame=10 tick=200 segment=Normal expectedDue=0 ops=17625

@@ -1,0 +1,97 @@
+{"id":"api.entityReachable","group":"public-contract-reflection","expected":"True","actual":"True","pass":true}
+{"id":"api.observerReachable","group":"public-contract-reflection","expected":"True","actual":"True","pass":true}
+{"id":"api.borrowReachable","group":"public-contract-reflection","expected":"True","actual":"True","pass":true}
+{"id":"value.sumCollision","group":"frozen-contract-values","expected":"False","actual":"False","pass":true}
+{"id":"value.generation","group":"frozen-contract-values","expected":"False","actual":"False","pass":true}
+{"id":"value.session","group":"frozen-contract-values","expected":"False","actual":"False","pass":true}
+{"id":"value.world","group":"frozen-contract-values","expected":"False","actual":"False","pass":true}
+{"id":"motion.stationarySampleIsNotProof","group":"frozen-contract-values","expected":"InstantaneousOnly","actual":"InstantaneousOnly","pass":true}
+{"id":"motion.runningSampleIsNotProof","group":"frozen-contract-values","expected":"InstantaneousOnly","actual":"InstantaneousOnly","pass":true}
+{"id":"motion.explicitGuarantee","group":"frozen-contract-values","expected":"GuaranteedLinear","actual":"GuaranteedLinear","pass":true}
+{"id":"pose.orientation","group":"frozen-contract-values","expected":"Rotation { X = 0, Y = 1, Z = 0, W = 0 }","actual":"Rotation { X = 0, Y = 1, Z = 0, W = 0 }","pass":true}
+{"id":"pose.identity","group":"frozen-contract-values","expected":"Rotation { X = 0, Y = 0, Z = 0, W = 1 }","actual":"Rotation { X = 0, Y = 0, Z = 0, W = 1 }","pass":true}
+{"id":"grid.negativeUnderflow","group":"frozen-contract-values","expected":"-1","actual":"-1","pass":true}
+{"id":"grid.point.0","group":"frozen-contract-values","expected":"-2","actual":"-2","pass":true}
+{"id":"grid.point.1","group":"frozen-contract-values","expected":"-1","actual":"-1","pass":true}
+{"id":"grid.point.2","group":"frozen-contract-values","expected":"-1","actual":"-1","pass":true}
+{"id":"grid.point.3","group":"frozen-contract-values","expected":"-1","actual":"-1","pass":true}
+{"id":"grid.point.4","group":"frozen-contract-values","expected":"0","actual":"0","pass":true}
+{"id":"grid.point.5","group":"frozen-contract-values","expected":"0","actual":"0","pass":true}
+{"id":"grid.point.6","group":"frozen-contract-values","expected":"0","actual":"0","pass":true}
+{"id":"grid.point.7","group":"frozen-contract-values","expected":"1","actual":"1","pass":true}
+{"id":"grid.point.8","group":"frozen-contract-values","expected":"1","actual":"1","pass":true}
+{"id":"grid.closedNegative","group":"frozen-contract-values","expected":"(-1, 0)","actual":"(-1, 0)","pass":true}
+{"id":"grid.closedPositive","group":"frozen-contract-values","expected":"(0, 1)","actual":"(0, 1)","pass":true}
+{"id":"grid.closedPoint","group":"frozen-contract-values","expected":"(1, 1)","actual":"(1, 1)","pass":true}
+{"id":"time.earliest.0","group":"frozen-contract-values","expected":"0","actual":"0","pass":true}
+{"id":"time.earliest.1","group":"frozen-contract-values","expected":"7","actual":"7","pass":true}
+{"id":"time.earliest.2","group":"frozen-contract-values","expected":"8","actual":"8","pass":true}
+{"id":"time.earliest.3","group":"frozen-contract-values","expected":"8","actual":"8","pass":true}
+{"id":"time.earliest.4","group":"frozen-contract-values","expected":"8","actual":"8","pass":true}
+{"id":"time.earliest.5","group":"frozen-contract-values","expected":"9","actual":"9","pass":true}
+{"id":"id.noPending","group":"finite-stub-not-product","expected":"False","actual":"False","pass":true}
+{"id":"id.defaultOnMiss","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 0, SessionId = 0 }, Slot = 0, Generation = 0 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 0, SessionId = 0 }, Slot = 0, Generation = 0 }","pass":true}
+{"id":"life.firstTick","group":"finite-stub-not-product","expected":"Published","actual":"Published","pass":true}
+{"id":"id.hitFirst","group":"finite-stub-not-product","expected":"True","actual":"True","pass":true}
+{"id":"id.first","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 1, SessionId = 101 }, Slot = 0, Generation = 1 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 1, SessionId = 101 }, Slot = 0, Generation = 1 }","pass":true}
+{"id":"id.hitOther","group":"finite-stub-not-product","expected":"True","actual":"True","pass":true}
+{"id":"id.other","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 2, SessionId = 101 }, Slot = 0, Generation = 1 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 2, SessionId = 101 }, Slot = 0, Generation = 1 }","pass":true}
+{"id":"id.unknown","group":"finite-stub-not-product","expected":"False","actual":"False","pass":true}
+{"id":"life.wrongWorld","group":"finite-stub-not-product","expected":"NotFound","actual":"NotFound","pass":true}
+{"id":"life.badSessionWrite","group":"finite-stub-not-product","expected":"InvalidHandle","actual":"InvalidHandle","pass":true}
+{"id":"life.wrongWorldWrite","group":"finite-stub-not-product","expected":"InvalidHandle","actual":"InvalidHandle","pass":true}
+{"id":"life.wrongObserver","group":"finite-stub-not-product","expected":"NotFound","actual":"NotFound","pass":true}
+{"id":"life.duplicateId","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 0, SessionId = 0 }, Slot = 0, Generation = 0 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 0, SessionId = 0 }, Slot = 0, Generation = 0 }","pass":true}
+{"id":"life.abortPrior","group":"finite-stub-not-product","expected":"Queued","actual":"Queued","pass":true}
+{"id":"life.abortKeepsId","group":"finite-stub-not-product","expected":"True","actual":"True","pass":true}
+{"id":"life.abortKeepsHandle","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 1, SessionId = 101 }, Slot = 0, Generation = 1 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 1, SessionId = 101 }, Slot = 0, Generation = 1 }","pass":true}
+{"id":"life.removeValid","group":"finite-stub-not-product","expected":"Queued","actual":"Queued","pass":true}
+{"id":"id.removed","group":"finite-stub-not-product","expected":"False","actual":"False","pass":true}
+{"id":"id.removedDefault","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 0, SessionId = 0 }, Slot = 0, Generation = 0 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 0, SessionId = 0 }, Slot = 0, Generation = 0 }","pass":true}
+{"id":"life.tombstone","group":"finite-stub-not-product","expected":"NotFound","actual":"NotFound","pass":true}
+{"id":"life.newGen","group":"finite-stub-not-product","expected":"True","actual":"True","pass":true}
+{"id":"id.reborn","group":"finite-stub-not-product","expected":"True","actual":"True","pass":true}
+{"id":"id.rebornHandle","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 1, SessionId = 101 }, Slot = 0, Generation = 2 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 1, SessionId = 101 }, Slot = 0, Generation = 2 }","pass":true}
+{"id":"life.staleWrite","group":"finite-stub-not-product","expected":"InvalidHandle","actual":"InvalidHandle","pass":true}
+{"id":"life.staleNoMove","group":"finite-stub-not-product","expected":"Visible","actual":"Visible","pass":true}
+{"id":"life.otherSurvives","group":"finite-stub-not-product","expected":"True","actual":"True","pass":true}
+{"id":"life.otherUntouched","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 2, SessionId = 101 }, Slot = 0, Generation = 1 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 2, SessionId = 101 }, Slot = 0, Generation = 1 }","pass":true}
+{"id":"zone.liveUnseen","group":"finite-stub-not-product","expected":"Hidden","actual":"Hidden","pass":true}
+{"id":"zone.invalid","group":"finite-stub-not-product","expected":"NotFound","actual":"NotFound","pass":true}
+{"id":"bulk.invalid","group":"finite-stub-not-product","expected":"InvalidObserver","actual":"InvalidObserver","pass":true}
+{"id":"bulk.invalidWritten","group":"finite-stub-not-product","expected":"0","actual":"0","pass":true}
+{"id":"bulk.invalidUntouched","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 99, SessionId = 99 }, Slot = 42, Generation = 9 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 99, SessionId = 99 }, Slot = 42, Generation = 9 }","pass":true}
+{"id":"bulk.empty","group":"finite-stub-not-product","expected":"Complete","actual":"Complete","pass":true}
+{"id":"bulk.emptyCount","group":"finite-stub-not-product","expected":"0","actual":"0","pass":true}
+{"id":"time.sameNoPublish","group":"finite-stub-not-product","expected":"Unchanged","actual":"Unchanged","pass":true}
+{"id":"time.sameVersion","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"batch.owner","group":"finite-stub-not-product","expected":"ObserverHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }","actual":"ObserverHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }","pass":true}
+{"id":"batch.sameVersion","group":"finite-stub-not-product","expected":"2","actual":"2","pass":true}
+{"id":"batch.size","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"batch.entry","group":"finite-stub-not-product","expected":"ZoneChange { Entity = EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }, Old = Hidden, New = Visible }","actual":"ZoneChange { Entity = EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }, Old = Hidden, New = Visible }","pass":true}
+{"id":"batch.seesCommit","group":"finite-stub-not-product","expected":"Visible","actual":"Visible","pass":true}
+{"id":"batch.staged","group":"finite-stub-not-product","expected":"Queued","actual":"Queued","pass":true}
+{"id":"batch.reentrant","group":"finite-stub-not-product","expected":"Reentrant","actual":"Reentrant","pass":true}
+{"id":"time.t8","group":"finite-stub-not-product","expected":"Published","actual":"Published","pass":true}
+{"id":"queue.dueOnce","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"time.duplicate","group":"finite-stub-not-product","expected":"Unchanged","actual":"Unchanged","pass":true}
+{"id":"time.backwards","group":"finite-stub-not-product","expected":"Backwards","actual":"Backwards","pass":true}
+{"id":"time.noVersionDrift","group":"finite-stub-not-product","expected":"2","actual":"2","pass":true}
+{"id":"queue.noDoubleDue","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"zone.yIgnored","group":"finite-stub-not-product","expected":"Visible","actual":"Visible","pass":true}
+{"id":"batch.single","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"bulk.shortStatus","group":"finite-stub-not-product","expected":"InsufficientCapacity","actual":"InsufficientCapacity","pass":true}
+{"id":"bulk.shortNeed","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"bulk.shortWritten","group":"finite-stub-not-product","expected":"0","actual":"0","pass":true}
+{"id":"bulk.shortVersion","group":"finite-stub-not-product","expected":"2","actual":"2","pass":true}
+{"id":"bulk.shortGuard","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 99, SessionId = 99 }, Slot = 42, Generation = 9 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 99, SessionId = 99 }, Slot = 42, Generation = 9 }","pass":true}
+{"id":"bulk.exact","group":"finite-stub-not-product","expected":"Complete","actual":"Complete","pass":true}
+{"id":"bulk.visible","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }","pass":true}
+{"id":"bulk.exactWritten","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"bulk.guard","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 99, SessionId = 99 }, Slot = 42, Generation = 9 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 99, SessionId = 99 }, Slot = 42, Generation = 9 }","pass":true}
+{"id":"time.next","group":"finite-stub-not-product","expected":"Published","actual":"Published","pass":true}
+{"id":"zone.preload","group":"finite-stub-not-product","expected":"Preload","actual":"Preload","pass":true}
+{"id":"bulk.preload","group":"finite-stub-not-product","expected":"EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }","actual":"EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }","pass":true}
+{"id":"bulk.preloadNeed","group":"finite-stub-not-product","expected":"1","actual":"1","pass":true}
+{"id":"batch.commitCount","group":"finite-stub-not-product","expected":"2","actual":"2","pass":true}
+{"id":"batch.copyStable","group":"finite-stub-not-product","expected":"ZoneChange { Entity = EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }, Old = Hidden, New = Visible }","actual":"ZoneChange { Entity = EntityHandle { Owner = WorldSession { WorldId = 3, SessionId = 1 }, Slot = 0, Generation = 1 }, Old = Hidden, New = Visible }","pass":true}

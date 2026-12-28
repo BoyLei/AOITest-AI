@@ -1,0 +1,8 @@
+arm=False order=0 initialBranch=0 accepted=True,True body=3.0833333 expectedLegacy=3.0833333 writes=1 activeAfterLegacy=True gateAfterLegacy=False
+nextPlanHandle=False
+arm=True order=0 initialBranch=1 accepted=True,True body=3.0833333 expectedLegacy=3.0833333 writes=1 activeAfterLegacy=True gateAfterLegacy=True
+nextPlanHandle=True
+arm=False order=1 initialBranch=0 accepted=True,False body=3.0583332 expectedLegacy=3.0833333 writes=1 activeAfterLegacy=True gateAfterLegacy=False
+nextPlanHandle=True
+arm=True order=1 initialBranch=1 accepted=True,True body=3.0583332 expectedLegacy=3.0833333 writes=2 activeAfterLegacy=True gateAfterLegacy=True
+nextPlanHandle=True

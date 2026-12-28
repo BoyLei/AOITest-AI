@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Integration/PublicFacade/WorldSpatial.A24.csproj" />
+    <ProjectReference Include="Recompute/Recompute.csproj" />
+    <Compile Include="A22Canon.cs" />
+    <Compile Include="BenchmarkArm.cs" />
+    <Compile Include="BenchmarkFixture.cs" />
+    <Compile Include="BenchmarkRecords.cs" />
+    <Compile Include="BenchmarkWorldRunner.cs" />
+    <Compile Include="BenchmarkSessionRunner.cs" />
+    <Compile Include="BenchmarkValidation.cs" />
+    <Compile Include="BenchmarkOrchestrationPlan.cs" />
+    <Compile Include="BenchmarkEnvironmentSampler.cs" />
+    <Compile Include="BenchmarkOrchestrator.cs" />
+  </ItemGroup>
+</Project>

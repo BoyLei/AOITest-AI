@@ -1,0 +1,21 @@
+{
+  "campaignHashes": {
+    "geometry": "bf1fc73c842b2dd216bb3e8705f5ce2e721a726006a31456ada03bc583f5e594",
+    "joint": "e60a9152a7373f8c4fd141991ad217f70a231ab2eab738589c218a7d7df7cc10"
+  },
+  "fixtureHash": "1e37d9fd6b6445c35d5aa0166dd9a572732fe4acd42266045f56f7a3e1f0cbc3",
+  "framesHashes": {
+    "geometry/FishMMO": "2360154dc7e29cdb1bffbcd91844c9bfdbf6cac4a9e10fcb206803370ed0fd29",
+    "geometry/Reference": "778410344c5167450b7bec98436680a8fcd0049d601e39d668b6efe065c554e1",
+    "joint/FishMMO": "b8a0067fa3c9dc1da9daa90308dd975242280660aaad42da2d1f0a5a52695a56",
+    "joint/Reference": "f5f3876946af91078828120c926f5f8c74e1f4363367df76b1ae1eb77be76fc0"
+  },
+  "productCommit": "320b3ada40b648ef4e0741a013a6e03e55a81059",
+  "productParent": "234df4de37350a4aa48368a05cea43676215ebeb",
+  "productSha": "1766c2644e80c8f56cfe006dada16e9bc73e5541ba2d6b23d41cdc4add6c4718",
+  "sourceFileCount": 267,
+  "sourceSha": "3e308ab98bea338cc5fb62faa1d9b25ba8a2302488d73e687c824c535eff5707",
+  "suiteFileCount": 21,
+  "suiteSha": "ff5836a2fe96ba8c9f71bd4c2189c2dc8a964c17da8a9002f005421b2e665e60",
+  "taskId": "A21-Geometry"
+}

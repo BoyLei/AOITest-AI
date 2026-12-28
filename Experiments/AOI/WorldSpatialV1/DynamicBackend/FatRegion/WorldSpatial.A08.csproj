@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <ProjectReference Include="../../Geometry/WorldSpatial.A05.csproj" />
+    <ProjectReference Include="../../Membership/Delta/WorldSpatial.A06.csproj" />
+    <Compile Include="FatCoverageRules.cs" />
+    <Compile Include="FatRegionOutcome.cs" />
+    <Compile Include="FatRegionResult.cs" />
+    <Compile Include="FatRegionSettings.cs" />
+    <Compile Include="FatRegionSnapshot.cs" />
+    <Compile Include="FatRegionBackend.cs" />
+    <Compile Include="FatReservation.cs" />
+  </ItemGroup>
+</Project>

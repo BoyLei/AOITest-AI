@@ -1,0 +1,4 @@
+./Assets/AOITest/Core/AoiPerformanceStats.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiCameraBucketRegression.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiFrustumBenchmarkEditor.cs: formatting, braces or explicit accessibility violation
+./Assets/Editor/AOITest/AoiMovingBenchmarkEditor.cs: formatting, braces or explicit accessibility violation

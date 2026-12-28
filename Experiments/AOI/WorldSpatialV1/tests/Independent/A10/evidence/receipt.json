@@ -1,0 +1,361 @@
+{
+  "suite": "A10",
+  "task": "M02/M04可信安全时段非作者独测（HYF-A10-fix1）",
+  "startedUtc": "2026-12-23T15:37:02.332435+00:00",
+  "productSha": "531279a73e7b51517464f6903fa8cd7d1240163a449e3db16f47ee8bdb0477e4",
+  "suiteSha": "0d42995f2bc4b11cd06fa52f32a90823780b36622efec17f68b4c1e03d524ea1",
+  "sdk": "10.0.404",
+  "minChecks": 110,
+  "runs": [
+    {
+      "fault": "none",
+      "expectedRed": [],
+      "actualRed": [],
+      "checks": 113,
+      "exit": 0,
+      "log": "none.stdout.jsonl",
+      "sha": "1a101b82b2584dc03f684ea97a02cbecae63ee37bed1f33e3e61f183b151a064",
+      "ok": true
+    },
+    {
+      "fault": "window-backend-mutates",
+      "expectedRed": [
+        "window.first.noChecks"
+      ],
+      "actualRed": [
+        "window.sample.16",
+        "window.first.noChecks",
+        "window.sample.33",
+        "window.sample.50",
+        "window.sample.75",
+        "window.sample.100",
+        "window.sample.150",
+        "window.sample.200",
+        "window.sample.250",
+        "window.sample.300",
+        "window.a08Stale",
+        "attribute.retained",
+        "attribute.noChecks",
+        "attribute.expired",
+        "boundary.beforeExpiry",
+        "staleSetup.a03AdvancedA08Stale",
+        "boundary499.before",
+        "boundary79.before",
+        "external.window.noRepeatPrediction"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "window-backend-mutates.stdout.jsonl",
+      "sha": "a08403f93a79b0f7fd4925dfc7c47834fb7c395c853ef22e3d9b0627e6715234",
+      "ok": true
+    },
+    {
+      "fault": "window-drop-publish",
+      "expectedRed": [
+        "window.first.authoritative"
+      ],
+      "actualRed": [
+        "window.sample.16",
+        "window.first.authoritative",
+        "window.sample.33",
+        "window.sample.50",
+        "window.sample.75",
+        "window.sample.100",
+        "window.sample.150",
+        "window.sample.200",
+        "window.sample.250",
+        "window.sample.300",
+        "boundary.atExpiry",
+        "boundary.atExpiry.published",
+        "boundary.crossFrame",
+        "boundary.crossFrame.published",
+        "short.expiredSample",
+        "short.planCleared",
+        "noPlan.conservative",
+        "unprovable.instantaneous.fallback",
+        "region.strict.reissue",
+        "staleSetup.a03AdvancedA08Stale",
+        "forced.published",
+        "forced.backend",
+        "staleA08.orientation.usesAuthoritative",
+        "staleA08.orientation.backend",
+        "staleA08.orientation.published",
+        "staleA08.shape.backend",
+        "staleA08.shape.published",
+        "staleA08.motion.result",
+        "staleA08.motion.backend",
+        "staleA08.motion.published",
+        "staleA08.invalidation.backend",
+        "staleA08.invalidation.published",
+        "deviation.oldPlanNotRescheduled",
+        "deviation.published",
+        "earlyStop.oldPlanNotRescheduled",
+        "earlyStop.published",
+        "oldGen.staleSampleRejected",
+        "oldGen.noEffectOnNew",
+        "conflict.sample",
+        "invalidInput.allRejected",
+        "boundary499.atExpiry",
+        "boundary499.nextTick",
+        "boundary79.atExpiry",
+        "boundary79.published",
+        "external.leading.immediateRecheck",
+        "external.leading.published",
+        "external.lagging.immediateRecheck",
+        "external.unproven.future.noDelay",
+        "external.existingWrong.immediateRecheck"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "window-drop-publish.stdout.jsonl",
+      "sha": "e63195756f7e65b71e487b425d7441ec2b214783cc32de9741f95bae8478de21",
+      "ok": true
+    },
+    {
+      "fault": "boundary-pose-only",
+      "expectedRed": [
+        "boundary.atExpiry"
+      ],
+      "actualRed": [
+        "boundary.atExpiry",
+        "boundary.crossFrame",
+        "short.expiredSample",
+        "short.planCleared",
+        "region.strict.reissue",
+        "earlyStop.oldPlanNotRescheduled",
+        "earlyStop.published",
+        "boundary499.atExpiry",
+        "boundary499.nextTick",
+        "boundary79.atExpiry"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "boundary-pose-only.stdout.jsonl",
+      "sha": "e6fd20def33e103d9673f0a0e28ee312d48c0c91080f4b2cada75a3dd5d870f1",
+      "ok": true
+    },
+    {
+      "fault": "attribute-sync-breaks",
+      "expectedRed": [
+        "attribute.retained"
+      ],
+      "actualRed": [
+        "attribute.retained"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "attribute-sync-breaks.stdout.jsonl",
+      "sha": "305034ea125f02813250f1cf543fe1db31caef52fb8371c79d02ab106672b6a9",
+      "ok": true
+    },
+    {
+      "fault": "actual-before-invalidate",
+      "expectedRed": [
+        "forced.noOldPlanExpansion"
+      ],
+      "actualRed": [
+        "forced.noOldPlanExpansion"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "actual-before-invalidate.stdout.jsonl",
+      "sha": "2bf1bb5cba18ea61268aa0fcd807094e28d9836ca4e70257bb93218c82e9f857",
+      "ok": true
+    },
+    {
+      "fault": "stale-a08-pose-used",
+      "expectedRed": [
+        "staleA08.orientation.usesAuthoritative"
+      ],
+      "actualRed": [
+        "staleA08.orientation.usesAuthoritative",
+        "staleA08.orientation.backend"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "stale-a08-pose-used.stdout.jsonl",
+      "sha": "fd8bcfaf8bf55fcbaf138510fb040372b69068030a1227b51dcc1e921e8fe0a2",
+      "ok": true
+    },
+    {
+      "fault": "reject-but-publish",
+      "expectedRed": [
+        "reject.noPosePublished"
+      ],
+      "actualRed": [
+        "reject.noPosePublished",
+        "reject.publishedPositionDefault"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "reject-but-publish.stdout.jsonl",
+      "sha": "60784e8bb8b1e03de7a7081344cd725c7f4ba0655e169f86cd9e475a1e87a7bf",
+      "ok": true
+    },
+    {
+      "fault": "old-gen-writes-new",
+      "expectedRed": [
+        "oldGen.noEffectOnNew"
+      ],
+      "actualRed": [
+        "window.sample.16",
+        "window.first.authoritative",
+        "window.sample.33",
+        "window.sample.50",
+        "window.sample.75",
+        "window.sample.100",
+        "window.sample.150",
+        "window.sample.200",
+        "window.sample.250",
+        "window.sample.300",
+        "boundary.beforeExpiry",
+        "boundary.atExpiry",
+        "boundary.atExpiry.published",
+        "boundary.crossFrame",
+        "boundary.crossFrame.published",
+        "short.expiredSample",
+        "short.planCleared",
+        "noPlan.conservative",
+        "unprovable.instantaneous.fallback",
+        "region.strict.reissue",
+        "staleSetup.a03AdvancedA08Stale",
+        "forced.published",
+        "forced.backend",
+        "staleA08.orientation.usesAuthoritative",
+        "staleA08.orientation.backend",
+        "staleA08.orientation.published",
+        "staleA08.shape.backend",
+        "staleA08.shape.published",
+        "staleA08.motion.result",
+        "staleA08.motion.backend",
+        "staleA08.motion.published",
+        "staleA08.invalidation.backend",
+        "staleA08.invalidation.published",
+        "deviation.oldPlanNotRescheduled",
+        "deviation.published",
+        "earlyStop.oldPlanNotRescheduled",
+        "earlyStop.published",
+        "oldGen.noEffectOnNew",
+        "oldGen.staleForcedRejected",
+        "conflict.sample",
+        "boundary499.before",
+        "boundary499.atExpiry",
+        "boundary499.nextTick",
+        "boundary79.before",
+        "boundary79.atExpiry",
+        "boundary79.published",
+        "external.window.noRepeatPrediction",
+        "external.leading.immediateRecheck",
+        "external.leading.published",
+        "external.lagging.immediateRecheck",
+        "external.unproven.future.noDelay",
+        "external.existingWrong.immediateRecheck"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "old-gen-writes-new.stdout.jsonl",
+      "sha": "f3bfcfce29aa9b46e06bf7a96eb3d6a68352c090bc398f4ddf5b63011cddd220",
+      "ok": true
+    },
+    {
+      "fault": "extend-cert-expiry",
+      "expectedRed": [
+        "window.certificate"
+      ],
+      "actualRed": [
+        "window.certificate",
+        "window.sample.16",
+        "window.sample.33",
+        "window.sample.50",
+        "window.sample.75",
+        "window.sample.100",
+        "window.sample.150",
+        "window.sample.200",
+        "window.sample.250",
+        "window.sample.300",
+        "attribute.retained",
+        "boundary.certificate",
+        "boundary.beforeExpiry",
+        "short.issue",
+        "region.strict.initial",
+        "reservation.relaxed.capped",
+        "reservation.relaxed.notExtended",
+        "boundary499.issue",
+        "boundary499.before",
+        "boundary79.issue",
+        "boundary79.before"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "extend-cert-expiry.stdout.jsonl",
+      "sha": "39285832baea31943905f4bbdb911881d012ccec1cdce8778e159c834f05bbab",
+      "ok": true
+    },
+    {
+      "fault": "allow-unproven",
+      "expectedRed": [
+        "unprovable.instantaneous.issue"
+      ],
+      "actualRed": [
+        "noPlan.issue",
+        "unprovable.instantaneous.issue",
+        "expiredPlan.issue"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "allow-unproven.stdout.jsonl",
+      "sha": "d3adaa09cab0e0c882bed8e8b27b132ee274b6fc9d871cb2f427a77445eadb6f",
+      "ok": true
+    },
+    {
+      "fault": "accept-clock-mismatch",
+      "expectedRed": [
+        "external.leading.rejected"
+      ],
+      "actualRed": [
+        "external.leading.rejected",
+        "external.leading.immediateRecheck",
+        "external.leading.published",
+        "external.lagging.rejected",
+        "external.existingWrong.status",
+        "external.existingWrong.cleared"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "accept-clock-mismatch.stdout.jsonl",
+      "sha": "7ae9b79629f8dd400708cec62b04a2e11b863b4773ab05c537c9d8be08290484",
+      "ok": true
+    },
+    {
+      "fault": "accept-unproven-future",
+      "expectedRed": [
+        "external.unproven.future.status"
+      ],
+      "actualRed": [
+        "external.unproven.future.status"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "accept-unproven-future.stdout.jsonl",
+      "sha": "ed7dd90f7027cdb8331b1e19a83d33b681ef47b837177b47492fa8b3709b1e26",
+      "ok": true
+    },
+    {
+      "fault": "keep-old-cert-on-mismatch",
+      "expectedRed": [
+        "external.existingWrong.cleared"
+      ],
+      "actualRed": [
+        "external.existingWrong.cleared",
+        "external.existingWrong.immediateRecheck"
+      ],
+      "checks": 113,
+      "exit": 3,
+      "log": "keep-old-cert-on-mismatch.stdout.jsonl",
+      "sha": "f4e2b036d6b4fbff65e72ab7f12b808f2732bd5cf0561a9368ecc6728b417d8a",
+      "ok": true
+    }
+  ],
+  "status": "PASS",
+  "finishedUtc": "2026-12-23T15:37:14.490248+00:00"
+}

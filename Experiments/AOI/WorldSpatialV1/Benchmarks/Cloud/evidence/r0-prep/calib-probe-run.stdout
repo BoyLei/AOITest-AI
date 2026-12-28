@@ -1,0 +1,2 @@
+A22-SESSION status=CompletedLocal scenario=p01-move100-obs2-dense-simultaneous fixtureHash=59c8bdf1a40addaaf3336328837397092219309b58c575063a8fa0a0abe29df3 scriptSha256=b7e1c926b8bcc84650b8cfc6116ce4e9d71d92b07d8291c8e3f1f98fb670a22d sourceTreeSha256=f451b67519ff0123af8a6b155911f12ed7afc5f25846af64dabe8ea20abad01e localSmoke=false p01Eligible=false r1f1Comparable=false runs=1 session=session.json
+A22-COMPARABILITY R1/F1 pair unavailable: requested arms=R1

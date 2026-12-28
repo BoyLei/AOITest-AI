@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+    <Compile Include="SweepBounds.cs" />
+    <Compile Include="RegionLimits.cs" />
+    <Compile Include="BoundaryOutcome.cs" />
+    <Compile Include="BoundaryFailure.cs" />
+    <Compile Include="BoundaryRequest.cs" />
+    <Compile Include="BoundaryResult.cs" />
+    <Compile Include="BoundaryPredictor.cs" />
+  </ItemGroup>
+</Project>

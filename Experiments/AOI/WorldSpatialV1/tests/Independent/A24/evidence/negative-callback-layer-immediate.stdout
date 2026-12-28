@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.a24.fix1.callback.layerConflict","ok":false}
+{"kind":"assert","id":"fish.a24.fix1.callback.layerConflict","ok":false}
+{"kind":"faultResult","fault":"callback-layer-immediate","expectedRed":["ref.a24.fix1.callback.layerConflict","fish.a24.fix1.callback.layerConflict"],"redIds":["ref.a24.fix1.callback.layerConflict","fish.a24.fix1.callback.layerConflict"],"hit":true,"checks":1170,"failures":2}

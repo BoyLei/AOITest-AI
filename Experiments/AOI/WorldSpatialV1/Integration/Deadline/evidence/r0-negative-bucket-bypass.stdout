@@ -1,0 +1,513 @@
+ASSERT 1 prediction.defaultOptionTrue
+ASSERT 2 prediction.defaultOnSetMotion
+ASSERT 3 fault.onDefaultChanged.defaultOnPredicts
+ASSERT 4 prediction.offInitiallyNoPrediction
+ASSERT 5 prediction.offAddNoPrediction
+ASSERT 6 prediction.offSetMotionQueued
+ASSERT 7 prediction.offPlanWritten
+ASSERT 8 fault.fakeOffInstantaneous.guaranteedLinearInput
+ASSERT 9 fault.fakeOffFlag.offNoPredictionAfterMotion
+ASSERT 10 fault.offResidualCert.offCertificateCountObservedZero
+ASSERT 11 prediction.offNoSamplesYet
+ASSERT 12 prediction.offOnPathSampleAccepted
+ASSERT 13 prediction.offSampleRechecksNotPoseOnly
+ASSERT 14 prediction.offSampleStillNoPrediction
+ASSERT 15 prediction.offInCellRecheckNoVersionNoNotice
+ASSERT 16 prediction.offInCellPositionAndG
+ASSERT 17 fault.offNoRecheck.positionPublished
+ASSERT 18 prediction.offMoveRechecked
+ASSERT 19 prediction.offMoveVersionAdvanced
+ASSERT 20 prediction.offMoveActualGUpdated
+ASSERT 21 fault.offNoNetDiff.dualObserversNotified
+ASSERT 22 prediction.offMoveWestZone
+ASSERT 23 prediction.offMoveEastZone
+ASSERT 24 prediction.offMoveWestBatch
+ASSERT 25 prediction.offMoveEastBatch
+ASSERT 26 prediction.offTickNoPredictiveDue
+ASSERT 27 prediction.offTickNoResidual
+ASSERT 28 prediction.offTickContractSame
+ASSERT 29 prediction.offInvalidMotionRejected
+ASSERT 30 prediction.offInvalidPositionRejectedNoWrite
+ASSERT 31 prediction.offAfterInvalidStillNoPrediction
+ASSERT 32 prediction.offStagePositionQueued
+ASSERT 33 prediction.offStageNotAppliedBeforeCommit
+ASSERT 34 prediction.offAbortKeepsPublished
+ASSERT 35 prediction.offStageSecondQueued
+ASSERT 36 prediction.offCommitRechecksPublishesNoPrediction
+ASSERT 37 prediction.offRemoveQueued
+ASSERT 38 prediction.offRemoveCleared
+ASSERT 39 prediction.offOldHandleInvalid
+ASSERT 40 prediction.offDisposeIdempotent
+ASSERT 41 predictCompare.bothAdded
+ASSERT 42 predictCompare.sameGuaranteedSetMotionQueued
+ASSERT 43 predictCompare.onPredictsAndCertifies
+ASSERT 44 predictCompare.offHasNoPredictionResidual
+ASSERT 45 predictCompare.bothWriteSamePlan
+ASSERT 46 predictCompare.afterMotion.presenceSame
+ASSERT 47 predictCompare.afterMotion.poseShapeSame
+ASSERT 48 predictCompare.afterMotion.registeredCellsSame
+ASSERT 49 predictCompare.afterMotion.publishedVersionSame
+ASSERT 50 predictCompare.afterMotion.westZoneSame
+ASSERT 51 predictCompare.afterMotion.eastZoneSame
+ASSERT 52 predictCompare.afterMotion.farZoneSame
+ASSERT 53 predictCompare.afterMotion.batchCountSame
+ASSERT 54 predictCompare.t50.tickStatusSame
+ASSERT 55 predictCompare.t50.noDueBeforeWindow
+ASSERT 56 predictCompare.tick50.presenceSame
+ASSERT 57 predictCompare.tick50.poseShapeSame
+ASSERT 58 predictCompare.tick50.registeredCellsSame
+ASSERT 59 predictCompare.tick50.publishedVersionSame
+ASSERT 60 predictCompare.tick50.westZoneSame
+ASSERT 61 predictCompare.tick50.eastZoneSame
+ASSERT 62 predictCompare.tick50.farZoneSame
+ASSERT 63 predictCompare.tick50.batchCountSame
+ASSERT 64 predictCompare.t50.positionStatusSame
+ASSERT 65 predictCompare.sample50.presenceSame
+ASSERT 66 predictCompare.sample50.poseShapeSame
+ASSERT 67 predictCompare.sample50.registeredCellsSame
+ASSERT 68 predictCompare.sample50.publishedVersionSame
+ASSERT 69 predictCompare.sample50.westZoneSame
+ASSERT 70 predictCompare.sample50.eastZoneSame
+ASSERT 71 predictCompare.sample50.farZoneSame
+ASSERT 72 predictCompare.sample50.batchCountSame
+ASSERT 73 predictCompare.t80.tickStatusSame
+ASSERT 74 predictCompare.t80.noDueBeforeWindow
+ASSERT 75 predictCompare.tick80.presenceSame
+ASSERT 76 predictCompare.tick80.poseShapeSame
+ASSERT 77 predictCompare.tick80.registeredCellsSame
+ASSERT 78 predictCompare.tick80.publishedVersionSame
+ASSERT 79 predictCompare.tick80.westZoneSame
+ASSERT 80 predictCompare.tick80.eastZoneSame
+ASSERT 81 predictCompare.tick80.farZoneSame
+ASSERT 82 predictCompare.tick80.batchCountSame
+ASSERT 83 predictCompare.t80.positionStatusSame
+ASSERT 84 predictCompare.sample80.presenceSame
+ASSERT 85 predictCompare.sample80.poseShapeSame
+ASSERT 86 predictCompare.sample80.registeredCellsSame
+ASSERT 87 predictCompare.sample80.publishedVersionSame
+ASSERT 88 predictCompare.sample80.westZoneSame
+ASSERT 89 predictCompare.sample80.eastZoneSame
+ASSERT 90 predictCompare.sample80.farZoneSame
+ASSERT 91 predictCompare.sample80.batchCountSame
+ASSERT 92 predictCompare.t120.tickStatusSame
+ASSERT 93 predictCompare.t120.noDueBeforeWindow
+ASSERT 94 predictCompare.tick120.presenceSame
+ASSERT 95 predictCompare.tick120.poseShapeSame
+ASSERT 96 predictCompare.tick120.registeredCellsSame
+ASSERT 97 predictCompare.tick120.publishedVersionSame
+ASSERT 98 predictCompare.tick120.westZoneSame
+ASSERT 99 predictCompare.tick120.eastZoneSame
+ASSERT 100 predictCompare.tick120.farZoneSame
+ASSERT 101 predictCompare.tick120.batchCountSame
+ASSERT 102 predictCompare.t120.positionStatusSame
+ASSERT 103 predictCompare.sample120.presenceSame
+ASSERT 104 predictCompare.sample120.poseShapeSame
+ASSERT 105 predictCompare.sample120.registeredCellsSame
+ASSERT 106 predictCompare.sample120.publishedVersionSame
+ASSERT 107 predictCompare.sample120.westZoneSame
+ASSERT 108 predictCompare.sample120.eastZoneSame
+ASSERT 109 predictCompare.sample120.farZoneSame
+ASSERT 110 predictCompare.sample120.batchCountSame
+ASSERT 111 predictCompare.t160.tickStatusSame
+ASSERT 112 predictCompare.t160.noDueBeforeWindow
+ASSERT 113 predictCompare.tick160.presenceSame
+ASSERT 114 predictCompare.tick160.poseShapeSame
+ASSERT 115 predictCompare.tick160.registeredCellsSame
+ASSERT 116 predictCompare.tick160.publishedVersionSame
+ASSERT 117 predictCompare.tick160.westZoneSame
+ASSERT 118 predictCompare.tick160.eastZoneSame
+ASSERT 119 predictCompare.tick160.farZoneSame
+ASSERT 120 predictCompare.tick160.batchCountSame
+ASSERT 121 predictCompare.t160.positionStatusSame
+ASSERT 122 predictCompare.sample160.presenceSame
+ASSERT 123 predictCompare.sample160.poseShapeSame
+ASSERT 124 predictCompare.sample160.registeredCellsSame
+ASSERT 125 predictCompare.sample160.publishedVersionSame
+ASSERT 126 predictCompare.sample160.westZoneSame
+ASSERT 127 predictCompare.sample160.eastZoneSame
+ASSERT 128 predictCompare.sample160.farZoneSame
+ASSERT 129 predictCompare.sample160.batchCountSame
+ASSERT 130 predictCompare.t199.tickStatusSame
+ASSERT 131 predictCompare.t199.noDueBeforeWindow
+ASSERT 132 predictCompare.tick199.presenceSame
+ASSERT 133 predictCompare.tick199.poseShapeSame
+ASSERT 134 predictCompare.tick199.registeredCellsSame
+ASSERT 135 predictCompare.tick199.publishedVersionSame
+ASSERT 136 predictCompare.tick199.westZoneSame
+ASSERT 137 predictCompare.tick199.eastZoneSame
+ASSERT 138 predictCompare.tick199.farZoneSame
+ASSERT 139 predictCompare.tick199.batchCountSame
+ASSERT 140 predictCompare.t199.positionStatusSame
+ASSERT 141 predictCompare.sample199.presenceSame
+ASSERT 142 predictCompare.sample199.poseShapeSame
+ASSERT 143 predictCompare.sample199.registeredCellsSame
+ASSERT 144 predictCompare.sample199.publishedVersionSame
+ASSERT 145 predictCompare.sample199.westZoneSame
+ASSERT 146 predictCompare.sample199.eastZoneSame
+ASSERT 147 predictCompare.sample199.farZoneSame
+ASSERT 148 predictCompare.sample199.batchCountSame
+ASSERT 149 predictCompare.t200.tickStatusSame
+ASSERT 150 predictCompare.t200.dueOnlyOnPredictionPath
+ASSERT 151 predictCompare.tick200.presenceSame
+ASSERT 152 predictCompare.tick200.poseShapeSame
+ASSERT 153 predictCompare.tick200.registeredCellsSame
+ASSERT 154 predictCompare.tick200.publishedVersionSame
+ASSERT 155 predictCompare.tick200.westZoneSame
+ASSERT 156 predictCompare.tick200.eastZoneSame
+ASSERT 157 predictCompare.tick200.farZoneSame
+ASSERT 158 predictCompare.tick200.batchCountSame
+ASSERT 159 predictCompare.t250.tickStatusSame
+ASSERT 160 predictCompare.t250.noDueBeforeWindow
+ASSERT 161 predictCompare.tick250.presenceSame
+ASSERT 162 predictCompare.tick250.poseShapeSame
+ASSERT 163 predictCompare.tick250.registeredCellsSame
+ASSERT 164 predictCompare.tick250.publishedVersionSame
+ASSERT 165 predictCompare.tick250.westZoneSame
+ASSERT 166 predictCompare.tick250.eastZoneSame
+ASSERT 167 predictCompare.tick250.farZoneSame
+ASSERT 168 predictCompare.tick250.batchCountSame
+ASSERT 169 predictCompare.t250.positionStatusSame
+ASSERT 170 predictCompare.sample250.presenceSame
+ASSERT 171 predictCompare.sample250.poseShapeSame
+ASSERT 172 predictCompare.sample250.registeredCellsSame
+ASSERT 173 predictCompare.sample250.publishedVersionSame
+ASSERT 174 predictCompare.sample250.westZoneSame
+ASSERT 175 predictCompare.sample250.eastZoneSame
+ASSERT 176 predictCompare.sample250.farZoneSame
+ASSERT 177 predictCompare.sample250.batchCountSame
+ASSERT 178 predictCompare.t300.tickStatusSame
+ASSERT 179 predictCompare.t300.noDueBeforeWindow
+ASSERT 180 predictCompare.tick300.presenceSame
+ASSERT 181 predictCompare.tick300.poseShapeSame
+ASSERT 182 predictCompare.tick300.registeredCellsSame
+ASSERT 183 predictCompare.tick300.publishedVersionSame
+ASSERT 184 predictCompare.tick300.westZoneSame
+ASSERT 185 predictCompare.tick300.eastZoneSame
+ASSERT 186 predictCompare.tick300.farZoneSame
+ASSERT 187 predictCompare.tick300.batchCountSame
+ASSERT 188 predictCompare.t300.positionStatusSame
+ASSERT 189 predictCompare.sample300.presenceSame
+ASSERT 190 predictCompare.sample300.poseShapeSame
+ASSERT 191 predictCompare.sample300.registeredCellsSame
+ASSERT 192 predictCompare.sample300.publishedVersionSame
+ASSERT 193 predictCompare.sample300.westZoneSame
+ASSERT 194 predictCompare.sample300.eastZoneSame
+ASSERT 195 predictCompare.sample300.farZoneSame
+ASSERT 196 predictCompare.sample300.batchCountSame
+ASSERT 197 predictCompare.sample300PlanDifferenceDocumented
+ASSERT 198 predictCompare.sample300AreaBoundsDifferenceDocumented
+ASSERT 199 predictCompare.t450.tickStatusSame
+ASSERT 200 predictCompare.t450.dueOnlyOnPredictionPath
+ASSERT 201 predictCompare.tick450.presenceSame
+ASSERT 202 predictCompare.tick450.poseShapeSame
+ASSERT 203 predictCompare.tick450.registeredCellsSame
+ASSERT 204 predictCompare.tick450.publishedVersionSame
+ASSERT 205 predictCompare.tick450.westZoneSame
+ASSERT 206 predictCompare.tick450.eastZoneSame
+ASSERT 207 predictCompare.tick450.farZoneSame
+ASSERT 208 predictCompare.tick450.batchCountSame
+ASSERT 209 predictCompare.t450.positionStatusSame
+ASSERT 210 predictCompare.sample450.presenceSame
+ASSERT 211 predictCompare.sample450.poseShapeSame
+ASSERT 212 predictCompare.sample450.registeredCellsSame
+ASSERT 213 predictCompare.sample450.publishedVersionSame
+ASSERT 214 predictCompare.sample450.westZoneSame
+ASSERT 215 predictCompare.sample450.eastZoneSame
+ASSERT 216 predictCompare.sample450.farZoneSame
+ASSERT 217 predictCompare.sample450.batchCountSame
+ASSERT 218 predictCompare.sample450.batchIdentitySame0
+ASSERT 219 predictCompare.sample450.batchChangeSame0_0
+ASSERT 220 predictCompare.sample450.batchIdentitySame1
+ASSERT 221 predictCompare.sample450.batchChangeSame1_0
+ASSERT 222 predictCompare.onCountersProvePrediction
+ASSERT 223 predictCompare.offCountersProveAllRecheck
+ASSERT 224 fault.wrongFish.explicitProvider
+ASSERT 225 explicit provider kind selected
+ASSERT 226 two independent observers
+ASSERT 227 initial observer baseline silent
+ASSERT 228 add entity
+ASSERT 229 initial G cell0
+ASSERT 230 add publishes complete version
+ASSERT 231 both observers get net batch on add
+ASSERT 232 west Hidden->Visible
+ASSERT 233 east Hidden->Preload
+ASSERT 234 west zone visible
+ASSERT 235 east zone preload
+ASSERT 236 set motion plan
+ASSERT 237 real provider appointment armed at 200
+ASSERT 238 certificate issued until 200
+ASSERT 239 advance to 50
+ASSERT 240 on-path set position
+ASSERT 241 window sample pose-only no new prediction
+ASSERT 242 pose-only no membership or notice
+ASSERT 243 SetPosition does not reissue ticket
+ASSERT 244 set new motion plan
+ASSERT 245 SetMotion replaces real ticket and due
+ASSERT 246 SetMotion causes new prediction
+ASSERT 247 new certificate matches ticket
+ASSERT 248 not due before 250
+ASSERT 249 due delivered once at 250
+ASSERT 250 duplicate Tick does not redeliver
+ASSERT 251 two affected observers notice, far observer none
+ASSERT 252 fault.earlyNotify.matchesPublishedVersion
+ASSERT 253 observer move set position
+ASSERT 254 fault.noopMotion.positionApplies
+ASSERT 255 fault.bucketBypass.publishedCellUpdated
+A23 provider reference-deadline-m1 FAULT A23 self-test failed: fault.bucketBypass.publishedCellUpdated
+ASSERT 256 prediction.defaultOptionTrue
+ASSERT 257 prediction.defaultOnSetMotion
+ASSERT 258 fault.onDefaultChanged.defaultOnPredicts
+ASSERT 259 prediction.offInitiallyNoPrediction
+ASSERT 260 prediction.offAddNoPrediction
+ASSERT 261 prediction.offSetMotionQueued
+ASSERT 262 prediction.offPlanWritten
+ASSERT 263 fault.fakeOffInstantaneous.guaranteedLinearInput
+ASSERT 264 fault.fakeOffFlag.offNoPredictionAfterMotion
+ASSERT 265 fault.offResidualCert.offCertificateCountObservedZero
+ASSERT 266 prediction.offNoSamplesYet
+ASSERT 267 prediction.offOnPathSampleAccepted
+ASSERT 268 prediction.offSampleRechecksNotPoseOnly
+ASSERT 269 prediction.offSampleStillNoPrediction
+ASSERT 270 prediction.offInCellRecheckNoVersionNoNotice
+ASSERT 271 prediction.offInCellPositionAndG
+ASSERT 272 fault.offNoRecheck.positionPublished
+ASSERT 273 prediction.offMoveRechecked
+ASSERT 274 prediction.offMoveVersionAdvanced
+ASSERT 275 prediction.offMoveActualGUpdated
+ASSERT 276 fault.offNoNetDiff.dualObserversNotified
+ASSERT 277 prediction.offMoveWestZone
+ASSERT 278 prediction.offMoveEastZone
+ASSERT 279 prediction.offMoveWestBatch
+ASSERT 280 prediction.offMoveEastBatch
+ASSERT 281 prediction.offTickNoPredictiveDue
+ASSERT 282 prediction.offTickNoResidual
+ASSERT 283 prediction.offTickContractSame
+ASSERT 284 prediction.offInvalidMotionRejected
+ASSERT 285 prediction.offInvalidPositionRejectedNoWrite
+ASSERT 286 prediction.offAfterInvalidStillNoPrediction
+ASSERT 287 prediction.offStagePositionQueued
+ASSERT 288 prediction.offStageNotAppliedBeforeCommit
+ASSERT 289 prediction.offAbortKeepsPublished
+ASSERT 290 prediction.offStageSecondQueued
+ASSERT 291 prediction.offCommitRechecksPublishesNoPrediction
+ASSERT 292 prediction.offRemoveQueued
+ASSERT 293 prediction.offRemoveCleared
+ASSERT 294 prediction.offOldHandleInvalid
+ASSERT 295 prediction.offDisposeIdempotent
+ASSERT 296 predictCompare.bothAdded
+ASSERT 297 predictCompare.sameGuaranteedSetMotionQueued
+ASSERT 298 predictCompare.onPredictsAndCertifies
+ASSERT 299 predictCompare.offHasNoPredictionResidual
+ASSERT 300 predictCompare.bothWriteSamePlan
+ASSERT 301 predictCompare.afterMotion.presenceSame
+ASSERT 302 predictCompare.afterMotion.poseShapeSame
+ASSERT 303 predictCompare.afterMotion.registeredCellsSame
+ASSERT 304 predictCompare.afterMotion.publishedVersionSame
+ASSERT 305 predictCompare.afterMotion.westZoneSame
+ASSERT 306 predictCompare.afterMotion.eastZoneSame
+ASSERT 307 predictCompare.afterMotion.farZoneSame
+ASSERT 308 predictCompare.afterMotion.batchCountSame
+ASSERT 309 predictCompare.t50.tickStatusSame
+ASSERT 310 predictCompare.t50.noDueBeforeWindow
+ASSERT 311 predictCompare.tick50.presenceSame
+ASSERT 312 predictCompare.tick50.poseShapeSame
+ASSERT 313 predictCompare.tick50.registeredCellsSame
+ASSERT 314 predictCompare.tick50.publishedVersionSame
+ASSERT 315 predictCompare.tick50.westZoneSame
+ASSERT 316 predictCompare.tick50.eastZoneSame
+ASSERT 317 predictCompare.tick50.farZoneSame
+ASSERT 318 predictCompare.tick50.batchCountSame
+ASSERT 319 predictCompare.t50.positionStatusSame
+ASSERT 320 predictCompare.sample50.presenceSame
+ASSERT 321 predictCompare.sample50.poseShapeSame
+ASSERT 322 predictCompare.sample50.registeredCellsSame
+ASSERT 323 predictCompare.sample50.publishedVersionSame
+ASSERT 324 predictCompare.sample50.westZoneSame
+ASSERT 325 predictCompare.sample50.eastZoneSame
+ASSERT 326 predictCompare.sample50.farZoneSame
+ASSERT 327 predictCompare.sample50.batchCountSame
+ASSERT 328 predictCompare.t80.tickStatusSame
+ASSERT 329 predictCompare.t80.noDueBeforeWindow
+ASSERT 330 predictCompare.tick80.presenceSame
+ASSERT 331 predictCompare.tick80.poseShapeSame
+ASSERT 332 predictCompare.tick80.registeredCellsSame
+ASSERT 333 predictCompare.tick80.publishedVersionSame
+ASSERT 334 predictCompare.tick80.westZoneSame
+ASSERT 335 predictCompare.tick80.eastZoneSame
+ASSERT 336 predictCompare.tick80.farZoneSame
+ASSERT 337 predictCompare.tick80.batchCountSame
+ASSERT 338 predictCompare.t80.positionStatusSame
+ASSERT 339 predictCompare.sample80.presenceSame
+ASSERT 340 predictCompare.sample80.poseShapeSame
+ASSERT 341 predictCompare.sample80.registeredCellsSame
+ASSERT 342 predictCompare.sample80.publishedVersionSame
+ASSERT 343 predictCompare.sample80.westZoneSame
+ASSERT 344 predictCompare.sample80.eastZoneSame
+ASSERT 345 predictCompare.sample80.farZoneSame
+ASSERT 346 predictCompare.sample80.batchCountSame
+ASSERT 347 predictCompare.t120.tickStatusSame
+ASSERT 348 predictCompare.t120.noDueBeforeWindow
+ASSERT 349 predictCompare.tick120.presenceSame
+ASSERT 350 predictCompare.tick120.poseShapeSame
+ASSERT 351 predictCompare.tick120.registeredCellsSame
+ASSERT 352 predictCompare.tick120.publishedVersionSame
+ASSERT 353 predictCompare.tick120.westZoneSame
+ASSERT 354 predictCompare.tick120.eastZoneSame
+ASSERT 355 predictCompare.tick120.farZoneSame
+ASSERT 356 predictCompare.tick120.batchCountSame
+ASSERT 357 predictCompare.t120.positionStatusSame
+ASSERT 358 predictCompare.sample120.presenceSame
+ASSERT 359 predictCompare.sample120.poseShapeSame
+ASSERT 360 predictCompare.sample120.registeredCellsSame
+ASSERT 361 predictCompare.sample120.publishedVersionSame
+ASSERT 362 predictCompare.sample120.westZoneSame
+ASSERT 363 predictCompare.sample120.eastZoneSame
+ASSERT 364 predictCompare.sample120.farZoneSame
+ASSERT 365 predictCompare.sample120.batchCountSame
+ASSERT 366 predictCompare.t160.tickStatusSame
+ASSERT 367 predictCompare.t160.noDueBeforeWindow
+ASSERT 368 predictCompare.tick160.presenceSame
+ASSERT 369 predictCompare.tick160.poseShapeSame
+ASSERT 370 predictCompare.tick160.registeredCellsSame
+ASSERT 371 predictCompare.tick160.publishedVersionSame
+ASSERT 372 predictCompare.tick160.westZoneSame
+ASSERT 373 predictCompare.tick160.eastZoneSame
+ASSERT 374 predictCompare.tick160.farZoneSame
+ASSERT 375 predictCompare.tick160.batchCountSame
+ASSERT 376 predictCompare.t160.positionStatusSame
+ASSERT 377 predictCompare.sample160.presenceSame
+ASSERT 378 predictCompare.sample160.poseShapeSame
+ASSERT 379 predictCompare.sample160.registeredCellsSame
+ASSERT 380 predictCompare.sample160.publishedVersionSame
+ASSERT 381 predictCompare.sample160.westZoneSame
+ASSERT 382 predictCompare.sample160.eastZoneSame
+ASSERT 383 predictCompare.sample160.farZoneSame
+ASSERT 384 predictCompare.sample160.batchCountSame
+ASSERT 385 predictCompare.t199.tickStatusSame
+ASSERT 386 predictCompare.t199.noDueBeforeWindow
+ASSERT 387 predictCompare.tick199.presenceSame
+ASSERT 388 predictCompare.tick199.poseShapeSame
+ASSERT 389 predictCompare.tick199.registeredCellsSame
+ASSERT 390 predictCompare.tick199.publishedVersionSame
+ASSERT 391 predictCompare.tick199.westZoneSame
+ASSERT 392 predictCompare.tick199.eastZoneSame
+ASSERT 393 predictCompare.tick199.farZoneSame
+ASSERT 394 predictCompare.tick199.batchCountSame
+ASSERT 395 predictCompare.t199.positionStatusSame
+ASSERT 396 predictCompare.sample199.presenceSame
+ASSERT 397 predictCompare.sample199.poseShapeSame
+ASSERT 398 predictCompare.sample199.registeredCellsSame
+ASSERT 399 predictCompare.sample199.publishedVersionSame
+ASSERT 400 predictCompare.sample199.westZoneSame
+ASSERT 401 predictCompare.sample199.eastZoneSame
+ASSERT 402 predictCompare.sample199.farZoneSame
+ASSERT 403 predictCompare.sample199.batchCountSame
+ASSERT 404 predictCompare.t200.tickStatusSame
+ASSERT 405 predictCompare.t200.dueOnlyOnPredictionPath
+ASSERT 406 predictCompare.tick200.presenceSame
+ASSERT 407 predictCompare.tick200.poseShapeSame
+ASSERT 408 predictCompare.tick200.registeredCellsSame
+ASSERT 409 predictCompare.tick200.publishedVersionSame
+ASSERT 410 predictCompare.tick200.westZoneSame
+ASSERT 411 predictCompare.tick200.eastZoneSame
+ASSERT 412 predictCompare.tick200.farZoneSame
+ASSERT 413 predictCompare.tick200.batchCountSame
+ASSERT 414 predictCompare.t250.tickStatusSame
+ASSERT 415 predictCompare.t250.noDueBeforeWindow
+ASSERT 416 predictCompare.tick250.presenceSame
+ASSERT 417 predictCompare.tick250.poseShapeSame
+ASSERT 418 predictCompare.tick250.registeredCellsSame
+ASSERT 419 predictCompare.tick250.publishedVersionSame
+ASSERT 420 predictCompare.tick250.westZoneSame
+ASSERT 421 predictCompare.tick250.eastZoneSame
+ASSERT 422 predictCompare.tick250.farZoneSame
+ASSERT 423 predictCompare.tick250.batchCountSame
+ASSERT 424 predictCompare.t250.positionStatusSame
+ASSERT 425 predictCompare.sample250.presenceSame
+ASSERT 426 predictCompare.sample250.poseShapeSame
+ASSERT 427 predictCompare.sample250.registeredCellsSame
+ASSERT 428 predictCompare.sample250.publishedVersionSame
+ASSERT 429 predictCompare.sample250.westZoneSame
+ASSERT 430 predictCompare.sample250.eastZoneSame
+ASSERT 431 predictCompare.sample250.farZoneSame
+ASSERT 432 predictCompare.sample250.batchCountSame
+ASSERT 433 predictCompare.t300.tickStatusSame
+ASSERT 434 predictCompare.t300.noDueBeforeWindow
+ASSERT 435 predictCompare.tick300.presenceSame
+ASSERT 436 predictCompare.tick300.poseShapeSame
+ASSERT 437 predictCompare.tick300.registeredCellsSame
+ASSERT 438 predictCompare.tick300.publishedVersionSame
+ASSERT 439 predictCompare.tick300.westZoneSame
+ASSERT 440 predictCompare.tick300.eastZoneSame
+ASSERT 441 predictCompare.tick300.farZoneSame
+ASSERT 442 predictCompare.tick300.batchCountSame
+ASSERT 443 predictCompare.t300.positionStatusSame
+ASSERT 444 predictCompare.sample300.presenceSame
+ASSERT 445 predictCompare.sample300.poseShapeSame
+ASSERT 446 predictCompare.sample300.registeredCellsSame
+ASSERT 447 predictCompare.sample300.publishedVersionSame
+ASSERT 448 predictCompare.sample300.westZoneSame
+ASSERT 449 predictCompare.sample300.eastZoneSame
+ASSERT 450 predictCompare.sample300.farZoneSame
+ASSERT 451 predictCompare.sample300.batchCountSame
+ASSERT 452 predictCompare.sample300PlanDifferenceDocumented
+ASSERT 453 predictCompare.sample300AreaBoundsDifferenceDocumented
+ASSERT 454 predictCompare.t450.tickStatusSame
+ASSERT 455 predictCompare.t450.dueOnlyOnPredictionPath
+ASSERT 456 predictCompare.tick450.presenceSame
+ASSERT 457 predictCompare.tick450.poseShapeSame
+ASSERT 458 predictCompare.tick450.registeredCellsSame
+ASSERT 459 predictCompare.tick450.publishedVersionSame
+ASSERT 460 predictCompare.tick450.westZoneSame
+ASSERT 461 predictCompare.tick450.eastZoneSame
+ASSERT 462 predictCompare.tick450.farZoneSame
+ASSERT 463 predictCompare.tick450.batchCountSame
+ASSERT 464 predictCompare.t450.positionStatusSame
+ASSERT 465 predictCompare.sample450.presenceSame
+ASSERT 466 predictCompare.sample450.poseShapeSame
+ASSERT 467 predictCompare.sample450.registeredCellsSame
+ASSERT 468 predictCompare.sample450.publishedVersionSame
+ASSERT 469 predictCompare.sample450.westZoneSame
+ASSERT 470 predictCompare.sample450.eastZoneSame
+ASSERT 471 predictCompare.sample450.farZoneSame
+ASSERT 472 predictCompare.sample450.batchCountSame
+ASSERT 473 predictCompare.sample450.batchIdentitySame0
+ASSERT 474 predictCompare.sample450.batchChangeSame0_0
+ASSERT 475 predictCompare.sample450.batchIdentitySame1
+ASSERT 476 predictCompare.sample450.batchChangeSame1_0
+ASSERT 477 predictCompare.onCountersProvePrediction
+ASSERT 478 predictCompare.offCountersProveAllRecheck
+ASSERT 479 fault.wrongFish.explicitProvider
+ASSERT 480 explicit provider kind selected
+ASSERT 481 Fish no silent fallback
+ASSERT 482 two independent observers
+ASSERT 483 initial observer baseline silent
+ASSERT 484 add entity
+ASSERT 485 initial G cell0
+ASSERT 486 add publishes complete version
+ASSERT 487 both observers get net batch on add
+ASSERT 488 west Hidden->Visible
+ASSERT 489 east Hidden->Preload
+ASSERT 490 west zone visible
+ASSERT 491 east zone preload
+ASSERT 492 set motion plan
+ASSERT 493 real provider appointment armed at 200
+ASSERT 494 certificate issued until 200
+ASSERT 495 advance to 50
+ASSERT 496 on-path set position
+ASSERT 497 window sample pose-only no new prediction
+ASSERT 498 pose-only no membership or notice
+ASSERT 499 SetPosition does not reissue ticket
+ASSERT 500 set new motion plan
+ASSERT 501 SetMotion replaces real ticket and due
+ASSERT 502 SetMotion causes new prediction
+ASSERT 503 new certificate matches ticket
+ASSERT 504 not due before 250
+ASSERT 505 due delivered once at 250
+ASSERT 506 duplicate Tick does not redeliver
+ASSERT 507 two affected observers notice, far observer none
+ASSERT 508 fault.earlyNotify.matchesPublishedVersion
+ASSERT 509 observer move set position
+ASSERT 510 fault.noopMotion.positionApplies
+ASSERT 511 fault.bucketBypass.publishedCellUpdated
+A23 provider fishmmo-timerwheel-1155a0dee2f9 FAULT A23 self-test failed: fault.bucketBypass.publishedCellUpdated

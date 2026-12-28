@@ -1,0 +1,59 @@
+{
+  "suite": "A08",
+  "card": "A08 / M02 M04 M05 bounded anti-jitter expansion",
+  "productProject": "Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion/WorldSpatial.A08.csproj",
+  "productDir": "Experiments/AOI/WorldSpatialV1/DynamicBackend/FatRegion",
+  "contractNames": [
+    "Contracts/CONTRACT.md",
+    "Contracts/Ports/SpatialPrimitives.cs",
+    "Contracts/Public/IAoiWorld.cs",
+    "Contracts/Public/Values.cs",
+    "Contracts/WorldSpatial.Contracts.csproj"
+  ],
+  "geometryNames": [
+    "Geometry/BodyGeometry.cs",
+    "Geometry/GeometryMath.cs",
+    "Geometry/OnDemandGeometry.cs",
+    "Geometry/ShapeGeometry.cs",
+    "Geometry/StaticGeometry.cs",
+    "Geometry/WorldBounds.cs",
+    "Geometry/WorldSpatial.A05.csproj"
+  ],
+  "membershipNames": [
+    "Membership/Delta/CellDeltaResult.cs",
+    "Membership/Delta/CellDeltaRules.cs",
+    "Membership/Delta/CellDeltaStatus.cs",
+    "Membership/Delta/CellMembershipIndex.cs",
+    "Membership/Delta/CellReadResult.cs",
+    "Membership/Delta/CellReadStatus.cs",
+    "Membership/Delta/MembershipChangeStatus.cs",
+    "Membership/Delta/MembershipUpdate.cs",
+    "Membership/Delta/WorldSpatial.A06.csproj"
+  ],
+  "sources": [
+    "DynamicBackend/FatRegion/FatCoverageRules.cs",
+    "DynamicBackend/FatRegion/FatRegionBackend.cs",
+    "DynamicBackend/FatRegion/FatRegionOutcome.cs",
+    "DynamicBackend/FatRegion/FatRegionResult.cs",
+    "DynamicBackend/FatRegion/FatRegionSettings.cs",
+    "DynamicBackend/FatRegion/FatRegionSnapshot.cs",
+    "DynamicBackend/FatRegion/FatReservation.cs",
+    "DynamicBackend/FatRegion/SelfTest/NuGet.Config",
+    "DynamicBackend/FatRegion/SelfTest/Program.cs",
+    "DynamicBackend/FatRegion/SelfTest/SelfTest.csproj",
+    "DynamicBackend/FatRegion/WorldSpatial.A08.csproj"
+  ],
+  "contractSha": "9e6a4ba673b2a0cc25fcf8dca3bffd86584b3c8d92653f28e062b40d9dd05749",
+  "geometrySha": "055209d78d7befe48469fafc828879ba4d119140a6fd9df6f9257128c5a85edf",
+  "membershipSha": "49cdeef2b5786302597922cfc8d1b10ac283f8eca434aa1f65c3c7124c313d76",
+  "productSha": "74643cc2bb1cb1f6bb82d95e02a2f572ccfb2d8bfde5197463eb08bb4287b281",
+  "minChecks": 500,
+  "negative": {
+    "hole-bbox": "M05.hole.fullBoxRejected",
+    "expand-through-gap": "M02.rightBlocked.cell2NotMember",
+    "stale-reservation": "reservation.oldInvalid",
+    "predict-second-bucket": "M05.onlyActualThird.cell1Empty",
+    "early-stop-migrate": "M04.earlyStop.cell1Empty",
+    "register-half-write": "failure.invalidShape.membershipEmpty"
+  }
+}

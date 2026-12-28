@@ -1,0 +1,11 @@
+{"kind":"assert","id":"ref.p1_2.dueVersion","ok":false}
+{"kind":"assert","id":"ref.p1_2.dueZones","ok":false}
+{"kind":"assert","id":"ref.p1_2.duePublishedCells","ok":false}
+{"kind":"assert","id":"ref.p1_2.dueUnrelatedNoBatch","ok":false}
+{"kind":"assert","id":"ref.p1_2.duePrecisionCoverageCurrent","ok":false}
+{"kind":"assert","id":"fish.p1_2.dueVersion","ok":false}
+{"kind":"assert","id":"fish.p1_2.dueZones","ok":false}
+{"kind":"assert","id":"fish.p1_2.duePublishedCells","ok":false}
+{"kind":"assert","id":"fish.p1_2.dueUnrelatedNoBatch","ok":false}
+{"kind":"assert","id":"fish.p1_2.duePrecisionCoverageCurrent","ok":false}
+{"kind":"faultResult","fault":"due-recheck-stale-coverage","expectedRed":["ref.p1_2.dueVersion","fish.p1_2.dueVersion"],"redIds":["ref.p1_2.dueVersion","ref.p1_2.dueZones","ref.p1_2.duePublishedCells","ref.p1_2.dueUnrelatedNoBatch","ref.p1_2.duePrecisionCoverageCurrent","fish.p1_2.dueVersion","fish.p1_2.dueZones","fish.p1_2.duePublishedCells","fish.p1_2.dueUnrelatedNoBatch","fish.p1_2.duePrecisionCoverageCurrent"],"hit":true,"checks":1170,"failures":10}

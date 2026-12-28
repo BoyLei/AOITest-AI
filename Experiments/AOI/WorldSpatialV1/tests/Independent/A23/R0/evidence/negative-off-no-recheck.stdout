@@ -1,0 +1,10 @@
+ASSERT 1 PASS off.ref.motion.initial | actual=provider=reference-deadline-m1;entity=0
+ASSERT 2 PASS off.ref.residue.afterAdd | actual=pred=0;issued=0;cert=0;observedCert=0;tryCert=False;tryAppt=False;snapCert=False;rejectedDue=0;processedDue=0;poseOnly=0
+ASSERT 3 PASS off.ref.setMotion.noPredictionAndNoCertificate | actual=status=Queued;pred=0;issued=0;cert=0;poseOnly=0;recheckSamples=0
+ASSERT 4 PASS off.ref.setMotion.realGuaranteedLinearPlanStored | actual=hasPlan=True;plan=5,0,0:5000:1:GuaranteedLinear;expected=5,0,0:5000:1:GuaranteedLinear
+ASSERT 5 PASS off.ref.setMotion.a08RealPlanReservationDisclosed | actual=resRev=4;resDue=100;expansion=0;truncation=1;recheck=1;version=1;cells=Coarse:0,0;
+ASSERT 6 PASS off.ref.residue.setMotionZeroPredictionCertificateAppointment | actual=pred=0;issued=0;cert=0;observedCert=0;tryCert=False;tryAppt=False;snapCert=False;rejectedDue=0;processedDue=0;poseOnly=0
+ASSERT 7 PASS off.ref.tick.advanceWithoutDue | actual=tick=Advanced;processed=0;version=1;zones=True
+ASSERT 8 PASS off.ref.residue.afterTick | actual=pred=0;issued=0;cert=0;observedCert=0;tryCert=False;tryAppt=False;snapCert=False;rejectedDue=0;processedDue=0;poseOnly=0
+ASSERT 9 FAIL off.ref.ordinary.sameCellRecheckPublished | actual=status=Queued;x=7;pv=1;recheckSamples=0;recheck=1;poseOnly=0;version=1;zones=T:Visible,T:Preload,T:Hidden;batches=0
+FAULT off-no-recheck HIT off.ref.ordinary.sameCellRecheckPublished | actual=status=Queued;x=7;pv=1;recheckSamples=0;recheck=1;poseOnly=0;version=1;zones=T:Visible,T:Preload,T:Hidden;batches=0

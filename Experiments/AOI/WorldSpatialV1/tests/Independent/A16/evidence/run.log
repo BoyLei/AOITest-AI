@@ -1,0 +1,6 @@
+none exit=0
+height-ignore exit=3
+ignore-incomplete-coverage exit=3
+build-on-proof exit=3
+stale-view-cache exit=3
+stale-static-cache exit=3

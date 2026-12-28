@@ -1,0 +1,16 @@
+PASS 379 safe window assertions
+Deferred
+PASS deadline match: real move commits candidate once
+PASS deadline miss: keeps old registration and renews
+PASS early actual exit, off-target fallback, teleport, session and generation
+PASS ALL 134 local assertions
+SafeWindow
+PASS deadline match: real move commits candidate once
+PASS deadline miss: keeps old registration and renews
+PASS early actual exit, off-target fallback, teleport, session and generation
+PASS ALL 134 local assertions
+PASS Abort old plan unreadable; tick1 actual rebuild due5; old handle rejected; same Fat revision, no extra reindex
+PASS Stop old plan unreadable; tick1 actual rebuild due5; old handle rejected; same Fat revision, no extra reindex
+PASS body-only previously accepted pending across Abort published once, no old plan leak; next fresh tick2 due6
+PASS spatial previously accepted actual pending across Abort published once with fresh due5, no reindex
+PASS ALL 198 SessionFix builder assertions, actual product source; NOT independent acceptance

@@ -1,0 +1,14 @@
+N mean 5.622913252083333 P95 14.998156 tail commits 48 / 49
+N commit 80 {'full_ms': 16.13, 'begin_ms': 0.101, 'samples_ms': 2.278, 'flush_ms': 3.003, 'command_ms': 10.309, 'seal_ms': 0.0, 'query_ms': 0.438, 'TotalT200PlanBuilds': 17689, 'TotalT200Due': 16852.3, 'TotalT200InA': 5570.825, 'TotalT200MemberChecks': 42592.8, 'TotalSpatialEnqueues': 836.7, 'TotalSpatialReindexes': 86.05, 'adds': 106.7, 'removes': 57.875}
+N ordinary 880 {'full_ms': 4.668, 'begin_ms': 0.086, 'samples_ms': 1.945, 'flush_ms': 2.348, 'command_ms': 0.0, 'seal_ms': 0.001, 'query_ms': 0.287, 'TotalT200PlanBuilds': 0, 'TotalT200Due': 67.825, 'TotalT200InA': 0, 'TotalT200MemberChecks': 129.089, 'TotalSpatialEnqueues': 369.075, 'TotalSpatialReindexes': 74.164, 'adds': 101.134, 'removes': 52.452}
+N p95+ 49 {'full_ms': 17.882, 'begin_ms': 0.112, 'samples_ms': 2.644, 'flush_ms': 3.683, 'command_ms': 10.95, 'seal_ms': 0.0, 'query_ms': 0.492, 'TotalT200PlanBuilds': 17328, 'TotalT200Due': 16495.898, 'TotalT200InA': 5407.102, 'TotalT200MemberChecks': 41610.878, 'TotalSpatialEnqueues': 843.735, 'TotalSpatialReindexes': 87.796, 'adds': 107.082, 'removes': 57}
+maxima [('0', '1', 164, 23.367705, 0.00019, 20.674506), ('0', '1', 84, 26.420555, 16.874362, 4.821688), ('0', '1', 192, 28.442632, 16.717061, 6.950827)]
+O mean 11.787818272916667 P95 20.267059 tail commits 35 / 49
+O commit 80 {'full_ms': 20.49, 'begin_ms': 0.067, 'samples_ms': 5.668, 'flush_ms': 9.441, 'command_ms': 4.929, 'seal_ms': 0.0, 'query_ms': 0.385, 'TotalT200PlanBuilds': 0, 'TotalT200Due': 0, 'TotalT200InA': 0, 'TotalT200MemberChecks': 0, 'TotalSpatialEnqueues': 17689, 'TotalSpatialReindexes': 25.025, 'adds': 10.375, 'removes': 23.225}
+O ordinary 880 {'full_ms': 10.997, 'begin_ms': 0.097, 'samples_ms': 5.804, 'flush_ms': 4.73, 'command_ms': 0.0, 'seal_ms': 0.001, 'query_ms': 0.364, 'TotalT200PlanBuilds': 0, 'TotalT200Due': 0, 'TotalT200InA': 0, 'TotalT200MemberChecks': 0, 'TotalSpatialEnqueues': 17689, 'TotalSpatialReindexes': 104.293, 'adds': 114.97, 'removes': 69.282}
+O p95+ 49 {'full_ms': 24.908, 'begin_ms': 0.132, 'samples_ms': 8.752, 'flush_ms': 11.477, 'command_ms': 4.061, 'seal_ms': 0.001, 'query_ms': 0.485, 'TotalT200PlanBuilds': 0, 'TotalT200Due': 0, 'TotalT200InA': 0, 'TotalT200MemberChecks': 0, 'TotalSpatialEnqueues': 17689, 'TotalSpatialReindexes': 58.082, 'adds': 53.143, 'removes': 41.98}
+maxima [('0', '3', 100, 41.726877, 8.1e-05, 19.762909), ('0', '3', 98, 42.492982, 9.1e-05, 11.000649), ('0', '3', 102, 49.355155, 9e-05, 20.047291)]
+all equal: raw-0-0.csv 120 69
+all equal: raw-0-1.csv 120 69
+all equal: raw-1-0.csv 120 69
+all equal: raw-1-1.csv 120 69

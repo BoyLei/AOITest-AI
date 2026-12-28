@@ -1,0 +1,7 @@
+due negative=False diagonal=False actualMin=7.5 max=8 ri=1 adds=1 removes=0 meta=0
+due negative=False diagonal=True actualMin=7.5 max=8 ri=1 adds=3 removes=0 meta=0
+due negative=True diagonal=False actualMin=0 max=0.5 ri=1 adds=1 removes=0 meta=0
+Unhandled exception. System.Exception: negative touch is not entry into -1
+   at Boundary.C(Boolean c, String why) in R10-T200r2-Builder/BoundaryTests/Boundary.cs:line 5
+   at Boundary.Case(Boolean neg, Boolean diagonal) in R10-T200r2-Builder/BoundaryTests/Boundary.cs:line 22
+   at Boundary.Main() in R10-T200r2-Builder/BoundaryTests/Boundary.cs:line 27

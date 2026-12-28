@@ -1,0 +1,18 @@
+A22 local calibration (NOT P01; NOT cloud) scenario=p01-move100-obs2-dense-simultaneous fixtureHash=59c8bdf1a40addaaf3336328837397092219309b58c575063a8fa0a0abe29df3 scriptSha=b7e1c926b8bcc84650b8cfc6116ce4e9d71d92b07d8291c8e3f1f98fb670a22d sourceTreeSha=f451b67519ff0123af8a6b155911f12ed7afc5f25846af64dabe8ea20abad01e localSmoke=False p01Eligible=False
+sessionSha256=fa2bc83157aa33ecbe65f3e65453689be0f390a4194f21392f8ec10a3f4cb007 inputsMergedSha256=b10fa46804df6fd66886075d1e7d29e73d5a3f3a773e55f08e553ec92b23b666 comparability=R1/F1 comparable across 3 round(s): same fixture, script, source, prediction on, different real providers and equal per-frame semantic digests
+run=warmup-0-R1 arm=R1 warmup=true round=0 provider=reference-deadline-m1 totalFrameMs=68022.7 firstFrameMs=63219.7 Command=3199.2ms First=63219.7ms Normal=108.4ms Peak=1495.4ms
+run=warmup-0-F1 arm=F1 warmup=true round=0 provider=fishmmo-timerwheel-1155a0dee2f9 totalFrameMs=68284.7 firstFrameMs=62462.5 Command=3727.3ms First=62462.5ms Normal=117.2ms Peak=1977.7ms
+run=round-0-R1 arm=R1 warmup=false round=0 provider=reference-deadline-m1 totalFrameMs=73213.9 firstFrameMs=68579.7 Command=3045.4ms First=68579.7ms Normal=90.2ms Peak=1498.6ms
+run=round-0-F1 arm=F1 warmup=false round=0 provider=fishmmo-timerwheel-1155a0dee2f9 totalFrameMs=69378.9 firstFrameMs=64445.3 Command=3246.4ms First=64445.3ms Normal=110.1ms Peak=1577.1ms
+run=round-1-F1 arm=F1 warmup=false round=1 provider=fishmmo-timerwheel-1155a0dee2f9 totalFrameMs=70696.7 firstFrameMs=66142.1 Command=2995.2ms First=66142.1ms Normal=95.9ms Peak=1463.5ms
+run=round-1-R1 arm=R1 warmup=false round=1 provider=reference-deadline-m1 totalFrameMs=70463.3 firstFrameMs=65975.7 Command=2944.5ms First=65975.7ms Normal=102.2ms Peak=1441.0ms
+run=round-2-F1 arm=F1 warmup=false round=2 provider=fishmmo-timerwheel-1155a0dee2f9 totalFrameMs=71321.8 firstFrameMs=66681.8 Command=3051.8ms First=66681.8ms Normal=94.6ms Peak=1493.7ms
+run=round-2-R1 arm=R1 warmup=false round=2 provider=reference-deadline-m1 totalFrameMs=69319.4 firstFrameMs=64688.3 Command=2991.7ms First=64688.3ms Normal=100.3ms Peak=1539.2ms
+runs=8 totalFrameSeconds=560.70 avgFrameSecondsPerRun=70.09 avgExcludingFirst=4.81
+processWallRealSeconds=562.31 userSeconds=524.70 sysSeconds=22.60
+maximumResidentSetBytes=290701312
+peakMemoryFootprintBytes=345146424
+load1Samples=19 min=5.12 max=23.71 mean=9.56 last=9.61
+processWallSeconds=562.31 for 8 runs (warmup+3 rounds, R1/F1); wallPerRun=70.29s
+full576RunsSeconds=40487.0 hours=11.25 (extrapolation from one scenario, not a guarantee)
+sessionDirSize=196K files=25; estimated576RunsTraceDisk=13.8 MB (196K/8*576) before extra filesystem overhead; freeDisk=171GiB

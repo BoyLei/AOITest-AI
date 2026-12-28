@@ -1,0 +1,1 @@
+Roslyn /langversion:7.3 /nostdlib+ /target:library, compile Runtime/DeadlineContract.cs against netstandard 2.0.0.0 reference, then Reference/ReferenceDeadlineScheduler.cs against that reference and the separately built public DLL: both exit 0; 0 diagnostics. Net10 portable release builds the provider and tests in separate assemblies. No Unity/IL2CPP result asserted.

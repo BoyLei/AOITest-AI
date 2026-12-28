@@ -1,0 +1,258 @@
+{
+  "planSha": "b638947502acab511c5df546f746ac8f6b98a19cb2bd992608d3d310a2875648",
+  "branch": "dev/aoi-world-spatial-v1-20261223",
+  "base": "f9ab658177548352aadd95b7eaadfe56e47528bd",
+  "independentSourcesOutsideAuthorDir": "tests/Independent/<card>",
+  "note": "This file declares module I/O boundaries and not completion. Acceptance ledger belongs to integration; submodules never edit this contract source to turn tests green.",
+  "cards": [
+    {
+      "id": "A00",
+      "module": "Contracts",
+      "prerequisite": [],
+      "io": "Git 05fcfb6b…、顶层分册及接口附录 → 来源/可用性清单、已冻结适配契约、模块路径边界、能独立运行的假件。"
+    },
+    {
+      "id": "A01",
+      "module": "Storage/Handles",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "世界/会话、创建/销毁 → Slot+Generation 与解析结果。"
+    },
+    {
+      "id": "A02",
+      "module": "Storage/Rows",
+      "prerequisite": [
+        "A01"
+      ],
+      "io": "有效 Handle、权威姿态只读视图、冷配置 → 热行/冷行查找。"
+    },
+    {
+      "id": "A03",
+      "module": "MovementInput",
+      "prerequisite": [
+        "A01"
+      ],
+      "io": "有序的写位姿/尺寸/强制变更/生命周期 → 待维护身份、原因及最新真实值。"
+    },
+    {
+      "id": "A04",
+      "module": "Static",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "带稳定身份的静态形状、世界/场景分片、本地原点 → 普通稀疏桶或唯一 Large 路径。"
+    },
+    {
+      "id": "A05",
+      "module": "Geometry",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "姿态版本、冷形状/中心偏移、必要变换 → 精确 B 或足够保守的登记标量。"
+    },
+    {
+      "id": "A06",
+      "module": "Membership/Delta",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "旧/目标正式格键集合 → added / removed；旧新交集不写。"
+    },
+    {
+      "id": "A07",
+      "module": "Membership/LayerRouter",
+      "prerequisite": [
+        "A04",
+        "A06"
+      ],
+      "io": "实际登记覆盖、阈值策略 → 一个 Fine/Coarse/Large 路径、合并查询。"
+    },
+    {
+      "id": "A08",
+      "module": "DynamicBackend/FatRegion",
+      "prerequisite": [
+        "A05",
+        "A06"
+      ],
+      "io": "实际值/冷形状、旧 A/G、测试给定 P/方向 → 保留/截断扩展/实际重建/需提早重检。"
+    },
+    {
+      "id": "A09",
+      "module": "Prediction/Boundaries",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "可信连续轨迹、完整实体形状前缘、旧登记覆盖、世界/区域期限 → 临时 P/到期或不可证明。"
+    },
+    {
+      "id": "A10",
+      "module": "Prediction/Safety",
+      "prerequisite": [
+        "A03",
+        "A08",
+        "A09"
+      ],
+      "io": "可验证签发输入/截至时刻、普通样本或失效事件 → 仅写姿态或立即重核。"
+    },
+    {
+      "id": "A11",
+      "module": "Deadline/Providers",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "M1 合同 Schedule/Cancel/Rearm/Drain 流 → 带票到期序列。"
+    },
+    {
+      "id": "A12",
+      "module": "Deadline/EntityDue",
+      "prerequisite": [
+        "A01",
+        "A09",
+        "A11"
+      ],
+      "io": "Handle、运动/预约版本及 due → 本次应执行的实体批。"
+    },
+    {
+      "id": "A13",
+      "module": "Observers/Subscriptions",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "观察者标识、上/下次视域已知格集合 → 互斥 V/U 及新旧订阅差。"
+    },
+    {
+      "id": "A14",
+      "module": "Observers/Changes",
+      "prerequisite": [
+        "A06",
+        "A13"
+      ],
+      "io": "发布版本、格增删/首订快照、订阅格差 → 仅关联观察者的局部成员流。"
+    },
+    {
+      "id": "A15",
+      "module": "Observers/Reducer",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "观察者×稳定身份、批初状态与 V/U 成员增删 → 批末粗区带/至多一条净变化。"
+    },
+    {
+      "id": "A16",
+      "module": "Precision",
+      "prerequisite": [
+        "A05",
+        "A13"
+      ],
+      "io": "本观察者局部候选、完整域证明、几何和视图版本 → 独立精裁剪结果。"
+    },
+    {
+      "id": "A17",
+      "module": "PresentationBoundary",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "(observer,handle,旧/新区带,version) → 只读消费者事件。"
+    },
+    {
+      "id": "A18",
+      "module": "Publication",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "批内候选空间/成员操作、版本 → 不可混读的新快照或维持旧快照。"
+    },
+    {
+      "id": "A19",
+      "module": "TestHarness/Replay",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "种子、初始状态、时戳命令/生命事件/多视图 → 不可变输入流，独立真值。"
+    },
+    {
+      "id": "A20",
+      "module": "ScratchBuffers",
+      "prerequisite": [
+        "A00"
+      ],
+      "io": "容量与生命周期、逐批请求/释放 → 有界临时容器与可核对读写量。"
+    },
+    {
+      "id": "A21",
+      "module": "Integration/World",
+      "prerequisite": [
+        "A02",
+        "A03",
+        "A04",
+        "A07",
+        "A08",
+        "A10",
+        "A12",
+        "A14",
+        "A15",
+        "A16",
+        "A17",
+        "A18",
+        "A19",
+        "A20",
+        "A23",
+        "A24"
+      ],
+      "io": "同一实际时间线 → 发布的 G、两观察者区带、边缘精判与净事件。"
+    },
+    {
+      "id": "A22",
+      "module": "Benchmarks/Cloud",
+      "prerequisite": [
+        "A21"
+      ],
+      "io": "已通过功能的源与锁定输入 → 同机同轨基线/候选的原始帧及分项对比。"
+    },
+    {
+      "id": "A23",
+      "module": "Integration/Deadline",
+      "prerequisite": [
+        "A01",
+        "A02",
+        "A03",
+        "A06",
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A11",
+        "A12",
+        "A13",
+        "A14",
+        "A15",
+        "A17",
+        "A18",
+        "A19",
+        "A20"
+      ],
+      "io": "公开运动/姿态和 Tick；真实 Reference 与真实 FishMMO provider（分别运行）→ due 投递、已提交实际 G 与独立观察者粗区带/事件。"
+    },
+    {
+      "id": "A24",
+      "module": "Integration/PublicFacade",
+      "prerequisite": [
+        "A02",
+        "A04",
+        "A07",
+        "A10",
+        "A12",
+        "A13",
+        "A14",
+        "A15",
+        "A16",
+        "A17",
+        "A18",
+        "A20",
+        "A23"
+      ],
+      "io": "宿主显式 Tick＋场景/实体/观察者真实入口 → 一致的单项/批量查询及按观察者的净状态批次。"
+    }
+  ]
+}

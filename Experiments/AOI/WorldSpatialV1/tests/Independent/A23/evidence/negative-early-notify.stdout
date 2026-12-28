@@ -1,0 +1,3 @@
+{"kind":"assert","id":"ref.observer.batchVersion","ok":false}
+{"kind":"assert","id":"fish.observer.batchVersion","ok":false}
+{"kind":"faultResult","fault":"early-notify","expectedRed":["ref.observer.batchVersion","fish.observer.batchVersion"],"redIds":["ref.observer.batchVersion","fish.observer.batchVersion"],"hit":true,"checks":683,"failures":2}

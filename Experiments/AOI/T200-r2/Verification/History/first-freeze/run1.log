@@ -1,0 +1,140 @@
+POINT,1,4,1,real=4.0833335,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,2,real=4.1666665,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,3,real=4.25,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,4,real=4.3333335,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,5,real=4.4166665,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,6,real=4.5,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,7,real=4.5833335,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,8,real=4.6666665,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,9,real=4.75,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,10,real=4.8333335,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,11,real=4.9166665,aMax=5.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,12,real=5,aMax=5.5,fast=False,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS P subset A 200ms
+POINT,2,4,1,real=4.0833335,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,2,real=4.1666665,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,3,real=4.25,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,4,real=4.3333335,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,5,real=4.4166665,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,6,real=4.5,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,7,real=4.5833335,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,8,real=4.6666665,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,9,real=4.75,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,10,real=4.8333335,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,11,real=4.9166665,aMax=5.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,12,real=5,aMax=5.25,fast=False,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS P extends A inside G 200ms
+POINT,1,4,1,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,2,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,3,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,4,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,5,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,6,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,7,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,8,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,9,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,10,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,11,real=4,aMax=4.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,12,real=4,aMax=4.75,fast=False,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS stationary
+POINT,2,-4,1,real=-4.0833335,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,2,real=-4.1666665,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,3,real=-4.25,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,4,real=-4.3333335,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,5,real=-4.4166665,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,6,real=-4.5,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,7,real=-4.5833335,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,8,real=-4.6666665,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,9,real=-4.75,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,10,real=-4.8333335,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,11,real=-4.9166665,aMax=-3.5,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,-4,12,real=-5,aMax=-3.5,fast=False,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS negative coordinate
+POINT,2,4,1,real=4.05,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,2,real=4.1,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,3,real=4.15,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,4,real=4.2,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,5,real=4.25,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,6,real=4.3,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,7,real=4.35,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,8,real=4.4,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,9,real=4.45,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,10,real=4.5,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,11,real=4.55,aMax=4.8500004,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,2,4,12,real=4.6,aMax=4.8500004,fast=False,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS diagonal
+POINT,3,7.25,1,real=7.3333335,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,2,real=7.4166665,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,3,real=7.5,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,4,real=7.5833335,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,5,real=7.6666665,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,6,real=7.75,aMax=8.25,fast=False,p=0,a=0,range=0,member=0,ri=1,adds=1,removes=0
+POINT,3,7.25,7,real=7.8333335,aMax=9.083334,fast=False,p=0,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,8,real=7.9166665,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,9,real=8,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,10,real=8.083333,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,11,real=8.166667,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,12,real=8.25,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS G prefix straight exact
+POINT,3,7.25,1,real=7.3333335,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,2,real=7.4166665,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,3,real=7.5,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,4,real=7.5833335,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,5,real=7.6666665,aMax=7.9166665,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,6,real=7.75,aMax=8.25,fast=False,p=0,a=0,range=0,member=0,ri=1,adds=3,removes=0
+POINT,3,7.25,7,real=7.8333335,aMax=9.083334,fast=False,p=0,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,8,real=7.9166665,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,9,real=8,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,10,real=8.083333,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,11,real=8.166667,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,7.25,12,real=8.25,aMax=9.083334,fast=False,p=1,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS G prefix diagonal corner
+POINT,3,0.75,1,real=0.6666667,aMax=1.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,0.75,2,real=0.5833333,aMax=1.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,0.75,3,real=0.5,aMax=1.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,0.75,4,real=0.41666666,aMax=1.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,3,0.75,5,real=0.3333333,aMax=1.25,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+FAIL G prefix negative direction early predicted bucket write at 6
+POINT,1,4,1,real=4.0833335,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,2,real=4.1666665,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,3,real=4.25,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,4,real=4.3333335,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,5,real=4.4166665,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,6,real=4.5,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,7,real=4.5833335,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,8,real=4.6666665,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,9,real=4.75,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,10,real=4.8333335,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,11,real=4.9166665,aMax=27.75,fast=True,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+POINT,1,4,12,real=5,aMax=27.75,fast=False,p=0,a=0,range=0,member=0,ri=0,adds=0,removes=0
+PASS coarse real members
+POINT,4,4,1,real=4.0833335,aMax=304.25,fast=False,p=0,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,2,real=4.1666665,aMax=304.25,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,3,real=4.25,aMax=304.25,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,4,real=4.3333335,aMax=304.58334,fast=False,p=1,a=1,range=0,member=0,ri=1,adds=0,removes=0
+POINT,4,4,5,real=4.4166665,aMax=304.58334,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,6,real=4.5,aMax=304.58334,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,7,real=4.5833335,aMax=304.58334,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,8,real=4.6666665,aMax=304.91666,fast=False,p=1,a=1,range=0,member=0,ri=1,adds=0,removes=0
+POINT,4,4,9,real=4.75,aMax=304.91666,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,10,real=4.8333335,aMax=304.91666,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,11,real=4.9166665,aMax=304.91666,fast=False,p=1,a=1,range=0,member=0,ri=0,adds=0,removes=0
+POINT,4,4,12,real=5,aMax=305.25,fast=False,p=0,a=1,range=0,member=0,ri=1,adds=0,removes=0
+PASS large no finite certificate
+PASS reverse
+PASS stop without predicted cross
+PASS two future forks
+PASS no samples do not move body
+PASS late between samples
+PASS legacy 50ms cannot issue 200ms certificate
+PASS input too short no accepted 200ms plan
+PASS false seed and invalid source values
+PASS stale frame/id cannot publish twice
+FAIL lost session cannot authorize old handle Observer belongs to an earlier index session.
+PASS ordinary attribute changed not motion
+FAIL arbitrary real teleport cannot use known plan Begin the next observer frame before changing the published bucket snapshot.
+FAIL slot replacement cannot use previous plan Begin the next observer frame before changing the published bucket snapshot.
+PASS two promised samples coalesce to latest
+PASS turn at boundary before touching target
+PASS external ordinary real B cannot masquerade
+groups=26 integer_assertions=3003 failed=4

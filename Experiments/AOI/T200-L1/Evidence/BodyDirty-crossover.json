@@ -1,0 +1,212 @@
+{
+  "0": {
+    "mean_off_minus_on_within_process": [
+      {
+        "full_ms": 0.05272445,
+        "samples_ms": 7.999999999999923e-08,
+        "flush_ms": 2.0419999999999998e-05,
+        "query_ms": 0.05268086,
+        "begin_ms": 1.807999999999999e-05,
+        "alloc_bytes": 0.0,
+        "main_reads": 530.0,
+        "remote_reads": 530.0,
+        "body_dirty": 0.0
+      },
+      {
+        "full_ms": 0.06142559,
+        "samples_ms": 4.59999999999999e-07,
+        "flush_ms": 4.65e-05,
+        "query_ms": 0.06134025,
+        "begin_ms": 3.1610000000000004e-05,
+        "alloc_bytes": 0.0,
+        "main_reads": 530.0,
+        "remote_reads": 530.0,
+        "body_dirty": 0.0
+      },
+      {
+        "full_ms": 0.0455532,
+        "samples_ms": -5.19999999999995e-07,
+        "flush_ms": 1.527e-05,
+        "query_ms": 0.04551703,
+        "begin_ms": 1.667e-05,
+        "alloc_bytes": 0.0,
+        "main_reads": 530.0,
+        "remote_reads": 530.0,
+        "body_dirty": 0.0
+      },
+      {
+        "full_ms": 0.06238366,
+        "samples_ms": 4.999999999999986e-07,
+        "flush_ms": 3.575e-05,
+        "query_ms": 0.062306600000000004,
+        "begin_ms": 3.0499999999999996e-05,
+        "alloc_bytes": 0.0,
+        "main_reads": 530.0,
+        "remote_reads": 530.0,
+        "body_dirty": 0.0
+      }
+    ],
+    "on": {
+      "full_ms": 0.001393505,
+      "samples_ms": 3.1095e-05,
+      "flush_ms": 4.636e-05,
+      "query_ms": 0.0011560725,
+      "begin_ms": 7.76275e-05,
+      "alloc_bytes": 0.0,
+      "main_reads": 0.0,
+      "remote_reads": 0.0,
+      "body_dirty": 0.0
+    },
+    "off": {
+      "full_ms": 0.05691523,
+      "samples_ms": 3.1225e-05,
+      "flush_ms": 7.5845e-05,
+      "query_ms": 0.056617257500000004,
+      "begin_ms": 0.0001018425,
+      "alloc_bytes": 0.0,
+      "main_reads": 530.0,
+      "remote_reads": 530.0,
+      "body_dirty": 0.0
+    }
+  },
+  "10": {
+    "mean_off_minus_on_within_process": [
+      {
+        "full_ms": -0.01829835000000002,
+        "samples_ms": -0.000330969999999986,
+        "flush_ms": -0.06818537,
+        "query_ms": 0.05100693,
+        "begin_ms": -0.0007378800000000002,
+        "alloc_bytes": -30.0,
+        "main_reads": 477.49,
+        "remote_reads": 479.27,
+        "body_dirty": -1769.0
+      },
+      {
+        "full_ms": 0.053666009999999986,
+        "samples_ms": 0.02954129000000001,
+        "flush_ms": -0.010881530000000014,
+        "query_ms": 0.03746874,
+        "begin_ms": -0.0024577,
+        "alloc_bytes": 30.0,
+        "main_reads": 476.51,
+        "remote_reads": 476.73,
+        "body_dirty": -1769.0
+      },
+      {
+        "full_ms": -0.021928159999999974,
+        "samples_ms": -0.002463900000000005,
+        "flush_ms": -0.05633637999999999,
+        "query_ms": 0.038433819999999994,
+        "begin_ms": -0.0015318,
+        "alloc_bytes": -23.840000000000032,
+        "main_reads": 476.04,
+        "remote_reads": 478.60999999999996,
+        "body_dirty": -1769.0
+      },
+      {
+        "full_ms": 0.18557964000000005,
+        "samples_ms": 0.02936190999999999,
+        "flush_ms": -0.02513565000000001,
+        "query_ms": 0.18400404999999997,
+        "begin_ms": -0.0029427700000000004,
+        "alloc_bytes": 23.840000000000032,
+        "main_reads": 475.96000000000004,
+        "remote_reads": 477.39000000000004,
+        "body_dirty": -1769.0
+      }
+    ],
+    "on": {
+      "full_ms": 0.312685125,
+      "samples_ms": 0.119056335,
+      "flush_ms": 0.1520785275,
+      "query_ms": 0.0373057175,
+      "begin_ms": 0.0039949625,
+      "alloc_bytes": 424.26,
+      "main_reads": 58.8025,
+      "remote_reads": 55.95,
+      "body_dirty": 1769.0
+    },
+    "off": {
+      "full_ms": 0.36243991,
+      "samples_ms": 0.1330834175,
+      "flush_ms": 0.111943795,
+      "query_ms": 0.1150341025,
+      "begin_ms": 0.002077425,
+      "alloc_bytes": 424.26,
+      "main_reads": 535.3025,
+      "remote_reads": 533.95,
+      "body_dirty": 0.0
+    }
+  },
+  "100": {
+    "mean_off_minus_on_within_process": [
+      {
+        "full_ms": -0.8045070600000002,
+        "samples_ms": -0.06628546000000002,
+        "flush_ms": -0.6931562899999999,
+        "query_ms": -0.03176183999999996,
+        "begin_ms": -0.013302409999999997,
+        "alloc_bytes": 336.3200000000006,
+        "main_reads": 4.639999999999986,
+        "remote_reads": 7.990000000000009,
+        "body_dirty": -17689.0
+      },
+      {
+        "full_ms": -1.06895,
+        "samples_ms": -0.16331532000000015,
+        "flush_ms": -0.8155953800000002,
+        "query_ms": -0.07660575,
+        "begin_ms": -0.01337122,
+        "alloc_bytes": -336.3200000000006,
+        "main_reads": -4.639999999999986,
+        "remote_reads": -7.990000000000009,
+        "body_dirty": -17689.0
+      },
+      {
+        "full_ms": -1.3442195200000002,
+        "samples_ms": -0.17386442999999985,
+        "flush_ms": -1.00903166,
+        "query_ms": -0.13368102,
+        "begin_ms": -0.027551279999999997,
+        "alloc_bytes": -652.7200000000003,
+        "main_reads": 7.649999999999977,
+        "remote_reads": 6.219999999999914,
+        "body_dirty": -17689.0
+      },
+      {
+        "full_ms": -1.7341086900000002,
+        "samples_ms": -0.2799963700000001,
+        "flush_ms": -1.3114001300000002,
+        "query_ms": -0.11423739000000002,
+        "begin_ms": -0.02809976,
+        "alloc_bytes": 652.7200000000003,
+        "main_reads": -7.649999999999977,
+        "remote_reads": -6.219999999999914,
+        "body_dirty": -17689.0
+      }
+    ],
+    "on": {
+      "full_ms": 4.182047145,
+      "samples_ms": 1.4372290125,
+      "flush_ms": 2.4354531475,
+      "query_ms": 0.263007965,
+      "begin_ms": 0.0457491825,
+      "alloc_bytes": 6764.62,
+      "main_reads": 590.4675,
+      "remote_reads": 597.0925,
+      "body_dirty": 17689.0
+    },
+    "off": {
+      "full_ms": 2.9441008275,
+      "samples_ms": 1.2663636175,
+      "flush_ms": 1.4781572825,
+      "query_ms": 0.17393646499999998,
+      "begin_ms": 0.025168015000000002,
+      "alloc_bytes": 6764.62,
+      "main_reads": 590.4675,
+      "remote_reads": 597.0925,
+      "body_dirty": 0.0
+    }
+  }
+}

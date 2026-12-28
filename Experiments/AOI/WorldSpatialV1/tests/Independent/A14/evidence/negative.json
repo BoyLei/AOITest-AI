@@ -1,0 +1,137 @@
+{
+  "runs": [
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.publish.batch.net",
+      "fault": "DropNetChange",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.publish.batch.net",
+        "fault.publish.accumulator.matches"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.publish.batch.unique",
+      "fault": "DuplicateChange",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.publish.missingRemove",
+        "fault.publish.batch.unique"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.snapshot.batch.unique",
+      "fault": "FirstSnapshotDouble",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.snapshot.duplicateAdd",
+        "fault.snapshot.batch.unique"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 8,
+      "cleanOk": true,
+      "expectedRed": "fault.view.reads.exact",
+      "fault": "ExtraOldCellRead",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.view.reads.counter",
+        "fault.view.reads.exact"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.switch.batch.net",
+      "fault": "CorruptBandSwitch",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.switch.missingRemove",
+        "fault.switch.duplicateAdd",
+        "fault.switch.batch.net",
+        "fault.switch.accumulator.matches"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.stale.state.present",
+      "fault": "StalePartialCleanup",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.stale.state.present"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 7,
+      "cleanOk": true,
+      "expectedRed": "fault.ghost.unrelated.noPush",
+      "fault": "GhostUnrelatedPush",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.ghost.unrelated.noPush"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.apply.batch.net",
+      "fault": "CombinedDropNetChange",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.apply.batch.net",
+        "fault.apply.accumulator.matches"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 8,
+      "cleanOk": true,
+      "expectedRed": "fault.apply.extra.reads.exact",
+      "fault": "CombinedExtraOldCellRead",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.apply.extra.reads.counter",
+        "fault.apply.extra.reads.exact"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.apply.switch.batch.net",
+      "fault": "CombinedCorruptBandSwitch",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.apply.switch.missingRemove",
+        "fault.apply.switch.batch.net",
+        "fault.apply.switch.accumulator.matches"
+      ],
+      "triggered": true
+    },
+    {
+      "cleanChecks": 6,
+      "cleanOk": true,
+      "expectedRed": "fault.apply.stale.state.present",
+      "fault": "CombinedStaleCleanup",
+      "kind": "negativeControl",
+      "redIds": [
+        "fault.apply.stale.state.present"
+      ],
+      "triggered": true
+    }
+  ],
+  "suite": "A14"
+}

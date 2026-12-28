@@ -1,0 +1,396 @@
+{
+  "suite": "A12",
+  "task": "M06-T逐实体到期/撤签/漂移回退非作者独测",
+  "startedUtc": "2026-12-23T15:04:40.178683+00:00",
+  "productSha": "1af06c171508c1d5c4043f97f7884103b0bb590081a70bf3a65256d3f773eff1",
+  "suiteSha": "3d686587cda5ee18a847cbf0014fa10a0d3ba5cf49ecc18b2432d900493a56c0",
+  "sdk": "10.0.404",
+  "minChecks": 280,
+  "runs": [
+    {
+      "fault": "none",
+      "expectedRed": [],
+      "actualRed": [],
+      "checks": 290,
+      "exit": 0,
+      "log": "none.stdout.jsonl",
+      "sha": "ea0353f62e34e9f892e06be2bfdc0808d4e7c557a1b22f85be319d5ff91a02d9",
+      "ok": true
+    },
+    {
+      "fault": "drop-due",
+      "expectedRed": [
+        "ref.m06t.a80.onlyA",
+        "fish.m06t.a80.onlyA"
+      ],
+      "actualRed": [
+        "ref.m06t.t80.result",
+        "ref.m06t.a80.onlyA",
+        "ref.m06t.a80.revision",
+        "ref.m06t.t200.result",
+        "ref.m06t.sameTick.bothArrive",
+        "ref.m06t.sameTick.revisions",
+        "ref.sameMotion.rescheduledFires",
+        "ref.sameMotion.firesRevision",
+        "ref.sameMotion.newRevisionFires",
+        "ref.cancel.rearm.fires",
+        "ref.immediate.drainedNow",
+        "ref.immediate.drainedSummary",
+        "ref.immediate.pastDrained",
+        "ref.immediate.pastDuePreserved",
+        "ref.crossSession.ownFires",
+        "ref.rebirth.newFires",
+        "ref.rebirth.newRevisionKept",
+        "ref.park.wake.fires",
+        "ref.capacity.exactComplete",
+        "ref.capacity.retryAllEntities",
+        "ref.capacity.revisionsPreserved",
+        "ref.schedulerCapacity.yFires",
+        "ref.schedulerCapacity.zFires",
+        "ref.backlog.result",
+        "ref.backlog.originalDuePreserved",
+        "ref.backlog.revisionsKept",
+        "ref.backlog.laterOnly",
+        "ref.peak.result",
+        "ref.peak.allPreserved",
+        "ref.fallback.pendingResult",
+        "ref.fallback.pendingPreserved",
+        "ref.fallback.pendingRevisions",
+        "ref.fallback.futureFires",
+        "ref.fallback.futureRevision",
+        "ref.fallback.overdueResult",
+        "ref.fallback.overdueDeliveredAtNow",
+        "ref.fallback.overdueNotDelayed",
+        "ref.fallback.overdue.vFires",
+        "ref.a09.t79.fires",
+        "ref.a09.t499.fires",
+        "fish.m06t.t80.result",
+        "fish.m06t.a80.onlyA",
+        "fish.m06t.a80.revision",
+        "fish.m06t.t200.result",
+        "fish.m06t.sameTick.bothArrive",
+        "fish.m06t.sameTick.revisions",
+        "fish.sameMotion.rescheduledFires",
+        "fish.sameMotion.firesRevision",
+        "fish.sameMotion.newRevisionFires",
+        "fish.cancel.rearm.fires",
+        "fish.immediate.drainedNow",
+        "fish.immediate.drainedSummary",
+        "fish.immediate.pastDrained",
+        "fish.immediate.pastDuePreserved",
+        "fish.crossSession.ownFires",
+        "fish.rebirth.newFires",
+        "fish.rebirth.newRevisionKept",
+        "fish.park.wake.fires",
+        "fish.capacity.exactComplete",
+        "fish.capacity.retryAllEntities",
+        "fish.capacity.revisionsPreserved",
+        "fish.schedulerCapacity.yFires",
+        "fish.schedulerCapacity.zFires",
+        "fish.backlog.result",
+        "fish.backlog.originalDuePreserved",
+        "fish.backlog.revisionsKept",
+        "fish.backlog.laterOnly",
+        "fish.peak.result",
+        "fish.peak.allPreserved",
+        "fish.fallback.pendingResult",
+        "fish.fallback.pendingPreserved",
+        "fish.fallback.pendingRevisions",
+        "fish.fallback.futureFires",
+        "fish.fallback.futureRevision",
+        "fish.fallback.overdueResult",
+        "fish.fallback.overdueDeliveredAtNow",
+        "fish.fallback.overdueNotDelayed",
+        "fish.fallback.overdue.vFires",
+        "fish.a09.t79.fires",
+        "fish.a09.t499.fires"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "drop-due.stdout.jsonl",
+      "sha": "bf73e26009faea49e9c2111a7a138e5de1d65a8ce9122ed9ce3ddeb1be094a61",
+      "ok": true
+    },
+    {
+      "fault": "drop-same-tick-200",
+      "expectedRed": [
+        "ref.m06t.sameTick.bothArrive",
+        "fish.m06t.sameTick.bothArrive"
+      ],
+      "actualRed": [
+        "ref.m06t.t200.result",
+        "ref.m06t.sameTick.bothArrive",
+        "ref.m06t.sameTick.revisions",
+        "ref.fallback.futureFires",
+        "ref.fallback.futureRevision",
+        "fish.m06t.t200.result",
+        "fish.m06t.sameTick.bothArrive",
+        "fish.m06t.sameTick.revisions",
+        "fish.fallback.futureFires",
+        "fish.fallback.futureRevision"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "drop-same-tick-200.stdout.jsonl",
+      "sha": "87b424aea44098b96232af7c635a60f6d77184e41b1503747c3de4a293035ebd",
+      "ok": true
+    },
+    {
+      "fault": "ignore-cancel",
+      "expectedRed": [
+        "ref.cancel.removesAppointment",
+        "fish.cancel.removesAppointment"
+      ],
+      "actualRed": [
+        "ref.cancel.removesAppointment",
+        "ref.cancel.repeatNotFound",
+        "ref.cancel.oldDueSilent",
+        "ref.crossSession.rejected",
+        "ref.rebirth.oldOperations",
+        "ref.schedulerCapacity.retry",
+        "ref.schedulerCapacity.t89.none",
+        "ref.schedulerCapacity.zFires",
+        "fish.cancel.removesAppointment",
+        "fish.cancel.repeatNotFound",
+        "fish.cancel.oldDueSilent",
+        "fish.crossSession.rejected",
+        "fish.rebirth.oldOperations",
+        "fish.schedulerCapacity.retry",
+        "fish.schedulerCapacity.t89.none",
+        "fish.schedulerCapacity.zFires"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "ignore-cancel.stdout.jsonl",
+      "sha": "7fc6eb4041862a5692d308fd17d13afa283df295539d2d243e2fa60daa79b7c0",
+      "ok": true
+    },
+    {
+      "fault": "delay-same-motion",
+      "expectedRed": [
+        "ref.sameMotion.laterUnchanged",
+        "fish.sameMotion.laterUnchanged"
+      ],
+      "actualRed": [
+        "ref.sameMotion.laterUnchanged",
+        "ref.sameMotion.laterSame",
+        "ref.sameMotion.equalUnchanged",
+        "ref.sameMotion.tighten",
+        "ref.sameMotion.earlierPreserved",
+        "ref.sameMotion.staleMotionRejected",
+        "ref.sameMotion.rescheduledFires",
+        "ref.sameMotion.firesRevision",
+        "ref.sameMotion.t339.none",
+        "fish.sameMotion.laterUnchanged",
+        "fish.sameMotion.laterSame",
+        "fish.sameMotion.equalUnchanged",
+        "fish.sameMotion.tighten",
+        "fish.sameMotion.earlierPreserved",
+        "fish.sameMotion.staleMotionRejected",
+        "fish.sameMotion.rescheduledFires",
+        "fish.sameMotion.firesRevision",
+        "fish.sameMotion.t339.none"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "delay-same-motion.stdout.jsonl",
+      "sha": "abaff3bd315a1ee9710bbbeb0512276110579f2c8cb8f098d63f2cfead76fa3f",
+      "ok": true
+    },
+    {
+      "fault": "drop-immediate",
+      "expectedRed": [
+        "ref.immediate.drainedNow",
+        "fish.immediate.drainedNow"
+      ],
+      "actualRed": [
+        "ref.immediate.armSummary",
+        "ref.immediate.hasNoTicket",
+        "ref.immediate.drainedNow",
+        "ref.immediate.drainedSummary",
+        "fish.immediate.armSummary",
+        "fish.immediate.hasNoTicket",
+        "fish.immediate.drainedNow",
+        "fish.immediate.drainedSummary"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "drop-immediate.stdout.jsonl",
+      "sha": "7004d669a97cd9577f11d168659a5de241f38b8378a801a26acaa32d4fa60988",
+      "ok": true
+    },
+    {
+      "fault": "accept-foreign",
+      "expectedRed": [
+        "ref.crossSession.rejected",
+        "fish.crossSession.rejected"
+      ],
+      "actualRed": [
+        "ref.crossSession.rejected",
+        "fish.crossSession.rejected"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "accept-foreign.stdout.jsonl",
+      "sha": "be4d40d8c706e02883de4e2ffe507cd85a3ea5b8cd274d7ba31ec27b77bf6107",
+      "ok": true
+    },
+    {
+      "fault": "rebirth-ignores-generation",
+      "expectedRed": [
+        "ref.rebirth.oldCancelLeavesNew",
+        "fish.rebirth.oldCancelLeavesNew"
+      ],
+      "actualRed": [
+        "ref.cancel.rearm",
+        "ref.cancel.newTicket",
+        "ref.cancel.rearm.fires",
+        "ref.rebirth.oldOperations",
+        "ref.rebirth.oldCancelLeavesNew",
+        "ref.rebirth.newFires",
+        "ref.rebirth.newRevisionKept",
+        "fish.cancel.rearm",
+        "fish.cancel.newTicket",
+        "fish.cancel.rearm.fires",
+        "fish.rebirth.oldOperations",
+        "fish.rebirth.oldCancelLeavesNew",
+        "fish.rebirth.newFires",
+        "fish.rebirth.newRevisionKept"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "rebirth-ignores-generation.stdout.jsonl",
+      "sha": "d16f9da5e78523cc708d0748c8d57d45711a2d0e00c03618fb4a0de8456df8c2",
+      "ok": true
+    },
+    {
+      "fault": "park-keeps-due",
+      "expectedRed": [
+        "ref.park.noAppointment",
+        "fish.park.noAppointment"
+      ],
+      "actualRed": [
+        "ref.crossSession.rejected",
+        "ref.rebirth.oldOperations",
+        "ref.park.noAppointment",
+        "ref.park.t260.noPeriodicDue",
+        "fish.crossSession.rejected",
+        "fish.rebirth.oldOperations",
+        "fish.park.noAppointment",
+        "fish.park.t260.noPeriodicDue"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "park-keeps-due.stdout.jsonl",
+      "sha": "ed668bc5fc80a558a2ce9e68570e4fabcd388c388ff64c6fc7b26199d0027d54",
+      "ok": true
+    },
+    {
+      "fault": "drain-truncates",
+      "expectedRed": [
+        "ref.capacity.insufficientAtomic",
+        "fish.capacity.insufficientAtomic"
+      ],
+      "actualRed": [
+        "ref.capacity.insufficientAtomic",
+        "ref.capacity.destinationUntouched",
+        "ref.capacity.exactComplete",
+        "ref.capacity.retryAllEntities",
+        "ref.capacity.revisionsPreserved",
+        "ref.fallback.pendingCapacity",
+        "ref.fallback.pendingResult",
+        "ref.fallback.pendingPreserved",
+        "ref.fallback.pendingRevisions",
+        "fish.capacity.insufficientAtomic",
+        "fish.capacity.destinationUntouched",
+        "fish.capacity.exactComplete",
+        "fish.capacity.retryAllEntities",
+        "fish.capacity.revisionsPreserved",
+        "fish.fallback.pendingCapacity",
+        "fish.fallback.pendingResult",
+        "fish.fallback.pendingPreserved",
+        "fish.fallback.pendingRevisions"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "drain-truncates.stdout.jsonl",
+      "sha": "1baa9edb8c6fa3e71abea3a06c1371ef84165b0fe93213c44be34d9a1527010d",
+      "ok": true
+    },
+    {
+      "fault": "fallback-delays-due",
+      "expectedRed": [
+        "ref.fallback.futureDueUnchanged",
+        "fish.fallback.futureDueUnchanged"
+      ],
+      "actualRed": [
+        "ref.fallback.futureDueUnchanged",
+        "ref.fallback.futureFires",
+        "ref.fallback.futureRevision",
+        "fish.fallback.futureDueUnchanged",
+        "fish.fallback.futureFires",
+        "fish.fallback.futureRevision"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "fallback-delays-due.stdout.jsonl",
+      "sha": "a1551ac72d99762c0dc41d45ecdb8721abfcc69448ac201001a9518cc3a3ec87",
+      "ok": true
+    },
+    {
+      "fault": "fallback-drops-overdue",
+      "expectedRed": [
+        "ref.fallback.overdueDeliveredAtNow",
+        "fish.fallback.overdueDeliveredAtNow"
+      ],
+      "actualRed": [
+        "ref.fallback.pendingResult",
+        "ref.fallback.pendingPreserved",
+        "ref.fallback.pendingRevisions",
+        "ref.fallback.overdueResult",
+        "ref.fallback.overdueDeliveredAtNow",
+        "ref.fallback.overdueNotDelayed",
+        "fish.fallback.pendingResult",
+        "fish.fallback.pendingPreserved",
+        "fish.fallback.pendingRevisions",
+        "fish.fallback.overdueResult",
+        "fish.fallback.overdueDeliveredAtNow",
+        "fish.fallback.overdueNotDelayed"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "fallback-drops-overdue.stdout.jsonl",
+      "sha": "0d6a553b33d0645aa2897968a90b9b1ae14b20d14a6821df9d9ce5593545116e",
+      "ok": true
+    },
+    {
+      "fault": "fallback-wrong-provider",
+      "expectedRed": [
+        "ref.fallback.replacesTickets",
+        "fish.fallback.replacesTickets"
+      ],
+      "actualRed": [
+        "ref.fallback.replacesTickets",
+        "ref.fallback.overdueSummary",
+        "ref.fallback.overdueFutureIntact",
+        "ref.fallback.overdueFutureTicket",
+        "ref.fallback.overdueNotDelayed",
+        "fish.fallback.futureSummary",
+        "fish.fallback.providerKind",
+        "fish.fallback.replacesTickets",
+        "fish.fallback.overdueSummary",
+        "fish.fallback.overdueProvider",
+        "fish.fallback.overdueFutureIntact",
+        "fish.fallback.overdueFutureTicket",
+        "fish.fallback.overdueNotDelayed"
+      ],
+      "checks": 290,
+      "exit": 3,
+      "log": "fallback-wrong-provider.stdout.jsonl",
+      "sha": "9c044c312d225282030fa9d8423cdd2eb6020c6366df01854d0be45b7474c250",
+      "ok": true
+    }
+  ],
+  "status": "PASS",
+  "finishedUtc": "2026-12-23T15:04:44.662534+00:00"
+}

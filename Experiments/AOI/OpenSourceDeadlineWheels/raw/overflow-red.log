@@ -1,0 +1,5 @@
+Unhandled exception. System.ArgumentOutOfRangeException: Specified argument was out of the range of valid values. (Parameter 'startTick')
+   at AOITest.Research.Scheduling.LogicalDeadlineWheel.Reset(Int64 startTick) in module/LogicalDeadlineWheel.cs:line 108
+   at AOITest.Research.Scheduling.LogicalDeadlineWheel.Dispose() in module/LogicalDeadlineWheel.cs:line 112
+   at Probe.ReviewEdges() in facade-test/Program.cs:line 52
+   at Probe.Main(String[] args) in facade-test/Program.cs:line 59

@@ -1,0 +1,2 @@
+# 云端局部测试
+.NET SDK 10.0.100；dotnet run -c Release --project BuilderChecks/R8Deferred.csproj：134 条局部断言。dotnet run -c Release --project BuilderChecks/SessionFixSmoke.csproj：198 条冻结 Early 回归。dotnet run -c Release --project LocalReplay/R8LocalReplay.csproj -- LocalReplay/R8-500-move.csv 0 200 authoritative 500 2：单种子 500 实体满移，300 帧含 60 预热，每帧原双观察者 oracle 通过；CSV 保留 240 记录。未进行正式性能比较，遥测不作为性能收益结论。冻结父版本 SHA cb8099c6ab9849d33e3a4b029941981d2bc38a0842f07e7714ebf052745ced67。
