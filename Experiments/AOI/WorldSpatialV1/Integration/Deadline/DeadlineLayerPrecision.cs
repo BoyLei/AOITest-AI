@@ -111,7 +111,8 @@ public sealed partial class DeadlineAoiHost
     public bool TryGetDynamicRoute(EntityHandle entity, out DynamicRoute route)
     {
         ThrowIfDisposed();
-        return layerRouter.TryGetRoute(entity, out route);
+        route = DynamicRoute.None;
+        return !IsCold(entity) && layerRouter.TryGetRoute(entity, out route);
     }
 
     /// <summary>显式应用实体完整实际细格覆盖到 A07，并把全量粗格差量发布到观察者（Large 不以代表格代替完整覆盖）。</summary>
@@ -540,13 +541,20 @@ public sealed partial class DeadlineAoiHost
         {
             return true;
         }
-        ReadOnlySpan<CellKey> cells = backend.ReadRegisteredCells(entity);
+        return SyncRouterCells(entity, backend.ReadRegisteredCells(entity), allowReuse);
+    }
+
+    private bool SyncRouterCells(EntityHandle entity, ReadOnlySpan<CellKey> cells, bool allowReuse)
+    {
         if (cells.IsEmpty)
         {
             return false;
         }
-        // 初建直接提交。后续同步只有单格路线及成员均已核实时才省去重复提交。
-        if (allowReuse && cells.Length == 1 && layerRouter.HasCurrentSingleFine(entity, cells[0].X, cells[0].Z))
+        // 初建直接提交。后续同步须核实当前细格路线、范围和完整成员。
+        // A08 源层由配置指定。与下方 BakedCell 转换一致，路由按 XZ 匹配 Fine 成员。
+        if (allowReuse && (cells.Length == 1
+            ? layerRouter.HasCurrentSingleFine(entity, cells[0].X, cells[0].Z)
+            : layerRouter.HasCurrentMultiFine(entity, cells, settings.Layer)))
         {
             return true;
         }

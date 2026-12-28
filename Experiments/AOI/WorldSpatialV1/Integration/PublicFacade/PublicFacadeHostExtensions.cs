@@ -103,6 +103,9 @@ public sealed partial class DeadlineAoiHost
     /// <summary>真实运动计划替换：与 A23 SetMotion 同序，但计划变化同时失效旧显式分层覆盖，避免沿用旧 G 证明。</summary>
     internal WriteStatus PublicSetMotion(EntityHandle entity, MotionPlan plan)
     {
+#if AOI_INTEREST_R2 && W1_SCOPE
+        if (Authority != null) Authority.Scope.HotMotionCalls++;
+#endif
         ThrowIfDisposed();
         if (!TryGetMaintenanceEntity(entity, out EntitySnapshot currentMotion))
         {
@@ -113,6 +116,13 @@ public sealed partial class DeadlineAoiHost
         {
             return WriteStatus.InvalidInput;
         }
+#if !C2_ATOMIC_TEST
+        if (atomicHostActive && currentMotion.HasMotionPlan && !layerStates.ContainsKey(entity))
+        {
+            WriteStatus turn = safety.TryTurn(entity,in currentMotion,plan);
+            if (turn != WriteStatus.InvalidInput) return turn;
+        }
+#endif
         ReadOnlySpan<CellKey> before = ReadObserverCells(entity);
         SafetyOperationResult result = safety.ApplyMotionChange(entity, plan, dueBook.NowTick);
         switch (result.Status)
@@ -233,7 +243,7 @@ public sealed partial class DeadlineAoiHost
         out EntitySnapshot current, out PrecisionCoverage coverage)
     {
         coverage = null;
-        if (!movement.TryGetPublished(entity, out current) || !backend.TryGetReservation(entity, out _))
+        if (!movement.TryGetPublished(entity, out current) || IsCold(entity) || !backend.TryGetReservation(entity, out _))
         {
             return false;
         }

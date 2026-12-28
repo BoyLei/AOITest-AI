@@ -1174,7 +1174,7 @@ public sealed class ObserverChangeDispatcher
             {
                 return false;
             }
-            if (i > 0 && CompareCells(changes[i - 1].Cell, delta.Cell) >= 0)
+            if (i > 0 && CompareDiffCells(changes[i - 1].Cell, delta.Cell) >= 0)
             {
                 ordered = false;
             }
@@ -1192,6 +1192,17 @@ public sealed class ObserverChangeDispatcher
             }
         }
         return true;
+    }
+
+    private static int CompareDiffCells(CellKey left, CellKey right)
+    {
+        int byLayer = ((int)left.Layer).CompareTo((int)right.Layer);
+        if (byLayer != 0)
+        {
+            return byLayer;
+        }
+        int byX = left.X.CompareTo(right.X);
+        return byX != 0 ? byX : left.Z.CompareTo(right.Z);
     }
 
     private static List<CellKey> CollectEnteringCells(Dictionary<CellKey, SubscriptionCellChange> transitions)

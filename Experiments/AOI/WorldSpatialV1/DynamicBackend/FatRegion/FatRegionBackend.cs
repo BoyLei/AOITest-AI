@@ -55,19 +55,98 @@ public sealed class FatRegionBackend
         public CellKey[] OrderedCells { get; set; }
 
         /// <summary>最近一次权威实际位姿。</summary>
-        public RealPose LastPose { get; set; }
+        public RealPose LastPose;
 
         /// <summary>最近一次权威冷形状配置。</summary>
         public ShapeConfig Shape { get; set; }
 
         /// <summary>当前有效运动计划；null 表示没有可信运动依据。</summary>
-        public MotionPlan? Plan { get; set; }
+        public MotionPlan? Plan;
 
         /// <summary>单调预约修订号；每次重签或作废递增。</summary>
         public long ReservationRevision { get; set; }
 
         /// <summary>下一次必须读取权威实际值复查的绝对 tick。</summary>
         public long NextCheckTick { get; set; }
+    }
+
+    /// <summary>仅在精确普通样本逃出签发区域时借用原预约。仅本次同步复查有效，不保存格跨度。</summary>
+    internal readonly ref struct OrdinaryLimit
+    {
+        private readonly EntityRegion? original;
+        private readonly FatReservation ticket;
+        private readonly long tick;
+        private readonly RealPose previous;
+        private readonly ShapeConfig shape;
+        private readonly MotionPlan plan;
+        private readonly WorldBounds priorTight;
+        private readonly WorldBounds priorFat;
+        private readonly WorldBounds actual;
+        private readonly HashSet<CellKey>? cells;
+        private readonly CellKey[]? ordered;
+
+        internal OrdinaryLimit(FatRegionBackend backend, FatReservation reservation, long now,
+            ShapeConfig expectedShape, long shapeVersion, Rotation orientation, MotionPlan expectedPlan,
+            WorldBounds covered, WorldBounds bounds)
+        {
+            this = default;
+            if (!backend.IsOwned(reservation.Entity) || now >= reservation.DueTick || now >= expectedPlan.ValidUntilTick ||
+                !bounds.IsValid || !covered.IsValid || covered.Contains(bounds) ||
+                !backend.regions.TryGetValue(reservation.Entity, out EntityRegion? region) ||
+                region.LastPose.Owner != reservation.Entity || region.LastPose.ShapeVersion != shapeVersion ||
+                region.LastPose.Orientation != orientation || region.Shape != expectedShape || region.Plan != expectedPlan ||
+                region.ReservationRevision != reservation.Revision || region.NextCheckTick != reservation.DueTick ||
+                region.FatBounds != covered)
+            {
+                return;
+            }
+            original = region;
+            ticket = reservation;
+            tick = now;
+            previous = region.LastPose;
+            shape = expectedShape;
+            plan = expectedPlan;
+            priorTight = region.TightBounds;
+            priorFat = covered;
+            actual = bounds;
+            cells = region.Cells;
+            ordered = region.OrderedCells;
+        }
+
+        internal bool Captured => original != null;
+
+        private bool Matches(FatRegionBackend backend, EntityHandle entity, long now, object current)
+        {
+            return original != null && ticket.Entity == entity && now == tick && now < ticket.DueTick &&
+                ReferenceEquals(original, current) && backend.regions.TryGetValue(entity, out EntityRegion? mapped) &&
+                ReferenceEquals(original, mapped) && original.ReservationRevision == ticket.Revision &&
+                original.NextCheckTick == ticket.DueTick && original.Plan == plan && original.Shape == shape &&
+                original.LastPose.Orientation == previous.Orientation && original.LastPose.ShapeVersion == previous.ShapeVersion;
+        }
+
+        internal bool BeforeWrite(FatRegionBackend backend, EntityHandle entity, long now)
+        {
+            return original != null && Matches(backend, entity, now, original) &&
+                original.LastPose == previous && original.TightBounds == priorTight && original.FatBounds == priorFat &&
+                ReferenceEquals(original.Cells, cells) && ReferenceEquals(original.OrderedCells, ordered);
+        }
+
+        // 两个分支都在真实写钩返回后再查。保格支沿用旧集合，重建支只接受本次刚安装的集合。
+        internal long AfterWrite(FatRegionBackend backend, object current, EntityHandle entity, long now,
+            in RealPose pose, in WorldBounds tight, in WorldBounds fat,
+            HashSet<CellKey>? replaced = null, CellKey[]? installed = null)
+        {
+#if C2_ATOMIC_TEST
+            if (backend.ActiveWatch?.Valid != true)
+            {
+                return long.MaxValue;
+            }
+#endif
+            return original != null && Matches(backend, entity, now, current) &&
+                original.LastPose == pose && pose.Owner == entity && original.TightBounds == tight && tight == actual &&
+                original.FatBounds == fat && ReferenceEquals(original.Cells, replaced ?? cells) &&
+                ReferenceEquals(original.OrderedCells, installed ?? ordered) ? ticket.DueTick : long.MaxValue;
+        }
     }
 
     /// <summary>签证时同一次查表取得的区域值和登记格。只读跨度仅供同步核验，不进入证书或事务日志。</summary>
@@ -151,6 +230,48 @@ public sealed class FatRegionBackend
 #if C2_ATOMIC_TEST
     /// <summary>仅测试构建：在已记前像的真实区域写入后注入故障，普通Release不含此入口。</summary>
     internal Action<string>? AfterRegionWrite { get; set; }
+
+    // 仅测试宏跟踪外层撤证到写钩返回间的嵌套调用，正式构建无此状态及委托。
+    internal LimitWatch? ActiveWatch { get; private set; }
+
+    /// <summary>只允许指定外层撤证一次，内层调用或事务更换使原证明永久失效。</summary>
+    internal sealed class LimitWatch : IDisposable
+    {
+        private readonly FatRegionBackend backend;
+        private readonly LimitWatch? previous;
+        private readonly Func<bool> authority;
+        private int removals;
+        private bool lost;
+
+        internal LimitWatch(FatRegionBackend backend, Func<bool> authority)
+        {
+            this.backend = backend;
+            this.authority = authority;
+            previous = backend.ActiveWatch;
+            previous?.Invalidate();
+            backend.ActiveWatch = this;
+        }
+
+        internal bool Valid => !lost && removals == 1 && authority();
+
+        internal void Removing()
+        {
+            if (++removals != 1)
+            {
+                Invalidate();
+            }
+        }
+
+        internal void Invalidate()
+        {
+            lost = true;
+        }
+
+        public void Dispose()
+        {
+            backend.ActiveWatch = previous;
+        }
+    }
 #endif
 
     /// <summary>创建绑定到世界会话、A06 成员索引与 A05 几何入口的 FatRegion 后端；所有引用须属同世界，不启动线程。</summary>
@@ -230,6 +351,9 @@ public sealed class FatRegionBackend
     /// <summary>开启局部A08事务，保存七项本地计数；实体前像仅在首次实际写入时记录。</summary>
     internal void BeginRegionTransaction()
     {
+#if C2_ATOMIC_TEST
+        ActiveWatch?.Invalidate();
+#endif
         if (regionTransactionActive)
         {
             throw new InvalidOperationException("A fat region transaction is already active.");
@@ -242,6 +366,9 @@ public sealed class FatRegionBackend
     /// <summary>当调用方确认外部写入成功时，仅丢弃本地首写账，不提交其他域。</summary>
     internal void CompleteRegionTransaction()
     {
+#if C2_ATOMIC_TEST
+        ActiveWatch?.Invalidate();
+#endif
         RequireRegionTransaction();
         regionBefore.Clear();
         regionTransactionActive = false;
@@ -250,6 +377,9 @@ public sealed class FatRegionBackend
     /// <summary>恢复触及完整柄的区域前像及本地计数。调用方另行撤销A06正式桶及共享几何统计。</summary>
     internal void RollbackRegionTransaction()
     {
+#if C2_ATOMIC_TEST
+        ActiveWatch?.Invalidate();
+#endif
         RequireRegionTransaction();
         // 先移除本批新纪录，随后恢复既有纪录，避免恢复期间额外扩大正式字典。
         foreach (KeyValuePair<EntityHandle, RegionBefore> item in regionBefore)
@@ -333,6 +463,140 @@ public sealed class FatRegionBackend
 
     /// <summary>共享几何入口累计直接计算保守登记标量的次数。</summary>
     public long RegistrationScalarCount => geometry.RegistrationScalarCount;
+
+#if AOI_INTEREST_R2
+    // 仅证实完整相邻双格或 2x2。正证失败仍走原集合，保留越界异常与非矩形语义。
+    private static bool CoversSmallGrid(CellKey[] keys, IndexLayer layer, in WorldBounds box)
+    {
+        if (keys.Length != 2 && keys.Length != 4) return false;
+        CellKey a = keys[0], b = keys[keys.Length - 1];
+        if (a.Layer != layer || b.Layer != layer) return false;
+        long dx = (long)b.X - a.X, dz = (long)b.Z - a.Z;
+        if (keys.Length == 2)
+        {
+            if (!((dx == 1 && dz == 0) || (dx == 0 && dz == 1))) return false;
+        }
+        else if (dx != 1 || dz != 1 ||
+            keys[1].Layer != layer || keys[1].X != a.X || keys[1].Z != b.Z ||
+            keys[2].Layer != layer || keys[2].X != b.X || keys[2].Z != a.Z) return false;
+        return box.IsValid && box.MinX >= a.X * 8d && box.MaxX < (b.X + 1d) * 8d &&
+            box.MinZ >= a.Z * 8d && box.MaxZ < (b.Z + 1d) * 8d;
+    }
+
+    /// <summary>无计划单位盒在旧外盒内时，原格逐体不变。仍按本拍更新两盒、姿态和两次预约修订。</summary>
+    internal bool TryMoveCoveredUnit(EntityHandle entity, in RealPose pose, in ShapeConfig shape, long nowTick)
+    {
+        // 保留记录类型的字段比较顺序及 Double.Equals 对 NaN、正负零的语义。
+        static bool SameRotation(in Rotation a, in Rotation b) =>
+            a.X.Equals(b.X) && a.Y.Equals(b.Y) && a.Z.Equals(b.Z) && a.W.Equals(b.W);
+
+        static bool SamePoint(in Position a, in Position b) =>
+            a.X.Equals(b.X) && a.Y.Equals(b.Y) && a.Z.Equals(b.Z);
+
+        static bool SameShape(in ShapeConfig a, in ShapeConfig b) =>
+            a.Kind == b.Kind && SamePoint(a.LocalCenter, b.LocalCenter) && SamePoint(a.Size, b.Size) &&
+            a.Radius.Equals(b.Radius) && a.Height.Equals(b.Height);
+
+        // 仅与固定的 0、1 比较。变量之间仍须保留 Double.Equals 的双 NaN 语义。
+        static bool IsIdentity(in Rotation value) =>
+            value.X == 0d && value.Y == 0d && value.Z == 0d && value.W == 1d;
+
+        static bool IsOrigin(in Position value) =>
+            value.X == 0d && value.Y == 0d && value.Z == 0d;
+
+        static bool IsUnitSize(in Position value) =>
+            value.X == 1d && value.Y == 1d && value.Z == 1d;
+
+        if (settings.CellWidth != 8 || settings.SafetyMargin != .25 || !IsIdentity(pose.Orientation) ||
+            pose.PoseVersion < 0 || pose.ShapeVersion < 0 || shape.Kind != ShapeKind.Box ||
+            !IsOrigin(shape.LocalCenter) || !IsUnitSize(shape.Size) ||
+            !regions.TryGetValue(entity, out EntityRegion? region) || region.Plan.HasValue ||
+            !SameRotation(region.LastPose.Orientation, pose.Orientation) || region.LastPose.ShapeVersion != pose.ShapeVersion ||
+            !SameShape(region.Shape, in shape) || region.Cells.Count == 0)
+        {
+            return false;
+        }
+        Position point = pose.Position;
+        WorldBounds tight = new WorldBounds(point.X - .5, point.Y - .5, point.Z - .5,
+            point.X + .5, point.Y + .5, point.Z + .5);
+        if (!region.FatBounds.Contains(tight))
+        {
+            return false;
+        }
+
+        // 对齐失效、重核的现有回调及计数。旧预约立即作废，外盒未必仍能按原余量平移。
+        region.ReservationRevision++;
+        region.NextCheckTick = nowTick;
+        InvalidationCount++;
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("invalidate");
+        }
+#endif
+        RecheckCount++;
+        // Contains 已验证同一紧盒，入口已确认固定余量，此处不需要姿态版本键。
+        WorldBounds candidate = geometry.FinishCoveredRegistration(in tight, settings.SafetyMargin);
+        bool covered;
+        if (region.Cells.Count == 1)
+        {
+            // 已有点流限定八米格。二的整数次幂乘格号精确，上边界是下一格，闭盒贴边也不能通过。
+            CellKey key = region.OrderedCells[0];
+            double x = key.X * settings.CellWidth;
+            double z = key.Z * settings.CellWidth;
+            covered = key.Layer == settings.Layer && candidate.MinX >= x && candidate.MaxX < x + settings.CellWidth &&
+                candidate.MinZ >= z && candidate.MaxZ < z + settings.CellWidth;
+        }
+        else
+        {
+            covered = (region.OrderedCells.Length == region.Cells.Count &&
+                CoversSmallGrid(region.OrderedCells, settings.Layer, in candidate)) ||
+                FatCoverageRules.AreCellsCovered(region.Cells, candidate, settings.Layer, settings.CellWidth);
+        }
+        region.LastPose = pose;
+        region.Shape = shape;
+        region.TightBounds = tight;
+        if (covered)
+        {
+            region.FatBounds = candidate;
+        }
+#if C2_ATOMIC_TEST
+        if (regionTransactionActive)
+        {
+            AfterRegionWrite?.Invoke("actual-fat");
+        }
+#endif
+        region.ReservationRevision++;
+        return true;
+    }
+
+    /// <summary>重新接入实测单位体的历史登记格。只在转入热区时执行，不创建运动证据。</summary>
+    internal bool RestoreMeasuredCells(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick, CellKey[] cells)
+    {
+        if (!IsOwned(entity) || regions.ContainsKey(entity) || nowTick < 0 || !IsValidActualInput(entity, pose, shape)
+            || cells.Length < 1 || cells.Length > 4)
+        {
+            return false;
+        }
+        WorldBounds tight = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+        if (!FatCoverageRules.IsBoxCovered(cells, tight, settings.Layer, settings.CellWidth))
+        {
+            return false;
+        }
+        WorldBounds full = geometry.FinishRegistrationExtent(pose, tight, settings.SafetyMargin).Bounds;
+        WorldBounds fat = FatCoverageRules.IsBoxCovered(cells, full, settings.Layer, settings.CellWidth) ? full : tight;
+        MembershipUpdate update = membership.SetMembership(entity, cells);
+        if (!IsMembershipAccepted(update.Status))
+        {
+            return false;
+        }
+        var region = new EntityRegion(fat, tight, cells, pose, shape, null);
+        regions.Add(entity, region);
+        RegistrationCount++;
+        Reschedule(region, nowTick, out _, out _);
+        return true;
+    }
+#endif
 
     /// <summary>
     /// 初次登记：按真实位姿与冷形状计算 A、完整 G 并原子写入 A06；若有可信计划则按同规则建立初始预约与格内扩展。
@@ -449,6 +713,20 @@ public sealed class FatRegionBackend
     /// </summary>
     public FatRegionResult ApplyActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick)
     {
+#if C2_ATOMIC_TEST
+        ActiveWatch?.Invalidate();
+#endif
+        return ApplyOrdinaryActual(entity, pose, shape, nowTick, default);
+    }
+
+    /// <summary>原公开入口不附上限。仅 A10 可为本次真实普通样本带入已核过的旧预约。</summary>
+    internal FatRegionResult ApplyOrdinaryActual(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick,
+        in OrdinaryLimit limit)
+        => ApplyActualCore(entity, pose, shape, nowTick, in limit, null);
+
+    private FatRegionResult ApplyActualCore(EntityHandle entity, RealPose pose, ShapeConfig shape, long nowTick,
+        in OrdinaryLimit limit, EntityRegion? region)
+    {
         if (!IsOwned(entity))
         {
             return Failure(entity, FatRegionOutcome.InvalidHandle);
@@ -457,7 +735,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidInput);
         }
-        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        if (region is null && !regions.TryGetValue(entity, out region))
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
@@ -466,6 +744,7 @@ public sealed class FatRegionBackend
             || pose.ShapeVersion != region.LastPose.ShapeVersion
             || shape != region.Shape;
         bool isDue = nowTick >= region.NextCheckTick;
+        bool eligible = !geometryChanged && !isDue && limit.BeforeWrite(this, entity, nowTick);
         if (!geometryChanged && !isDue && region.FatBounds.Contains(tightBounds))
         {
             region.LastPose = pose;
@@ -499,7 +778,8 @@ public sealed class FatRegionBackend
                 AfterRegionWrite?.Invoke("actual-fat");
             }
 #endif
-            Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick);
+            Reschedule(region, nowTick, out ExpansionKind expansion, out long dueTick,
+                eligible ? limit.AfterWrite(this, region, entity, nowTick, in pose, in tightBounds, in selected) : long.MaxValue);
             return new FatRegionResult(
                 entity,
                 FatRegionOutcome.Rechecked,
@@ -527,7 +807,8 @@ public sealed class FatRegionBackend
         region.Shape = shape;
         region.TightBounds = tightBounds;
         region.FatBounds = rebuiltBounds;
-        region.Cells = new HashSet<CellKey>(targetCells);
+        var rebuiltCells = new HashSet<CellKey>(targetCells);
+        region.Cells = rebuiltCells;
         region.OrderedCells = targetCells;
         RebuildCount++;
 #if C2_ATOMIC_TEST
@@ -536,7 +817,9 @@ public sealed class FatRegionBackend
             AfterRegionWrite?.Invoke("actual-rebuild");
         }
 #endif
-        Reschedule(region, nowTick, out ExpansionKind rebuiltExpansion, out long rebuiltDue);
+        Reschedule(region, nowTick, out ExpansionKind rebuiltExpansion, out long rebuiltDue,
+            eligible ? limit.AfterWrite(this, region, entity, nowTick, in pose, in tightBounds, in rebuiltBounds,
+                rebuiltCells, targetCells) : long.MaxValue);
         return new FatRegionResult(
             entity,
             FatRegionOutcome.Rebuilt,
@@ -550,7 +833,26 @@ public sealed class FatRegionBackend
 
     /// <summary>主动作废当前运动证据与预约修订；A/G 不变，旧票据立即失效且要求立即以实际值复查。</summary>
     public FatRegionResult InvalidateMotion(EntityHandle entity, long nowTick)
+        => InvalidateMotionCore(entity, nowTick, out _);
+
+#if !C2_ATOMIC_TEST
+    // Single writer, no callback between invalidation and recheck. Never retain a row across calls.
+    internal FatRegionResult InvalidateAndApplySample(EntityHandle entity, long nowTick, Position position,
+        Rotation orientation, long poseVersion, int acceptedWriteCount, long shapeVersion, ShapeConfig shape, in OrdinaryLimit limit)
     {
+        FatRegionResult invalidated = InvalidateMotionCore(entity, nowTick, out EntityRegion? region);
+        if (invalidated.Outcome != FatRegionOutcome.MotionInvalidated)
+        {
+            return invalidated;
+        }
+        RealPose proposed = new RealPose(entity, position, orientation, poseVersion + acceptedWriteCount, shapeVersion);
+        return ApplyActualCore(entity, proposed, shape, nowTick, in limit, region);
+    }
+#endif
+
+    private FatRegionResult InvalidateMotionCore(EntityHandle entity, long nowTick, out EntityRegion? region)
+    {
+        region = null;
         if (!IsOwned(entity))
         {
             return Failure(entity, FatRegionOutcome.InvalidHandle);
@@ -559,7 +861,7 @@ public sealed class FatRegionBackend
         {
             return Failure(entity, FatRegionOutcome.InvalidInput);
         }
-        if (!regions.TryGetValue(entity, out EntityRegion? region))
+        if (!regions.TryGetValue(entity, out region))
         {
             return Failure(entity, FatRegionOutcome.NotRegistered);
         }
@@ -693,7 +995,57 @@ public sealed class FatRegionBackend
             && reservation.DueTick == region.NextCheckTick;
     }
 
-    private bool Reschedule(EntityRegion region, long nowTick, out ExpansionKind expansion, out long dueTick)
+    // 多格须证明同层登记完整覆盖原抗抖盒及按当前位姿重选的外盒。
+    internal bool TryTurnInside(EntityHandle entity, RealPose pose, ShapeConfig shape, MotionPlan old,
+        MotionPlan plan, long tick, long revision, WorldBounds fat, out WorldBounds sweep)
+    {
+#if C2_ATOMIC_TEST
+        ActiveWatch?.Invalidate();
+#endif
+        sweep = default;
+        if (!IsOwned(entity) || !regions.TryGetValue(entity, out var region)
+            || region.OrderedCells.Length == 0 || region.OrderedCells[0].Layer != settings.Layer
+            || region.Plan != old || region.Shape != shape || region.LastPose.ShapeVersion != pose.ShapeVersion
+            || region.LastPose.Orientation != pose.Orientation || region.ReservationRevision != revision
+            || region.NextCheckTick != plan.ValidUntilTick || region.FatBounds != fat
+            || !TryGetHorizonSeconds(plan, tick, out long ticks, out double seconds)
+            || ticks != region.NextCheckTick - tick) return false;
+        WorldBounds tight = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
+        sweep = SweepBounds(tight, plan.VelocityPerSecond, seconds);
+        if (!tight.IsValid || !sweep.IsValid || !fat.Contains(tight) || !fat.Contains(sweep)) return false;
+        double width = settings.CellWidth;
+        double margin = settings.SafetyMargin;
+        if (region.OrderedCells.Length == 1)
+        {
+            var cell = region.OrderedCells[0];
+            if (!(tight.MinX-margin > cell.X*width && tight.MaxX+margin < (cell.X+1.0)*width &&
+                  tight.MinZ-margin > cell.Z*width && tight.MaxZ+margin < (cell.Z+1.0)*width)) return false;
+        }
+        else
+        {
+            // 两种登记表示须一致。按层逐格验证，不能从格数或首尾格推断中间无洞。
+            var cells = region.OrderedCells;
+            if (cells.Length != region.Cells.Count) return false;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                var key = cells[i];
+                if (key.Layer != settings.Layer || !region.Cells.Contains(key)) return false;
+                if (i > 0 && (key.X < cells[i-1].X ||
+                    (key.X == cells[i-1].X && key.Z <= cells[i-1].Z))) return false;
+            }
+            // 已核 tight、sweep 均被 fat 包含。原路径若会触及未登记格，交还完整重核。
+            var rebuilt = margin > 0 ? tight.Expand(margin) : tight;
+            if (!FatCoverageRules.AreCellsCovered(region.Cells, fat, settings.Layer, width) ||
+                !FatCoverageRules.AreCellsCovered(region.Cells, rebuilt, settings.Layer, width)) return false;
+        }
+        region.LastPose = pose;
+        region.TightBounds = tight;
+        region.Plan = plan;
+        return true;
+    }
+
+    private bool Reschedule(EntityRegion region, long nowTick, out ExpansionKind expansion, out long dueTick,
+        long limit = long.MaxValue)
     {
         expansion = ExpansionKind.None;
         region.ReservationRevision++;
@@ -763,6 +1115,7 @@ public sealed class FatRegionBackend
         {
             due = nowTick;
         }
+        due = Math.Min(due, limit);
         region.NextCheckTick = due;
         dueTick = due;
         return true;

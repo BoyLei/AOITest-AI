@@ -35,25 +35,25 @@ internal enum PublicBatchKind
     UnloadStatic
 }
 
-/// <summary>唯一受理序列的物理槽。原命令与位置段下标二选一，合并坐标不改变槽序。</summary>
+/// <summary>唯一受理序列的物理槽。位置和运动共用下标字段，合并坐标不改变槽序。</summary>
 internal readonly struct PublicBatchSlot
 {
-    // 下标加一，默认槽不会误指向第一段坐标。
-    private readonly int positionToken;
+    // 位置用正数，运动用负数，零保留给对象命令。两个列表均按零基下标读写。
+    private readonly int token;
     public PublicBatchOperation Command { get; }
-    public int PositionIndex => positionToken - 1;
-    public PublicBatchKind Kind => positionToken != 0 ? PublicBatchKind.SetPosition : Command.Kind;
+    public int PositionIndex => token - 1;
+    public int MotionIndex => ~token;
+    public PublicBatchKind Kind => token > 0 ? PublicBatchKind.SetPosition
+        : token < 0 ? PublicBatchKind.SetMotion : Command.Kind;
 
-    internal PublicBatchSlot(int positionIndex)
-    {
-        Command = null;
-        positionToken = checked(positionIndex + 1);
-    }
+    internal PublicBatchSlot(int positionIndex) : this(null, checked(positionIndex + 1)) { }
 
-    private PublicBatchSlot(PublicBatchOperation command)
+    internal static PublicBatchSlot ForMotion(int index) => new(null, ~index);
+
+    private PublicBatchSlot(PublicBatchOperation command, int token = 0)
     {
         Command = command;
-        positionToken = 0;
+        this.token = token;
     }
 
     public static implicit operator PublicBatchSlot(PublicBatchOperation command)
@@ -77,41 +77,23 @@ internal readonly struct PublicPositionWrite
     }
 }
 
-/// <summary>A24 的非位置命令。创建仍携带初始位置，换计划仍使用原命令池。</summary>
+internal readonly record struct PublicMotionWrite(EntityHandle Entity, MotionPlan Plan);
+
+/// <summary>除位置段和运动计划外的命令，创建仍携带初始位置。</summary>
 internal sealed class PublicBatchOperation
 {
+#if AOI_INTEREST_R2
+    public bool Measured { get; set; }
+#endif
     public PublicBatchKind Kind { get; init; }
-    private EntityHandle entity;
-
-    public EntityHandle Entity
-    {
-        get => entity;
-        init => entity = value;
-    }
-
+    public EntityHandle Entity { get; init; }
     public long EntityId { get; init; }
     public Position Position { get; init; }
-
-    private MotionPlan plan;
-
-    public MotionPlan Plan
-    {
-        get => plan;
-        init => plan = value;
-    }
-
-    /// <summary>仅供尚未入队的换计划命令使用，完整覆盖含代次的句柄与运动计划。</summary>
-    internal void ResetMotion(EntityHandle handle, MotionPlan newPlan)
-    {
-        entity = handle;
-        plan = newPlan;
-    }
-
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
     public BakedCell[] Coverage { get; init; }
 
-    /// <summary>仅观察者命令按需持有本条命令的句柄和视域，换计划命令池不持有此对象。</summary>
+    /// <summary>仅观察者命令按需持有本条命令的句柄和视域。</summary>
     private sealed class ObserverData
     {
         internal ObserverHandle Handle;
@@ -202,6 +184,18 @@ public sealed partial class DeadlineAoiHost
     /// <summary>校验给定实际位姿/体型能否映射到有限动态格索引，不改变任何状态。</summary>
     internal bool PublicCanPlace(Position position, ShapeConfig shape, Rotation orientation)
     {
+#if AOI_INTEREST_R2
+        // 固定宽度 8、余量 .25 的受限坐标流。每轴远小于 2^14 格，未实算冷体包围盒。
+        if (PointFirst && MeasuredGrid.Supports(in position) && orientation == Rotation.Identity
+            && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large
+            && ShapeGeometry.IsValidShape(shape)
+            && Math.Abs(shape.LocalCenter.X) <= 512 && Math.Abs(shape.LocalCenter.Y) <= 512
+            && Math.Abs(shape.LocalCenter.Z) <= 512 && shape.Size.X <= 1024 && shape.Size.Y <= 1024
+            && shape.Size.Z <= 1024 && shape.Radius <= 512 && shape.Height <= 1024)
+        {
+            return true;
+        }
+#endif
         if (CanProveSimplePlacement(in position, in shape, in orientation))
         {
             return true;
@@ -287,9 +281,12 @@ public sealed partial class DeadlineAoiHost
     /// 执行一次 A24 有效 Tick：先收走到期前票据，再登记时钟前进，按受理顺序应用本批实体/覆盖命令，
     /// 提交静态暂存与有效到期项，最后仅发布 0 或 1 个完整版本并同步观察者净变化。
     /// </summary>
+#if AOI_INTEREST_R2 && W1_SCOPE
+    internal readonly List<EntityDue> ScopeDue = new();
+#endif
     internal bool ClosedWrite;
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
-        List<PublicPositionWrite> positions, Func<StaticCommitStatus> beginStatic,
+        List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
     {
@@ -298,11 +295,22 @@ public sealed partial class DeadlineAoiHost
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, positions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
         }
+#if AOI_INTEREST_R2
+        if (Authority != null)
+        {
+            interest.CheckObservers(observerBatch);
+#if W1_SCOPE
+            Authority.Scope.CompactBeforeCommit = PendingColdCount;
+            Authority.Scope.CompactRuns = PendingColdRuns.Length;
+            Authority.Scope.Steps.Add("sealed");
+#endif
+        }
+#endif
         ReserveForRegistrations(acceptedCreateCount);
         int processedDue = 0;
         int applied = 0;
@@ -315,17 +323,44 @@ public sealed partial class DeadlineAoiHost
         subscriptions.OpenNotices();
         dispatcher.OpenNotices();
         {
-            DrainDueInto(dueItems);
-            bool firstDrainEmpty = dueItems.Count == 0;
+#if AOI_INTEREST_R2
+            interest?.BeginRegion();
+            bool reconcile = interest != null && interest.Prepare(observerBatch, acceptedRectangles);
+#if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Steps.Add("prepare");
+#endif
+#endif
             if (nowTick > oldTick)
             {
                 dueBook.AdvanceTo(nowTick);
+#if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Steps.Add("advance");
+#endif
             }
-            if (!ApplyEntityOperations(operations, positions, hasLayerCoverage, ref applied, out bool entityChanged))
+            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
-            if (beginStatic != null)
+#if AOI_INTEREST_R2
+    #if W1_SCOPE
+        Authority?.Scope.Steps.Add("apply");
+#endif
+        if (Authority != null && !interest.Recover(ref entityChanged))
+        {
+            return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+        }
+#if W1_SCOPE
+        if (reconcile) Authority?.Scope.Steps.Add("reconcile");
+#endif
+        if ((reconcile && !interest.Reconcile()) || (interest != null && !interest.FinishRegion()))
+            {
+                return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+            }
+#endif
+    #if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Steps.Add("static");
+#endif
+        if (beginStatic != null)
             {
                 StaticCommitStatus staticStatus = beginStatic();
                 if (staticStatus != StaticCommitStatus.Changed && staticStatus != StaticCommitStatus.Unchanged)
@@ -334,19 +369,44 @@ public sealed partial class DeadlineAoiHost
                 }
                 staticChanged = staticStatus == StaticCommitStatus.Changed;
             }
-            DrainDueInto(dueItems);
-            if (!ProcessDueItems(dueItems, nowTick, firstDrainEmpty, ref processedDue))
+    #if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Steps.Add("drain");
+#endif
+#if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Capture(dueBook, nowTick);
+#endif
+        DrainDueInto(dueItems);
+#if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Drained.AddRange(dueItems);
+#endif
+    #if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Steps.Add("process");
+#endif
+        if (!ProcessDueItems(dueItems, nowTick, ref processedDue))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
             bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
-            bool stateChanged = entityChanged || staticChanged || processedDue > 0 || observerChanged;
-            bool versionChanged = false;
+            bool stateChanged = entityChanged
+#if AOI_INTEREST_R2
+                || interest?.HasQualification == true
+#endif
+                || staticChanged || processedDue > 0 || observerChanged;
+    #if AOI_INTEREST_R2 && W1_SCOPE
+        Authority?.Scope.Steps.Add("publish");
+#endif
+        bool versionChanged = false;
             if ((stateChanged || publication.HasPending) && !PublishBatchState(stateChanged, out versionChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
             CellDelta[] netChanges = versionChanged ? publication.LastPublishedChanges : Array.Empty<CellDelta>();
+#if AOI_INTEREST_R2
+            if (versionChanged && interest != null)
+            {
+                netChanges = interest.ActiveChanges(netChanges);
+            }
+#endif
             if (versionChanged && !SyncBatchObservers(observerBatch, netChanges, publication.PublishedVersion))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -369,13 +429,108 @@ public sealed partial class DeadlineAoiHost
         public Position Position;
     }
 
-    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+    /// <summary>逐槽确认位置下标，不按列表长度推定命令类型或冷段展开次序。</summary>
+    private static bool HasOrderedPositions(List<PublicBatchSlot> slots)
+    {
+        int index = 0;
+        foreach (ref readonly PublicBatchSlot slot in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(slots))
+        {
+            if (slot.Kind != PublicBatchKind.SetPosition || slot.PositionIndex != index)
+            {
+                return false;
+            }
+
+            index++;
+        }
+
+        return true;
+    }
+
+    /// <summary>同一条已发布点流预检共用一次完整会话和代次查找。</summary>
+    private sealed partial class InterestPartition
+    {
+        /// <summary>仅在顺序纯位置批中调用。热实体仍校验已发布完整键，普通和超域实体回到完整几何校验。</summary>
+        internal bool ValidateOrderedPositions(List<PublicPositionWrite> positions)
+        {
+            foreach (ref readonly PublicPositionWrite sample in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(positions))
+            {
+                EntityHandle entity = sample.Entity;
+                if (Contains(entity) && MeasuredGrid.Supports(sample.Position))
+                {
+                    if (!entries[entity.Slot].Cold && !host.movement.ContainsEntity(entity, latest: false))
+                    {
+                        return false;
+                    }
+                }
+                else if (!host.ValidatePublishedPoint(in sample))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>只认全位置前缀和全删建尾部。冷点展开后位置下标可能乱序，仍按命令槽读取。</summary>
+    private static bool HasLifecycleTail(List<PublicBatchSlot> slots, int split)
+    {
+        for (int i = slots.Count - 1; i >= split; i--)
+        {
+            if (slots[i].Command?.Kind is not (PublicBatchKind.Remove or PublicBatchKind.Create))
+            {
+                return false;
+            }
+        }
+        for (int i = 0; i < split; i++)
+        {
+            PublicBatchSlot slot = slots[i];
+            if (slot.Command != null || slot.PositionIndex < 0 || slot.Kind != PublicBatchKind.SetPosition)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+#endif
+
+    private bool ValidatePublishedPoint(in PublicPositionWrite sample)
+    {
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        // Registered point-stream shapes are bounded at creation and cannot rotate or change shape.
+        // Check the same complete published key without copying a snapshot just to prove placement again.
+        if (PointFirst && IsMeasured(sample.Entity) && MeasuredGrid.Supports(sample.Position)
+            && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large)
+        {
+            return movement.ContainsEntity(sample.Entity, latest: false);
+        }
+#endif
+        return movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
+            && PublicCanPlace(sample.Position, state.Shape, state.Orientation);
+    }
+
+    private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
         int transformCapacityHint,
         out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
     {
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
+#if AOI_INTEREST_R2
+        bool compact = PendingColdCount != 0;
+        if (compact)
+        {
+            if (operations.Count == 0)
+            {
+                return positions.Count == 0 && motions.Count == 0 && transformCapacityHint == 0 && PendingColdRuns.IsEmpty;
+            }
+            if (motions.Count != 0 || !ValidColdRuns(operations.Count))
+            {
+                return false;
+            }
+        }
+#endif
         // 这三类命令不改变实体身份、体型或朝向。若含其他操作，整批仍从第一项开始模拟。
         static bool CanUsePublishedGeometry(PublicBatchKind kind)
         {
@@ -385,6 +540,12 @@ public sealed partial class DeadlineAoiHost
         bool publishedOnly = false;
         if (operations is List<PublicBatchSlot> batch && batch.Count > 0)
         {
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+            if (!compact && PointFirst && positions.Count == batch.Count && operations.GetType() == typeof(List<PublicBatchSlot>) && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large && HasOrderedPositions(batch))
+            {
+                return interest.ValidateOrderedPositions(positions);
+            }
+#endif
             publishedOnly = CanUsePublishedGeometry(batch[0].Kind);
             for (int i = batch.Count - 1; publishedOnly && i > 0; i--)
             {
@@ -394,24 +555,62 @@ public sealed partial class DeadlineAoiHost
                 publishedOnly = CanUsePublishedGeometry(batch[i].Kind);
             }
         }
-        // 受理表的键数仅提示初始容量。删建等混批仍按原序从空表模拟，容量不足时自动扩展。
+        int simulationStart = 0;
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        if (!publishedOnly && !compact && PointFirst && positions.Count > 0 && operations.Count > positions.Count
+            && operations.GetType() == typeof(List<PublicBatchSlot>)
+            && HasLifecycleTail((List<PublicBatchSlot>)operations, positions.Count))
+        {
+            // 位置不改身份、形状或朝向。尾部只检查移除身份和新建几何，不读旧位置。
+            simulationStart = positions.Count;
+            for (int i = 0; i < simulationStart; i++)
+            {
+                PublicPositionWrite sample = positions[operations[i].PositionIndex];
+                if (!ValidatePublishedPoint(in sample))
+                {
+                    return false;
+                }
+            }
+            transformCapacityHint = Math.Min(transformCapacityHint, operations.Count - simulationStart);
+        }
+#endif
+        // 删建沿用原命令序号、预留行和完整代次校验。其余混批从头模拟。
         Dictionary<EntityHandle, SimulatedTransform> transforms = publishedOnly
             ? null
             : new Dictionary<EntityHandle, SimulatedTransform>(transformCapacityHint);
         HashSet<EntityHandle> removed = null;
-        for (int i = 0; i < operations.Count; i++)
+        for (int i = simulationStart; i < operations.Count; i++)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.262", 1);
 #endif
             PublicBatchSlot slot = operations[i];
+#if AOI_INTEREST_R2
+            // publishedOnly 还接受运动命令，不能用它替代混排白名单。
+            if (compact && slot.Kind != PublicBatchKind.SetPosition && slot.Kind != PublicBatchKind.UpdateObserver)
+            {
+                return false;
+            }
+#endif
             if (slot.Kind == PublicBatchKind.SetPosition)
             {
                 PublicPositionWrite sample = positions[slot.PositionIndex];
                 if (publishedOnly)
                 {
-                    if (!movement.TryGetPublished(sample.Entity, out EntitySnapshot state)
-                        || !PublicCanPlace(sample.Position, state.Shape, state.Orientation))
+#if AOI_INTEREST_R2
+                    if (IsCold(sample.Entity))
+                    {
+                        if (compact)
+                        {
+                            return false;
+                        }
+                        if (MeasuredGrid.Supports(sample.Position))
+                        {
+                            continue;
+                        }
+                    }
+#endif
+                    if (!ValidatePublishedPoint(in sample))
                     {
                         return false;
                     }
@@ -427,20 +626,22 @@ public sealed partial class DeadlineAoiHost
                 transforms[sample.Entity] = simulated;
                 continue;
             }
-            PublicBatchOperation op = slot.Command;
-            if (publishedOnly)
+            if (slot.Kind == PublicBatchKind.SetMotion)
             {
-                // 观察者更新没有实体目标，视域与静态域仍由后续步骤准备。
-                if (op.Kind == PublicBatchKind.UpdateObserver)
-                {
-                    hasObserverOperations = true;
-                    continue;
-                }
-                // 剩余仅换计划，在此核发布态存在性，执行时按命令顺序复核工作态修订。
-                if (!movement.ContainsEntity(op.Entity, latest: false))
+                EntityHandle entity = motions[slot.MotionIndex].Entity;
+                // 计划修订在执行时按原序核验。混批不得退回读取本批已删除的身份。
+                if (publishedOnly ? !movement.ContainsEntity(entity, latest: false)
+                    : (removed != null && removed.Contains(entity)) || !ResolveSimulated(entity, transforms, out _))
                 {
                     return false;
                 }
+                continue;
+            }
+            PublicBatchOperation op = slot.Command;
+            if (publishedOnly)
+            {
+                // 此路径剩余的只有观察者更新。
+                hasObserverOperations = true;
                 continue;
             }
             // 已在本批移除的旧身份不能再回退查找上一次发布的几何。
@@ -510,7 +711,6 @@ public sealed partial class DeadlineAoiHost
                     removed.Add(op.Entity);
                     transforms.Remove(op.Entity);
                     break;
-                case PublicBatchKind.SetMotion:
                 case PublicBatchKind.InvalidateMotion:
                 case PublicBatchKind.LayerCoverage:
                     // 只核实体目标在本批顺序下存在，不在此卡更改运动计划或覆盖语义。
@@ -558,11 +758,26 @@ public sealed partial class DeadlineAoiHost
         return false;
     }
 
-    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions,
+    private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
         bool hasLayerCoverage,
         ref int applied, out bool stateChanged)
     {
         stateChanged = false;
+#if AOI_INTEREST_R2
+        int coldCount = PendingColdCount;
+        int nextRun = 0;
+        if (coldCount != 0 && operations.Count == 0)
+        {
+            if (!interest.ApplyPending(0, coldCount))
+            {
+                return false;
+            }
+            interest.FinishPending();
+            applied += coldCount;
+            stateChanged = true;
+            return true;
+        }
+#endif
         // 预检已确认有显式覆盖时，仍须在任何实体写入前捕获首触前像。
         Dictionary<EntityHandle, LayerSnapshot> coverageBefore = hasLayerCoverage ? new Dictionary<EntityHandle, LayerSnapshot>() : null;
         List<EntityHandle> coverageEntities = hasLayerCoverage ? new List<EntityHandle>() : null;
@@ -586,6 +801,12 @@ public sealed partial class DeadlineAoiHost
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.PublicFacadeBatch.400", 1);
 #endif
+#if AOI_INTEREST_R2
+            if (coldCount != 0 && !ApplyColdBefore(i, ref nextRun, ref applied, ref stateChanged))
+            {
+                return false;
+            }
+#endif
             PublicBatchSlot slot = operations[i];
             PublicBatchOperation op = slot.Command;
             switch (slot.Kind)
@@ -603,12 +824,22 @@ public sealed partial class DeadlineAoiHost
                     {
                         return false;
                     }
+#if AOI_INTEREST_R2
+                    interest?.Forget(op.Entity);
+#endif
                     applied++;
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetPosition:
                     PublicPositionWrite sample = positions[slot.PositionIndex];
+#if AOI_INTEREST_R2
+                    WriteStatus appliedPosition = interest == null
+                        ? SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount)
+                        : interest.Move(in sample);
+                    if (appliedPosition != WriteStatus.Queued)
+#else
                     if (SetPositionCore(sample.Entity, sample.Position, sample.PositionWriteCount) != WriteStatus.Queued)
+#endif
                     {
                         return false;
                     }
@@ -616,7 +847,14 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetMotion:
-                    if (PublicSetMotion(op.Entity, op.Plan) != WriteStatus.Queued)
+                    PublicMotionWrite motion = motions[slot.MotionIndex];
+    #if AOI_INTEREST_R2
+                if ((Authority != null ? interest.SetPlan(motion.Entity, motion.Plan) :
+                    PointFirst ? interest.OfferMotion(motion.Entity, motion.Plan) :
+                    PublicSetMotion(motion.Entity, motion.Plan)) != WriteStatus.Queued)
+#else
+                if (PublicSetMotion(motion.Entity, motion.Plan) != WriteStatus.Queued)
+#endif
                     {
                         return false;
                     }
@@ -640,7 +878,12 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.InvalidateMotion:
-                    if (PublicInvalidateMotion(op.Entity) != WriteStatus.Queued)
+    #if AOI_INTEREST_R2
+                if ((Authority != null ? interest.InvalidatePlan(op.Entity) :
+                    PublicInvalidateMotion(op.Entity)) != WriteStatus.Queued)
+#else
+                if (PublicInvalidateMotion(op.Entity) != WriteStatus.Queued)
+#endif
                     {
                         return false;
                     }
@@ -662,6 +905,16 @@ public sealed partial class DeadlineAoiHost
                     break;
             }
         }
+#if AOI_INTEREST_R2
+        if (coldCount != 0)
+        {
+            if (!ApplyColdBefore(operations.Count, ref nextRun, ref applied, ref stateChanged))
+            {
+                return false;
+            }
+            interest.FinishPending();
+        }
+#endif
         for (int i = 0; hasLayerCoverage && i < coverageEntities.Count; i++)
         {
 #if C2_ATOMIC_TEST
@@ -675,6 +928,42 @@ public sealed partial class DeadlineAoiHost
         }
         return true;
     }
+
+#if AOI_INTEREST_R2
+    /// <summary>按普通槽锚点应用隐式前缀或唯一匹配的连续冷段。失败原地停止，不能触及后段。</summary>
+    private bool ApplyColdBefore(int anchor, ref int nextRun, ref int applied, ref bool stateChanged)
+    {
+        ReadOnlySpan<ColdRun> runs = interest.PendingRuns;
+        int start;
+        int length;
+        if (anchor == 0)
+        {
+            start = 0;
+            length = runs.IsEmpty ? interest.Count : runs[0].Start;
+            if (length == 0)
+            {
+                return true;
+            }
+        }
+        else
+        {
+            if (nextRun == runs.Length || runs[nextRun].BeforeRegularCount != anchor)
+            {
+                return true;
+            }
+            start = runs[nextRun].Start;
+            length = runs[nextRun].Count;
+            nextRun++;
+        }
+        if (!interest.ApplyPending(start, length))
+        {
+            return false;
+        }
+        applied += length;
+        stateChanged = true;
+        return true;
+    }
+#endif
 
     private bool HasEffectiveObserverChange(IReadOnlyList<PublicBatchSlot> operations)
     {
@@ -789,15 +1078,21 @@ public sealed partial class DeadlineAoiHost
             }
             return false;
         }
-        RealPose pose = ToRealPose(op.Entity, staged);
-        FatRegionResult registered = backend.Register(op.Entity, pose, op.Shape, null, dueBook.NowTick);
-        if (registered.Outcome != FatRegionOutcome.Registered)
+#if AOI_INTEREST_R2
+        bool cold = op.Measured && interest.Start(op);
+        if (!cold)
+#endif
         {
-            if (!atomicHostActive)
+            RealPose pose = ToRealPose(op.Entity, staged);
+            FatRegionResult registered = backend.Register(op.Entity, pose, op.Shape, null, dueBook.NowTick);
+            if (registered.Outcome != FatRegionOutcome.Registered)
             {
-                movement.AbortPending();
+                if (!atomicHostActive)
+                {
+                    movement.AbortPending();
+                }
+                return false;
             }
-            return false;
         }
         int row = denseRows.Count;
         if (!movement.Handles.StageRemap(op.Entity, row))
@@ -812,6 +1107,12 @@ public sealed partial class DeadlineAoiHost
         movement.Commit();
         denseRows.Append(op.Entity);
         AddLiveEntity(op.Entity);
+#if AOI_INTEREST_R2
+        if (cold)
+        {
+            return true;
+        }
+#endif
         return SyncRouterFromA08(op.Entity, allowReuse: false) && PublishMembershipChanges(DiffCells(op.Entity, ReadOnlySpan<CellKey>.Empty, backend.ReadRegisteredCells(op.Entity)));
     }
 
@@ -848,6 +1149,8 @@ public sealed partial class DeadlineAoiHost
 
     private void DrainDueInto(List<EntityDue> destination)
     {
+        if (dueBook.TryCollectPublicBatch(destination))
+            return;
         for (int guard = 0; guard < 1024; guard++)
         {
 #if C2_ATOMIC_TEST
@@ -875,16 +1178,14 @@ public sealed partial class DeadlineAoiHost
         }
     }
 
-    private bool ProcessDueItems(List<EntityDue> dueItems, long tick, bool firstDrainEmpty, ref int processedDue)
+    private bool ProcessDueItems(List<EntityDue> dueItems, long tick, ref int processedDue)
     {
         if (dueItems.Count == 0)
         {
             return true;
         }
 
-        // 首轮为空时只处理第二轮。每槽仅有一张当前待决票，消费即移除，循环内不再领取。
-        // 首轮有票时仍按完整句柄去重，保留跨轮首触顺序。
-        HashSet<EntityHandle> seen = firstDrainEmpty ? null : new HashSet<EntityHandle>();
+        // 单次领取，每槽仅有一个有效待决项。
         List<(EntityHandle Entity, ReadOnlyMemory<CellKey> Before)> touched = new();
         for (int i = 0; i < dueItems.Count; i++)
         {
@@ -896,6 +1197,9 @@ public sealed partial class DeadlineAoiHost
             {
                 continue;
             }
+#if AOI_INTEREST_R2 && W1_SCOPE
+            Authority?.Scope.Accepted.Add(due);
+#endif
             if (!movement.Handles.TryResolveWritable(due.Entity, out _))
             {
                 continue;
@@ -908,19 +1212,11 @@ public sealed partial class DeadlineAoiHost
             {
                 continue;
             }
-            if (seen == null || seen.Add(due.Entity))
-            {
-                // 保存首触时的数组版本。显式覆盖与 A08 登记格均整组替换，不随后续重核改变。
-                ReadOnlyMemory<CellKey> before = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage)
-                    ? coverage.ObserverCells
-                    : backend.BorrowRegisteredCells(due.Entity);
-                if (touched.Count == 0)
-                {
-                    // 首次有效时才预留，含当前票的剩余领取数是首触数量的上界。
-                    touched.EnsureCapacity(dueItems.Count - i);
-                }
-                touched.Add((due.Entity, before));
-            }
+            // 单轮每槽仅消费一次。保留初始观察格供显式覆盖失效、重建或重签后比较。
+            bool hadExplicitCoverage = layerStates.TryGetValue(due.Entity, out LayerCoverageState coverage);
+            ReadOnlyMemory<CellKey> before = hadExplicitCoverage
+                ? coverage.ObserverCells
+                : backend.BorrowRegisteredCells(due.Entity);
             RealPose actual = ToRealPose(due.Entity, state);
             FatRegionResult rechecked = backend.ApplyActual(due.Entity, actual, state.Shape, tick);
             if (!IsActualAccepted(rechecked.Outcome))
@@ -933,6 +1229,21 @@ public sealed partial class DeadlineAoiHost
             {
                 return false;
             }
+            // 未换格且未重签时沿用原观察格。显式覆盖、重建、重签和故障钩子保留末格比较。
+#if !C2_ATOMIC_TEST
+            if (hadExplicitCoverage || rechecked.Outcome != FatRegionOutcome.Rechecked
+                || issued.Status != SafetyIssueStatus.Unproven)
+#endif
+            {
+                if (touched.Count == 0)
+                {
+                    touched.EnsureCapacity(dueItems.Count - i);
+                }
+                touched.Add((due.Entity, before));
+            }
+#if AOI_INTEREST_R2 && W1_SCOPE
+            ScopeDue.Add(due);
+#endif
             processedDue++;
             processedDueCount++;
         }

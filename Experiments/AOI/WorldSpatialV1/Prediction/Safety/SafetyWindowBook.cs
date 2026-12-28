@@ -14,7 +14,7 @@ namespace WorldSpatial.V1.Prediction.Safety;
 
 /// <summary>
 /// 单世界单写者的可信安全时段协调器：用 A03 权威快照、A08 当前登记预约与 A09 保守预测签发证书；
-/// 已证窗口内普通样本只写 A03 姿态并发布坐标、不触发 A/P/格判断；普通属性同步保持证书；
+/// 已证窗口内沿计划且真实闭盒仍在签发区域内的普通样本只写 A03 姿态并发布坐标，普通属性同步保持证书。
 /// 转向、变形、强制位移、失效、到期边界和旧代先撤销证书并以 A08 实际几何保守重核后才发布，不能证明即无窗口。
 /// </summary>
 public sealed class SafetyWindowBook
@@ -35,18 +35,19 @@ public sealed class SafetyWindowBook
     private int previousCertificateCount;
     private (long Issued, long Revoked, long PoseOnly, long Recheck, long Rejected, long Prediction) previousCounts;
 
-    /// <summary>每个槽仅保一个完整世代证书；保存签发时被真实G覆盖的A，用于非精确路径的保守检查。</summary>
+    /// <summary>每个槽仅保一个完整世代证书；保存签发时被真实 G 覆盖的 A，用于普通样本的闭盒检查。</summary>
     private readonly struct CertificateEntry
     {
-        public CertificateEntry(SafetyCertificate certificate, WorldBounds coveredFatBounds)
+        public CertificateEntry(SafetyCertificate certificate, WorldBounds coveredFatBounds, bool checkActual = false)
         {
             Certificate = certificate;
-            CoveredFatBounds = coveredFatBounds;
+            CoveredFatBounds = coveredFatBounds; CheckActual = checkActual;
         }
 
         public SafetyCertificate Certificate { get; }
 
         public WorldBounds CoveredFatBounds { get; }
+        public bool CheckActual { get; }
     }
 
     /// <summary>槽首次写入时的完整旧世代证书与覆盖前像；无证书记不存在。</summary>
@@ -110,6 +111,9 @@ public sealed class SafetyWindowBook
     /// <summary>开启A10局部证书事务；只保存定长计数，证书记在首次实际变更前。</summary>
     internal void BeginCertificateTransaction()
     {
+#if C2_ATOMIC_TEST
+        backend.ActiveWatch?.Invalidate();
+#endif
         if (certificateTransactionActive)
         {
             throw new InvalidOperationException("A safety certificate transaction is already active.");
@@ -123,6 +127,9 @@ public sealed class SafetyWindowBook
     /// <summary>外层成功时丢弃证书前像、公开当前证书；其他域由调用方统一完成。</summary>
     internal void CompleteCertificateTransaction()
     {
+#if C2_ATOMIC_TEST
+        backend.ActiveWatch?.Invalidate();
+#endif
         RequireCertificateTransaction();
         certificateBefore.Clear();
         certificateTransactionActive = false;
@@ -131,6 +138,9 @@ public sealed class SafetyWindowBook
     /// <summary>仅还原实际触及证书及本地计数。真实位姿和后端区域预约由A03/A08各自事务恢复。</summary>
     internal void RollbackCertificateTransaction()
     {
+#if C2_ATOMIC_TEST
+        backend.ActiveWatch?.Invalidate();
+#endif
         RequireCertificateTransaction();
         foreach (KeyValuePair<int, CertificateBefore> item in certificateBefore)
         {
@@ -485,14 +495,43 @@ public sealed class SafetyWindowBook
     }
 
     /// <summary>
-    /// 处理普通移动样本：证书有效、时刻严格早于截至时刻、快照/预约版本一致且位置沿已证明直线路径时，
-    /// 只经 A03 写入姿态并提交发布，不调用 A08 或 A09、不增加任何空间检查计数；
+    /// 处理普通移动样本：证书有效、时刻严格早于截至时刻、快照和预约版本一致、位置沿已证明直线路径且真实闭盒仍在签发区域内时，
+    /// 只经 A03 写入姿态并提交发布，不重核 A08 或调用 A09。
     /// 否则先撤销证书并用 A08 实际几何在发布前重核，成功才写入坐标，偏离路径同时清除旧运动证据。
     /// </summary>
     public SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick)
     {
         return ApplyOrdinarySample(entity, position, nowTick, 1);
     }
+
+#if AOI_INTEREST_R2
+    /// <summary>仅无证无计划的真实点流可用。返回 false 表示尚未更改任何状态，已写后失败绝不重走普通链。</summary>
+    internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, long nowTick, int count,
+        in EntitySnapshot.StateRow state, out WriteStatus result)
+    {
+        result = WriteStatus.Conflict;
+        if (!DirectHost || state.HasMotionPlan || !IsOwned(entity) || count <= 0 || nowTick < 0 ||
+            !IsFinite(position) || certificates.ContainsKey(entity.Slot) || movement.TryGetPending(entity, out _))
+        {
+            return false;
+        }
+        RealPose pose = new RealPose(entity, position, state.Orientation, state.PoseVersion + count, state.ShapeVersion);
+        if (!backend.TryMoveCoveredUnit(entity, in pose, in state.Shape, nowTick))
+        {
+            return false;
+        }
+        if (movement.WriteAndCommitSample(entity, position, count, keepMotion: false, hasWorkingSnapshot: true) == WriteStatus.Queued)
+        {
+            RecheckSampleCount++;
+            result = WriteStatus.Queued;
+        }
+        else
+        {
+            RejectedSampleCount++;
+        }
+        return true;
+    }
+#endif
 
     /// <summary>普通坐标段仅实际维护末值一次，保留原逻辑姿态版本增量。</summary>
     internal SafetySampleResult ApplyOrdinarySample(EntityHandle entity, Position position, long nowTick, int acceptedWriteCount)
@@ -550,9 +589,9 @@ public sealed class SafetyWindowBook
             // 刚从当前记录取得预约，直接核对证书引用的修订即可。
             bool reservationMatches = backend.TryGetReservation(entity, out FatReservation reservation) &&
                 reservation.Revision == certificate.ReservationRevision;
-            bool onPath = IsOnPath(in certificate, position, nowTick, out bool exactPath);
+            bool onPath = IsOnPath(in certificate, position, nowTick, out _);
             if (nowTick < certificate.ExpiresTick && geometryMatches && reservationMatches && onPath &&
-                (exactPath || IsApproximationCovered(in entry, position)))
+                IsApproximationCovered(in entry, position))
             {
                 if (movement.TryGetPending(entity, out _))
                 {
@@ -883,6 +922,57 @@ public sealed class SafetyWindowBook
         return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
     }
 
+    /// <summary>只为原精确捷径漏掉的真实越界样本借用旧期。无证明时保持一般重核。</summary>
+    private FatRegionBackend.OrdinaryLimit CaptureOrdinaryLimit(EntityHandle entity, Position position,
+        long nowTick, in EntitySnapshot snapshot)
+    {
+        if (!TryGetCurrentEntry(entity, out CertificateEntry entry) || entry.CheckActual ||
+            !entry.CoveredFatBounds.IsValid || !SameAuthority(entity, in snapshot))
+        {
+            return default;
+        }
+        SafetyCertificate cert = entry.Certificate;
+        if (nowTick < cert.IssuedTick || nowTick >= cert.ExpiresTick || nowTick >= cert.Plan.ValidUntilTick ||
+            cert.Plan.Trust != MotionTrust.GuaranteedLinear || !MatchesCertificateGeometry(in snapshot, in cert) ||
+            !IsOnPath(in cert, position, nowTick, out bool exact) || !exact ||
+            !backend.TryGetReservation(entity, out FatReservation ticket) || ticket.Revision != cert.ReservationRevision ||
+            ticket.DueTick < cert.ExpiresTick)
+        {
+            return default;
+        }
+        WorldBounds actual;
+        try
+        {
+            actual = ShapeGeometry.ComputeBounds(cert.Shape, position, cert.Orientation);
+        }
+        catch (ArgumentException)
+        {
+            return default;
+        }
+        return new FatRegionBackend.OrdinaryLimit(backend, ticket, nowTick, cert.Shape, cert.ShapeVersion,
+            cert.Orientation, cert.Plan, entry.CoveredFatBounds, actual);
+    }
+
+    private bool SameAuthority(EntityHandle entity, in EntitySnapshot snapshot)
+    {
+        return movement.Handles.TryResolveWritable(entity, out _) && !movement.TryGetPending(entity, out _) &&
+            movement.TryGetLatest(entity, out EntitySnapshot current) && current == snapshot &&
+            TryGetActualForMaintenance(entity, out EntitySnapshot authoritative) && authoritative == snapshot;
+    }
+
+#if C2_ATOMIC_TEST
+    // 仅用于测试写钩，正式构建不会为重核分配委托或安装监视。
+    private FatRegionBackend.LimitWatch WatchRevocation(EntityHandle entity, EntitySnapshot snapshot)
+    {
+        long issued = IssuedCertificateCount;
+        long revoked = RevokedCertificateCount;
+        bool transaction = certificateTransactionActive;
+        return new FatRegionBackend.LimitWatch(backend, () => certificateTransactionActive == transaction &&
+            IssuedCertificateCount == issued && RevokedCertificateCount == revoked + 1 &&
+            !certificates.ContainsKey(entity.Slot) && SameAuthority(entity, in snapshot));
+    }
+#endif
+
     private SafetySampleResult RecheckAndPublish(
         EntityHandle entity,
         Position position,
@@ -910,27 +1000,57 @@ public sealed class SafetyWindowBook
             return SampleResult(SafetySampleStatus.InvalidHandle);
         }
 
-        if (!certificateKnownAbsent)
+        FatRegionBackend.OrdinaryLimit limit = keepMotion && !certificateKnownAbsent
+            ? CaptureOrdinaryLimit(entity, position, nowTick, in snapshot)
+            : default;
+        FatRegionResult checkedActual;
+#if C2_ATOMIC_TEST
+        using (limit.Captured ? WatchRevocation(entity, snapshot) : null)
+#endif
         {
-            RemoveCertificate(entity);
-        }
-        if (!keepMotion)
-        {
-            FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
-            if (IsBackendFailure(invalidated.Outcome))
+            if (!certificateKnownAbsent)
             {
-                RejectedSampleCount++;
-                return SampleResult(SafetySampleStatus.RecheckRejected);
+                bool removed = RemoveCertificate(entity);
+                if (limit.Captured && (!removed || certificates.ContainsKey(entity.Slot) ||
+                    !SameAuthority(entity, in snapshot) || !limit.BeforeWrite(backend, entity, nowTick)
+#if C2_ATOMIC_TEST
+                    || backend.ActiveWatch?.Valid != true
+#endif
+                    ))
+                {
+                    limit = default;
+                }
+            }
+#if !C2_ATOMIC_TEST
+            if (!keepMotion && hasSnapshot && certificateKnownAbsent)
+            {
+                checkedActual = backend.InvalidateAndApplySample(entity, nowTick, position, snapshot.Orientation,
+                    snapshot.PoseVersion, acceptedWriteCount, snapshot.ShapeVersion, snapshot.Shape, in limit);
+            }
+            else
+#endif
+            {
+                if (!keepMotion)
+                {
+                    FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+                    if (IsBackendFailure(invalidated.Outcome))
+                    {
+                        RejectedSampleCount++;
+                        return SampleResult(SafetySampleStatus.RecheckRejected);
+                    }
+                }
+
+                RealPose proposed = new RealPose(
+                    entity,
+                    position,
+                    snapshot.Orientation,
+                    snapshot.PoseVersion + acceptedWriteCount,
+                    snapshot.ShapeVersion);
+                checkedActual = limit.Captured
+                    ? backend.ApplyOrdinaryActual(entity, proposed, snapshot.Shape, nowTick, in limit)
+                    : backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
             }
         }
-
-        RealPose proposed = new RealPose(
-            entity,
-            position,
-            snapshot.Orientation,
-            snapshot.PoseVersion + acceptedWriteCount,
-            snapshot.ShapeVersion);
-        FatRegionResult checkedActual = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
         if (IsBackendFailure(checkedActual.Outcome))
         {
             RejectedSampleCount++;
@@ -1059,7 +1179,7 @@ public sealed class SafetyWindowBook
             Math.Abs(position.Z - expectedZ) <= PositionTolerance);
     }
 
-    /// <summary>非精确路径须额外证明当前实际B被签发时真实G覆盖的A包含；绝不把扫掠外接矩形当作G。</summary>
+    /// <summary>即使路径坐标精确命中，舍入后的实际闭盒 B 也须包含在签发时由真实 G 覆盖的 A 内。</summary>
     private static bool IsApproximationCovered(in CertificateEntry entry, Position position)
     {
         if (!entry.CoveredFatBounds.IsValid)
@@ -1080,6 +1200,27 @@ public sealed class SafetyWindowBook
     }
 
     /// <summary>直接按槽取候选后必须核对其完整世代，旧柄不能读或撤新代证书。</summary>
+    // 只允许已核定的水平等速反转。将原窗口重锚至当前真实位置，之后每次采样都要核真实盒。
+    internal bool TryTurnWithinWindow(EntityHandle entity, in EntitySnapshot state, MotionPlan plan, long now)
+    {
+        if (!DirectHost || !IsOwned(entity) || !IsValidMotion(plan)
+            || !TryGetCurrentEntry(entity, out var entry) || (entry.CheckActual && !IsApproximationCovered(in entry, state.Position))
+            || movement.TryGetPending(entity, out _)) return false;
+        var prior = entry.Certificate;
+        if (now <= prior.IssuedTick || now >= prior.ExpiresTick || prior.ExpiresTick != plan.ValidUntilTick
+            || prior.Plan.ValidUntilTick != prior.ExpiresTick || plan.Trust != MotionTrust.GuaranteedLinear
+            || prior.Plan.Trust != MotionTrust.GuaranteedLinear || !MatchesCertificateGeometry(in state, in prior)
+            || state.PoseVersion <= prior.PoseVersion || !IsOnPath(in prior, state.Position, now, out bool exact) || !exact
+            || !backend.TryTurnInside(entity, new RealPose(entity,state.Position,state.Orientation,state.PoseVersion,state.ShapeVersion),
+                state.Shape,prior.Plan,plan,now,prior.ReservationRevision,entry.CoveredFatBounds,out var sweep))
+            return false;
+        var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
+            StartPosition = state.Position, PoseVersion = state.PoseVersion,
+            Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
+        certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);
+        return true;
+    }
+
     private bool TryGetCurrentEntry(EntityHandle entity, out CertificateEntry entry)
     {
         if (certificates.TryGetValue(entity.Slot, out entry) && entry.Certificate.Entity == entity)
@@ -1092,6 +1233,9 @@ public sealed class SafetyWindowBook
 
     private bool RemoveCertificate(EntityHandle entity)
     {
+#if C2_ATOMIC_TEST
+        backend.ActiveWatch?.Removing();
+#endif
         if (!TryGetCurrentEntry(entity, out CertificateEntry previous))
         {
             return false;

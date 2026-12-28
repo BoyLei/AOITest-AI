@@ -77,6 +77,14 @@ public sealed class OnDemandGeometry
         return new RegistrationExtent(CreateKey(pose), bounds);
     }
 
+    /// <summary>覆盖判定已校验同一紧盒和余量。只取外盒，扩边成功后计一次登记。</summary>
+    internal WorldBounds FinishCoveredRegistration(in WorldBounds tight, double margin)
+    {
+        WorldBounds bounds = tight.ExpandValidated(margin);
+        RegistrationScalarCount++;
+        return bounds;
+    }
+
     /// <summary>
     /// 按当前权威姿态与冷形状取得精确 B：同实体同修订及相同输入时复用同一只读实例，否则构建新实例并淘汰旧缓存。
     /// 非法姿态、非法形状或不可表示边界时抛出 ArgumentOutOfRangeException 且不改变现有缓存与计数。

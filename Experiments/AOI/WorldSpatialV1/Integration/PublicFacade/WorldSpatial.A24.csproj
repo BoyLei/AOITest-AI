@@ -15,6 +15,15 @@
     <Compile Include="PublicFacadeTypes.cs" />
     <Compile Include="PublicFacadeHostExtensions.cs" />
     <Compile Include="PublicFacadeBatch.cs" />
+    <Compile Include="AoiRuntimeDefaults.cs" />
+    <Compile Include="MeasuredGrid.cs" />
+    <Compile Include="InterestHost.cs" />
+    <Compile Include="ReturnRegion.cs" />
+    <Compile Include="InterestFacade.cs" />
+    <Compile Include="AuthorityInput.cs" />
+    <Compile Include="AuthorityLedger.cs" />
+    <Compile Include="AuthorityTransition.cs" />
+    <Compile Include="AuthorityScope.cs" />
     <Compile Include="PublicAoiWorld.cs" />
     <Compile Include="PublicFacadeStatic.cs" />
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />

@@ -29,10 +29,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
     private sealed class PublicationMemberSource : ICellMemberSource, ICellSnapshotSource
     {
         private readonly SpatialPublication publication;
+        private readonly DeadlineAoiHost host;
         private EntityHandle[] buffer;
 
-        public PublicationMemberSource(SpatialPublication publication)
+        public PublicationMemberSource(SpatialPublication publication, DeadlineAoiHost host)
         {
+            this.host = host;
             this.publication = publication;
         }
 
@@ -43,11 +45,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
             destination.Clear();
             // 单写者同步读取，仅复制本次写入的值，A13/A14 不持有此临时数组。
             buffer ??= new EntityHandle[16];
-            ReadCount count = publication.ReadCell(cell, buffer);
+            ReadCount count = host.ReadActiveCell(cell, buffer);
             if (count.Status == ReadStatus.InsufficientCapacity)
             {
                 buffer = new EntityHandle[count.Required];
-                count = publication.ReadCell(cell, buffer);
+                count = host.ReadActiveCell(cell, buffer);
             }
             for (int i = 0; i < count.Written; i++)
             {
@@ -80,6 +82,41 @@ public sealed partial class DeadlineAoiHost : IDisposable
             this.inner = inner;
             this.predictionEnabled = predictionEnabled;
         }
+
+        internal WriteStatus TryTurn(EntityHandle e, in EntitySnapshot state, MotionPlan next)
+        {
+            if (!predictionEnabled || !state.HasMotionPlan || !movement.Handles.TryResolveWritable(e, out _))
+                return WriteStatus.InvalidInput;
+            var v = state.MotionPlan.VelocityPerSecond;
+            if (v.X == 0 || v.Y != 0 || v.Z != 0 || next.VelocityPerSecond != new Position(-v.X,0,0)
+                || next.ValidUntilTick != state.MotionPlan.ValidUntilTick || !dueBook.TryGetAppointment(e,out var ticket)
+                || ticket.MotionRevision != state.MotionPlan.Revision || ticket.DueTick != next.ValidUntilTick
+                || !ticket.HasProviderTicket || !dueBook.HasCurrentProviderTicket(ticket)
+                || !inner.TryTurnWithinWindow(e,in state,next,dueBook.NowTick)) return WriteStatus.InvalidInput;
+            if (movement.SetMotion(e,next) != WriteStatus.Queued) return WriteStatus.Conflict;
+            movement.Commit();
+            return dueBook.TryRetagFuture(ticket,next.Revision) ? WriteStatus.Queued : WriteStatus.Conflict;
+        }
+
+#if AOI_INTEREST_R2
+        /// <summary>仅原子批稳定点调用。首次覆盖成功后才记录代次，未覆盖仍交普通维护。</summary>
+        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, in EntitySnapshot.StateRow state,
+            out WriteStatus result)
+        {
+            result = WriteStatus.Conflict;
+            if (!dueBook.CanTryCoveredPoint(entity, out bool first) ||
+                !inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, in state, out result))
+            {
+                return false;
+            }
+
+            if (first && result == WriteStatus.Queued)
+            {
+                dueBook.RecordFirstCoveredPoint(entity);
+            }
+            return true;
+        }
+#endif
 
         public int CertificateCount => inner.CertificateCount;
 
@@ -151,6 +188,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return inner.TryGetCertificate(entity, out certificate);
         }
+
+#if AOI_INTEREST_R2
+        /// <summary>交回自主时读取本次写入后的证书，公开查询仍只读发布版。</summary>
+        internal bool TryGetWorkingCertificate(EntityHandle entity, out SafetyCertificate certificate)
+        {
+            return inner.TryGetWorkingCertificate(entity, out certificate);
+        }
+#endif
 
         internal long TickBeforeTransaction { get; private set; }
 
@@ -261,6 +306,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     /// <summary>创建真实装配的 A23 宿主；配置校验失败、字段非法或依赖构造失败立即抛出参数异常。</summary>
     public DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options = null)
+        : this(owner, provider, options, false) { }
+
+    internal DeadlineAoiHost(WorldSession owner, DeadlineProviderKind provider, DeadlineHostOptions options, bool publicWheel)
     {
         if (owner.WorldId <= 0 || owner.SessionId <= 0)
         {
@@ -281,18 +329,23 @@ public sealed partial class DeadlineAoiHost : IDisposable
         // 历史版本保留长度只取初始提示，必须在任何大容器分配前验证四倍算术。
         int journalCapacity = Math.Max(64, checked(this.options.Capacity * 4));
         regions = new RegionLimits(this.options.VisibleTicks, this.options.PreloadTicks, this.options.ExternalTicks);
+        // Bound each public prediction before issuing its certificate. Long plans
+        // remain valid and can be rechecked at the end of each proven window.
+        long predictionWindow = publicWheel && this.options.PredictionEnabled
+            ? Math.Min(this.options.PredictionLimitTicks, int.MaxValue)
+            : this.options.PredictionLimitTicks;
         membership = new CellMembershipIndex(owner);
         geometry = new OnDemandGeometry();
         settings = new FatRegionSettings(this.options.Layer, this.options.CellWidth, this.options.SafetyMargin,
-            this.options.TicksPerSecond, this.options.PredictionLimitTicks);
+            this.options.TicksPerSecond, predictionWindow);
         backend = new FatRegionBackend(owner, membership, geometry, settings);
         movement = new MovementInputStore(owner, this.options.Capacity);
         denseRows = new DenseHandleRows(movement.Handles, this.options.Capacity);
         var safetyWindows = new SafetyWindowBook(owner, movement, backend, regions);
-        dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes);
+        dueBook = new EntityDueBook(owner, provider, this.options.Capacity, this.options.StartTick, this.options.FishSpokes, publicWheel);
         safety = new SafetyGate(dueBook, movement, backend, safetyWindows, this.options.PredictionEnabled);
         publication = SpatialPublication.Create(owner, journalCapacity);
-        memberSource = new PublicationMemberSource(publication);
+        memberSource = new PublicationMemberSource(publication, this);
         subscriptions = new ObserverSubscriptionRegistry(owner, this.options.CellWidth, memberSource, IsLiveEntity, this.options.Layer);
         dispatcher = new ObserverChangeDispatcher(owner, memberSource, 0);
         reducer = new ObserverZoneReducer(owner);
@@ -370,7 +423,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     /// <summary>A18 已发布版本内当前成员格读取（供外部核对已提交快照）。</summary>
     public ReadCount ReadPublishedCell(CellKey cell, Span<EntityHandle> destination)
     {
-        return publication.ReadCell(cell, destination);
+        return ReadActiveCell(cell, destination);
     }
 
     /// <summary>清空本机保存的已发布净批次历史，不影响世界状态或其他观察者。</summary>
@@ -456,10 +509,15 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return WriteStatus.Conflict;
         }
-        FatRegionResult removed = backend.Remove(entity);
-        if (removed.Outcome != FatRegionOutcome.Removed)
+#if AOI_INTEREST_R2
+        if (interest?.Unhide(entity) == true || !IsCold(entity))
+#endif
         {
-            return removed.Outcome == FatRegionOutcome.InvalidHandle ? WriteStatus.InvalidHandle : WriteStatus.Conflict;
+            FatRegionResult removed = backend.Remove(entity);
+            if (removed.Outcome != FatRegionOutcome.Removed)
+            {
+                return removed.Outcome == FatRegionOutcome.InvalidHandle ? WriteStatus.InvalidHandle : WriteStatus.Conflict;
+            }
         }
         if (!CancelCurrentAppointment(entity))
         {
@@ -498,14 +556,39 @@ public sealed partial class DeadlineAoiHost : IDisposable
     }
 
     /// <summary>按同一已受理坐标段的末值维护一次，真实 A03 版本推进保留受理次数。</summary>
-    private WriteStatus SetPositionCore(EntityHandle entity, Position position, int acceptedWriteCount)
+    private WriteStatus SetPositionCore(EntityHandle entity, Position position, int acceptedWriteCount,
+        bool stablePoint = false)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot snapshot))
+        EntitySnapshot snapshot;
+        LayerCoverageState previous;
+        bool explicitCoverage;
+#if AOI_INTEREST_R2
+        if (stablePoint && transactionStaging && atomicHostActive && PointFirst)
         {
-            return WriteStatus.InvalidHandle;
+            ReadOnlySpan<EntitySnapshot.StateRow> current = movement.ReadClosedRow(entity);
+            if (current.IsEmpty)
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            explicitCoverage = layerStates.TryGetValue(entity, out previous);
+            if (!explicitCoverage && layerRouter.TryGetRoute(entity, out _) &&
+                safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, in current[0], out WriteStatus resultStatus))
+            {
+                return resultStatus;
+            }
+            // 覆盖未写入时才回退。普通维护仍取得独立快照。
+            snapshot = current[0].Snapshot();
         }
-        bool explicitCoverage = layerStates.TryGetValue(entity, out LayerCoverageState previous);
+        else
+#endif
+        {
+            if (!TryGetMaintenanceEntity(entity, out snapshot))
+            {
+                return WriteStatus.InvalidHandle;
+            }
+            explicitCoverage = layerStates.TryGetValue(entity, out previous);
+        }
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : default;
         SafetySampleResult result;
         if (atomicHostActive)
@@ -546,8 +629,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedAndReissued:
                 InvalidateExplicitCoverage(entity);
-                return RearmFromCertificate(entity, result.Certificate)
-                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
+                if (!RearmFromCertificate(entity, result.Certificate))
+                {
+                    return WriteStatus.Conflict;
+                }
+                ReadOnlySpan<CellKey> reissuedCells = ReadObserverCells(entity);
+                // A08 登记数组整组替换，重挂完成后仅在同次借读的非空跨度完全同址时省略空差集。
+                if (atomicHostActive && transactionStaging && !explicitCoverage && !before.IsEmpty && before == reissuedCells)
+                {
+                    return WriteStatus.Queued;
+                }
+                return PublishMembershipChanges(DiffCells(entity, before, reissuedCells))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.RecheckedPoseWritten:
                 InvalidateExplicitCoverage(entity);
@@ -564,7 +656,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
                     return WriteStatus.Queued;
                 }
                 return SyncRouterFromA08(entity)
-                    && PublishMembershipChanges(DiffCells(entity, before, ReadObserverCells(entity)))
+                    && PublishPositionDelta(entity, before, ReadObserverCells(entity))
                     ? WriteStatus.Queued : WriteStatus.Conflict;
             case SafetySampleStatus.InvalidInput:
                 return WriteStatus.InvalidInput;
@@ -762,7 +854,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     {
         ThrowIfDisposed();
         snapshot = null;
-        if (!movement.TryGetPublished(entity, out EntitySnapshot state) ||
+        if (IsCold(entity) || !movement.TryGetPublished(entity, out EntitySnapshot state) ||
             !backend.TryGetSnapshot(entity, out FatRegionSnapshot region))
         {
             return false;
@@ -834,7 +926,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return false;
         }
+#if AOI_INTEREST_R2
+        if (!movement.TryGetPublished(entity, out _) || (!IsCold(entity) && !backend.TryGetSnapshot(entity, out _)))
+#else
         if (!movement.TryGetPublished(entity, out _) || !backend.TryGetSnapshot(entity, out _))
+#endif
         {
             return false;
         }
@@ -1345,6 +1441,45 @@ public sealed partial class DeadlineAoiHost : IDisposable
 #endif
         }
         return cells;
+    }
+
+    /// <summary>出盒重核后，事务内直接按有序格差暂存，遇首个失败停止。事务外保留原发布流程。</summary>
+    private bool PublishPositionDelta(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)
+    {
+        if (!transactionStaging)
+        {
+            return PublishMembershipChanges(DiffCells(entity, before, after));
+        }
+        // 两侧均按层、X、Z 排序且唯一；归并时只报告真正离开或进入的格。
+        int i = 0;
+        int j = 0;
+        while (i < before.Length || j < after.Length)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.DeadlineAoiHost.1173", 1);
+#endif
+            int order = i == before.Length ? 1 : j == after.Length ? -1 : CompareCells(before[i], after[j]);
+            if (order < 0)
+            {
+                if (publication.Stage(new CellDelta(entity, before[i++], false)) != WriteStatus.Queued)
+                {
+                    return false;
+                }
+            }
+            else if (order > 0)
+            {
+                if (publication.Stage(new CellDelta(entity, after[j++], true)) != WriteStatus.Queued)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                i++;
+                j++;
+            }
+        }
+        return true;
     }
 
     private static List<CellDelta> DiffCells(EntityHandle entity, ReadOnlySpan<CellKey> before, ReadOnlySpan<CellKey> after)

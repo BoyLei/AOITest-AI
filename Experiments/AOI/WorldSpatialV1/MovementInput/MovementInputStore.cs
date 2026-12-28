@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using WorldSpatial.V1.Contracts;
 using WorldSpatial.V1.Storage.Handles;
+using StateRow = WorldSpatial.V1.MovementInput.EntitySnapshot.StateRow;
 
 [assembly: InternalsVisibleTo("WorldSpatial.A10")]
 [assembly: InternalsVisibleTo("WorldSpatial.A23")]
@@ -14,8 +15,9 @@ namespace WorldSpatial.V1.MovementInput
     public sealed class MovementInputStore
     {
         private readonly EntityHandleStore handles;
-        private readonly Dictionary<EntityHandle, EntitySnapshot> publishedStates;
-        private readonly Dictionary<EntityHandle, EntitySnapshot> stagedStates;
+        private readonly int initialCapacity;
+        private StateTable publishedStates;
+        private readonly StateTable stagedStates;
         private readonly Dictionary<EntityHandle, int> pendingIndex;
         private readonly List<PendingMaintenance> pending;
         private bool transactionMode;
@@ -30,16 +32,29 @@ namespace WorldSpatial.V1.MovementInput
         {
             ArgumentNullException.ThrowIfNull(handles);
             this.handles = handles;
-            publishedStates = new Dictionary<EntityHandle, EntitySnapshot>();
-            stagedStates = new Dictionary<EntityHandle, EntitySnapshot>();
+            publishedStates = new StateTable(handles.Owner);
+            stagedStates = new StateTable(handles.Owner);
             pendingIndex = new Dictionary<EntityHandle, int>();
             pending = new List<PendingMaintenance>();
+        }
+
+        /// <summary>仅空的 PointFirst 封闭宿主使用。受理队列独立，写期外不调用暂存写，闭写失败即废弃世界。</summary>
+        internal void UseClosedPointState()
+        {
+            if (transactionMode || pending.Count != 0 || pendingIndex.Count != 0
+                || publishedStates.Count != 0 || stagedStates.Count != 0)
+            {
+                throw new InvalidOperationException();
+            }
+            stagedStates.UseClosed(initialCapacity);
+            publishedStates = stagedStates;
         }
 
         /// <summary>创建独立的世界会话写入存储；容量仅预分配，不是硬上限。</summary>
         public MovementInputStore(WorldSession owner, int initialCapacity = 16, long generationLimit = long.MaxValue)
             : this(new EntityHandleStore(owner, initialCapacity, generationLimit))
         {
+            this.initialCapacity = initialCapacity;
         }
 
         /// <summary>共享的真实身份槽表；外部读取身份可经此访问，不要绕过本类单独 Commit 或 AbortPending。</summary>
@@ -84,8 +99,11 @@ namespace WorldSpatial.V1.MovementInput
                 default,
                 1,
                 1);
-            stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            stagedStates[handle] = state.Row;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state.Row;
+            }
             RecordPending(handle, MaintenanceReason.Created, true, state);
             return WriteStatus.Queued;
         }
@@ -152,7 +170,34 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>读取最后一次提交发布的活体快照；待提交写入和已注销身份均不可见。</summary>
         public bool TryGetPublished(EntityHandle handle, out EntitySnapshot state)
         {
-            return publishedStates.TryGetValue(handle, out state);
+            return TryRead(publishedStates, handle, out state);
+        }
+
+        private static bool TryRead(StateTable states, EntityHandle handle, out EntitySnapshot state)
+        {
+            if (states.ordinary == null)
+            {
+                int index = states.Find(handle);
+                if (index < 0)
+                {
+                    state = default;
+                    return false;
+                }
+                state = states.values[index].Snapshot();
+                return true;
+            }
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+            ref StateRow row = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(states.ordinary, handle);
+            if (!Unsafe.IsNullRef(ref row))
+#else
+            if (states.TryGetValue(handle, out StateRow row))
+#endif
+            {
+                state = row.Snapshot();
+                return true;
+            }
+            state = default;
+            return false;
         }
 
         /// <summary>仅在当前方法内借读已发布快照所需的受理字段，不向调用方暴露引用。</summary>
@@ -161,7 +206,11 @@ namespace WorldSpatial.V1.MovementInput
         {
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
             {
-                ref EntitySnapshot published = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(publishedStates, handle);
+                var dictionary = publishedStates.ordinary;
+                int index = dictionary == null ? publishedStates.Find(handle) : -1;
+                ref StateRow published = ref (dictionary != null
+                    ? ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(dictionary, handle)
+                    : ref (index >= 0 ? ref publishedStates.values[index] : ref Unsafe.NullRef<StateRow>()));
                 if (!Unsafe.IsNullRef(ref published))
                 {
                     position = published.Position;
@@ -193,10 +242,19 @@ namespace WorldSpatial.V1.MovementInput
 #endif
         }
 
+#if AOI_INTEREST_R2
+        // 仅供封闭点流同步读取当前行。写入前用完，禁止缓存或作为公开快照返回。
+        internal ReadOnlySpan<StateRow> ReadClosedRow(EntityHandle handle)
+        {
+            int index = stagedStates.Find(handle);
+            return index < 0 ? default : stagedStates.values.AsSpan(index, 1);
+        }
+#endif
+
         /// <summary>读取当前工作区中活体的最新真实快照，包含本批待提交写入；已注销或未创建身份返回 false。</summary>
         public bool TryGetLatest(EntityHandle handle, out EntitySnapshot state)
         {
-            return stagedStates.TryGetValue(handle, out state);
+            return TryRead(stagedStates, handle, out state);
         }
 
         /// <summary>暂存创建；非法位置、非法体型、重复活体业务 ID 或无效行返回默认 Handle，不产生待维护项。</summary>
@@ -225,8 +283,11 @@ namespace WorldSpatial.V1.MovementInput
                 default,
                 1,
                 1);
-            stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            stagedStates[handle] = state.Row;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state.Row;
+            }
             RecordPending(handle, MaintenanceReason.Created, true, state);
             return handle;
         }
@@ -242,9 +303,12 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
-            EntitySnapshot state = stagedStates[handle];
+            EntitySnapshot state = stagedStates[handle].Snapshot();
             stagedStates.Remove(handle);
-            if (transactionMode) publishedStates.Remove(handle);
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates.Remove(handle);
+            }
             RecordPending(handle, MaintenanceReason.Removed, false, state);
             return WriteStatus.Queued;
         }
@@ -276,14 +340,17 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = stagedStates[handle].Snapshot();
             EntitySnapshot state = previous with
             {
                 Orientation = orientation,
                 PoseVersion = previous.PoseVersion + 1
             };
-            stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            stagedStates[handle] = state.Row;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state.Row;
+            }
             RecordPending(handle, MaintenanceReason.Orientation, true, state);
             return WriteStatus.Queued;
         }
@@ -299,14 +366,17 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidInput;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = stagedStates[handle].Snapshot();
             EntitySnapshot state = previous with
             {
                 Shape = shape,
                 ShapeVersion = previous.ShapeVersion + 1
             };
-            stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            stagedStates[handle] = state.Row;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state.Row;
+            }
             RecordPending(handle, MaintenanceReason.Shape, true, state);
             return WriteStatus.Queued;
         }
@@ -315,7 +385,7 @@ namespace WorldSpatial.V1.MovementInput
         public WriteStatus SetMotion(EntityHandle handle, MotionPlan plan)
         {
             if ((!transactionMode && !handles.TryResolveWritable(handle, out _)) ||
-                !stagedStates.TryGetValue(handle, out EntitySnapshot previous))
+                !TryGetLatest(handle, out EntitySnapshot previous))
             {
                 return WriteStatus.InvalidHandle;
             }
@@ -328,8 +398,11 @@ namespace WorldSpatial.V1.MovementInput
                 HasMotionPlan = true,
                 MotionPlan = plan
             };
-            stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            stagedStates[handle] = state.Row;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state.Row;
+            }
             RecordPending(handle, MaintenanceReason.Motion, true, state);
             return WriteStatus.Queued;
         }
@@ -341,14 +414,17 @@ namespace WorldSpatial.V1.MovementInput
             {
                 return WriteStatus.InvalidHandle;
             }
-            EntitySnapshot previous = stagedStates[handle];
+            EntitySnapshot previous = stagedStates[handle].Snapshot();
             EntitySnapshot state = previous with
             {
                 HasMotionPlan = false,
                 MotionPlan = default
             };
-            stagedStates[handle] = state;
-            if (transactionMode) publishedStates[handle] = state;
+            stagedStates[handle] = state.Row;
+            if (transactionMode && !ReferenceEquals(publishedStates, stagedStates))
+            {
+                publishedStates[handle] = state.Row;
+            }
             RecordPending(handle, MaintenanceReason.ForcedChange, true, state);
             return WriteStatus.Queued;
         }
@@ -377,38 +453,63 @@ namespace WorldSpatial.V1.MovementInput
         private WriteStatus WritePositionSnapshot(EntityHandle handle, Position position, int acceptedWriteCount,
             bool clearMotion, bool recordPending = true)
         {
-            EntitySnapshot state;
+            bool publish = transactionMode && !ReferenceEquals(publishedStates, stagedStates);
+            StateRow state;
             {
-#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
-                ref EntitySnapshot previous = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(stagedStates, handle);
-                if (Unsafe.IsNullRef(ref previous))
-#else
-                if (!stagedStates.TryGetValue(handle, out EntitySnapshot previous))
-#endif
+                var dictionary = stagedStates.ordinary;
+                int index = dictionary == null ? stagedStates.Find(handle) : -1;
+                if (dictionary == null && index < 0)
                 {
                     return WriteStatus.InvalidHandle;
                 }
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
+                ref StateRow row = ref (dictionary == null ? ref stagedStates.values[index]
+                    : ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrNullRef(dictionary, handle));
+                if (Unsafe.IsNullRef(ref row))
+                {
+                    return WriteStatus.InvalidHandle;
+                }
+#else
+                StateRow local = default;
+                if (dictionary != null && !dictionary.TryGetValue(handle, out local))
+                {
+                    return WriteStatus.InvalidHandle;
+                }
+                ref StateRow row = ref (dictionary == null ? ref stagedStates.values[index] : ref local);
+#endif
                 if (acceptedWriteCount <= 0 || !IsFinite(position))
                 {
                     return WriteStatus.InvalidInput;
                 }
-                state = previous with
+
+                // 先算完可能溢出的版本。失败前不修改槽，引用不跨字典操作。
+                long nextVersion = row.PoseVersion + acceptedWriteCount;
+                row.Position = position;
+                row.PoseVersion = nextVersion;
+                if (clearMotion)
                 {
-                    Position = position,
-                    PoseVersion = previous.PoseVersion + acceptedWriteCount,
-                    HasMotionPlan = !clearMotion && previous.HasMotionPlan,
-                    MotionPlan = clearMotion ? default : previous.MotionPlan
-                };
-#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
-                previous = state;
-#else
-                stagedStates[handle] = state;
+                    row.HasMotionPlan = false;
+                    row.MotionPlan = default;
+                }
+#if !NET6_0_OR_GREATER || UNITY_5_3_OR_NEWER
+                if (dictionary != null)
+                {
+                    dictionary[handle] = local;
+                }
 #endif
+                if (!publish && !recordPending)
+                {
+                    return WriteStatus.Queued;
+                }
+                state = row;
             }
-            if (transactionMode) publishedStates[handle] = state;
+            if (publish)
+            {
+                publishedStates[handle] = state;
+            }
             if (recordPending)
             {
-                RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state);
+                RecordPending(handle, clearMotion ? MaintenanceReason.ForcedChange : MaintenanceReason.Position, true, state.Snapshot());
             }
             return WriteStatus.Queued;
         }
@@ -422,6 +523,24 @@ namespace WorldSpatial.V1.MovementInput
             if (hasWorkingSnapshot && transactionMode
                 && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0)
             {
+                // 仅封闭点流共用同一张表。保留完整柄查找与输入校验，不创建普通字典所需的整行临时值。
+                if (stagedStates.ordinary == null && ReferenceEquals(publishedStates, stagedStates))
+                {
+                    int index = stagedStates.Find(handle);
+                    if (index < 0) return WriteStatus.InvalidHandle;
+                    if (acceptedWriteCount <= 0 || !IsFinite(position)) return WriteStatus.InvalidInput;
+                    ref StateRow row = ref stagedStates.values[index];
+                    long nextVersion = row.PoseVersion + acceptedWriteCount;
+                    row.Position = position;
+                    row.PoseVersion = nextVersion;
+                    // 创建和清除计划都成对写入 false/default。
+                    if (!keepMotion && row.HasMotionPlan)
+                    {
+                        row.HasMotionPlan = false;
+                        row.MotionPlan = default;
+                    }
+                    return WriteStatus.Queued;
+                }
                 return WritePositionSnapshot(handle, position, acceptedWriteCount, clearMotion: !keepMotion, recordPending: false);
             }
             else
@@ -437,7 +556,7 @@ namespace WorldSpatial.V1.MovementInput
             return status;
         }
 
-        // Full33 closed host writes both stores inline. Direct standalone callers
+        // PointFirst shares one store. Other closed hosts write both stores inline. Direct standalone callers
         // still stage until Commit and discard unpublished changes via AbortPending.
         public void Commit()
         {
@@ -446,7 +565,7 @@ namespace WorldSpatial.V1.MovementInput
                 handles.Commit();
                 foreach (PendingMaintenance item in pending)
                 {
-                    if (stagedStates.TryGetValue(item.Entity, out EntitySnapshot state))
+                    if (stagedStates.TryGetValue(item.Entity, out StateRow state))
                         publishedStates[item.Entity] = state;
                     else
                         publishedStates.Remove(item.Entity);
@@ -461,7 +580,7 @@ namespace WorldSpatial.V1.MovementInput
             {
                 foreach (PendingMaintenance item in pending)
                 {
-                    if (publishedStates.TryGetValue(item.Entity, out EntitySnapshot state))
+                    if (publishedStates.TryGetValue(item.Entity, out StateRow state))
                         stagedStates[item.Entity] = state;
                     else
                         stagedStates.Remove(item.Entity);
@@ -497,6 +616,222 @@ namespace WorldSpatial.V1.MovementInput
                 return stagedStates.ContainsKey(handle);
             }
             return handles.TryResolveWritable(handle, out _) && stagedStates.ContainsKey(handle);
+        }
+
+        /// <summary>独立调用仍用原字典。仅空的封闭点流把发布与工作绑定到同一份连续行。</summary>
+        private sealed class StateTable
+        {
+            private readonly WorldSession owner;
+            private EntityHandle[] keys = Array.Empty<EntityHandle>();
+            private int[] slots = Array.Empty<int>();
+            private Dictionary<EntityHandle, int>? spill;
+            private int used;
+            private int firstCapacity;
+
+            internal Dictionary<EntityHandle, StateRow>? ordinary = new Dictionary<EntityHandle, StateRow>();
+            internal StateRow[] values = Array.Empty<StateRow>();
+            internal int Count => ordinary?.Count ?? used;
+
+            internal StateTable(WorldSession owner)
+            {
+                this.owner = owner;
+            }
+
+            /// <summary>容量是已有构造参数给出的提示。扩容不改变行号或例外键的原归属。</summary>
+            internal void UseClosed(int capacity)
+            {
+                // 宿主已安装兴趣分区。分配留到首次实际行写入，避免启用中途失败。
+                firstCapacity = capacity;
+                ordinary = null;
+            }
+
+            private void Grow(int capacity)
+            {
+                var newSlots = new int[capacity];
+                var newKeys = new EntityHandle[capacity];
+                var newValues = new StateRow[capacity];
+                Array.Copy(slots, newSlots, slots.Length);
+                Array.Copy(keys, newKeys, used);
+                Array.Copy(values, newValues, used);
+                slots = newSlots;
+                keys = newKeys;
+                values = newValues;
+            }
+
+            /// <summary>仅限当前操作使用。直索保存行号加一，空槽或其他代仍须查例外表。</summary>
+            internal int Find(EntityHandle handle)
+            {
+                if (handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)
+                {
+                    return -1;
+                }
+                if (handle.Slot < slots.Length)
+                {
+                    int marker = slots[handle.Slot];
+                    if (marker < 0 || marker > used)
+                    {
+                        throw new InvalidOperationException("Invalid movement slot.");
+                    }
+                    if (marker != 0)
+                    {
+                        EntityHandle installed = keys[marker - 1];
+                        if (installed == handle)
+                        {
+                            return marker - 1;
+                        }
+                        if (installed.Slot != handle.Slot || installed.Owner != owner || installed.Generation <= 0)
+                        {
+                            throw new InvalidOperationException("Invalid movement identity.");
+                        }
+                    }
+                }
+                if (spill == null || spill.Count == 0 || !spill.TryGetValue(handle, out int index))
+                {
+                    return -1;
+                }
+                if (index < 0 || index >= used || keys[index] != handle)
+                {
+                    throw new InvalidOperationException("Invalid movement exception index.");
+                }
+                return index;
+            }
+
+            internal bool ContainsKey(EntityHandle handle)
+            {
+                return ordinary != null ? ordinary.ContainsKey(handle) : Find(handle) >= 0;
+            }
+
+            internal bool TryGetValue(EntityHandle handle, out StateRow value)
+            {
+                if (ordinary != null)
+                {
+                    return ordinary.TryGetValue(handle, out value);
+                }
+                int index = Find(handle);
+                value = index >= 0 ? values[index] : default;
+                return index >= 0;
+            }
+
+            internal StateRow this[EntityHandle handle]
+            {
+                get
+                {
+                    return TryGetValue(handle, out StateRow value) ? value : throw new KeyNotFoundException();
+                }
+                set
+                {
+                    if (ordinary != null)
+                    {
+                        ordinary[handle] = value;
+                        return;
+                    }
+                    int index = Find(handle);
+                    if (index >= 0)
+                    {
+                        values[index] = value;
+                        return;
+                    }
+                    Append(handle, in value);
+                }
+            }
+
+            /// <summary>先备齐可能扩容的容器，再安装完整身份与状态。高槽不参与容量计算。</summary>
+            private void Append(EntityHandle handle, in StateRow value)
+            {
+                if (handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)
+                {
+                    throw new InvalidOperationException("Invalid movement key.");
+                }
+                int next = checked(used + 1);
+                int capacity = values.Length;
+                if (used == capacity)
+                {
+                    capacity = used == 0 && firstCapacity > 0
+                        ? firstCapacity
+                        : (int)Math.Min(int.MaxValue, Math.Max(4L, 2L * used));
+                }
+                bool direct = handle.Slot < capacity && (handle.Slot >= slots.Length || slots[handle.Slot] == 0);
+                if (!direct)
+                {
+                    spill ??= new Dictionary<EntityHandle, int>();
+                    spill.EnsureCapacity(checked(spill.Count + 1));
+                }
+                if (capacity > values.Length)
+                {
+                    Grow(capacity);
+                }
+                if (direct)
+                {
+                    slots[handle.Slot] = next;
+                }
+                else
+                {
+                    spill!.Add(handle, used);
+                }
+                keys[used] = handle;
+                values[used] = value;
+                used = next;
+            }
+
+            /// <summary>删除与换尾均需确认旧行恰有一个索引指向它。</summary>
+            private bool IsDirect(EntityHandle handle, int index)
+            {
+                if (index < 0 || index >= used || keys[index] != handle ||
+                    handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)
+                {
+                    throw new InvalidOperationException("Invalid movement row.");
+                }
+                bool direct = handle.Slot < slots.Length && slots[handle.Slot] == index + 1;
+                int offset = -1;
+                bool extra = spill != null && spill.TryGetValue(handle, out offset);
+                if (direct == extra || (extra && offset != index))
+                {
+                    throw new InvalidOperationException("Invalid movement row ownership.");
+                }
+                return direct;
+            }
+
+            internal void Remove(EntityHandle handle)
+            {
+                if (ordinary != null)
+                {
+                    ordinary.Remove(handle);
+                    return;
+                }
+                int index = Find(handle);
+                if (index < 0)
+                {
+                    return;
+                }
+                int tail = used - 1;
+                EntityHandle moving = keys[tail];
+                bool direct = IsDirect(handle, index);
+                bool moveDirect = index != tail && IsDirect(moving, tail);
+                if (direct)
+                {
+                    slots[handle.Slot] = 0;
+                }
+                else if (!spill!.Remove(handle))
+                {
+                    throw new InvalidOperationException("Missing movement exception.");
+                }
+                if (index != tail)
+                {
+                    if (moveDirect)
+                    {
+                        slots[moving.Slot] = index + 1;
+                    }
+                    else
+                    {
+                        spill![moving] = index;
+                    }
+                    keys[index] = moving;
+                    values[index] = values[tail];
+                }
+                keys[tail] = default;
+                values[tail] = default;
+                used = tail;
+            }
         }
 
         private static bool IsFinite(Position position)
