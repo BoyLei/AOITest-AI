@@ -38,16 +38,27 @@ public sealed class SafetyWindowBook
     /// <summary>每个槽仅保一个完整世代证书；保存签发时被真实 G 覆盖的 A，用于普通样本的闭盒检查。</summary>
     private readonly struct CertificateEntry
     {
-        public CertificateEntry(SafetyCertificate certificate, WorldBounds coveredFatBounds, bool checkActual = false)
+        public CertificateEntry(SafetyCertificate certificate, WorldBounds coveredFatBounds, double cellWidth, bool checkActual = false)
         {
             Certificate = certificate;
-            CoveredFatBounds = coveredFatBounds; CheckActual = checkActual;
+            CoveredFatBounds = coveredFatBounds;
+            CheckActual = checkActual;
+            DirectShape = SelectDirectShape(in certificate, in coveredFatBounds, cellWidth);
         }
 
-        public SafetyCertificate Certificate { get; }
+        // 原转向快路径只改运动而不改体型、实际朝向或被 G 证明的 A。
+        public CertificateEntry(SafetyCertificate certificate, in CertificateEntry previous)
+        {
+            Certificate = certificate;
+            CoveredFatBounds = previous.CoveredFatBounds;
+            CheckActual = true;
+            DirectShape = previous.DirectShape;
+        }
 
-        public WorldBounds CoveredFatBounds { get; }
+        public readonly SafetyCertificate Certificate;
+        public readonly WorldBounds CoveredFatBounds;
         public bool CheckActual { get; }
+        public byte DirectShape { get; }
     }
 
     /// <summary>槽首次写入时的完整旧世代证书与覆盖前像；无证书记不存在。</summary>
@@ -433,7 +444,7 @@ public sealed class SafetyWindowBook
             snapshot.Orientation,
             snapshot.Shape,
             prediction.Sweep);
-        certificates[entity.Slot] = new CertificateEntry(certificate, region.FatBounds);
+        certificates[entity.Slot] = new CertificateEntry(certificate, region.FatBounds, settings.CellWidth);
         IssuedCertificateCount++;
 #if C2_ATOMIC_TEST
         if (certificateTransactionActive)
@@ -1217,9 +1228,71 @@ public sealed class SafetyWindowBook
             Math.Abs(position.Z - expectedZ) <= PositionTolerance);
     }
 
+    // 普通形体的零中心单位朝向在签证时证明；只存一个类型码，不扩张热证书盒字段。
+    private const byte DirectPoint = 1, DirectBox = 2, DirectSphere = 3, DirectCapsule = 4;
+    private static byte SelectDirectShape(in SafetyCertificate certificate, in WorldBounds covered, double cellWidth)
+    {
+        ShapeConfig shape = certificate.Shape;
+        Rotation rotation = certificate.Orientation;
+        if (!covered.IsValid || !ShapeGeometry.IsValidShape(shape)
+            || shape.LocalCenter.X != 0 || shape.LocalCenter.Y != 0 || shape.LocalCenter.Z != 0
+            || rotation.X != 0 || rotation.Y != 0 || rotation.Z != 0 || rotation.W != 1)
+            return 0;
+
+        // 大体型及特殊几何保留原证明，不在每样本重新核体型有效性。
+        double halfCell = cellWidth * 0.5;
+        switch (shape.Kind)
+        {
+            case ShapeKind.Box:
+                if (shape.Size.X > cellWidth || shape.Size.Y > cellWidth || shape.Size.Z > cellWidth) return 0;
+                return shape.Size.X == 0 && shape.Size.Y == 0 && shape.Size.Z == 0 ? DirectPoint : DirectBox;
+            case ShapeKind.Sphere:
+                if (shape.Radius > halfCell) return 0;
+                return shape.Radius == 0 ? DirectPoint : DirectSphere;
+            case ShapeKind.Capsule:
+                if (shape.Radius > halfCell || shape.Height > cellWidth) return 0;
+                return shape.Radius == 0 && shape.Height == 0 ? DirectPoint : DirectCapsule;
+            default:
+                return 0;
+        }
+    }
+
+    // 使用原 ShapeGeometry 的精确运算次序：盒/球 p±extent，胶囊 Y (p±segment)±radius；
+    // 没有近似扣减范围，也不物化 B。返回false时调用者按原路径完整证明。
+    private static bool DirectShapeCovered(in CertificateEntry entry, in Position p)
+    {
+        ref readonly WorldBounds a = ref entry.CoveredFatBounds;
+        if (entry.DirectShape == DirectPoint)
+            return p.X >= a.MinX && p.X <= a.MaxX && p.Y >= a.MinY && p.Y <= a.MaxY
+                && p.Z >= a.MinZ && p.Z <= a.MaxZ;
+
+        ShapeConfig shape = entry.Certificate.Shape;
+        double x, y, z;
+        if (entry.DirectShape == DirectBox)
+        {
+            x = shape.Size.X * 0.5; y = shape.Size.Y * 0.5; z = shape.Size.Z * 0.5;
+        }
+        else
+        {
+            x = y = z = shape.Radius;
+        }
+
+        if (!(p.X - x >= a.MinX && p.X + x <= a.MaxX
+            && p.Z - z >= a.MinZ && p.Z + z <= a.MaxZ)) return false;
+        if (entry.DirectShape == DirectCapsule)
+        {
+            double segment = Math.Max(0, shape.Height * 0.5 - shape.Radius);
+            return (p.Y - segment) - y >= a.MinY && (p.Y + segment) + y <= a.MaxY;
+        }
+        return p.Y - y >= a.MinY && p.Y + y <= a.MaxY;
+    }
+
     /// <summary>即使路径坐标精确命中，舍入后的实际闭盒 B 也须包含在签发时由真实 G 覆盖的 A 内。</summary>
     private static bool IsApproximationCovered(in CertificateEntry entry, Position position)
     {
+        if (entry.DirectShape != 0 && DirectShapeCovered(in entry, in position))
+            return true;
+
         if (!entry.CoveredFatBounds.IsValid)
         {
             return false;
@@ -1227,7 +1300,7 @@ public sealed class SafetyWindowBook
 
         try
         {
-            SafetyCertificate certificate = entry.Certificate;
+            ref readonly SafetyCertificate certificate = ref entry.Certificate;
             WorldBounds bounds = ShapeGeometry.ComputeBounds(certificate.Shape, position, certificate.Orientation);
             return bounds.IsValid && entry.CoveredFatBounds.Contains(bounds);
         }
@@ -1257,7 +1330,7 @@ public sealed class SafetyWindowBook
         var updated = prior with { Plan = plan, IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
             StartPosition = state.Position, PoseVersion = state.PoseVersion,
             Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
-        certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);
+        certificates[entity.Slot] = new CertificateEntry(updated, in entry);
         return true;
     }
 
@@ -1284,7 +1357,7 @@ public sealed class SafetyWindowBook
         var updated = prior with { IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
             StartPosition = state.Position, PoseVersion = version, Orientation = orientation,
             Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
-        certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, true);
+        certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, settings.CellWidth, checkActual: true);
         return true;
     }
 

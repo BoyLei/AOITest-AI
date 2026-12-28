@@ -221,6 +221,8 @@ public sealed class FatRegionBackend
     private readonly CellMembershipIndex membership;
     private readonly OnDemandGeometry geometry;
     private readonly FatRegionSettings settings;
+    // 每个后端只存一份内缩保护距离，不增加实体/预约结构体。
+    private readonly double singleCellInteriorGuard;
     private readonly Dictionary<EntityHandle, EntityRegion> regions = new();
     private readonly Dictionary<EntityHandle, RegionBefore> regionBefore = new();
     private bool regionTransactionActive;
@@ -301,6 +303,11 @@ public sealed class FatRegionBackend
         this.membership = membership;
         this.geometry = geometry;
         this.settings = settings;
+        // 有限正常宽域中，int32 格边乘法/加法/除法舍入误差均远小于 width*2^-17。
+        // 极端格宽保留 PointCell 原规则（含负值除法下溢到 -0）。
+        double width = settings.CellWidth;
+        singleCellInteriorGuard = width >= 1e-100 && width <= 1e100
+            ? width / 131072.0 : 0.0;
     }
 
     /// <summary>同时打开真实A08和其A06成员索引的空间事务；几何统计由调用方另行开启对应几何事务。</summary>
@@ -1212,8 +1219,9 @@ public sealed class FatRegionBackend
         int maxX;
         int minZ;
         int maxZ;
-        if (region.Cells.Count == 1 && region.OrderedCells[0].Layer == settings.Layer
-            && region.FatBounds.Contains(tightBounds))
+        bool knownSingleCell = region.Cells.Count == 1 && region.OrderedCells[0].Layer == settings.Layer
+            && region.FatBounds.Contains(tightBounds);
+        if (knownSingleCell)
         {
             // 已登记的唯一闭格覆盖原外盒，包含在其中的有效紧盒也只能落在该格。
             CellKey cell = region.OrderedCells[0];
@@ -1231,6 +1239,15 @@ public sealed class FatRegionBackend
         }
 
         WorldBounds candidate = geometry.FinishRegistrationExtent(pose, tightBounds, settings.SafetyMargin).Bounds;
+        // 仅原已证明紧盒所在唯一登记格：四至远离格线时直接以世界坐标证明新 A。
+        // 边缘/不确定仍走原 PointCell 精确路径；多格、登记集合、候选外盒均不变。
+        if (knownSingleCell && singleCellInteriorGuard > 0 && candidate.IsValid
+            && IsStrictCellInterior(candidate.MinX, candidate.MaxX, minX, settings.CellWidth, singleCellInteriorGuard)
+            && IsStrictCellInterior(candidate.MinZ, candidate.MaxZ, minZ, settings.CellWidth, singleCellInteriorGuard))
+        {
+            selected = candidate;
+            return true;
+        }
         FatCoverageRules.GetCellRange(candidate, settings.Layer, settings.CellWidth,
             out int fatMinX, out int fatMaxX, out int fatMinZ, out int fatMaxZ);
         bool sameRange = minX == fatMinX && maxX == fatMaxX && minZ == fatMinZ && maxZ == fatMaxZ;
@@ -1243,6 +1260,16 @@ public sealed class FatRegionBackend
             selected = region.FatBounds.Contains(tightBounds) ? region.FatBounds : tightBounds;
         }
         return true;
+    }
+
+    // 前提：width 和 guard 来自构造时已校验的正常宽域，min/max 为合法闭盒分量。
+    // |cell|、|cell+1| <= 2^31；二进制64位的乘/加舍入各 < width*2^-21，
+    // 除回格号的误差 < 2^-21。guard=width*2^-17 再内缩，仍严格落在真实 PointCell 区间。
+    private static bool IsStrictCellInterior(double min, double max, int cell, double width, double guard)
+    {
+        double lower = (double)cell * width + guard;
+        double upper = ((double)cell + 1.0) * width - guard;
+        return min >= lower && max <= upper;
     }
 
     private WorldBounds TruncateToCovered(WorldBounds current, WorldBounds desired, HashSet<CellKey> covered)
