@@ -41,18 +41,21 @@ internal static class SceneLoader
                 return null;
             }
             int start = pool.Count;
-            pool.AddRange(cells);
-            Span<BakedCell> region = CollectionsMarshal.AsSpan(pool).Slice(start);
-            region.Sort(CellOrder);
-            int unique = 1;
-            for (int j = 1; j < region.Length; j++)
+            pool.EnsureCapacity(checked(start + cells.Length));
+            foreach (BakedCell cell in cells)
             {
-                if (region[j] != region[unique - 1])
+                pool.Add(cell);
+            }
+            pool.Sort(start, cells.Length, CellOrder);
+            int unique = 1;
+            for (int j = 1; j < cells.Length; j++)
+            {
+                if (pool[start + j] != pool[start + unique - 1])
                 {
-                    region[unique++] = region[j];
+                    pool[start + unique++] = pool[start + j];
                 }
             }
-            pool.RemoveRange(start + unique, region.Length - unique);
+            pool.RemoveRange(start + unique, cells.Length - unique);
             Position[] vertices = source.OriginalVertices(i).ToArray();
             int[] triangles = source.OriginalTriangles(i).ToArray();
             if (!ValidMesh(vertices, triangles))

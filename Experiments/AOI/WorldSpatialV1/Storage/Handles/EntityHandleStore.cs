@@ -529,7 +529,7 @@ public sealed class EntityHandleStore
         int next = checked(allocated + 1);
         if (next > slots.Length)
         {
-            int length = (int)Math.Min(Array.MaxLength, Math.Max(next, Math.Max(4L, 2L * slots.Length)));
+            int length = (int)Math.Min(PortableCapacity.MaxArrayLength, Math.Max(next, Math.Max(4L, 2L * slots.Length)));
             if (next > length)
             {
                 throw new InvalidOperationException("The identity slot table is full.");

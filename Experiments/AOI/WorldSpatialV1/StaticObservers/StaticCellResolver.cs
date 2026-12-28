@@ -94,7 +94,7 @@ namespace WorldSpatial.V1.StaticObservers
         public static bool TryResolveRegion(ViewRect rect, IViewFootprint? footprint, double cellWidth,
             HashSet<CellKey> destination)
         {
-            ArgumentNullException.ThrowIfNull(destination);
+            if (destination is null) throw new ArgumentNullException(nameof(destination));
             destination.Clear();
             if (!TryGetClosedRange(rect, cellWidth, out CellKey minCell, out CellKey maxCell) ||
                 !TryGetCellRect(minCell, cellWidth, out _) || !TryGetCellRect(maxCell, cellWidth, out _))
@@ -157,8 +157,8 @@ namespace WorldSpatial.V1.StaticObservers
         public static bool TryResolveView(ViewSpec view, double cellWidth, HashSet<CellKey> visibleCells,
             HashSet<CellKey> preloadOnlyCells)
         {
-            ArgumentNullException.ThrowIfNull(visibleCells);
-            ArgumentNullException.ThrowIfNull(preloadOnlyCells);
+            if (visibleCells is null) throw new ArgumentNullException(nameof(visibleCells));
+            if (preloadOnlyCells is null) throw new ArgumentNullException(nameof(preloadOnlyCells));
             if (ReferenceEquals(visibleCells, preloadOnlyCells))
             {
                 throw new ArgumentException("可见与预载工作集合必须独立。", nameof(preloadOnlyCells));

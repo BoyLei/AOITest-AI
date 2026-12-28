@@ -111,8 +111,8 @@ public sealed class LocalPrecisionEvaluator
     private PrecisionResult EvaluateDynamicCore(ObserverHandle observer, EntityHandle entity, IPrecisionView view,
         PrecisionCoverage coverage, RealPose pose, ShapeConfig shape)
     {
-        ArgumentNullException.ThrowIfNull(view);
-        ArgumentNullException.ThrowIfNull(coverage);
+        if (view is null) throw new ArgumentNullException(nameof(view));
+        if (coverage is null) throw new ArgumentNullException(nameof(coverage));
         ValidateObserver(observer);
         ValidateEntity(entity);
         if (!ShapeGeometry.IsValidPose(pose) || pose.Owner != entity)
@@ -202,9 +202,9 @@ public sealed class LocalPrecisionEvaluator
     private PrecisionResult EvaluateStaticCore(ObserverHandle observer, EntityHandle entity, IPrecisionView view,
         PrecisionCoverage coverage, StaticGeometry geometry)
     {
-        ArgumentNullException.ThrowIfNull(view);
-        ArgumentNullException.ThrowIfNull(coverage);
-        ArgumentNullException.ThrowIfNull(geometry);
+        if (view is null) throw new ArgumentNullException(nameof(view));
+        if (coverage is null) throw new ArgumentNullException(nameof(coverage));
+        if (geometry is null) throw new ArgumentNullException(nameof(geometry));
         ValidateObserver(observer);
         ValidateEntity(entity);
         if (view.Version < 0)

@@ -367,7 +367,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 
     /// <summary>只提交权威表现坐标：进入本批待提交状态，有效 Tick 时统一校验并发布末值。</summary>
 #if AOI_INTEREST_R2
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+#endif
 #endif
     public WriteStatus SetPosition(EntityHandle handle, Position position)
     {
@@ -385,7 +387,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     }
 
     /// <summary>固定点流按顺序受理。首错停止，已成功的前缀保留，公开读取仍只看已发布版本。</summary>
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+#endif
     public WriteStatus SetPointPositions(ReadOnlySpan<EntityHandle> handles, ReadOnlySpan<Position> points, out int accepted)
     {
         accepted = 0;

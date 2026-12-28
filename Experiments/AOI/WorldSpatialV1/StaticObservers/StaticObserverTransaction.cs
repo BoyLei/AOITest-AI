@@ -21,8 +21,8 @@ internal sealed class StaticObserverTransaction
 {
     private readonly StaticAffectedMemberLookup lookup = new();
     private readonly List<ObserverHandle> reverseObservers = new();
-    private readonly List<ObserverHandle> retiredObservers = new();
-    private readonly List<StaticZoneChange> publishedChanges = new();
+    private readonly PortableSpanList<ObserverHandle> retiredObservers = new();
+    private readonly PortableSpanList<StaticZoneChange> publishedChanges = new();
     private readonly Dictionary<ObserverHandle, WorkRow> work = new();
     private readonly HashSet<int> preparedSlots = new();
     private readonly List<WorkRow> rows = new();
@@ -51,7 +51,7 @@ internal sealed class StaticObserverTransaction
             {
                 throw new InvalidOperationException("The static observer transaction is not installed.");
             }
-            return CollectionsMarshal.AsSpan(retiredObservers);
+            return retiredObservers.AsSpan();
         }
     }
 
@@ -109,7 +109,7 @@ internal sealed class StaticObserverTransaction
     internal bool Install(StaticSpatialIndex index)
     {
         EnsurePreparing();
-        ArgumentNullException.ThrowIfNull(index);
+        if (index is null) throw new ArgumentNullException(nameof(index));
         if (index.Owner != Directory.Owner)
         {
 
@@ -198,8 +198,8 @@ internal sealed class StaticObserverTransaction
         }
 
         if (!Directory.HasObserver(row.Observer) ||
-            !lookup.TryCollectCore(index, Directory, row.Observer, CollectionsMarshal.AsSpan(row.ViewChanges),
-                CollectionsMarshal.AsSpan(row.MemberChanges), row.Affected, allowEmptyIndexSkip: true, out _) ||
+            !lookup.TryCollectCore(index, Directory, row.Observer, row.ViewChanges.AsSpan(),
+                row.MemberChanges.AsSpan(), row.Affected, allowEmptyIndexSkip: true, out _) ||
             !StaticContributionReducer.TryReduceAffected(index, Directory, row.Observer, row.Affected, row.Reduced))
         {
             return false;
@@ -248,8 +248,8 @@ internal sealed class StaticObserverTransaction
     /// </summary>
     internal void CollectNetChanges(StaticSpatialIndex index, List<StaticObserverChangeBatch> destination)
     {
-        ArgumentNullException.ThrowIfNull(index);
-        ArgumentNullException.ThrowIfNull(destination);
+        if (index is null) throw new ArgumentNullException(nameof(index));
+        if (destination is null) throw new ArgumentNullException(nameof(destination));
         if (!active || !installed || index.Owner != Directory.Owner)
         {
             throw new InvalidOperationException("Static observer changes require the same installed domain.");
@@ -369,10 +369,10 @@ internal sealed class StaticObserverTransaction
         internal ObserverHandle Observer;
         internal bool HasMutation;
         internal StaticObserverCellDirectory.PreparedHostMutation Mutation;
-        internal readonly List<StaticViewCellChange> ViewChanges = new();
+        internal readonly PortableSpanList<StaticViewCellChange> ViewChanges = new();
         internal readonly HashSet<StaticMembershipDelta> MemberSet = new();
         internal readonly HashSet<StaticKey> AddedKeys = new();
-        internal readonly List<StaticMembershipDelta> MemberChanges = new();
+        internal readonly PortableSpanList<StaticMembershipDelta> MemberChanges = new();
         internal readonly HashSet<StaticKey> Affected = new();
         internal readonly Dictionary<StaticKey, StaticContributionCounts> Reduced = new();
         internal readonly Dictionary<StaticKey, Zone> PriorZone = new();
@@ -398,11 +398,11 @@ internal sealed class StaticObserverTransaction
 /// <summary>同一实际观察者的非空静态净变化；版本由统一世界在真实成功后提供。</summary>
 internal readonly struct StaticObserverChangeBatch
 {
-    private readonly List<StaticZoneChange> changes;
+    private readonly PortableSpanList<StaticZoneChange> changes;
     private readonly int start;
     private readonly int count;
 
-    internal StaticObserverChangeBatch(ObserverHandle observer, List<StaticZoneChange> changes, int start, int count)
+    internal StaticObserverChangeBatch(ObserverHandle observer, PortableSpanList<StaticZoneChange> changes, int start, int count)
     {
         Observer = observer;
         this.changes = changes;
@@ -413,5 +413,5 @@ internal readonly struct StaticObserverChangeBatch
     internal ObserverHandle Observer { get; }
 
     /// <summary>自统一事务完成直到宿主所有已提交回调结束，借用同一平坦净差缓冲。</summary>
-    internal ReadOnlySpan<StaticZoneChange> Changes => CollectionsMarshal.AsSpan(changes).Slice(start, count);
+    internal ReadOnlySpan<StaticZoneChange> Changes => changes.AsSpan().Slice(start, count);
 }

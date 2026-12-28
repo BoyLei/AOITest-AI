@@ -434,7 +434,7 @@ public sealed partial class DeadlineAoiHost
     private static bool HasOrderedPositions(List<PublicBatchSlot> slots)
     {
         int index = 0;
-        foreach (ref readonly PublicBatchSlot slot in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(slots))
+        foreach (PublicBatchSlot slot in slots)
         {
             if (slot.Kind != PublicBatchKind.SetPosition || slot.PositionIndex != index)
             {
@@ -453,7 +453,7 @@ public sealed partial class DeadlineAoiHost
         /// <summary>仅在顺序纯位置批中调用。热实体仍校验已发布完整键，普通和超域实体回到完整几何校验。</summary>
         internal bool ValidateOrderedPositions(List<PublicPositionWrite> positions)
         {
-            foreach (ref readonly PublicPositionWrite sample in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(positions))
+            foreach (PublicPositionWrite sample in positions)
             {
                 EntityHandle entity = sample.Entity;
                 if (Contains(entity) && MeasuredGrid.Supports(sample.Position))

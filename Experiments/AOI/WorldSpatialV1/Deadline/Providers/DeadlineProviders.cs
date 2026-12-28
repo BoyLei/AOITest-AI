@@ -32,7 +32,7 @@ public static class DeadlineProviders
     /// Fish 适配器的实际可表示容量上界，同时满足数组上限、堆子索引 index * 2 + 1，
     /// 以及上游扩容时旧容量翻倍的整型范围。这不是 AOI 业务实体数量上限。
     /// </summary>
-    internal static int MaximumSafeCapacity => Math.Min(Array.MaxLength, (int.MaxValue / 2) + 1);
+    internal static int MaximumSafeCapacity => Math.Min(PortableCapacity.MaxArrayLength, (int.MaxValue / 2) + 1);
 
     /// <summary>
     /// 计算打包数组的安全预留目标，不分配内存、不改变票据；已足够时保持当前容量。
@@ -65,7 +65,7 @@ public static class DeadlineProviders
     /// </summary>
     internal static bool TryReserveCapacity(IAoiDeadlineScheduler scheduler, int requiredCapacity)
     {
-        ArgumentNullException.ThrowIfNull(scheduler);
+        if (scheduler is null) throw new ArgumentNullException(nameof(scheduler));
         if (requiredCapacity < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(requiredCapacity));

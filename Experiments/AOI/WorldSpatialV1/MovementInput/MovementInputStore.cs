@@ -30,7 +30,7 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>共享既有稳定身份槽表；调用方仍须通过本类提交或撤销本批写入，行映射由 A02 负责。</summary>
         public MovementInputStore(EntityHandleStore handles)
         {
-            ArgumentNullException.ThrowIfNull(handles);
+            if (handles is null) throw new ArgumentNullException(nameof(handles));
             this.handles = handles;
             publishedStates = new StateTable(handles.Owner);
             stagedStates = new StateTable(handles.Owner);

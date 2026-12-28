@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -21,5 +21,9 @@
   </ItemGroup>
   <ItemGroup Condition="$([System.String]::Copy('$(DefineConstants)').Contains('C2_ATOMIC_TEST'))">
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Compatibility/WorldSpatial.Portability.csproj" />
+    <Compile Include="../../Compatibility/Imports.cs" Link="Compatibility/Imports.cs" />
   </ItemGroup>
 </Project>

@@ -14,7 +14,7 @@ namespace WorldSpatial.V1.StaticObservers
     {
         private readonly WorldSession owner;
         private readonly Dictionary<ObserverHandle, ObserverRow> rows = new();
-        private readonly Stack<ObserverRow> freeRows = new();
+        private readonly PortableStack<ObserverRow> freeRows = new();
 
         public StaticObserverReadStore(WorldSession owner)
         {
@@ -39,8 +39,8 @@ namespace WorldSpatial.V1.StaticObservers
         public bool TryApply(StaticObserverCellDirectory directory, ObserverHandle observer,
             Dictionary<StaticKey, StaticContributionCounts> reduced)
         {
-            ArgumentNullException.ThrowIfNull(directory);
-            ArgumentNullException.ThrowIfNull(reduced);
+            if (directory is null) throw new ArgumentNullException(nameof(directory));
+            if (reduced is null) throw new ArgumentNullException(nameof(reduced));
             if (!ReferenceEquals(reduced.Comparer, EqualityComparer<StaticKey>.Default))
             {
                 throw new ArgumentException("Reduced keys require complete static identity equality.", nameof(reduced));
@@ -117,7 +117,7 @@ namespace WorldSpatial.V1.StaticObservers
         /// <summary>向调用者复用列表追加指定互斥状态的完整键；顺序不承诺，不暴露内部集合。</summary>
         public int AppendKeys(ObserverHandle observer, Zone state, List<StaticKey> destination)
         {
-            ArgumentNullException.ThrowIfNull(destination);
+            if (destination is null) throw new ArgumentNullException(nameof(destination));
             if (state != Zone.Visible && state != Zone.Preload)
             {
                 throw new ArgumentOutOfRangeException(nameof(state));

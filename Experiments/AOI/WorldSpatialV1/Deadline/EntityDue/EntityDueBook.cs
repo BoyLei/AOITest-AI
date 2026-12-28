@@ -278,7 +278,7 @@ public sealed class EntityDueBook : IDisposable
         appointmentSequence = transactionSequence;
         rejectedDue = transactionRejected;
         scratchSlots.Clear();
-        Array.Clear(deliveryScratch);
+        Array.Clear(deliveryScratch, 0, deliveryScratch.Length);
         ClearTransaction();
     }
 
@@ -547,7 +547,7 @@ public sealed class EntityDueBook : IDisposable
             throw new ArgumentOutOfRangeException(nameof(recordUpperBound));
         }
         int requiredReady = checked(readyDue.Count + recordUpperBound);
-        if (requiredReady > Array.MaxLength)
+        if (requiredReady > PortableCapacity.MaxArrayLength)
         {
             throw new ArgumentOutOfRangeException(nameof(recordUpperBound));
         }

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="PortableCapacity.cs" />
+    <Compile Include="PortableMath.cs" />
+    <Compile Include="PortableSpanList.cs" />
+    <Compile Include="PortableStack.cs" />
+    <Compile Include="PortableQueue.cs" />
+    <Compile Include="IsExternalInit.cs" />
+    <InternalsVisibleTo Include="WorldSpatial.Contracts" />
+    <InternalsVisibleTo Include="WorldSpatial.A12" />
+    <InternalsVisibleTo Include="WorldSpatial.A11" />
+    <InternalsVisibleTo Include="WorldSpatial.A08" />
+    <InternalsVisibleTo Include="WorldSpatial.A05" />
+    <InternalsVisibleTo Include="WorldSpatial.A24" />
+    <InternalsVisibleTo Include="WorldSpatial.StaticIngress" />
+    <InternalsVisibleTo Include="WorldSpatial.StaticPresentation" />
+    <InternalsVisibleTo Include="WorldSpatial.A06" />
+    <InternalsVisibleTo Include="WorldSpatial.A07" />
+    <InternalsVisibleTo Include="WorldSpatial.A03" />
+    <InternalsVisibleTo Include="WorldSpatial.A14" />
+    <InternalsVisibleTo Include="WorldSpatial.A15" />
+    <InternalsVisibleTo Include="WorldSpatial.A13" />
+    <InternalsVisibleTo Include="WorldSpatial.A16" />
+    <InternalsVisibleTo Include="WorldSpatial.A09" />
+    <InternalsVisibleTo Include="WorldSpatial.A10" />
+    <InternalsVisibleTo Include="WorldSpatial.A17" />
+    <InternalsVisibleTo Include="WorldSpatial.A18" />
+    <InternalsVisibleTo Include="WorldSpatial.A20" />
+    <InternalsVisibleTo Include="WorldSpatial.Static" />
+    <InternalsVisibleTo Include="WorldSpatial.StaticObservers" />
+    <InternalsVisibleTo Include="WorldSpatial.Handles" />
+    <InternalsVisibleTo Include="WorldSpatial.A02" />
+  </ItemGroup>
+</Project>

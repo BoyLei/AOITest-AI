@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -15,5 +15,9 @@
   <ItemGroup>
     <ProjectReference Include="../../Contracts/WorldSpatial.Contracts.csproj" />
     <ProjectReference Include="../Handles/WorldSpatial.Handles.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Compatibility/WorldSpatial.Portability.csproj" />
+    <Compile Include="../../Compatibility/Imports.cs" Link="Compatibility/Imports.cs" />
   </ItemGroup>
 </Project>

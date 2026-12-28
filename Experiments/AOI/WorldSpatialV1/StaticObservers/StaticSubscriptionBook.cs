@@ -79,9 +79,9 @@ namespace WorldSpatial.V1.StaticObservers
         }
 
         // Prepare uses only reusable next sets; every public read still sees the old book.
-        internal bool TryPrepareView(ViewSpec view, List<StaticViewCellChange> changes, out PreparedView prepared)
+        internal bool TryPrepareView(ViewSpec view, IList<StaticViewCellChange> changes, out PreparedView prepared)
         {
-            ArgumentNullException.ThrowIfNull(changes);
+            if (changes is null) throw new ArgumentNullException(nameof(changes));
             changes.Clear();
             prepared = default;
 
@@ -147,7 +147,7 @@ namespace WorldSpatial.V1.StaticObservers
         internal readonly record struct PreparedView(bool Changed, ViewSpec Next,
             long NextVisibleVersion, long NextPreloadVersion, long NextRevision);
 
-        private void AppendExistingChanges(HashSet<CellKey> oldCells, Zone oldBand, List<StaticViewCellChange> changes)
+        private void AppendExistingChanges(HashSet<CellKey> oldCells, Zone oldBand, IList<StaticViewCellChange> changes)
         {
             foreach (CellKey cell in oldCells)
             {
@@ -162,7 +162,7 @@ namespace WorldSpatial.V1.StaticObservers
             }
         }
 
-        private void AppendNewChanges(HashSet<CellKey> newCells, Zone newBand, List<StaticViewCellChange> changes)
+        private void AppendNewChanges(HashSet<CellKey> newCells, Zone newBand, IList<StaticViewCellChange> changes)
         {
             foreach (CellKey cell in newCells)
             {
@@ -203,7 +203,7 @@ namespace WorldSpatial.V1.StaticObservers
         private readonly bool hostIdentity;
         private readonly Dictionary<int, ObserverSlot> hostSlots = new();
         private readonly HashSet<CellKey> emptyHostCells = new();
-        private readonly Stack<HashSet<ObserverHandle>> freeHostBuckets = new();
+        private readonly PortableStack<HashSet<ObserverHandle>> freeHostBuckets = new();
         private int observerCount;
         private int reverseCellCount;
         private int reverseEntryCount;
@@ -258,7 +258,7 @@ namespace WorldSpatial.V1.StaticObservers
             {
                 throw new InvalidOperationException("The host supplies the exact observer identity through its transaction.");
             }
-            ArgumentNullException.ThrowIfNull(changes);
+            if (changes is null) throw new ArgumentNullException(nameof(changes));
             StaticSubscriptionBook book = new(cellWidth);
             if (!book.TryUpdateView(view, changes))
             {
@@ -324,7 +324,7 @@ namespace WorldSpatial.V1.StaticObservers
             {
                 throw new InvalidOperationException("Host observer writes require a transaction.");
             }
-            ArgumentNullException.ThrowIfNull(changes);
+            if (changes is null) throw new ArgumentNullException(nameof(changes));
             changes.Clear();
             ObserverSlot? slot = FindAlive(observer);
             if (slot is null || slot.Book is null)
@@ -420,7 +420,7 @@ namespace WorldSpatial.V1.StaticObservers
         /// <summary>把当前关注该格的全部观察者句柄追加到 destination，返回追加数；顺序不承诺。</summary>
         public int AppendCellObservers(CellKey cell, List<ObserverHandle> destination)
         {
-            ArgumentNullException.ThrowIfNull(destination);
+            if (destination is null) throw new ArgumentNullException(nameof(destination));
             if (!cellObservers.TryGetValue(cell, out HashSet<ObserverHandle>? observers))
             {
                 return 0;
@@ -441,7 +441,7 @@ namespace WorldSpatial.V1.StaticObservers
 
         // Exactly one final host observer mutation per handle is prepared by the enclosing transaction.
         internal bool TryPrepareHostMutation(ObserverHandle observer, HostMutationKind kind, ViewSpec view,
-            List<StaticViewCellChange> changes, out PreparedHostMutation prepared)
+            IList<StaticViewCellChange> changes, out PreparedHostMutation prepared)
         {
             prepared = default;
             changes.Clear();
@@ -490,7 +490,7 @@ namespace WorldSpatial.V1.StaticObservers
         }
 
         // No external footprint/getter is invoked after the enclosing host's preparation phase.
-        internal void InstallHostMutation(ref PreparedHostMutation prepared, List<StaticViewCellChange> changes)
+        internal void InstallHostMutation(ref PreparedHostMutation prepared, IList<StaticViewCellChange> changes)
         {
             ObserverSlot slot = prepared.Slot;
             if (prepared.Kind == HostMutationKind.Register)
@@ -778,7 +778,7 @@ namespace WorldSpatial.V1.StaticObservers
     public sealed class StaticAffectedMemberLookup
     {
         private readonly HashSet<BakedCell> changedSet = new();
-        private readonly List<BakedCell> changedCells = new();
+        private readonly PortableSpanList<BakedCell> changedCells = new();
         private readonly HashSet<StaticKey> ordinary = new();
         private readonly HashSet<StaticKey> large = new();
 
@@ -800,9 +800,9 @@ namespace WorldSpatial.V1.StaticObservers
             ReadOnlySpan<StaticMembershipDelta> memberChanges, HashSet<StaticKey> destination,
             bool allowEmptyIndexSkip, out StaticCandidateReadStats stats)
         {
-            ArgumentNullException.ThrowIfNull(index);
-            ArgumentNullException.ThrowIfNull(directory);
-            ArgumentNullException.ThrowIfNull(destination);
+            if (index is null) throw new ArgumentNullException(nameof(index));
+            if (directory is null) throw new ArgumentNullException(nameof(directory));
+            if (destination is null) throw new ArgumentNullException(nameof(destination));
             if (!ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
             {
                 throw new ArgumentException("The destination must use the default full static-key comparer.", nameof(destination));
@@ -861,7 +861,7 @@ namespace WorldSpatial.V1.StaticObservers
                 && index.BucketCount == 0 && index.LargeCount == 0 && index.PreparedMembershipChanges.IsEmpty;
             if (changedCells.Count != 0 && !skipEmptyIndex)
             {
-                ReadOnlySpan<BakedCell> cells = CollectionsMarshal.AsSpan(changedCells);
+                ReadOnlySpan<BakedCell> cells = changedCells.AsSpan();
                 ordinaryReads = index.QueryOrdinaryCells(cells, ordinary);
                 largeScans = index.QueryLargeCells(cells, changedSet, large);
                 foreach (StaticKey key in ordinary)

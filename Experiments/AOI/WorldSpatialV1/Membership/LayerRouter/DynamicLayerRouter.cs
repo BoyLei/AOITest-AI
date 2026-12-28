@@ -26,7 +26,7 @@ public sealed class DynamicLayerRouter
     private readonly Dictionary<EntityHandle, RouteEntry> routes = new();
     private readonly HashSet<BakedCell> scratchFine = new();
     private readonly HashSet<CellKey> scratchCoarse = new();
-    private readonly List<CellKey> scratchKeys = new();
+    private readonly PortableSpanList<CellKey> scratchKeys = new();
     private readonly HashSet<EntityHandle> scratchDynamic = new();
     private readonly HashSet<StaticKey> scratchStatic = new();
     private readonly HashSet<CellKey> scratchReadCoarse = new();
@@ -299,7 +299,7 @@ public sealed class DynamicLayerRouter
     /// <summary>按已选路线提交暂存格键，成员写入成功后才记录路线前像并更新迁移次数。</summary>
     private LayerDecision CommitCoverage(EntityHandle entity, RouteEntry next, int fineCount, int coarseCount)
     {
-        MembershipUpdate update = membership.SetMembership(entity, CollectionsMarshal.AsSpan(scratchKeys));
+        MembershipUpdate update = membership.SetMembership(entity, scratchKeys.AsSpan());
         LayerRouteStatus status = MapStatus(update.Status);
         if (status != LayerRouteStatus.Applied && status != LayerRouteStatus.Unchanged)
         {

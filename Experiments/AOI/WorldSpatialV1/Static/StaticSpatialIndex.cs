@@ -37,8 +37,8 @@ public sealed class StaticSpatialIndex
     // 事务账仅随本次实际受影响的场景和成员增量增长，空批不启动。
 
     // 工作与已提交成员差双缓冲：工作区仅当前活动批，成功后交换并清旧工作。
-    private List<StaticMembershipDelta> membershipWork = new();
-    private List<StaticMembershipDelta> membershipCommitted = new();
+    private PortableSpanList<StaticMembershipDelta> membershipWork = new();
+    private PortableSpanList<StaticMembershipDelta> membershipCommitted = new();
 #if AOI_STATIC_TEST
     // 独立真故障：只在真实成员写及计数已发生后调用；普通构建无此入口。
     internal Action? AfterStagedMembershipWrite { get; set; }
@@ -48,10 +48,10 @@ public sealed class StaticSpatialIndex
 #endif
 
     /// <summary>当前活动批已真实写入的成员差；借用只读，仅在本批未结束前有效。</summary>
-    internal ReadOnlySpan<StaticMembershipDelta> PreparedMembershipChanges => CollectionsMarshal.AsSpan(membershipWork);
+    internal ReadOnlySpan<StaticMembershipDelta> PreparedMembershipChanges => membershipWork.AsSpan();
 
     /// <summary>最近一次成功提交绑定的成员差，借用只读并有效至下次成功提交；拒绝、回滚和未变批不改变它。</summary>
-    internal ReadOnlySpan<StaticMembershipDelta> LastCommittedMembershipChanges => CollectionsMarshal.AsSpan(membershipCommitted);
+    internal ReadOnlySpan<StaticMembershipDelta> LastCommittedMembershipChanges => membershipCommitted.AsSpan();
 
     
 
@@ -514,7 +514,7 @@ public sealed class StaticSpatialIndex
     /// <summary>用实际关注格查询两条互斥路径；复用调用方标准值比较的集合，先清空，结果按完整身份去重。</summary>
     public void Query(ReadOnlySpan<BakedCell> cells, HashSet<StaticKey> destination)
     {
-        ArgumentNullException.ThrowIfNull(destination);
+        if (destination is null) throw new ArgumentNullException(nameof(destination));
         if (!ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
         {
             throw new ArgumentException("The destination must use the default full static-key comparer.", nameof(destination));
@@ -614,7 +614,7 @@ public sealed class StaticSpatialIndex
 
     private static void PrepareQueryDestination(HashSet<StaticKey> destination)
     {
-        ArgumentNullException.ThrowIfNull(destination);
+        if (destination is null) throw new ArgumentNullException(nameof(destination));
         if (!ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
         {
             throw new ArgumentException("The destination must use the default full static-key comparer.", nameof(destination));

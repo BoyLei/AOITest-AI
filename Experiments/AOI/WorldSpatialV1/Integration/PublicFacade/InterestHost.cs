@@ -146,7 +146,7 @@ public sealed partial class DeadlineAoiHost
         private Dictionary<int, Footprint> footprints;
         private Dictionary<int, CellKey> wideCodes;
         private readonly record struct PointBand(double L, double R, double B, double T, int X0, int X1, int Z0, int Z1);
-        private readonly List<PointBand> bands;
+        private readonly PortableSpanList<PointBand> bands;
         // 仅改可见范围时预载并集仍可能不变，不能以未扫带代替本拍未操作视野。
         private bool stableObserver;
         private bool pointSweep;
@@ -240,7 +240,7 @@ public sealed partial class DeadlineAoiHost
                 {
                     double x = shape.Size.X * .5;
                     double z = shape.Size.Z * .5;
-                    radius = Math.Max(Math.Max(x, z), Math.BitIncrement(Math.Sqrt(x * x + z * z)));
+                    radius = Math.Max(Math.Max(x, z), PortableMath.BitIncrement(Math.Sqrt(x * x + z * z)));
                 }
                 footprints ??= new Dictionary<int, Footprint>();
                 footprints.Add(slot, new Footprint(shape.LocalCenter.X, shape.LocalCenter.Z, radius));
@@ -252,7 +252,7 @@ public sealed partial class DeadlineAoiHost
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool PointTouches(int slot, in Position p, bool cached)
         {
-            return WithinBands(slot, in p, cached, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(bands));
+            return WithinBands(slot, in p, cached, bands.AsSpan());
         }
 
         private bool WithinBands(int slot, in Position p, bool cached, ReadOnlySpan<PointBand> ranges)
@@ -327,7 +327,9 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>消费本批紧凑段。仍冷只更新实点和写次数，不计算胖格或执行预测链。</summary>
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
         private bool ApplyPointSpan(ReadOnlySpan<ColdPosition> batch)
         {
             foreach (ref readonly ColdPosition sample in batch)
@@ -556,7 +558,7 @@ public sealed partial class DeadlineAoiHost
             ColdGridRegistration = coldGridRegistration;
             if (pointFirst)
             {
-                bands = new List<PointBand>();
+                bands = new PortableSpanList<PointBand>();
                 rectangles = new Dictionary<ObserverHandle, (ViewRect Visible, ViewRect Preload)>();
                 activeBands = new HashSet<PointBand>();
                 proposedBands = new HashSet<PointBand>();
@@ -639,7 +641,9 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>封闭写内按受理顺序应用。入带前保留旧点、登记码和待补版本，交给原 Move 恢复。</summary>
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#endif
         internal bool ApplyPending(int start, int length)
         {
             ReadOnlySpan<ColdPosition> batch = staged.AsSpan(start, length);

@@ -61,7 +61,7 @@ public sealed class DynamicRowStore
         {
             throw new ArgumentOutOfRangeException(nameof(owner));
         }
-        ArgumentNullException.ThrowIfNull(poses);
+        if (poses is null) throw new ArgumentNullException(nameof(poses));
         if (initialCapacity < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(initialCapacity));
