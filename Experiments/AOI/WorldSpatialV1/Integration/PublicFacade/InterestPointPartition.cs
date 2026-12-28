@@ -100,7 +100,7 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        private void TrackGeneric(EntityHandle h, Position point, bool cold, double radius)
+        private void TrackGeneric(EntityHandle h, Position point, bool cold, double radius, bool justParked=false)
         {
             int slot=h.Slot;
             if (slot>=entries.Length)
@@ -113,7 +113,7 @@ public sealed partial class DeadlineAoiHost
             bool fresh=!Contains(h);
             if (fresh) entries[slot]=new Entry { Generation=h.Generation, Generic=true };
             ref Entry entry=ref entries[slot];
-            bool updateCell=cold && (fresh || !entry.Cold || points[slot]!=point);
+            bool updateCell=cold && (fresh || justParked || !entry.Cold || points[slot]!=point);
             if (points[slot]!=point) points[slot]=point;
             entry.Cold=cold; entry.GenericRadius=radius;
             if (updateCell) CachePointCell(slot,in point);
@@ -190,9 +190,10 @@ public sealed partial class DeadlineAoiHost
             EntityHandle h=row.Entity;
             if (!Contains(h)) TrackGeneric(h,row.Position,false,row.Radius);
             ref Entry e=ref entries[h.Slot];
-            if (!e.Cold) { if (!DropGeneric(h,ref e)) return false; changed=true; }
+            bool justParked=!e.Cold;
+            if (justParked) { if (!DropGeneric(h,ref e)) return false; changed=true; }
             if (!StoreGeneric(in row,ref changed)) return false;
-            TrackGeneric(h,row.Position,true,row.Radius);
+            TrackGeneric(h,row.Position,true,row.Radius,justParked);
             applied+=row.Accepted; return true;
         }
 
@@ -219,7 +220,11 @@ public sealed partial class DeadlineAoiHost
             Position p=state.Position;
             bool hot=state.HasMotionPlan || GenericTouches(in p,e.GenericRadius);
             if (hot && e.Cold) return Wake(h,ref e);
-            if (!hot && !e.Cold) return DropGeneric(h,ref e);
+            if (!hot && !e.Cold)
+            {
+                if (!DropGeneric(h,ref e)) return false;
+                CachePointCell(slot,in p);
+            }
             return true;
         }
 
