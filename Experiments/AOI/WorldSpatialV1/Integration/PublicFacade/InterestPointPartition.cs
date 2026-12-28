@@ -75,8 +75,13 @@ public sealed partial class DeadlineAoiHost
                 hot=true;
                 return host.ApplyFinalEntity(in row,ref applied,ref changed);
             }
-            hot=PointTouches(h.Slot,in row.Position,false);
-            return ApplyMeasured(in row,hot,ref changed);
+            int slot=h.Slot;
+            bool effective=points[slot]!=row.Position;
+            // The immutable measured footprint and complete identity are already established.
+            // No actual observer/band change: the same point has the same prior heat.
+            hot=!effective && stableObserver && !pointSweep ? !entries[slot].Cold
+                : PointTouches(slot,in row.Position,false);
+            return ApplyMeasured(in row,hot,effective,ref changed);
         }
 
         private bool ClassifyGeneric(ref FrameEntityChange row,out EntitySnapshot? current,out bool knownEntry)
@@ -168,12 +173,11 @@ public sealed partial class DeadlineAoiHost
             changed=true; return true;
         }
 
-        private bool ApplyMeasured(in FrameEntityChange row, bool hot, ref bool changed)
+        private bool ApplyMeasured(in FrameEntityChange row, bool hot, bool effective, ref bool changed)
         {
             EntityHandle h=row.Entity;
             int slot=h.Slot;
             ref Entry e=ref entries[slot];
-            bool effective=points[slot]!=row.Position;
             if (effective)
             {
                 if (!hot)
