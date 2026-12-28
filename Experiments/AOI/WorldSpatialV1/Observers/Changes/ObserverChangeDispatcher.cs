@@ -455,7 +455,7 @@ public sealed class ObserverChangeDispatcher
         {
             return MemberDispatchStatus.InvalidInput;
         }
-        Dictionary<ObserverHandle, (ObserverSubscriptionUpdate Update, List<CellKey>? Entering)> updates = new();
+        Dictionary<ObserverHandle, (ObserverSubscriptionUpdate Update, List<CellKey>? Entering, bool UnchangedContinuous)> updates = new();
         for (int i = 0; i < subscriptionUpdates.Length; i++)
         {
 #if C2_ATOMIC_TEST
@@ -475,6 +475,7 @@ public sealed class ObserverChangeDispatcher
                 return MemberDispatchStatus.InvalidInput;
             }
             List<CellKey>? validatedEntering = null;
+            bool unchangedContinuous = false;
             if (observers.TryGetValue(update.Observer, out ObserverState? existing))
             {
                 Dictionary<CellKey, SubscriptionCellChange> transitions = ComputeTransitions(existing, update.Cells);
@@ -484,14 +485,20 @@ public sealed class ObserverChangeDispatcher
                 }
                 if (frozenSubscriptions && existing.Version == version - 1)
                 {
-                    validatedEntering = CollectEnteringCells(transitions);
+                    // 虽然宿主有本帧视域命令，实际订阅差可能为空。保留完整的原格差校验，
+                    // 然后按连续实体格增量推进；不要重建全部本地成员。
+                    unchangedContinuous = transitions.Count == 0;
+                    if (!unchangedContinuous)
+                    {
+                        validatedEntering = CollectEnteringCells(transitions);
+                    }
                 }
             }
             else if (update.Diff is not null && update.Diff.Count != 0)
             {
                 return MemberDispatchStatus.InvalidInput;
             }
-            updates.Add(update.Observer, (update, validatedEntering));
+            updates.Add(update.Observer, (update, validatedEntering, unchangedContinuous));
         }
         List<ObserverHandle> handles = new(observers.Keys);
 #if C2_ATOMIC_TEST
@@ -515,7 +522,7 @@ public sealed class ObserverChangeDispatcher
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
 #endif
-            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate);
+            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate) && !preparedUpdate.UnchangedContinuous;
             ObserverSubscriptionUpdate update = preparedUpdate.Update;
             ObserverState? old = observers.TryGetValue(handle, out ObserverState? found) ? found : null;
             if (old is not null)
@@ -601,7 +608,7 @@ public sealed class ObserverChangeDispatcher
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Scan.ObserverPlan.A14", 1);
 #endif
-            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate);
+            bool hasUpdate = updates.TryGetValue(handle, out var preparedUpdate) && !preparedUpdate.UnchangedContinuous;
             ObserverSubscriptionUpdate update = preparedUpdate.Update;
             if (observers.TryGetValue(handle, out ObserverState? old))
             {
@@ -634,7 +641,8 @@ public sealed class ObserverChangeDispatcher
                     {
                         SubscriptionCellSet cells = update.Cells!;
                         Dictionary<CellKey, HashSet<EntityHandle>>? map = snapshots.TryGetValue(handle, out Dictionary<CellKey, HashSet<EntityHandle>>? foundMap) ? foundMap : null;
-                        next = BuildMergedState(old, cells, map, net, version);
+                        // 仅封闭宿主的连续版本、无回滚scope时，可以转移未动格的独占成员集。
+                        next = BuildMergedState(old, cells, map, net, version, frozenSubscriptions && deferNotices && !scopeActive);
                     }
                     else
                     {
@@ -1020,7 +1028,8 @@ public sealed class ObserverChangeDispatcher
     }
 
     private static ObserverState BuildMergedState(ObserverState old, SubscriptionCellSet nextCells,
-        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net, long version)
+        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net, long version,
+        bool reuseUnchangedMembers)
     {
         ObserverState state = new ObserverState { Version = version };
         foreach (CellKey cell in nextCells.VisibleCells)
@@ -1029,7 +1038,7 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.826", 1);
 #endif
             state.VisibleCells.Add(cell);
-            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net));
+            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net, reuseUnchangedMembers));
         }
         foreach (CellKey cell in nextCells.PreloadOnlyCells)
         {
@@ -1037,21 +1046,29 @@ public sealed class ObserverChangeDispatcher
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.831", 1);
 #endif
             state.PreloadOnlyCells.Add(cell);
-            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net));
+            state.CellMembers.Add(cell, TakeMergedCellMembers(old, cell, snapshotMap, net, reuseUnchangedMembers));
         }
         return state;
     }
 
     private static HashSet<EntityHandle> TakeMergedCellMembers(ObserverState old, CellKey cell,
-        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net)
+        Dictionary<CellKey, HashSet<EntityHandle>>? snapshotMap, Dictionary<CellKey, CellNetChange> net,
+        bool reuseUnchangedMembers)
     {
         if (old.CellMembers.TryGetValue(cell, out HashSet<EntityHandle>? existing))
         {
+            net.TryGetValue(cell, out CellNetChange? change);
+            if (reuseUnchangedMembers && (change is null || (change.Removed.Count == 0 && change.Added.Count == 0)))
+            {
+                // 仅准备阶段借用未动格，不修改旧对象；成功后新态接管引用。
+                // 回滚scope/公开独立调用不使用这个分支。
+                return existing;
+            }
             HashSet<EntityHandle> copy = new(existing);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.A14LocalCellMembers", copy.Count);
 #endif
-            if (net.TryGetValue(cell, out CellNetChange? change))
+            if (change is not null)
             {
                 foreach (EntityHandle entity in change.Removed)
                 {
@@ -1330,6 +1347,11 @@ public sealed class ObserverChangeDispatcher
             if (other.VisibleCells.Contains(pair.Key) == visible)
             {
                 other.CellMembers.TryGetValue(pair.Key, out sameBandMembers);
+                if (ReferenceEquals(pair.Value, sameBandMembers))
+                {
+                    // 同格、同区带、相同未变成员引用的净差必为空，不逐实体检查。
+                    continue;
+                }
             }
             foreach (EntityHandle entity in pair.Value)
             {
