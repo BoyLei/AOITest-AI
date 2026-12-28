@@ -288,7 +288,7 @@ public sealed partial class DeadlineAoiHost
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
-        IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+        IReadOnlyDictionary<ObserverHandle, ObserverRectangleCache> acceptedRectangles = null)
     {
         ThrowIfDisposed();
         long oldVersion = publication.PublishedVersion;
@@ -1280,7 +1280,7 @@ public sealed partial class DeadlineAoiHost
 
     /// <summary>按原最终视域规约顺序，先解析全部实际格；任一分类失败不能进入真实状态写阶段。</summary>
     private bool TryPrepareObserverBatch(IReadOnlyList<PublicBatchSlot> operations, bool hasObserverOperations,
-        StaticObserverTransaction staticObservers, IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles,
+        StaticObserverTransaction staticObservers, IReadOnlyDictionary<ObserverHandle, ObserverRectangleCache> acceptedRectangles,
         out PreparedObserverBatch prepared)
     {
         prepared = null;
