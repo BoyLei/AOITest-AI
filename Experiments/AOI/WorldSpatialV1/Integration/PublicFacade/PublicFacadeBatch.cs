@@ -796,6 +796,7 @@ public sealed partial class DeadlineAoiHost
                 coverageEntities.Add(coverage.Entity);
             }
         }
+        HashSet<EntityHandle> explicitMotionEntities = null;
         for (int i = 0; i < operations.Count; i++)
         {
 #if C2_ATOMIC_TEST
@@ -862,7 +863,15 @@ public sealed partial class DeadlineAoiHost
                     stateChanged = true;
                     break;
                 case PublicBatchKind.SetOrientation:
-                    if (PublicSetOrientation(op.Entity, op.Orientation) != WriteStatus.Queued)
+                    // An explicit same-handle Motion within this batch retains its legacy ordering.
+                    if (motions.Count != 0 && explicitMotionEntities == null)
+                    {
+                        explicitMotionEntities = new HashSet<EntityHandle>();
+                        for (int m = 0; m < motions.Count; m++)
+                            explicitMotionEntities.Add(motions[m].Entity);
+                    }
+                    if (PublicSetOrientation(op.Entity, op.Orientation,
+                            explicitMotionEntities == null || !explicitMotionEntities.Contains(op.Entity)) != WriteStatus.Queued)
                     {
                         return false;
                     }

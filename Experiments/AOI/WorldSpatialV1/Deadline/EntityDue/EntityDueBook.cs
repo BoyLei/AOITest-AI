@@ -301,14 +301,17 @@ public sealed class EntityDueBook : IDisposable
         transactionActive = false;
     }
 
-    internal bool TryRetagFuture(EntityAppointment expected, long revision)
+    internal bool CanRetagFuture(EntityAppointment expected, long revision)
+        => expected.DueTick > NowTick && revision >= expected.MotionRevision
+            && !pendingDue.ContainsKey(expected.Entity.Slot) && HasCurrentProviderTicket(expected);
+
+    // SafetyGate calls this only after CanRetagFuture in the same closed
+    // single-writer operation, with no scheduler or user callback between.
+    internal void RetagPreparedFuture(EntityAppointment expected, long revision)
     {
-        if (expected.DueTick <= NowTick || revision < expected.MotionRevision
-            || pendingDue.ContainsKey(expected.Entity.Slot) || !HasCurrentProviderTicket(expected)) return false;
         if (revision != expected.MotionRevision)
             SetAppointment(expected.Entity.Slot, new SlotAppointment(expected.Entity, revision,
                 expected.AppointmentRevision, expected.DueTick, expected.Ticket));
-        return true;
     }
 
     private void SetAppointment(int slot, SlotAppointment value)

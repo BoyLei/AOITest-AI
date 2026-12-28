@@ -87,15 +87,27 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             if (!predictionEnabled || !state.HasMotionPlan || !movement.Handles.TryResolveWritable(e, out _))
                 return WriteStatus.InvalidInput;
-            var v = state.MotionPlan.VelocityPerSecond;
-            if (v.X == 0 || v.Y != 0 || v.Z != 0 || next.VelocityPerSecond != new Position(-v.X,0,0)
-                || next.ValidUntilTick != state.MotionPlan.ValidUntilTick || !dueBook.TryGetAppointment(e,out var ticket)
+            if (next.ValidUntilTick != state.MotionPlan.ValidUntilTick || !dueBook.TryGetAppointment(e,out var ticket)
                 || ticket.MotionRevision != state.MotionPlan.Revision || ticket.DueTick != next.ValidUntilTick
-                || !ticket.HasProviderTicket || !dueBook.HasCurrentProviderTicket(ticket)
+                || !dueBook.CanRetagFuture(ticket,next.Revision)
                 || !inner.TryTurnWithinWindow(e,in state,next,dueBook.NowTick)) return WriteStatus.InvalidInput;
             if (movement.SetMotion(e,next) != WriteStatus.Queued) return WriteStatus.Conflict;
             movement.Commit();
-            return dueBook.TryRetagFuture(ticket,next.Revision) ? WriteStatus.Queued : WriteStatus.Conflict;
+            dueBook.RetagPreparedFuture(ticket,next.Revision);
+            return WriteStatus.Queued;
+        }
+
+        internal WriteStatus TryOrient(EntityHandle entity, in EntitySnapshot state, Rotation orientation)
+        {
+            if (!predictionEnabled || !state.HasMotionPlan || !movement.Handles.TryResolveWritable(entity, out _)
+                || !dueBook.TryGetAppointment(entity,out var ticket)
+                || ticket.MotionRevision != state.MotionPlan.Revision
+                || !dueBook.CanRetagFuture(ticket,state.MotionPlan.Revision)
+                || !inner.TryOrientWithinWindow(entity,in state,orientation,dueBook.NowTick))
+                return WriteStatus.InvalidInput;
+            if (movement.SetOrientation(entity,orientation) != WriteStatus.Queued) return WriteStatus.Conflict;
+            movement.Commit();
+            return WriteStatus.Queued;
         }
 
 #if AOI_INTEREST_R2

@@ -43,13 +43,20 @@ public sealed partial class DeadlineAoiHost
     }
 
     /// <summary>真实朝向变更：经 A10 撤旧证/失效旧计划并重算 A08，失效旧分层覆盖证明，发布实际差量，无向前窗口。</summary>
-    internal WriteStatus PublicSetOrientation(EntityHandle entity, Rotation orientation)
+    internal WriteStatus PublicSetOrientation(EntityHandle entity, Rotation orientation, bool allowRetention)
     {
         ThrowIfDisposed();
-        if (!TryGetMaintenanceEntity(entity, out _))
+        if (!TryGetMaintenanceEntity(entity, out EntitySnapshot current))
         {
             return WriteStatus.InvalidHandle;
         }
+#if !C2_ATOMIC_TEST
+        if (allowRetention && atomicHostActive && current.HasMotionPlan && !layerStates.ContainsKey(entity))
+        {
+            WriteStatus retained = safety.TryOrient(entity,in current,orientation);
+            if (retained != WriteStatus.InvalidInput) return retained;
+        }
+#endif
         CellKey[] before = GetObserverCells(entity);
         SafetyOperationResult result = safety.ApplyOrientationChange(entity, orientation, dueBook.NowTick);
         switch (result.Status)

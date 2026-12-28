@@ -997,7 +997,7 @@ public sealed class FatRegionBackend
 
     // 多格须证明同层登记完整覆盖原抗抖盒及按当前位姿重选的外盒。
     internal bool TryTurnInside(EntityHandle entity, RealPose pose, ShapeConfig shape, MotionPlan old,
-        MotionPlan plan, long tick, long revision, WorldBounds fat, out WorldBounds sweep)
+        MotionPlan plan, long tick, long revision, WorldBounds fat, Rotation expectedOrientation, in WorldBounds tight, out WorldBounds sweep)
     {
 #if C2_ATOMIC_TEST
         ActiveWatch?.Invalidate();
@@ -1006,11 +1006,10 @@ public sealed class FatRegionBackend
         if (!IsOwned(entity) || !regions.TryGetValue(entity, out var region)
             || region.OrderedCells.Length == 0 || region.OrderedCells[0].Layer != settings.Layer
             || region.Plan != old || region.Shape != shape || region.LastPose.ShapeVersion != pose.ShapeVersion
-            || region.LastPose.Orientation != pose.Orientation || region.ReservationRevision != revision
+            || region.LastPose.Orientation != expectedOrientation || region.ReservationRevision != revision
             || region.NextCheckTick != plan.ValidUntilTick || region.FatBounds != fat
             || !TryGetHorizonSeconds(plan, tick, out long ticks, out double seconds)
             || ticks != region.NextCheckTick - tick) return false;
-        WorldBounds tight = ShapeGeometry.ComputeBounds(shape, pose.Position, pose.Orientation);
         sweep = SweepBounds(tight, plan.VelocityPerSecond, seconds);
         if (!tight.IsValid || !sweep.IsValid || !fat.Contains(tight) || !fat.Contains(sweep)) return false;
         double width = settings.CellWidth;
@@ -1021,7 +1020,7 @@ public sealed class FatRegionBackend
             if (!(tight.MinX-margin > cell.X*width && tight.MaxX+margin < (cell.X+1.0)*width &&
                   tight.MinZ-margin > cell.Z*width && tight.MaxZ+margin < (cell.Z+1.0)*width)) return false;
         }
-        else
+        else if (!fat.Contains(margin > 0 ? tight.Expand(margin) : tight))
         {
             // 两种登记表示须一致。按层逐格验证，不能从格数或首尾格推断中间无洞。
             var cells = region.OrderedCells;
@@ -1064,7 +1063,17 @@ public sealed class FatRegionBackend
             dueTick = nowTick;
             return false;
         }
-        if (region.FatBounds.Contains(sweep))
+        bool symmetric = TrySelectSymmetricReservation(region, sweep, plan.VelocityPerSecond, horizonSeconds, out WorldBounds square);
+        if (symmetric)
+        {
+            bool changed = region.FatBounds != square;
+            region.FatBounds = square;
+            expansion = square.Contains(sweep) ? (changed ? ExpansionKind.Expanded : ExpansionKind.Contained)
+                : ExpansionKind.Truncated;
+            if (changed && expansion == ExpansionKind.Expanded) ExpansionCount++;
+            if (changed && expansion == ExpansionKind.Truncated) TruncationCount++;
+        }
+        else if (region.FatBounds.Contains(sweep))
         {
             expansion = ExpansionKind.Contained;
         }
@@ -1095,7 +1104,9 @@ public sealed class FatRegionBackend
         // 原抗抖盒的闭格已全部登记，扩展时也已逐格验证并集。仅这两种情况能证明整个扫掠盒无缺格。
         double edgeSeconds = expansion is ExpansionKind.Contained or ExpansionKind.Expanded
             ? double.PositiveInfinity
-            : EarliestUncoveredSeconds(region.TightBounds, plan.VelocityPerSecond, region.Cells, horizonSeconds);
+            : symmetric
+                ? EarliestSquareExitSeconds(region.TightBounds, square, plan.VelocityPerSecond)
+                : EarliestUncoveredSeconds(region.TightBounds, plan.VelocityPerSecond, region.Cells, horizonSeconds);
         long due = nowTick + horizonTicks;
         if (edgeSeconds < horizonSeconds)
         {
@@ -1119,6 +1130,47 @@ public sealed class FatRegionBackend
         region.NextCheckTick = due;
         dueTick = due;
         return true;
+    }
+
+    private static double EarliestSquareExitSeconds(WorldBounds body, WorldBounds square, Position velocity)
+    {
+        double x = velocity.X > 0 ? (square.MaxX - body.MaxX) / velocity.X
+            : velocity.X < 0 ? (square.MinX - body.MinX) / velocity.X : double.PositiveInfinity;
+        double z = velocity.Z > 0 ? (square.MaxZ - body.MaxZ) / velocity.Z
+            : velocity.Z < 0 ? (square.MinZ - body.MinZ) / velocity.Z : double.PositiveInfinity;
+        return Math.Max(0, Math.Min(x,z));
+    }
+
+    // The horizontal reservation is centered on the actual authoritative pose. The
+    // existing closed grid coverage is the ceiling, never a request to register cells.
+    // If the real (possibly off-center) body cannot fit a symmetric box, retain the
+    // original conservative path rather than inventing space outside the old G.
+    private bool TrySelectSymmetricReservation(EntityRegion region, WorldBounds sweep, Position velocity,
+        double seconds, out WorldBounds square)
+    {
+        square = default;
+        var cells = region.OrderedCells;
+        if (cells.Length == 0 || cells[0].Layer != settings.Layer) return false;
+        Position center = region.LastPose.Position;
+        WorldBounds body = region.TightBounds;
+        double bodyRadius = Math.Max(Math.Max(center.X - body.MinX, body.MaxX - center.X),
+            Math.Max(center.Z - body.MinZ, body.MaxZ - center.Z));
+        double speed = Math.Sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z);
+        double radius = bodyRadius + speed * seconds;
+        if (!double.IsFinite(radius)) return false;
+        // Register/Rebuild/Restore provide an ordered rectangular set; the final
+        // coverage check also protects the fallback from any nonrectangular G.
+        CellKey first = cells[0];
+        CellKey last = cells[cells.Length - 1];
+        double width = settings.CellWidth;
+        radius = Math.Min(radius, Math.Min(
+            Math.Min(center.X - SafeLowerCoordinate(first.X, width), SafeUpperCoordinate(last.X, width) - center.X),
+            Math.Min(center.Z - SafeLowerCoordinate(first.Z, width), SafeUpperCoordinate(last.Z, width) - center.Z)));
+        if (radius < bodyRadius || radius < 0 || !double.IsFinite(radius)) return false;
+        square = new WorldBounds(center.X - radius, sweep.MinY, center.Z - radius,
+            center.X + radius, sweep.MaxY, center.Z + radius);
+        return square.IsValid && square.Contains(body) &&
+            (region.FatBounds.Contains(square) || FatCoverageRules.AreCellsCovered(region.Cells, square, settings.Layer, width));
     }
 
     // 与 WorldConventions.PointCell 保持相同的向下取整和负数下溢规则，转型前检查范围。
