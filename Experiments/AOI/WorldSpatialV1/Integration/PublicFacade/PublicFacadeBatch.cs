@@ -294,8 +294,21 @@ public sealed partial class DeadlineAoiHost
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
-        if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations, out bool orderedPointArray)
+        if (oldVersion == long.MaxValue || nowTick < oldTick)
+            return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
+        // Admission already checked each intermediate ordinary pose. Before entering closed state, seal and
+        // validate final records exactly once; only the complete pure-pose proof replaces the old replay.
+        // Other commands and all unfitted rows retain original geometry validation and execution.
+        bool finalPosePreflight = false;
+        bool useFramePoses = false;
+#if !C2_ATOMIC_TEST
+        if (frameHasOrientation)
+            useFramePoses = PrepareFramePoses(operations, positions, motions, out finalPosePreflight);
+#endif
+        int acceptedCreateCount = 0;
+        bool hasLayerCoverage = false, hasObserverOperations = false, orderedPointArray = false;
+        if ((!finalPosePreflight && !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint,
+                out acceptedCreateCount, out hasLayerCoverage, out hasObserverOperations, out orderedPointArray))
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -311,7 +324,9 @@ public sealed partial class DeadlineAoiHost
 #endif
         }
 #endif
-        bool useFramePoses = frameHasOrientation && PrepareFramePoses(operations, positions, motions);
+#if C2_ATOMIC_TEST
+        useFramePoses = frameHasOrientation && PrepareFramePoses(operations, positions, motions, out _);
+#endif
         ReserveForRegistrations(acceptedCreateCount);
         int processedDue = 0;
         int applied = 0;
@@ -777,8 +792,12 @@ public sealed partial class DeadlineAoiHost
     private int framePoseStamp;
     private readonly List<int> frameTouched = new();
 
-    private bool PrepareFramePoses(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions)
+    private bool PrepareFramePoses(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
+        out bool finalPosePreflight)
     {
+        finalPosePreflight = false;
+        bool pure = operations.Count != 0 && motions.Count == 0;
+        int nextPosition = 0;
 #if AOI_INTEREST_R2
         if (PendingColdCount != 0 || Authority != null) return false;
 #endif
@@ -788,10 +807,15 @@ public sealed partial class DeadlineAoiHost
         for (int i = 0; i < operations.Count; i++)
         {
             PublicBatchSlot slot = operations[i];
+            if (slot.Command == null && slot.PositionIndex < 0) return false;
             EntityHandle entity;
             switch (slot.Kind)
             {
-                case PublicBatchKind.SetPosition: entity = positions[slot.PositionIndex].Entity; break;
+                case PublicBatchKind.SetPosition:
+                    if ((uint)slot.PositionIndex >= (uint)positions.Count) return false;
+                    pure &= slot.PositionIndex == nextPosition++;
+                    entity = positions[slot.PositionIndex].Entity;
+                    break;
                 case PublicBatchKind.SetOrientation: entity = slot.Command.Entity; break;
                 // Real ordered events are not yet reduced across entities. Keep the whole mixed batch on the old route.
                 case PublicBatchKind.SetMotion:
@@ -800,8 +824,9 @@ public sealed partial class DeadlineAoiHost
                 case PublicBatchKind.LayerCoverage:
                 case PublicBatchKind.Create:
                 case PublicBatchKind.Remove: return false;
-                default: continue;
+                default: pure = false; continue;
             }
+            if (entity.Generation <= 0 || entity.Slot < 0 || entity.Owner != owner) return false;
             int index = entity.Slot;
             if (index >= framePoses.Length) Array.Resize(ref framePoses, Math.Max(index + 1, framePoses.Length * 2));
             ref FramePose row = ref framePoses[index];
@@ -827,20 +852,26 @@ public sealed partial class DeadlineAoiHost
             else row.Blocked = true;
         }
         bool ready = false;
+        bool all = pure && nextPosition == positions.Count;
         foreach (int index in frameTouched)
         {
             ref FramePose row = ref framePoses[index];
-            if (row.Blocked || !row.HasOrientation || layerStates.ContainsKey(row.Entity)) continue;
+            if (row.Blocked || row.Count <= 0 || layerStates.ContainsKey(row.Entity)) { all = false; continue; }
 #if AOI_INTEREST_R2
-            if (IsMeasured(row.Entity)) continue;
+            if (IsMeasured(row.Entity)) { all = false; continue; }
 #endif
-            if (!movement.TryGetPublished(row.Entity, out EntitySnapshot initial)) continue;
+            if (!movement.TryGetPublished(row.Entity, out EntitySnapshot initial)) { all = false; continue; }
             row.OriginalRotation = initial.Orientation;
             if (!row.HasPosition) row.Position = initial.Position;
-            if (!PublicCanPlace(row.Position, initial.Shape, row.Rotation)) continue;
-            row.Ready = true;
-            ready = true;
+            if (!row.HasOrientation) row.Rotation = initial.Orientation;
+            if (!PublicAoiWorld.IsValidRotation(row.Rotation)
+                || !PublicCanPlace(row.Position, initial.Shape, row.Rotation)) { all = false; continue; }
+            // Pose-only rows without orientation can also consume their already admitted final point.
+            row.Ready = row.HasOrientation || pure;
+            ready |= row.Ready;
+            all &= row.Ready;
         }
+        finalPosePreflight = all && ready;
         return ready;
     }
 
