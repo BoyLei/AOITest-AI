@@ -85,7 +85,12 @@ public sealed partial class DeadlineAoiHost
             while (i<end)
             {
                 ref FrameEntityChange row=ref frame[i];
-                if (!row.Applied && Classify(ref row)) { i++; continue; }
+                if (!row.Applied && Classify(ref row))
+                {
+                    if (!ApplyHotState(in row, ref applied, ref changed)) return false;
+                    i++;
+                    continue;
+                }
                 if (!row.Applied)
                 {
                     if (!ApplyColdState(in row, ref applied, ref changed)) return false;
@@ -95,8 +100,6 @@ public sealed partial class DeadlineAoiHost
                 if (i!=end) { FrameEntityChange cold=row; row=frame[end]; frame[end]=cold; }
             }
             lastPartitionUsed=true; lastPartitionHot=end; lastPartitionCold=frame.Length-end;
-            for (int k=0; k<end; k++)
-                if (!ApplyHotState(in frame[k], ref applied, ref changed)) return false;
             return true;
         }
 
