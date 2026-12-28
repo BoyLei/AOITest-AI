@@ -559,7 +559,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.Conflict;
         }
 #endif
-        if(TryOrdinaryEdit(handle,PublicBatchKind.SetOrientation,default,orientation,default,out WriteStatus direct))return direct;
+        if(TryOrdinaryEdit(handle,PublicBatchKind.SetOrientation,default,orientation,default,out WriteStatus direct,writableChecked:true))return direct;
         CheckPendingWriteCapacity();
         if (!IsValidRotation(orientation) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
             !host.PublicCanPlace(transform.Position, transform.Shape, orientation))
@@ -599,7 +599,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.Conflict;
         }
 #endif
-        if(TryOrdinaryEdit(handle,PublicBatchKind.SetShape,default,default,shape,out WriteStatus direct))return direct;
+        if(TryOrdinaryEdit(handle,PublicBatchKind.SetShape,default,default,shape,out WriteStatus direct,writableChecked:true))return direct;
         CheckPendingWriteCapacity();
         if (!IsValidShape(shape) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
             !host.PublicCanPlace(transform.Position, shape, transform.Orientation))

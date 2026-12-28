@@ -64,27 +64,43 @@ public sealed partial class PublicAoiWorld
         return m.Stamp==frameEntityStamp && (uint)m.Index<(uint)frameEntityCount && frameEntityChanges[m.Index].Entity==h ? m.Index : -1;
     }
 
-    private int AppendFinal(in FrameEntityChange row)
+    private int ReserveFinal(int slot)
     {
-        int slot=row.Entity.Slot;
         if(slot>=frameEntitySlots.Length) Array.Resize(ref frameEntitySlots,Math.Max(slot+1,Math.Max(16,frameEntitySlots.Length*2)));
         if(frameEntityCount==frameEntityChanges.Length) Array.Resize(ref frameEntityChanges,Math.Max(16,frameEntityChanges.Length*2));
-        int index=frameEntityCount++;
-        frameEntitySlots[slot]=new FrameEntitySlot {Stamp=frameEntityStamp,Index=index};
-        frameEntityChanges[index]=row; return index;
+        return frameEntityCount;
     }
 
-    // Read actual previous authoritative data only once when constructing the one ordinary row.
-    // Fixed point entries have immutable shape/identity orientation, so use their existing light cache.
-    private bool TrySeedFinal(EntityHandle h,out FrameEntityChange row)
+    private void CommitFinal(int slot,int index)
     {
-        row=new FrameEntityChange {Entity=h};
+        frameEntitySlots[slot]=new FrameEntitySlot {Stamp=frameEntityStamp,Index=index};
+        frameEntityCount++;
+    }
+
+    private int AppendFinal(in FrameEntityChange row)
+    {
+        int index=ReserveFinal(row.Entity.Slot);
+        frameEntityChanges[index]=row;
+        CommitFinal(row.Entity.Slot,index);
+        return index;
+    }
+
+    // Initialize the reserved (not yet accepted) actual final row. A rejected write never
+    // exposes the row or increments the frame count. A position write need not seed old point.
+    private bool TrySeedFinal(EntityHandle h,PublicBatchKind kind,ref FrameEntityChange row)
+    {
+        row=default;
+        row.Entity=h;
 #if AOI_INTEREST_R2
-        row.Measured=IsPositionStream(h);
-        if(row.Measured && host.TryReadMeasuredSeed(h,out row.Position,out row.Shape))
-        { row.Rotation=Rotation.Identity; return true; }
+        if(host.TryReadMeasuredSeed(h,kind==PublicBatchKind.SetPosition,out row.Position,out row.Shape,out bool measured))
+        {
+            row.Measured=true;
+            row.Rotation=Rotation.Identity;
+            return true;
+        }
+        row.Measured=measured || (pendingMeasured!=null && pendingMeasured.Contains(h));
 #endif
-        if(!host.PublicTryGetPublishedTransform(h,out row.Position,out row.Shape,out row.Rotation,out _)) return false;
+        if(!host.PublicTryReadFinalAdmission(h,kind==PublicBatchKind.SetPosition,out row.Position,out row.Shape,out row.Rotation)) return false;
 #if AOI_INTEREST_R2
         if(row.Measured && !host.ReadAuthority(h,out row.Position,out _,out _,out _))return false;
 #endif
@@ -119,16 +135,17 @@ public sealed partial class PublicAoiWorld
         directPointAccepted++;frameDirectLifecycle=true;
     }
 
-    private bool TryOrdinaryEdit(EntityHandle h,PublicBatchKind kind,Position position,Rotation rotation,ShapeConfig shape,out WriteStatus status)
+    private bool TryOrdinaryEdit(EntityHandle h,PublicBatchKind kind,Position position,Rotation rotation,ShapeConfig shape,out WriteStatus status,bool writableChecked=false)
     {
         status=WriteStatus.Conflict;
         if(!UsesOrdinary(h))return false;
-        if(!host.PublicIsWritableEntity(h)){status=WriteStatus.InvalidHandle;return true;}
+        if(!writableChecked && !host.PublicIsWritableEntity(h)){status=WriteStatus.InvalidHandle;return true;}
         if(PendingStagedCount==int.MaxValue)throw new OverflowException("Pending write count cannot represent another accepted operation.");
         int i=FindFinal(h);
-        FrameEntityChange seeded=default;
-        if(i<0 && !TrySeedFinal(h,out seeded)){status=WriteStatus.InvalidInput;return true;}
-        ref FrameEntityChange row=ref (i<0?ref seeded:ref frameEntityChanges[i]);
+        bool fresh=i<0;
+        if(fresh)i=ReserveFinal(h.Slot);
+        ref FrameEntityChange row=ref frameEntityChanges[i];
+        if(fresh && !TrySeedFinal(h,kind,ref row)){status=WriteStatus.InvalidInput;return true;}
         if(row.Removed){status=WriteStatus.InvalidHandle;return true;}
         if(kind==PublicBatchKind.SetPosition)
         {
@@ -154,7 +171,7 @@ public sealed partial class PublicAoiWorld
             row.Shape=shape;
         }
         row.Accepted++;directPointAccepted++;
-        if(i<0)AppendFinal(in seeded);
+        if(fresh)CommitFinal(h.Slot,i);
         status=WriteStatus.Queued;return true;
     }
 

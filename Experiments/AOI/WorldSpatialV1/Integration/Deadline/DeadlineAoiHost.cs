@@ -597,6 +597,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
             }
             explicitCoverage = layerStates.TryGetValue(entity, out previous);
         }
+        return ApplyPositionFromSnapshot(entity,position,acceptedWriteCount,in snapshot,explicitCoverage,previous);
+    }
+
+    private WriteStatus ApplyPositionFromSnapshot(EntityHandle entity,Position position,int acceptedWriteCount,in EntitySnapshot snapshot)
+    {
+        bool explicitCoverage=layerStates.TryGetValue(entity,out LayerCoverageState previous);
+        return ApplyPositionFromSnapshot(entity,position,acceptedWriteCount,in snapshot,explicitCoverage,previous);
+    }
+
+    private WriteStatus ApplyPositionFromSnapshot(EntityHandle entity,Position position,int acceptedWriteCount,in EntitySnapshot snapshot,bool explicitCoverage,LayerCoverageState previous)
+    {
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : default;
         SafetySampleResult result;
         if (atomicHostActive)

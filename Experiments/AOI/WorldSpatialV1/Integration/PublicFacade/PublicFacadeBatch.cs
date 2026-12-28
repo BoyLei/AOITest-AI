@@ -151,6 +151,9 @@ public sealed partial class DeadlineAoiHost
         return movement.Handles.TryResolveWritable(entity, out _);
     }
 
+    internal bool PublicTryReadFinalAdmission(EntityHandle entity,bool skipPoint,out Position position,out ShapeConfig shape,out Rotation orientation)
+        => movement.TryReadFinalAdmission(entity,skipPoint,out position,out shape,out orientation);
+
     // 严格单位朝向、零局部中心时，各轴原界在 ±2L 内，扩张后仍在 ±4L 内。
     // 4L 正是 ValidateCellsForBox 的 2^14 格快判界。只证明可表示，不生成或替代真实登记盒。
     private bool CanProveSimplePlacement(in Position position, in ShapeConfig shape, in Rotation orientation)
@@ -998,7 +1001,7 @@ public sealed partial class DeadlineAoiHost
                 else if (positionChanged)
                 {
                     // Actual final sample and real tick drive safety. Do not manufacture a guaranteed-linear plan.
-                    if (SetPositionCore(row.Entity, row.Position, 1) != WriteStatus.Queued) return false;
+                    if (ApplyPositionFromSnapshot(row.Entity, row.Position, 1, in previous) != WriteStatus.Queued) return false;
                 }
                 changed |= positionChanged || rotationChanged || shapeChanged;
             }

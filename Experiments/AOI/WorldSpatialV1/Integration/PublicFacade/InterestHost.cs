@@ -101,10 +101,10 @@ public sealed partial class DeadlineAoiHost
 
     internal bool IsMeasured(EntityHandle h) => interest != null && interest.IsMeasuredEntry(h);
     internal bool IsCold(EntityHandle h) => interest != null && interest.IsCold(h);
-    internal bool TryReadMeasuredSeed(EntityHandle h,out Position point,out ShapeConfig shape)
+    internal bool TryReadMeasuredSeed(EntityHandle h,bool skipPoint,out Position point,out ShapeConfig shape,out bool measured)
     {
-        if (interest!=null) return interest.TryReadMeasuredSeed(h,out point,out shape);
-        point=default; shape=default; return false;
+        if (interest!=null) return interest.TryReadMeasuredSeed(h,skipPoint,out point,out shape,out measured);
+        point=default; shape=default; measured=false; return false;
     }
     internal bool AllowsCell(CellKey cell) => interest == null || interest.Includes(cell);
 
@@ -595,10 +595,11 @@ public sealed partial class DeadlineAoiHost
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool IsCold(EntityHandle h) => Contains(h) && entries[h.Slot].Cold;
         internal bool IsMeasuredEntry(EntityHandle h) => Contains(h) && !entries[h.Slot].Generic;
-        internal bool TryReadMeasuredSeed(EntityHandle h,out Position point,out ShapeConfig shape)
+        internal bool TryReadMeasuredSeed(EntityHandle h,bool skipPoint,out Position point,out ShapeConfig shape,out bool measured)
         {
-            if(IsMeasuredEntry(h) && !entries[h.Slot].Pinned)
-            { point=points[h.Slot]; shape=entries[h.Slot].FixedShape; return true; }
+            measured=IsMeasuredEntry(h);
+            if(measured && !entries[h.Slot].Pinned)
+            { point=skipPoint?default:points[h.Slot]; shape=entries[h.Slot].FixedShape; return true; }
             point=default;shape=default;return false;
         }
 
