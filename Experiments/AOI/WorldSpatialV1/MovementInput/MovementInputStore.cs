@@ -204,7 +204,7 @@ namespace WorldSpatial.V1.MovementInput
         }
 
         /// <summary>仅在当前方法内借读已发布快照所需的受理字段，不向调用方暴露引用。</summary>
-        internal bool TryReadFinalAdmission(EntityHandle handle, bool skipPoint, out Position position, out ShapeConfig shape, out Rotation orientation)
+        internal bool TryReadFinalAdmission(EntityHandle handle, bool skipPoint, bool skipShape, bool skipOrientation, out Position position, out ShapeConfig shape, out Rotation orientation)
         {
             if (publishedStates.ordinary == null)
             {
@@ -213,7 +213,7 @@ namespace WorldSpatial.V1.MovementInput
                 {
                     ref readonly StateRow row=ref publishedStates.values[index];
                     position=skipPoint?default:row.Position;
-                    shape=row.Shape; orientation=row.Orientation;
+                    shape=skipShape?default:row.Shape; orientation=skipOrientation?default:row.Orientation;
                     return true;
                 }
                 position=default;shape=default;orientation=Rotation.Identity;return false;

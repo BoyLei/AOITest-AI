@@ -136,7 +136,7 @@ public sealed partial class DeadlineAoiHost
             if (!host.ApplyReservedCreateCore(row.Entity,row.Position,row.Rotation,row.Shape,measured,hot)) return false;
             if (!row.Measured) TrackGeneric(row.Entity,row.Position,!hot,row.Radius);
             else entries[row.Entity.Slot].Classified=pointSweep;
-            applied+=row.Accepted; changed=true; return true;
+            changed=true; return true;
         }
 
         private bool ApplyMeasured(in FrameEntityChange row, bool hot, ref int applied, ref bool changed,bool knownEntry)
@@ -175,7 +175,7 @@ public sealed partial class DeadlineAoiHost
                 changed=true;
             }
             e.Pending=false; e.Classified=pointSweep;
-            applied+=row.Accepted; return true;
+            return true;
         }
 
         private bool DropGeneric(EntityHandle h, ref Entry e)
@@ -203,7 +203,7 @@ public sealed partial class DeadlineAoiHost
             if (justParked) { if (!DropGeneric(h,ref e)) return false; changed=true; }
             if (!StoreGeneric(in row,ref changed,current)) return false;
             TrackGeneric(h,row.Position,true,row.Radius,justParked,knownEntry:true);
-            applied+=row.Accepted; return true;
+            return true;
         }
 
         private bool ApplyHotState(in FrameEntityChange row, ref int applied, ref bool changed,EntitySnapshot? current,bool knownEntry)
@@ -216,7 +216,7 @@ public sealed partial class DeadlineAoiHost
                 if (!StoreGeneric(in row,ref changed,current)) return false;
                 points[h.Slot]=row.Position;
                 if (!Wake(h,ref entries[h.Slot])) return false;
-                changed=true; applied+=row.Accepted;
+                changed=true;
             }
             else if (!host.ApplyFinalEntity(in row,ref applied,ref changed,current)) return false;
             TrackGeneric(h,row.Position,false,row.Radius,knownEntry:knownEntry); return true;

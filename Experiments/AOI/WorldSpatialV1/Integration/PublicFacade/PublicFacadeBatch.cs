@@ -93,6 +93,7 @@ internal sealed class PublicBatchOperation
     public long EntityId { get; init; }
     public int ReservedRow { get; init; } = -1;
     internal FrameEntityChange FinalSnapshot { get; init; }
+    internal int FinalAccepted { get; init; }
     public Position Position { get; init; }
     public Rotation Orientation { get; init; }
     public ShapeConfig Shape { get; init; }
@@ -151,8 +152,8 @@ public sealed partial class DeadlineAoiHost
         return movement.Handles.TryResolveWritable(entity, out _);
     }
 
-    internal bool PublicTryReadFinalAdmission(EntityHandle entity,bool skipPoint,out Position position,out ShapeConfig shape,out Rotation orientation)
-        => movement.TryReadFinalAdmission(entity,skipPoint,out position,out shape,out orientation);
+    internal bool PublicTryReadFinalAdmission(EntityHandle entity,bool skipPoint,bool skipShape,bool skipOrientation,out Position position,out ShapeConfig shape,out Rotation orientation)
+        => movement.TryReadFinalAdmission(entity,skipPoint,skipShape,skipOrientation,out position,out shape,out orientation);
 
     // 严格单位朝向、零局部中心时，各轴原界在 ±2L 内，扩张后仍在 ±4L 内。
     // 4L 正是 ValidateCellsForBox 的 2^14 格快判界。只证明可表示，不生成或替代真实登记盒。
@@ -296,7 +297,7 @@ public sealed partial class DeadlineAoiHost
     internal PublicBatchTickResult PublicCommitTick(long nowTick, FrameInputBatch input, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null, bool frameHasOrientation = false,
-        Span<FrameEntityChange> sealedEntities = default, bool entityLifecycle = false, bool entityObservers = false, int ordinaryCreates=0)
+        Span<FrameEntityChange> sealedEntities = default, bool entityLifecycle = false, bool entityObservers = false, int ordinaryCreates=0,int ordinaryAccepted=0)
     {
         ThrowIfDisposed();
         // Compatibility timeline replays all old semantics unchanged; ordinary inputs reside in their own lane.
@@ -383,6 +384,7 @@ public sealed partial class DeadlineAoiHost
             // affected slot only. Ordinary removals must precede later same-slot legacy reservations.
             if (!sealedEntities.IsEmpty && !ApplyFinalEntityStates(sealedEntities,entityLifecycle,ref applied,out ordinaryChanged))
                 return new PublicBatchTickResult(false,false,0,0,oldVersion);
+            applied += ordinaryAccepted;
             if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, useFramePoses, orderedPointArray, effectivePoints, ref applied, out bool entityChanged))
                 return new PublicBatchTickResult(false,false,0,0,oldVersion);
             entityChanged |= ordinaryChanged;
@@ -986,7 +988,6 @@ public sealed partial class DeadlineAoiHost
                     if (!interest.TryMoveFinalMeasured(in final, out WriteStatus status, out bool pointChanged)
                         || status != WriteStatus.Queued) return false;
                     changed |= pointChanged;
-                    applied += row.Accepted;
                     return true;
                 }
 #endif
@@ -1005,7 +1006,6 @@ public sealed partial class DeadlineAoiHost
                 }
                 changed |= positionChanged || rotationChanged || shapeChanged;
             }
-            applied += row.Accepted;
         }
         return true;
     }
@@ -1093,6 +1093,7 @@ public sealed partial class DeadlineAoiHost
                 case PublicBatchKind.FinalSnapshot:
                     FrameEntityChange prefix=op.FinalSnapshot;
                     if(!ApplyFinalEntity(in prefix,ref applied,ref stateChanged))return false;
+                    applied+=op.FinalAccepted;
                     break;
                 case PublicBatchKind.Create:
                     if (!ApplyReservedCreate(op))

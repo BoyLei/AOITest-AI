@@ -549,6 +549,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.Conflict;
         }
+        int ordinaryIndex=FindFinal(handle);
+        if(ordinaryIndex>=0 && !frameEntityChanges[ordinaryIndex].Removed &&
+            TryOrdinaryEdit(handle,PublicBatchKind.SetOrientation,default,orientation,default,out WriteStatus repeated,knownIndex:ordinaryIndex))return repeated;
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -559,7 +562,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.Conflict;
         }
 #endif
-        if(TryOrdinaryEdit(handle,PublicBatchKind.SetOrientation,default,orientation,default,out WriteStatus direct,writableChecked:true))return direct;
+        if(TryOrdinaryEdit(handle,PublicBatchKind.SetOrientation,default,orientation,default,out WriteStatus direct,writableChecked:true,knownIndex:ordinaryIndex))return direct;
         CheckPendingWriteCapacity();
         if (!IsValidRotation(orientation) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
             !host.PublicCanPlace(transform.Position, transform.Shape, orientation))
@@ -589,6 +592,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.Conflict;
         }
+        int ordinaryIndex=FindFinal(handle);
+        if(ordinaryIndex>=0 && !frameEntityChanges[ordinaryIndex].Removed &&
+            TryOrdinaryEdit(handle,PublicBatchKind.SetShape,default,default,shape,out WriteStatus repeated,knownIndex:ordinaryIndex))return repeated;
         if (!host.PublicIsWritableEntity(handle))
         {
             return WriteStatus.InvalidHandle;
@@ -599,7 +605,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.Conflict;
         }
 #endif
-        if(TryOrdinaryEdit(handle,PublicBatchKind.SetShape,default,default,shape,out WriteStatus direct,writableChecked:true))return direct;
+        if(TryOrdinaryEdit(handle,PublicBatchKind.SetShape,default,default,shape,out WriteStatus direct,writableChecked:true,knownIndex:ordinaryIndex))return direct;
         CheckPendingWriteCapacity();
         if (!IsValidShape(shape) || !TryGetValidationTransform(handle, out PendingTransform transform) ||
             !host.PublicCanPlace(transform.Position, shape, transform.Orientation))
@@ -853,7 +859,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
 #endif
             result = host.PublicCommitTick(nowTick, frameInput, BeginStaticDomain, staticObservers,
                 validationCount, pendingRectangles, frameHasOrientation,
-                sealedEntities ? frameEntityChanges.AsSpan(0, frameEntityCount) : default, entityLifecycle, entityObservers, frameOrdinaryCreates);
+                sealedEntities ? frameEntityChanges.AsSpan(0, frameEntityCount) : default, entityLifecycle, entityObservers, frameOrdinaryCreates, directPointAccepted);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();

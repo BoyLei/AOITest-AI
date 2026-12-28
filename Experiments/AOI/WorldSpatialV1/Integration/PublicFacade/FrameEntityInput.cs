@@ -14,12 +14,11 @@ internal struct FrameEntityChange
     internal ShapeConfig Shape;
     internal bool Created, Removed, Measured, Applied;
     internal double Radius;
-    internal int Accepted, PositionWrites;
 }
 
 public sealed partial class PublicAoiWorld
 {
-    private struct FrameEntitySlot { internal int Stamp, Index; }
+    private struct FrameEntitySlot { internal int Stamp, Index, Accepted; }
     private FrameEntitySlot[] frameEntitySlots = Array.Empty<FrameEntitySlot>();
     private FrameEntityChange[] frameEntityChanges = Array.Empty<FrameEntityChange>();
     private int frameEntityStamp = 1, frameEntityCount, frameOrdinaryCreates;
@@ -73,16 +72,8 @@ public sealed partial class PublicAoiWorld
 
     private void CommitFinal(int slot,int index)
     {
-        frameEntitySlots[slot]=new FrameEntitySlot {Stamp=frameEntityStamp,Index=index};
+        frameEntitySlots[slot]=new FrameEntitySlot {Stamp=frameEntityStamp,Index=index,Accepted=1};
         frameEntityCount++;
-    }
-
-    private int AppendFinal(in FrameEntityChange row)
-    {
-        int index=ReserveFinal(row.Entity.Slot);
-        frameEntityChanges[index]=row;
-        CommitFinal(row.Entity.Slot,index);
-        return index;
     }
 
     // Initialize the reserved (not yet accepted) actual final row. A rejected write never
@@ -100,7 +91,7 @@ public sealed partial class PublicAoiWorld
         }
         row.Measured=measured || (pendingMeasured!=null && pendingMeasured.Contains(h));
 #endif
-        if(!host.PublicTryReadFinalAdmission(h,kind==PublicBatchKind.SetPosition,out row.Position,out row.Shape,out row.Rotation)) return false;
+        if(!host.PublicTryReadFinalAdmission(h,kind==PublicBatchKind.SetPosition,kind==PublicBatchKind.SetShape,kind==PublicBatchKind.SetOrientation,out row.Position,out row.Shape,out row.Rotation)) return false;
 #if AOI_INTEREST_R2
         if(row.Measured && !host.ReadAuthority(h,out row.Position,out _,out _,out _))return false;
 #endif
@@ -109,8 +100,10 @@ public sealed partial class PublicAoiWorld
 
     private void AddOrdinaryCreate(EntityHandle h,Position p,ShapeConfig shape)
     {
-        var row=new FrameEntityChange {Entity=h,Position=p,Rotation=Rotation.Identity,Shape=shape,Created=true,Accepted=1};
-        AppendFinal(in row); directPointAccepted++;frameOrdinaryCreates++;
+        int i=ReserveFinal(h.Slot);
+        ref FrameEntityChange row=ref frameEntityChanges[i];
+        row=default; row.Entity=h; row.Position=p; row.Rotation=Rotation.Identity; row.Shape=shape; row.Created=true;
+        CommitFinal(h.Slot,i); directPointAccepted++;frameOrdinaryCreates++;
     }
 
     private void MarkMeasuredFinal(EntityHandle h)
@@ -124,24 +117,35 @@ public sealed partial class PublicAoiWorld
         if(i<0)
         {
             // A deletion does not need the old transform, only the actual complete identity.
-            var removed=new FrameEntityChange {Entity=h,Removed=true,Accepted=1};
-            AppendFinal(in removed);
+            i=ReserveFinal(h.Slot);
+            ref FrameEntityChange row=ref frameEntityChanges[i];
+            row=default;row.Entity=h;row.Removed=true;
+            CommitFinal(h.Slot,i);
         }
         else
         {
             frameEntityChanges[i].Removed=true;
-            frameEntityChanges[i].Accepted++;
+            frameEntitySlots[h.Slot].Accepted++;
         }
         directPointAccepted++;frameDirectLifecycle=true;
     }
 
-    private bool TryOrdinaryEdit(EntityHandle h,PublicBatchKind kind,Position position,Rotation rotation,ShapeConfig shape,out WriteStatus status,bool writableChecked=false)
+    private bool TryOrdinaryEdit(EntityHandle h,PublicBatchKind kind,Position position,Rotation rotation,ShapeConfig shape,out WriteStatus status,bool writableChecked=false,int knownIndex=-2)
     {
         status=WriteStatus.Conflict;
-        if(!UsesOrdinary(h))return false;
-        if(!writableChecked && !host.PublicIsWritableEntity(h)){status=WriteStatus.InvalidHandle;return true;}
+        int i=knownIndex==-2?FindFinal(h):knownIndex;
+        bool repeated=i>=0 && !frameEntityChanges[i].Removed && !compatibilityCreate
+            && (compatibilitySlots.Count==0 || !compatibilitySlots.Contains(h.Slot));
+        if(!repeated)
+        {
+            if(!UsesOrdinary(h))return false;
+            if(!writableChecked && !host.PublicIsWritableEntity(h)){status=WriteStatus.InvalidHandle;return true;}
+        }
+        // A repeated accepted row cannot become non-writable except Remove/compatibility,
+        // both of which invalidate this path before entering it. Fixed measured R/Shape
+        // rejection precedes capacity validation as in the public endpoint.
+        if(repeated && kind!=PublicBatchKind.SetPosition && frameEntityChanges[i].Measured) return true;
         if(PendingStagedCount==int.MaxValue)throw new OverflowException("Pending write count cannot represent another accepted operation.");
-        int i=FindFinal(h);
         bool fresh=i<0;
         if(fresh)i=ReserveFinal(h.Slot);
         ref FrameEntityChange row=ref frameEntityChanges[i];
@@ -151,27 +155,28 @@ public sealed partial class PublicAoiWorld
         {
             if(!IsFinite(position)){status=WriteStatus.InvalidInput;return true;}
 #if AOI_INTEREST_R2
-            if(!(row.Measured && MeasuredGrid.Supports(position)) && !host.PublicCanPlace(position,row.Shape,row.Rotation))
+            if(!(row.Measured && MeasuredGrid.Supports(position)) && !(repeated && row.Position==position) && !host.PublicCanPlace(position,row.Shape,row.Rotation))
 #else
-            if(!host.PublicCanPlace(position,row.Shape,row.Rotation))
+            if(!(repeated && row.Position==position) && !host.PublicCanPlace(position,row.Shape,row.Rotation))
 #endif
             {status=WriteStatus.InvalidInput;return true;}
-            row.Position=position;row.PositionWrites++;
+            row.Position=position;
         }
         else if(kind==PublicBatchKind.SetOrientation)
         {
             if(row.Measured){status=WriteStatus.Conflict;return true;}
-            if(!IsValidRotation(rotation)||!host.PublicCanPlace(row.Position,row.Shape,rotation)){status=WriteStatus.InvalidInput;return true;}
+            if(!(repeated && row.Rotation==rotation) && (!IsValidRotation(rotation)||!host.PublicCanPlace(row.Position,row.Shape,rotation))){status=WriteStatus.InvalidInput;return true;}
             row.Rotation=rotation;
         }
         else
         {
             if(row.Measured){status=WriteStatus.Conflict;return true;}
-            if(!IsValidShape(shape)||!host.PublicCanPlace(row.Position,shape,row.Rotation)){status=WriteStatus.InvalidInput;return true;}
+            if(!(repeated && row.Shape==shape) && (!IsValidShape(shape)||!host.PublicCanPlace(row.Position,shape,row.Rotation))){status=WriteStatus.InvalidInput;return true;}
             row.Shape=shape;
         }
-        row.Accepted++;directPointAccepted++;
+        directPointAccepted++;
         if(fresh)CommitFinal(h.Slot,i);
+        else frameEntitySlots[h.Slot].Accepted++;
         status=WriteStatus.Queued;return true;
     }
 
@@ -194,8 +199,9 @@ public sealed partial class PublicAoiWorld
             ref FrameEntitySlot map=ref frameEntitySlots[moved.Slot];
             if(map.Stamp==frameEntityStamp && map.Index==last)map.Index=i;
         }
+        int accepted=frameEntitySlots[h.Slot].Accepted;
         frameEntitySlots[h.Slot]=default;
-        directPointAccepted-=row.Accepted;
+        directPointAccepted-=accepted;
         int represented=0;
         var transform=new PendingTransform {Position=row.Position,Orientation=row.Rotation,Shape=row.Shape};
         if(!row.Created)
@@ -210,18 +216,18 @@ public sealed partial class PublicAoiWorld
             if(row.Created)frameOrdinaryCreates--;
             // Preserve the exact final ordinary transform as one compatibility-prefix entry, not
             // a sequence of reconstructed intermediate geometries. It is removed from the ordinary array.
-            frameInput.AppendCompatibilityDerivation(new PublicBatchOperation {Kind=PublicBatchKind.FinalSnapshot,Entity=h,FinalSnapshot=row});
+            frameInput.AppendCompatibilityDerivation(new PublicBatchOperation {Kind=PublicBatchKind.FinalSnapshot,Entity=h,FinalSnapshot=row,FinalAccepted=accepted});
             represented=1;
         }
-        else if(row.PositionWrites>0)
+        else if(accepted>0)
         {
             int index=positionOperations.Count;
-            positionOperations.Add(new PublicPositionWrite(h,row.Position,row.PositionWrites));
+            positionOperations.Add(new PublicPositionWrite(h,row.Position,accepted));
             pending.Add(new PublicBatchSlot(index));
-            mergedPositionWriteCount+=row.PositionWrites-1;
-            represented+=row.PositionWrites;
+            mergedPositionWriteCount+=accepted-1;
+            represented+=accepted;
         }
-        if(represented<row.Accepted)compatibilityExtraAccepted+=row.Accepted-represented;
+        if(represented<accepted)compatibilityExtraAccepted+=accepted-represented;
         ReserveTransformRow();StoreTransform(h,transform);
 #endif
     }
