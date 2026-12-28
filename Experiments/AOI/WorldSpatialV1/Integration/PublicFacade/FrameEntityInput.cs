@@ -14,7 +14,7 @@ internal struct FrameEntityChange
     internal ShapeConfig Shape;
     internal bool Created, Removed, Measured, Applied;
     internal double Radius;
-    internal int Accepted, PositionWrites, RotationWrites, ShapeWrites;
+    internal int Accepted, PositionWrites;
 }
 
 public sealed partial class PublicAoiWorld
@@ -145,13 +145,13 @@ public sealed partial class PublicAoiWorld
         {
             if(row.Measured){status=WriteStatus.Conflict;return true;}
             if(!IsValidRotation(rotation)||!host.PublicCanPlace(row.Position,row.Shape,rotation)){status=WriteStatus.InvalidInput;return true;}
-            row.Rotation=rotation;row.RotationWrites++;
+            row.Rotation=rotation;
         }
         else
         {
             if(row.Measured){status=WriteStatus.Conflict;return true;}
             if(!IsValidShape(shape)||!host.PublicCanPlace(row.Position,shape,row.Rotation)){status=WriteStatus.InvalidInput;return true;}
-            row.Shape=shape;row.ShapeWrites++;
+            row.Shape=shape;
         }
         row.Accepted++;directPointAccepted++;
         if(i<0)AppendFinal(in seeded);
