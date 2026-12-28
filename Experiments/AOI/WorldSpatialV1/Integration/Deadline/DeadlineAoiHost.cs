@@ -96,14 +96,19 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return WriteStatus.Queued;
         }
 
-        internal WriteStatus TryOrient(EntityHandle entity, in EntitySnapshot state, Rotation orientation)
+        internal WriteStatus TryOrient(EntityHandle entity, in EntitySnapshot state, Rotation orientation, Position? finalPosition=null)
         {
             if (!predictionEnabled || !state.HasMotionPlan || !movement.Handles.TryResolveWritable(entity, out _)
                 || !dueBook.TryPrepareFutureRetag(entity,state.MotionPlan.Revision,state.MotionPlan.ValidUntilTick,
                     state.MotionPlan.Revision,out _)
-                || !inner.TryOrientWithinWindow(entity,in state,orientation,dueBook.NowTick))
+                || !inner.TryOrientWithinWindow(entity,in state,orientation,dueBook.NowTick,finalPosition))
                 return WriteStatus.InvalidInput;
-            if (movement.SetOrientation(entity,orientation) != WriteStatus.Queued) return WriteStatus.Conflict;
+            // A simultaneous final position/orientation is written once, retaining the proven
+            // original plan and physical ticket; the existing pure rotation path is unchanged.
+            WriteStatus written=finalPosition.HasValue && finalPosition.Value!=state.Position
+                ? movement.ApplyEffectiveTransform(entity,finalPosition.Value,orientation,state.Shape,clearMotion:false)
+                : movement.SetOrientation(entity,orientation);
+            if (written != WriteStatus.Queued) return WriteStatus.Conflict;
             movement.Commit();
             return WriteStatus.Queued;
         }

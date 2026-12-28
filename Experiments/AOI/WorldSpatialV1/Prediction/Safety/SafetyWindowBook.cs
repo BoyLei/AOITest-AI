@@ -1336,26 +1336,27 @@ public sealed class SafetyWindowBook
 
     // A visual orientation update retains the original motion and physical ticket
     // only if both actual geometries and the remaining guaranteed sweep fit A.
-    internal bool TryOrientWithinWindow(EntityHandle entity, in EntitySnapshot state, Rotation orientation, long now)
+    internal bool TryOrientWithinWindow(EntityHandle entity, in EntitySnapshot state, Rotation orientation, long now, Position? finalPosition=null)
     {
         if (!DirectHost || !IsOwned(entity) || !IsValidRotation(orientation)
             || !TryGetCurrentEntry(entity, out var entry) || movement.TryGetPending(entity, out _))
             return false;
         var prior = entry.Certificate;
+        Position position=finalPosition ?? state.Position;
         if (now < prior.IssuedTick || now >= prior.ExpiresTick || prior.Plan.ValidUntilTick != prior.ExpiresTick
             || prior.Plan.Trust != MotionTrust.GuaranteedLinear || !MatchesCertificateGeometry(in state, in prior)
-            || !IsOnPath(in prior, state.Position, now, out bool exact) || !exact)
+            || !IsOnPath(in prior, position, now, out bool exact) || !exact)
             return false;
-        WorldBounds oldTight = ShapeGeometry.ComputeBounds(state.Shape, state.Position, state.Orientation);
+        WorldBounds oldTight = ShapeGeometry.ComputeBounds(state.Shape, position, state.Orientation);
         if (!entry.CoveredFatBounds.Contains(oldTight)) return false;
         WorldBounds tight = orientation == state.Orientation ? oldTight
-            : ShapeGeometry.ComputeBounds(state.Shape, state.Position, orientation);
+            : ShapeGeometry.ComputeBounds(state.Shape, position, orientation);
         long version = state.PoseVersion + 1;
-        if (!backend.TryTurnInside(entity, new RealPose(entity,state.Position,orientation,version,state.ShapeVersion),
+        if (!backend.TryTurnInside(entity, new RealPose(entity,position,orientation,version,state.ShapeVersion),
                 state.Shape,prior.Plan,prior.Plan,now,prior.ReservationRevision,entry.CoveredFatBounds,state.Orientation,in tight,out var sweep))
             return false;
         var updated = prior with { IssuedTick = now, EffectiveHorizonTicks = prior.ExpiresTick-now,
-            StartPosition = state.Position, PoseVersion = version, Orientation = orientation,
+            StartPosition = position, PoseVersion = version, Orientation = orientation,
             Sweep = new SweepBounds(sweep.MinX,sweep.MinY,sweep.MinZ,sweep.MaxX,sweep.MaxY,sweep.MaxZ) };
         certificates[entity.Slot] = new CertificateEntry(updated, entry.CoveredFatBounds, settings.CellWidth, checkActual: true);
         return true;

@@ -996,10 +996,10 @@ public sealed partial class DeadlineAoiHost
                 else if(!TryGetMaintenanceEntity(row.Entity,out previous))return false;
                 bool positionChanged=previous.Position!=row.Position,rotationChanged=previous.Orientation!=row.Rotation,shapeChanged=previous.Shape!=row.Shape;
 #if !C2_ATOMIC_TEST
-                if (allowOrientationRetention && rotationChanged && !shapeChanged && !positionChanged &&
+                if (allowOrientationRetention && rotationChanged && !shapeChanged &&
                     atomicHostActive && previous.HasMotionPlan && !layerStates.ContainsKey(row.Entity))
                 {
-                    WriteStatus retained=safety.TryOrient(row.Entity,in previous,row.Rotation);
+                    WriteStatus retained=safety.TryOrient(row.Entity,in previous,row.Rotation,row.Position);
                     if (retained != WriteStatus.InvalidInput)
                     {
                         if (retained != WriteStatus.Queued) return false;
