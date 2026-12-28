@@ -87,9 +87,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             if (!predictionEnabled || !state.HasMotionPlan || !movement.Handles.TryResolveWritable(e, out _))
                 return WriteStatus.InvalidInput;
-            if (next.ValidUntilTick != state.MotionPlan.ValidUntilTick || !dueBook.TryGetAppointment(e,out var ticket)
-                || ticket.MotionRevision != state.MotionPlan.Revision || ticket.DueTick != next.ValidUntilTick
-                || !dueBook.CanRetagFuture(ticket,next.Revision)
+            if (next.ValidUntilTick != state.MotionPlan.ValidUntilTick
+                || !dueBook.TryPrepareFutureRetag(e,state.MotionPlan.Revision,next.ValidUntilTick,next.Revision,out var ticket)
                 || !inner.TryTurnWithinWindow(e,in state,next,dueBook.NowTick)) return WriteStatus.InvalidInput;
             if (movement.SetMotion(e,next) != WriteStatus.Queued) return WriteStatus.Conflict;
             movement.Commit();
@@ -100,9 +99,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
         internal WriteStatus TryOrient(EntityHandle entity, in EntitySnapshot state, Rotation orientation)
         {
             if (!predictionEnabled || !state.HasMotionPlan || !movement.Handles.TryResolveWritable(entity, out _)
-                || !dueBook.TryGetAppointment(entity,out var ticket)
-                || ticket.MotionRevision != state.MotionPlan.Revision
-                || !dueBook.CanRetagFuture(ticket,state.MotionPlan.Revision)
+                || !dueBook.TryPrepareFutureRetag(entity,state.MotionPlan.Revision,state.MotionPlan.ValidUntilTick,
+                    state.MotionPlan.Revision,out _)
                 || !inner.TryOrientWithinWindow(entity,in state,orientation,dueBook.NowTick))
                 return WriteStatus.InvalidInput;
             if (movement.SetOrientation(entity,orientation) != WriteStatus.Queued) return WriteStatus.Conflict;

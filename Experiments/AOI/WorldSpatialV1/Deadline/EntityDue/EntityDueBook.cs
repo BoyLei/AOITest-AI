@@ -301,11 +301,25 @@ public sealed class EntityDueBook : IDisposable
         transactionActive = false;
     }
 
-    internal bool CanRetagFuture(EntityAppointment expected, long revision)
-        => expected.DueTick > NowTick && revision >= expected.MotionRevision
-            && !pendingDue.ContainsKey(expected.Entity.Slot) && HasCurrentProviderTicket(expected);
+    // Resolve the complete current handle and physical provider ticket once.
+    // No scheduler write or callback occurs between this and the prepared retag.
+    internal bool TryPrepareFutureRetag(EntityHandle entity, long currentRevision,
+        long expectedDue, long revision, out EntityAppointment prepared)
+    {
+        ThrowIfDisposed();
+        prepared = default;
+        if (!IsOwned(entity) || !appointments.TryGetValue(entity.Slot, out SlotAppointment existing)
+            || existing.Entity != entity || existing.MotionRevision != currentRevision
+            || existing.DueTick != expectedDue || expectedDue <= NowTick
+            || revision < currentRevision || existing.AppointmentRevision <= 0
+            || !existing.HasProviderTicket || pendingDue.ContainsKey(entity.Slot)) return false;
+        EntityAppointment candidate = Snapshot(existing);
+        if (!MatchesProviderTicket(candidate)) return false;
+        prepared = candidate;
+        return true;
+    }
 
-    // SafetyGate calls this only after CanRetagFuture in the same closed
+    // SafetyGate calls this only after TryPrepareFutureRetag in the same closed
     // single-writer operation, with no scheduler or user callback between.
     internal void RetagPreparedFuture(EntityAppointment expected, long revision)
     {
@@ -828,11 +842,17 @@ public sealed class EntityDueBook : IDisposable
         EntityHandle entity = appointment.Entity;
         return IsOwned(entity) && appointment.HasProviderTicket && appointment.AppointmentRevision > 0
             && appointments.TryGetValue(entity.Slot, out SlotAppointment existing) && Snapshot(existing) == appointment
-            && (wheel != null
-                ? (appointment.DueTick <= clock || (wheel.TryGetDue(entity.Slot, out uint at)
-                    && at == unchecked((uint)appointment.DueTick)))
-                : ((FishMMODeadlineScheduler)scheduler).MatchesAppointment(appointment.Ticket,
-                    new DeadlineOwner(entity.Slot, entity.Generation), appointment.DueTick));
+            && MatchesProviderTicket(appointment);
+    }
+
+    private bool MatchesProviderTicket(EntityAppointment appointment)
+    {
+        EntityHandle entity = appointment.Entity;
+        return wheel != null
+            ? (appointment.DueTick <= clock || (wheel.TryGetDue(entity.Slot, out uint at)
+                && at == unchecked((uint)appointment.DueTick)))
+            : ((FishMMODeadlineScheduler)scheduler).MatchesAppointment(appointment.Ticket,
+                new DeadlineOwner(entity.Slot, entity.Generation), appointment.DueTick);
     }
 
     /// <summary>把显式假时钟推进到指定非负绝对 tick；必须遵循 A11 契约先取走到期项再越过其时刻。</summary>
