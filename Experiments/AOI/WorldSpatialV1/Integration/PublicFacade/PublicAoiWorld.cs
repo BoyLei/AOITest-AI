@@ -184,7 +184,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     /// <summary>当前待提交批内的已受理写数量（含暂存与普通入口）。</summary>
 #if AOI_INTEREST_R2
     public int PendingStagedCount => disposed ? failedStagedCount
-        : checked(pending.Count + mergedPositionWriteCount + host.PendingColdCount);
+        : checked(pending.Count + mergedPositionWriteCount + host.PendingColdCount + directPointAccepted);
 #else
     public int PendingStagedCount => checked(pending.Count + mergedPositionWriteCount);
 #endif
@@ -333,6 +333,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Position = initialPosition,
             Shape = shape
         });
+        RecordFinal(handle,PublicBatchKind.Create,default,initialPosition,shape:shape);
         StoreTransform(handle, new PendingTransform
         {
             Position = initialPosition,
@@ -360,6 +361,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             return WriteStatus.InvalidHandle;
         }
         frameInput.AppendEntity(new PublicBatchOperation { Kind = PublicBatchKind.Remove, Entity = handle });
+        RecordFinal(handle,PublicBatchKind.Remove,default);
 #if AOI_INTEREST_R2
         authority?.Removing(handle);
 #endif
@@ -421,6 +423,10 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     private WriteStatus QueueMeasuredPosition(in EntityHandle handle, in Position position, bool fixedPointBatch = false)
     {
         // 空普通队列没有合并写。混排用物理槽作锚，达上限仍由原入口先判断错误身份。
+#if !C2_ATOMIC_TEST
+        if (TryDirectMeasured(handle,position,out WriteStatus direct)) return direct;
+        MaterializeDirectPoints();
+#endif
         int regular = pending.Count;
         if (authority == null && host.PointFirst) return QueueRegularPosition(handle, position, fixedPointBatch);
         if ((regular == 0 || (!coldBlocked && regular + mergedPositionWriteCount < int.MaxValue - host.PendingColdCount))
@@ -459,6 +465,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             {
                 return WriteStatus.InvalidInput;
             }
+            RecordFinal(handle,PublicBatchKind.SetPosition,in row.Transform,position,measured: IsFrameMeasured(handle));
             QueueValidatedPosition(handle, position, ref row.Transform);
             return WriteStatus.Queued;
         }
@@ -472,6 +479,12 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             slot.Index = QueuePositionOperation(handle, position);
             slot.Batch = validationBatch;
             validationCount++;
+            if (host.TryReadMeasuredSeed(handle,out Position previousPoint,out ShapeConfig fixedShape))
+            {
+                PendingTransform seed=new PendingTransform {Position=previousPoint,Orientation=Rotation.Identity,Shape=fixedShape};
+                RecordFinal(handle,PublicBatchKind.SetPosition,in seed,position,measured:true);
+            }
+            else frameDirectInvalid=true;
             return WriteStatus.Queued;
         }
 #endif
@@ -484,6 +497,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         if (slot.Batch != validationBatch && slot.Batch != -validationBatch)
         {
             int index = QueuePositionOperation(handle, position);
+            RecordFinal(handle,PublicBatchKind.SetPosition,in transform,position,measured:IsFrameMeasured(handle));
             slot.Index = index;
             slot.Batch = validationBatch;
             validationCount++;
@@ -498,6 +512,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             transform.PositionIndex = slot.Index;
         }
         ReserveTransformRow();
+        RecordFinal(handle,PublicBatchKind.SetPosition,in transform,position,measured:IsFrameMeasured(handle));
         QueueValidatedPosition(handle, position, ref transform);
         StoreTransform(handle, transform);
         return WriteStatus.Queued;
@@ -551,6 +566,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Orientation = orientation
         });
         frameHasOrientation = true;
+        RecordFinal(handle,PublicBatchKind.SetOrientation,in transform,rotation:orientation);
         PendingTransform updated = transform;
         updated.Orientation = orientation;
         updated.MotionRevision = null;
@@ -589,6 +605,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Entity = handle,
             Shape = shape
         });
+        RecordFinal(handle,PublicBatchKind.SetShape,in transform,shape:shape);
         PendingTransform updated = transform;
         updated.Shape = shape;
         updated.MotionRevision = null;
@@ -704,6 +721,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Observer = observer,
             View = view
         });
+        frameDirectObservers=true;
         RememberRectangle(observer, view, cells);
         return observer;
     }
@@ -735,6 +753,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Observer = observer,
             View = view
         });
+        frameDirectObservers=true;
         RememberRectangle(observer, view, cells);
         return WriteStatus.Queued;
     }
@@ -757,6 +776,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             pendingRemovedObservers.Add(observer);
         }
         frameInput.AppendIndependent(new PublicBatchOperation { Kind = PublicBatchKind.RemoveObserver, Observer = observer });
+        frameDirectObservers=true;
         pendingRectangles?.Remove(observer);
         return WriteStatus.Queued;
     }
@@ -806,7 +826,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         PublicBatchTickResult result;
 #if AOI_INTEREST_R2
         // v1 在封闭故障后只清纯冷计数。普通批或已触发过恢复的批，仍能读取原逻辑数。
-        int failureCount = pending.Count != 0 || legacyRestored ? PendingStagedCount : 0;
+        int failureCount = pending.Count != 0 || directPointAccepted != 0 || legacyRestored ? PendingStagedCount : 0;
 #endif
         externalReadDepth++;
         try
@@ -872,7 +892,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
-        frameEntityCount = 0;
+        ResetFinalRows();
         ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
@@ -1145,6 +1165,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     private void CheckPendingWriteCapacity()
 #endif
     {
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        MaterializeDirectPoints();
+#endif
         if (PendingStagedCount == int.MaxValue)
         {
             throw new OverflowException("Pending write count cannot represent another accepted operation.");
@@ -1355,7 +1378,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     {
         if (view.VisibleFootprint is not null || view.PreloadFootprint is not null)
         {
-            pendingRectangles?.Remove(observer);
+            frameDirectObservers=true;
+        pendingRectangles?.Remove(observer);
             return;
         }
         pendingRectangles ??= new();
@@ -1380,7 +1404,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     {
 #if AOI_INTEREST_R2
         host.RegionRequest = 0;
-        acceptedBeforeClear |= pending.Count != 0 || host.PendingColdCount != 0;
+        acceptedBeforeClear |= pending.Count != 0 || directPointAccepted != 0 || host.PendingColdCount != 0;
         authority?.Finish(false);
 #if W1_SCOPE
         if (authority != null) authority.Scope = new AuthorityScope();
@@ -1396,7 +1420,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
-        frameEntityCount = 0;
+        ResetFinalRows();
         ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
@@ -1624,7 +1648,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
-        frameEntityCount = 0;
+        ResetFinalRows();
         ClearTransforms();
         validationPages = Array.Empty<ValidationSlot[]>();
         transformPages = Array.Empty<ValidationRow[]>();

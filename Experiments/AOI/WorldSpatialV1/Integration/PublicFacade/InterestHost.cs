@@ -101,6 +101,11 @@ public sealed partial class DeadlineAoiHost
 
     internal bool IsMeasured(EntityHandle h) => interest != null && interest.IsMeasuredEntry(h);
     internal bool IsCold(EntityHandle h) => interest != null && interest.IsCold(h);
+    internal bool TryReadMeasuredSeed(EntityHandle h,out Position point,out ShapeConfig shape)
+    {
+        if (interest!=null) return interest.TryReadMeasuredSeed(h,out point,out shape);
+        point=default; shape=default; return false;
+    }
     internal bool AllowsCell(CellKey cell) => interest == null || interest.Includes(cell);
 
     /// <summary>热实体取原 A03，冷实体只读已提交的权威数组，绝不读未发布的坐标段。</summary>
@@ -530,6 +535,8 @@ public sealed partial class DeadlineAoiHost
             internal bool Pending;
             internal bool Different;
             internal bool Generic;
+            internal ShapeConfig FixedShape;
+            internal double GenericRadius;
             internal bool PointChanged;
             internal bool Classified;
         }
@@ -588,6 +595,12 @@ public sealed partial class DeadlineAoiHost
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool IsCold(EntityHandle h) => Contains(h) && entries[h.Slot].Cold;
         internal bool IsMeasuredEntry(EntityHandle h) => Contains(h) && !entries[h.Slot].Generic;
+        internal bool TryReadMeasuredSeed(EntityHandle h,out Position point,out ShapeConfig shape)
+        {
+            if(IsMeasuredEntry(h) && !entries[h.Slot].Pinned)
+            { point=points[h.Slot]; shape=entries[h.Slot].FixedShape; return true; }
+            point=default;shape=default;return false;
+        }
 
         /// <summary>只受理已发布冷实体的有效首写。若已存在普通槽，先保证段表容量。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -830,6 +843,7 @@ public sealed partial class DeadlineAoiHost
             extent = Math.Max(extent, slot + 1);
             ref Entry entry = ref entries[slot];
             entry.Generation = op.Entity.Generation;
+            entry.FixedShape = op.Shape;
             if (host.Authority?.Active(op.Entity) is AuthorityEntry created)
             {
                 created.SourceTick = host.NowTick;

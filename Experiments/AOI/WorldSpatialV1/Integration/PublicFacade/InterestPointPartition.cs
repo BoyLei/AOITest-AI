@@ -19,19 +19,24 @@ public sealed partial class DeadlineAoiHost
 
         // General shapes can rotate freely: use a conservative sphere around the entity origin.
         // Fixed measured footprints retain their existing exact coarse predicate.
-        private bool GenericTouches(in Position p, in ShapeConfig shape)
+        private double GenericRadius(in ShapeConfig shape)
         {
             double x = shape.Size.X * .5, y = shape.Size.Y * .5, z = shape.Size.Z * .5;
             double radius = shape.Kind == ShapeKind.Box ? Math.Sqrt(x*x+y*y+z*z)
                 : shape.Kind == ShapeKind.Capsule ? shape.Height * .5 + shape.Radius : shape.Radius;
             Position c = shape.LocalCenter;
             radius += Math.Sqrt(c.X*c.X+c.Y*c.Y+c.Z*c.Z) + host.settings.SafetyMargin;
+            return radius;
+        }
+
+        private bool GenericTouches(in Position p,double radius)
+        {
             foreach (ref readonly PointBand b in bands.AsSpan())
                 if (p.X >= b.L-radius && p.X <= b.R+radius && p.Z >= b.B-radius && p.Z <= b.T+radius) return true;
             return false;
         }
 
-        private bool Classify(in FrameEntityChange row)
+        private bool Classify(ref FrameEntityChange row)
         {
             if (!row.Created && Contains(row.Entity) && entries[row.Entity.Slot].Pinned) return true;
             if (row.Measured)
@@ -56,8 +61,10 @@ public sealed partial class DeadlineAoiHost
                 return false;
             }
             // Trusted active plan and explicit coverage are compatibility requirements, not cold point samples.
-            if (!row.Created && host.TryGetMaintenanceEntity(row.Entity, out EntitySnapshot old) && old.HasMotionPlan) return true;
-            return GenericTouches(in row.Position, in row.Shape);
+            row.Radius = !row.Created && !row.ShapeChanged && Contains(row.Entity) && entries[row.Entity.Slot].Generic
+                ? entries[row.Entity.Slot].GenericRadius : GenericRadius(in row.Shape);
+            if (!row.Created && (row.HasOld ? row.HasPlan : host.TryGetMaintenanceEntity(row.Entity,out EntitySnapshot old) && old.HasMotionPlan)) return true;
+            return GenericTouches(in row.Position,row.Radius);
         }
 
         internal bool ApplyFinalStates(Span<FrameEntityChange> frame, bool lifecycle, ref int applied, out bool changed)
@@ -77,16 +84,15 @@ public sealed partial class DeadlineAoiHost
             int i=0, end=frame.Length;
             while (i<end)
             {
-                FrameEntityChange row=frame[i];
-                if (!row.Applied && Classify(in row)) { i++; continue; }
+                ref FrameEntityChange row=ref frame[i];
+                if (!row.Applied && Classify(ref row)) { i++; continue; }
                 if (!row.Applied)
                 {
                     if (!ApplyColdState(in row, ref applied, ref changed)) return false;
                     row.Applied=true;
                 }
                 --end;
-                if (i!=end) frame[i]=frame[end];
-                frame[end]=row;
+                if (i!=end) { FrameEntityChange cold=row; row=frame[end]; frame[end]=cold; }
             }
             lastPartitionUsed=true; lastPartitionHot=end; lastPartitionCold=frame.Length-end;
             for (int k=0; k<end; k++)
@@ -94,7 +100,7 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        private void TrackGeneric(EntityHandle h, Position point, bool cold)
+        private void TrackGeneric(EntityHandle h, Position point, bool cold, double radius)
         {
             int slot=h.Slot;
             if (slot>=entries.Length)
@@ -104,10 +110,14 @@ public sealed partial class DeadlineAoiHost
                 if (ColdGridRegistration) Array.Resize(ref codes,n);
             }
             extent=Math.Max(extent,slot+1);
-            if (!Contains(h)) entries[slot]=new Entry { Generation=h.Generation, Generic=true };
-            entries[slot].Cold=cold; points[slot]=point;
-            if (cold) CachePointCell(slot,in point);
-            entries[slot].Classified=pointSweep;
+            bool fresh=!Contains(h);
+            if (fresh) entries[slot]=new Entry { Generation=h.Generation, Generic=true };
+            ref Entry entry=ref entries[slot];
+            bool updateCell=cold && (fresh || !entry.Cold || points[slot]!=point);
+            if (points[slot]!=point) points[slot]=point;
+            entry.Cold=cold; entry.GenericRadius=radius;
+            if (updateCell) CachePointCell(slot,in point);
+            entry.Classified=pointSweep;
         }
 
         private bool CreateState(in FrameEntityChange row, bool hot, ref int applied, ref bool changed)
@@ -115,7 +125,7 @@ public sealed partial class DeadlineAoiHost
             PublicBatchOperation measured=row.Measured ? new PublicBatchOperation { Kind=PublicBatchKind.Create,
                 Entity=row.Entity, Position=row.Position, Shape=row.Shape, Measured=true } : null;
             if (!host.ApplyReservedCreateCore(row.Entity,row.Position,row.Rotation,row.Shape,measured,hot)) return false;
-            if (!row.Measured) TrackGeneric(row.Entity,row.Position,!hot);
+            if (!row.Measured) TrackGeneric(row.Entity,row.Position,!hot,row.Radius);
             else entries[row.Entity.Slot].Classified=pointSweep;
             applied+=row.Accepted; changed=true; return true;
         }
@@ -168,10 +178,9 @@ public sealed partial class DeadlineAoiHost
 
         private bool StoreGeneric(in FrameEntityChange row, ref bool changed)
         {
-            if (!host.TryGetMaintenanceEntity(row.Entity,out EntitySnapshot before)) return false;
-            if (before.Position==row.Position && before.Orientation==row.Rotation && before.Shape==row.Shape) return true;
-            if (host.movement.ApplyEffectiveTransform(row.Entity,row.Position,row.Rotation,row.Shape,clearMotion:true)!=WriteStatus.Queued) return false;
-            host.movement.Commit(); changed=true; return true;
+            if (row.HasOld && !row.PoseChanged && !row.ShapeChanged) return true;
+            if (host.movement.WriteAndCommitColdFinal(row.Entity,row.Position,row.Rotation,row.Shape)!=WriteStatus.Queued) return false;
+            changed=true; return true;
         }
 
         private bool ApplyColdState(in FrameEntityChange row, ref int applied, ref bool changed)
@@ -179,11 +188,11 @@ public sealed partial class DeadlineAoiHost
             if (row.Created) return CreateState(in row,false,ref applied,ref changed);
             if (row.Measured) return ApplyMeasured(in row,false,ref applied,ref changed);
             EntityHandle h=row.Entity;
-            if (!Contains(h)) TrackGeneric(h,row.Position,false);
+            if (!Contains(h)) TrackGeneric(h,row.Position,false,row.Radius);
             ref Entry e=ref entries[h.Slot];
             if (!e.Cold) { if (!DropGeneric(h,ref e)) return false; changed=true; }
             if (!StoreGeneric(in row,ref changed)) return false;
-            TrackGeneric(h,row.Position,true);
+            TrackGeneric(h,row.Position,true,row.Radius);
             applied+=row.Accepted; return true;
         }
 
@@ -200,15 +209,15 @@ public sealed partial class DeadlineAoiHost
                 changed=true; applied+=row.Accepted;
             }
             else if (!host.ApplyFinalEntity(in row,ref applied,ref changed)) return false;
-            TrackGeneric(h,row.Position,false); return true;
+            TrackGeneric(h,row.Position,false,row.Radius); return true;
         }
 
         private bool ReconcileGeneric(int slot, ref Entry e)
         {
             EntityHandle h=Handle(slot);
             if (!host.TryGetMaintenanceEntity(h,out EntitySnapshot state)) return false;
-            Position p=state.Position; ShapeConfig shape=state.Shape;
-            bool hot=state.HasMotionPlan || GenericTouches(in p,in shape);
+            Position p=state.Position;
+            bool hot=state.HasMotionPlan || GenericTouches(in p,e.GenericRadius);
             if (hot && e.Cold) return Wake(h,ref e);
             if (!hot && !e.Cold) return DropGeneric(h,ref e);
             return true;

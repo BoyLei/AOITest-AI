@@ -25,6 +25,10 @@ public sealed partial class PublicAoiWorld
         {
             return WriteStatus.Conflict;
         }
+#if !C2_ATOMIC_TEST
+        MaterializeDirectPoints();
+        frameDirectInvalid=true;
+#endif
         host.RegionRequest = begin ? 1 : 2;
         return WriteStatus.Queued;
     }
@@ -66,6 +70,7 @@ public sealed partial class PublicAoiWorld
         {
             pending[pending.Count - 1].Command.Measured = true;
             pendingMeasured.Add(entity);
+            MarkMeasuredFinal(entity);
         }
         return entity;
     }
@@ -111,6 +116,7 @@ public sealed partial class PublicAoiWorld
         {
             pending[pending.Count - 1].Command.Measured = true;
             pendingMeasured.Add(entity);
+            MarkMeasuredFinal(entity);
         }
         return entity;
     }

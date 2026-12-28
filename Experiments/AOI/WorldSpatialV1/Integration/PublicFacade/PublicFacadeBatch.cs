@@ -958,10 +958,16 @@ public sealed partial class DeadlineAoiHost
                     return true;
                 }
 #endif
-                if (!TryGetMaintenanceEntity(row.Entity, out EntitySnapshot previous)) return false;
-                bool positionChanged = previous.Position != row.Position;
-                bool rotationChanged = previous.Orientation != row.Rotation;
-                bool shapeChanged = previous.Shape != row.Shape;
+                bool positionChanged,rotationChanged,shapeChanged;
+                if (row.HasOld)
+                {
+                    positionChanged=row.OldPosition!=row.Position; rotationChanged=row.OldRotation!=row.Rotation; shapeChanged=row.ShapeChanged;
+                }
+                else
+                {
+                    if (!TryGetMaintenanceEntity(row.Entity,out EntitySnapshot previous)) return false;
+                    positionChanged=previous.Position!=row.Position; rotationChanged=previous.Orientation!=row.Rotation; shapeChanged=previous.Shape!=row.Shape;
+                }
                 if (rotationChanged || shapeChanged)
                 {
                     if (PublicSetEffectiveTransform(row.Entity, row.Position, row.Rotation, row.Shape) != WriteStatus.Queued) return false;

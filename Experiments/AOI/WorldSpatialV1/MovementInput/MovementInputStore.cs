@@ -384,6 +384,33 @@ namespace WorldSpatial.V1.MovementInput
             return WriteStatus.Queued;
         }
 
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        // Closed ordinary cold rows have already passed public full-transform admission. No
+        // geometry/maintenance queues are owned by this data write; validate the complete key.
+        internal WriteStatus WriteAndCommitColdFinal(EntityHandle handle, Position position, Rotation orientation, ShapeConfig shape)
+        {
+            if (transactionMode && stagedStates.ordinary == null && ReferenceEquals(publishedStates, stagedStates)
+                && pending.Count == 0 && pendingIndex.Count == 0)
+            {
+                int index=stagedStates.Find(handle);
+                if (index<0 || !stagedStates.ExactRow(index,handle)) return WriteStatus.InvalidHandle;
+                ref StateRow row=ref stagedStates.values[index];
+                bool pose=row.Position!=position || row.Orientation!=orientation;
+                bool changedShape=row.Shape!=shape;
+                if (!pose && !changedShape) return WriteStatus.Queued;
+                long poseVersion=checked(row.PoseVersion+(pose?1:0));
+                long shapeVersion=checked(row.ShapeVersion+(changedShape?1:0));
+                if (pose) { row.Position=position; row.Orientation=orientation; row.PoseVersion=poseVersion; }
+                if (changedShape) { row.Shape=shape; row.ShapeVersion=shapeVersion; }
+                if (row.HasMotionPlan) { row.HasMotionPlan=false; row.MotionPlan=default; }
+                return WriteStatus.Queued;
+            }
+            WriteStatus status=ApplyEffectiveTransform(handle,position,orientation,shape,clearMotion:true);
+            if (status==WriteStatus.Queued) Commit();
+            return status;
+        }
+#endif
+
         // Apply one effective final snapshot, independently of how many caller writes were accepted.
         // Invoked only from the closed manager after actual geometry has accepted the corresponding final pose.
         internal WriteStatus ApplyEffectiveTransform(EntityHandle handle, Position position, Rotation orientation, ShapeConfig shape, bool clearMotion)
