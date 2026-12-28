@@ -37,6 +37,14 @@ public sealed partial class DeadlineAoiHost
         return SubscriptionCellResolver.TryResolveView(view, options.CellWidth, options.Layer, out cells);
     }
 
+    internal bool PublicTryResolveRectangleView(ViewSpec view,
+        ObserverRectangleGridRange previousRange, SubscriptionCellSet previousCells,
+        out ObserverRectangleGridRange range, out SubscriptionCellSet cells)
+    {
+        return SubscriptionCellResolver.TryResolveRectangleView(
+            view, options.CellWidth, options.Layer, previousRange, previousCells, out range, out cells);
+    }
+
     internal bool PublicIsLiveEntity(EntityHandle entity)
     {
         return movement.TryGetPublished(entity, out _);

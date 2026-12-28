@@ -44,6 +44,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly HashSet<ObserverHandle> pendingRemovedObservers = new();
     // 每个完整观察者身份只保留本批最后一次成功受理的普通矩形，清批即释放。
     private Dictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> pendingRectangles;
+    // 每个完整句柄只保留自己上次成功解析的普通矩形格签名；真实连续视域仍按本批提交。
+    private Dictionary<ObserverHandle, (ViewSpec View, ObserverRectangleGridRange Range, SubscriptionCellSet Cells)> lastRectangles;
     private readonly List<CallbackFailure> callbackFailures = new();
     private readonly long ticksPerSecond;
     private int dispatchDepth;
@@ -678,7 +680,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return default;
         }
-        if (!TryResolveExternalView(view, out SubscriptionCellSet cells))
+        if (!TryResolveExternalView(default, view, out ObserverRectangleGridRange range, out SubscriptionCellSet cells))
         {
             return default(ObserverHandle);
         }
@@ -696,7 +698,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             Observer = observer,
             View = view
         });
-        RememberRectangle(observer, view, cells);
+        RememberRectangle(observer, view, range, cells);
         return observer;
     }
 
@@ -712,7 +714,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidHandle;
         }
-        if (!TryResolveExternalView(view, out SubscriptionCellSet cells))
+        if (!TryResolveExternalView(observer, view, out ObserverRectangleGridRange range, out SubscriptionCellSet cells))
         {
             return WriteStatus.InvalidInput;
         }
@@ -727,7 +729,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             Observer = observer,
             View = view
         });
-        RememberRectangle(observer, view, cells);
+        RememberRectangle(observer, view, range, cells);
         return WriteStatus.Queued;
     }
 
@@ -750,6 +752,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.RemoveObserver, Observer = observer });
         pendingRectangles?.Remove(observer);
+        lastRectangles?.Remove(observer);
         return WriteStatus.Queued;
     }
 
@@ -1331,12 +1334,28 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     }
 
     /// <summary>真实外部视域分类仅受理读取；异常或拒绝都退出普通写守卫。</summary>
-    private bool TryResolveExternalView(ViewSpec view, out SubscriptionCellSet cells)
+    private bool TryResolveExternalView(ObserverHandle observer, ViewSpec view,
+        out ObserverRectangleGridRange range, out SubscriptionCellSet cells)
     {
         externalReadDepth++;
         try
         {
-            return host.PublicTryResolveView(view, out cells);
+            range = default;
+            if (view.VisibleFootprint is not null || view.PreloadFootprint is not null)
+            {
+                return host.PublicTryResolveView(view, out cells);
+            }
+            if (lastRectangles != null && lastRectangles.TryGetValue(observer, out var previous))
+            {
+                if (previous.View.Visible == view.Visible && previous.View.Preload == view.Preload)
+                {
+                    range = previous.Range;
+                    cells = previous.Cells;
+                    return true;
+                }
+                return host.PublicTryResolveRectangleView(view, previous.Range, previous.Cells, out range, out cells);
+            }
+            return host.PublicTryResolveRectangleView(view, default, null, out range, out cells);
         }
         finally
         {
@@ -1344,15 +1363,18 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
     }
 
-    private void RememberRectangle(ObserverHandle observer, ViewSpec view, SubscriptionCellSet cells)
+    private void RememberRectangle(ObserverHandle observer, ViewSpec view, ObserverRectangleGridRange range, SubscriptionCellSet cells)
     {
         if (view.VisibleFootprint is not null || view.PreloadFootprint is not null)
         {
             pendingRectangles?.Remove(observer);
+            lastRectangles?.Remove(observer);
             return;
         }
         pendingRectangles ??= new();
         pendingRectangles[observer] = (view, cells);
+        lastRectangles ??= new();
+        lastRectangles[observer] = (view, range, cells);
     }
 
     /// <summary>外部分类不得清空封闭批、释放世界或改变通知订阅。</summary>
@@ -1371,6 +1393,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 
     private void ClearPendingState()
     {
+        // 放弃受理批时不保留可能来自未提交或已释放观察者的格签名。
+        lastRectangles = null;
 #if AOI_INTEREST_R2
         host.RegionRequest = 0;
         acceptedBeforeClear |= pending.Count != 0 || host.PendingColdCount != 0;
@@ -1604,6 +1628,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         disposed = true;
         disposeRequested = false;
+        lastRectangles = null;
         pending.Clear();
 #if AOI_INTEREST_R2
         pendingMeasured?.Clear();

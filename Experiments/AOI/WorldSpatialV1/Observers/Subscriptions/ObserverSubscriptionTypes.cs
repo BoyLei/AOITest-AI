@@ -112,6 +112,13 @@ public sealed class SubscriptionCellSet
     }
 }
 
+/// <summary>普通矩形的实际闭格边界，按世界格宽及层区分；不保存连续视域坐标。</summary>
+internal readonly record struct RectangleCellRange(int MinX, int MinZ, int MaxX, int MaxZ);
+
+/// <summary>仅普通矩形可以用实际可见/预载闭格边界复用格集；外部分类器不得使用本签名。</summary>
+internal readonly record struct ObserverRectangleGridRange(
+    RectangleCellRange Visible, RectangleCellRange Preload, double CellWidth, IndexLayer Layer);
+
 /// <summary>观察者当前已接受的互斥 V/U 快照及订阅版本。</summary>
 public sealed class SubscriptionSnapshot
 {
