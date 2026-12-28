@@ -290,7 +290,7 @@ public sealed partial class DeadlineAoiHost
     internal PublicBatchTickResult PublicCommitTick(long nowTick, FrameInputBatch input, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null, bool frameHasOrientation = false,
-        ReadOnlySpan<FrameEntityChange> sealedEntities = default, bool entityLifecycle = false, bool entityObservers = false)
+        Span<FrameEntityChange> sealedEntities = default, bool entityLifecycle = false, bool entityObservers = false)
     {
         ThrowIfDisposed();
         // Compatibility timeline replays all old semantics unchanged; ordinary inputs reside in their own lane.
@@ -366,7 +366,7 @@ public sealed partial class DeadlineAoiHost
         Authority?.Scope.Steps.Add("advance");
 #endif
             }
-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, useFramePoses, orderedPointArray, sealedEntities, effectivePoints, ref applied, out bool entityChanged))
+            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, useFramePoses, orderedPointArray, sealedEntities, entityLifecycle, effectivePoints, ref applied, out bool entityChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -485,7 +485,7 @@ public sealed partial class DeadlineAoiHost
             foreach (PublicPositionWrite sample in positions)
             {
                 EntityHandle entity = sample.Entity;
-                if (Contains(entity) && MeasuredGrid.Supports(sample.Position))
+                if (IsMeasuredEntry(entity) && MeasuredGrid.Supports(sample.Position))
                 {
                     if (!entries[entity.Slot].Cold && !host.movement.ContainsEntity(entity, latest: false))
                     {
@@ -902,10 +902,25 @@ public sealed partial class DeadlineAoiHost
     }
 
     // AOI manager: consume the externally sealed final state array exactly once. Derivations remain here.
-    private bool ApplyFinalEntityStates(ReadOnlySpan<FrameEntityChange> frame, ref int applied, out bool changed)
+    private bool ApplyFinalEntityStates(Span<FrameEntityChange> frame, bool lifecycle, ref int applied, out bool changed)
     {
         changed = false;
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        if (interest != null && interest.CanPartitionFinalStates)
+            return interest.ApplyFinalStates(frame, lifecycle, ref applied, out changed);
+#endif
         foreach (ref readonly FrameEntityChange row in frame)
+        {
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+            if (!row.Removed && interest != null && !interest.LeaveGenericForLegacy(row.Entity)) return false;
+#endif
+            if (!ApplyFinalEntity(in row, ref applied, ref changed)) return false;
+        }
+        return true;
+    }
+
+    private bool ApplyFinalEntity(in FrameEntityChange row, ref int applied, ref bool changed)
+    {
         {
             if (row.Removed)
             {
@@ -914,7 +929,7 @@ public sealed partial class DeadlineAoiHost
                 {
                     if (Remove(row.Entity) != WriteStatus.Queued) return false;
 #if AOI_INTEREST_R2
-                    if (row.Measured) interest.Forget(row.Entity);
+                    interest?.Forget(row.Entity);
 #endif
                     changed = true;
                 }
@@ -940,7 +955,7 @@ public sealed partial class DeadlineAoiHost
                         || status != WriteStatus.Queued) return false;
                     changed |= pointChanged;
                     applied += row.Accepted;
-                    continue;
+                    return true;
                 }
 #endif
                 if (!TryGetMaintenanceEntity(row.Entity, out EntitySnapshot previous)) return false;
@@ -964,25 +979,15 @@ public sealed partial class DeadlineAoiHost
     }
 
     private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
-        bool hasLayerCoverage, bool useFramePoses, bool orderedPointArray, ReadOnlySpan<FrameEntityChange> sealedEntities, bool effectivePoints,
+        bool hasLayerCoverage, bool useFramePoses, bool orderedPointArray, Span<FrameEntityChange> sealedEntities, bool entityLifecycle, bool effectivePoints,
         ref int applied, out bool stateChanged)
     {
         stateChanged = false;
         if (!sealedEntities.IsEmpty)
-            return ApplyFinalEntityStates(sealedEntities, ref applied, out stateChanged);
+            return ApplyFinalEntityStates(sealedEntities, entityLifecycle, ref applied, out stateChanged);
 #if AOI_INTEREST_R2
         int coldCount = PendingColdCount;
 #if !C2_ATOMIC_TEST
-        bool purePointBatch = orderedPointArray || (coldCount != 0 && positions.Count == operations.Count
-            && operations is List<PublicBatchSlot> compactSlots && HasOrderedPositions(compactSlots));
-        if (effectivePoints && purePointBatch && interest.TryApplyPartitionedPoints(positions, coldCount != 0,
-            out bool partitionSuccess, out int partitionAccepted, out bool partitionChanged))
-        {
-            if (!partitionSuccess) return false;
-            applied += partitionAccepted;
-            stateChanged = partitionChanged;
-            return true;
-        }
         if (orderedPointArray)
         {
             if (!interest.ApplyOrderedPositions(positions, ref applied, effectivePoints, out stateChanged)) return false;
@@ -1032,6 +1037,14 @@ public sealed partial class DeadlineAoiHost
 #endif
             PublicBatchSlot slot = operations[i];
             PublicBatchOperation op = slot.Command;
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+            if (interest != null)
+            {
+                EntityHandle legacyEntity = slot.Kind == PublicBatchKind.SetPosition ? positions[slot.PositionIndex].Entity :
+                    slot.Kind == PublicBatchKind.SetMotion ? motions[slot.MotionIndex].Entity : op != null ? op.Entity : default;
+                if (slot.Kind != PublicBatchKind.Remove && legacyEntity != default && !interest.LeaveGenericForLegacy(legacyEntity)) return false;
+            }
+#endif
             if (useFramePoses && (slot.Kind == PublicBatchKind.SetPosition || slot.Kind == PublicBatchKind.SetOrientation))
             {
                 EntityHandle entity = slot.Kind == PublicBatchKind.SetPosition ? positions[slot.PositionIndex].Entity : op.Entity;
@@ -1308,7 +1321,7 @@ public sealed partial class DeadlineAoiHost
     private bool ApplyReservedCreate(PublicBatchOperation op)
         => ApplyReservedCreateCore(op.Entity, op.Position, Rotation.Identity, op.Shape, op);
 
-    private bool ApplyReservedCreateCore(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape, PublicBatchOperation measuredOperation)
+    private bool ApplyReservedCreateCore(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape, PublicBatchOperation measuredOperation, bool? classifiedHot = null)
     {
         if (entity == default(EntityHandle))
         {
@@ -1327,7 +1340,7 @@ public sealed partial class DeadlineAoiHost
             return false;
         }
 #if AOI_INTEREST_R2
-        bool cold = measuredOperation != null && measuredOperation.Measured && interest.Start(measuredOperation);
+        bool cold = measuredOperation != null && measuredOperation.Measured ? interest.Start(measuredOperation, classifiedHot) : classifiedHot == false;
         if (!cold)
 #endif
         {

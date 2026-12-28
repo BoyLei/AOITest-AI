@@ -1,7 +1,8 @@
 #if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
 using System;
-using System.Collections.Generic;
 using WorldSpatial.V1.Contracts;
+using WorldSpatial.V1.MovementInput;
+using WorldSpatial.V1.Integration.PublicFacade;
 
 namespace WorldSpatial.V1.Integration.Deadline;
 
@@ -9,145 +10,217 @@ public sealed partial class DeadlineAoiHost
 {
     private sealed partial class InterestPartition
     {
-        // One manager-owned final input array, partitioned only after the admitted tokens are sealed.
-        private struct PartitionPoint
-        {
-            internal EntityHandle Entity;
-            internal Position Point;
-            internal bool Effective;
-        }
-        private PartitionPoint[] framePoints = Array.Empty<PartitionPoint>();
-        private int framePointCount;
-        private int[] partitionMarks = Array.Empty<int>();
-        private int partitionStamp;
         private int lastPartitionHot, lastPartitionCold;
         private bool lastPartitionUsed;
         internal bool LastPartitionUsed => lastPartitionUsed;
         internal int LastPartitionHot => lastPartitionHot;
         internal int LastPartitionCold => lastPartitionCold;
+        internal bool CanPartitionFinalStates => PointFirst && !Locked && host.Authority == null;
 
-        // Manager has already prepared and frozen actual observer union/bands before invoking this lane.
-        // Any uncertain ordering, region return, observer switch, authority, pinned or generic entity falls
-        // back before mutation. False is ineligible; true+failure is a closed-write failure, not replayable.
-        internal bool TryApplyPartitionedPoints(List<PublicPositionWrite> positions, bool includeCompact,
-            out bool success, out int accepted, out bool changed)
+        // General shapes can rotate freely: use a conservative sphere around the entity origin.
+        // Fixed measured footprints retain their existing exact coarse predicate.
+        private bool GenericTouches(in Position p, in ShapeConfig shape)
         {
-            success = false; accepted = 0; changed = false;
-            if (!PointFirst || !stableObserver || pointSweep || Locked || host.Authority != null) return false;
-            if (positions.Count == 0 && (!includeCompact || count == 0)) return false;
-            if (partitionMarks.Length < entries.Length)
-                Array.Resize(ref partitionMarks, entries.Length);
-            if (partitionStamp == int.MaxValue) { Array.Clear(partitionMarks, 0, partitionMarks.Length); partitionStamp = 0; }
-            partitionStamp++;
-            int required = checked(positions.Count + (includeCompact ? count : 0));
-            if (framePoints.Length < required)
-                Array.Resize(ref framePoints, Math.Max(required, Math.Max(16, framePoints.Length * 2)));
-            framePointCount = 0;
-            // Populate the single manager-owned final array and validate every identity before mutation.
-            // Never reorder the producer's original indexed command/position storage.
-            if (includeCompact)
+            double x = shape.Size.X * .5, y = shape.Size.Y * .5, z = shape.Size.Z * .5;
+            double radius = shape.Kind == ShapeKind.Box ? Math.Sqrt(x*x+y*y+z*z)
+                : shape.Kind == ShapeKind.Capsule ? shape.Height * .5 + shape.Radius : shape.Radius;
+            Position c = shape.LocalCenter;
+            radius += Math.Sqrt(c.X*c.X+c.Y*c.Y+c.Z*c.Z) + host.settings.SafetyMargin;
+            foreach (ref readonly PointBand b in bands.AsSpan())
+                if (p.X >= b.L-radius && p.X <= b.R+radius && p.Z >= b.B-radius && p.Z <= b.T+radius) return true;
+            return false;
+        }
+
+        private bool Classify(in FrameEntityChange row)
+        {
+            if (!row.Created && Contains(row.Entity) && entries[row.Entity.Slot].Pinned) return true;
+            if (row.Measured)
             {
-                foreach (ref readonly ColdPosition item in staged.AsSpan(0, count))
+                if (!row.Created && Contains(row.Entity)) return PointTouches(row.Entity.Slot, in row.Position, false);
+                ShapeConfig shape=row.Shape;
+                Position p=row.Position;
+                // Same footprint formula as the fixed-point entry, before binding its slot.
+                double radius=.5;
+                if (shape.Kind!=ShapeKind.Box || shape.Size.X!=1 || shape.Size.Z!=1 || shape.LocalCenter.X!=0 || shape.LocalCenter.Z!=0)
                 {
-                    if (!AppendFinalPoint(Handle(item.Slot), item.Point)) return false;
-                    accepted++;
+                    radius=shape.Radius;
+                    if (shape.Kind==ShapeKind.Box)
+                    {
+                        double x=shape.Size.X*.5,z=shape.Size.Z*.5;
+                        radius=Math.Max(Math.Max(x,z),Math.Sqrt(x*x+z*z));
+                    }
                 }
+                double px=p.X+shape.LocalCenter.X,pz=p.Z+shape.LocalCenter.Z;
+                foreach (ref readonly PointBand b in bands.AsSpan())
+                    if(px>=b.L-radius && px<=b.R+radius && pz>=b.B-radius && pz<=b.T+radius) return true;
+                return false;
             }
-            foreach (PublicPositionWrite item in positions)
+            // Trusted active plan and explicit coverage are compatibility requirements, not cold point samples.
+            if (!row.Created && host.TryGetMaintenanceEntity(row.Entity, out EntitySnapshot old) && old.HasMotionPlan) return true;
+            return GenericTouches(in row.Position, in row.Shape);
+        }
+
+        internal bool ApplyFinalStates(Span<FrameEntityChange> frame, bool lifecycle, ref int applied, out bool changed)
+        {
+            changed = false;
+            // Lifecycle-only exception: release old generations before any new generation can occupy its slot.
+            // Removal never enters the spatial hot path; transient create/remove never registers.
+            if (lifecycle)
             {
-                if (!AppendFinalPoint(item.Entity, item.Position)) return false;
-                accepted += item.PositionWriteCount;
+                for (int k=0; k<frame.Length; k++)
+                    if (frame[k].Removed)
+                    {
+                        if (!host.ApplyFinalEntity(in frame[k], ref applied, ref changed)) return false;
+                        frame[k].Applied = true;
+                    }
             }
-            int i = 0, end = framePointCount;
-            // Right-open boundary: every iteration removes exactly one unclassified row.
-            // Hot stays at the front. Cold is moved to the tail; inspect the swapped-in row next.
-            while (i < end)
+            int i=0, end=frame.Length;
+            while (i<end)
             {
-                PartitionPoint item = framePoints[i];
-                int slot = item.Entity.Slot;
-                item.Effective = points[slot] != item.Point;
-                bool hot = item.Effective ? PointTouches(slot, in item.Point, false) : !entries[slot].Cold;
-                if (hot)
+                FrameEntityChange row=frame[i];
+                if (!row.Applied && Classify(in row)) { i++; continue; }
+                if (!row.Applied)
                 {
-                    framePoints[i++] = item;
+                    if (!ApplyColdState(in row, ref applied, ref changed)) return false;
+                    row.Applied=true;
                 }
-                else
-                {
-                    --end;
-                    if (i != end) framePoints[i] = framePoints[end];
-                    framePoints[end] = item;
-                }
+                --end;
+                if (i!=end) frame[i]=frame[end];
+                frame[end]=row;
             }
-            lastPartitionHot = end;
-            lastPartitionCold = framePointCount - end;
-            lastPartitionUsed = true;
-            // Cold cleanup/state-only range [end,count); hot full-AOI range [0,end).
-            for (int cold = end; cold < framePointCount; cold++)
-                if (!ApplyColdFinal(in framePoints[cold], ref changed)) return true;
-            for (int hot = 0; hot < end; hot++)
-                if (!ApplyHotFinal(in framePoints[hot], ref changed)) return true;
-            if (includeCompact) FinishPending();
-            success = true;
+            lastPartitionUsed=true; lastPartitionHot=end; lastPartitionCold=frame.Length-end;
+            for (int k=0; k<end; k++)
+                if (!ApplyHotState(in frame[k], ref applied, ref changed)) return false;
             return true;
         }
 
-        private bool AppendFinalPoint(EntityHandle entity, Position point)
+        private void TrackGeneric(EntityHandle h, Position point, bool cold)
         {
-            if (!Contains(entity)) return false;
-            int slot = entity.Slot;
-            ref Entry entry = ref entries[slot];
-            if (entry.Pinned || partitionMarks[slot] == partitionStamp) return false;
-            partitionMarks[slot] = partitionStamp;
-            framePoints[framePointCount++] = new PartitionPoint { Entity = entity, Point = point };
-            return true;
+            int slot=h.Slot;
+            if (slot>=entries.Length)
+            {
+                int n=Math.Max(slot+1, Math.Max(16, entries.Length*2));
+                Array.Resize(ref entries,n); Array.Resize(ref points,n);
+                if (ColdGridRegistration) Array.Resize(ref codes,n);
+            }
+            extent=Math.Max(extent,slot+1);
+            if (!Contains(h)) entries[slot]=new Entry { Generation=h.Generation, Generic=true };
+            entries[slot].Cold=cold; points[slot]=point;
+            if (cold) CachePointCell(slot,in point);
+            entries[slot].Classified=pointSweep;
         }
 
-        private bool ApplyColdFinal(in PartitionPoint item, ref bool changed)
+        private bool CreateState(in FrameEntityChange row, bool hot, ref int applied, ref bool changed)
         {
-            EntityHandle h = item.Entity;
-            int slot = h.Slot;
-            ref Entry entry = ref entries[slot];
-            if (item.Effective)
+            PublicBatchOperation measured=row.Measured ? new PublicBatchOperation { Kind=PublicBatchKind.Create,
+                Entity=row.Entity, Position=row.Position, Shape=row.Shape, Measured=true } : null;
+            if (!host.ApplyReservedCreateCore(row.Entity,row.Position,row.Rotation,row.Shape,measured,hot)) return false;
+            if (!row.Measured) TrackGeneric(row.Entity,row.Position,!hot);
+            else entries[row.Entity.Slot].Classified=pointSweep;
+            applied+=row.Accepted; changed=true; return true;
+        }
+
+        private bool ApplyMeasured(in FrameEntityChange row, bool hot, ref int applied, ref bool changed)
+        {
+            EntityHandle h=row.Entity;
+            int slot=h.Slot;
+            if (!Contains(h)) return false;
+            ref Entry e=ref entries[slot];
+            if (e.Pinned)
+                return host.ApplyFinalEntity(in row, ref applied, ref changed);
+            bool effective=points[slot]!=row.Position;
+            if (effective)
             {
-                points[slot] = item.Point;
-                if (entry.Cold)
+                if (!hot)
                 {
-                    entry.Unapplied = checked(entry.Unapplied + 1);
-                    CachePointCell(slot, in item.Point);
+                    points[slot]=row.Position;
+                    if (e.Cold) { e.Unapplied=checked(e.Unapplied+1); CachePointCell(slot,in row.Position); }
+                    else { if (!DropPoint(h,ref e,1)) return false; e.Unapplied=Held(h)?0:1; }
+                }
+                else if (e.Cold)
+                {
+                    points[slot]=row.Position; e.Unapplied=checked(e.Unapplied+1);
+                    if (!Wake(h, ref e)) return false;
                 }
                 else
                 {
-                    if (!DropPoint(h, ref entry, 1)) return false;
-                    entry.Unapplied = Held(h) ? 0 : 1;
+                    if (host.SetPositionCore(h,row.Position,1,stableObserver)!=WriteStatus.Queued) return false;
+                    points[slot]=row.Position;
                 }
-                changed = true;
+                changed=true;
             }
-            entry.Pending = false;
+            else if (hot!=!e.Cold)
+            {
+                if (hot) { if (!Wake(h,ref e)) return false; }
+                else if (!DropPoint(h,ref e)) return false;
+                changed=true;
+            }
+            e.Pending=false; e.Classified=pointSweep;
+            applied+=row.Accepted; return true;
+        }
+
+        private bool DropGeneric(EntityHandle h, ref Entry e)
+        {
+            if (!host.CancelCurrentAppointment(h)) return false;
+            host.safety.RevokeCertificate(h);
+            return Park(h, ref e);
+        }
+
+        private bool StoreGeneric(in FrameEntityChange row, ref bool changed)
+        {
+            if (!host.TryGetMaintenanceEntity(row.Entity,out EntitySnapshot before)) return false;
+            if (before.Position==row.Position && before.Orientation==row.Rotation && before.Shape==row.Shape) return true;
+            if (host.movement.ApplyEffectiveTransform(row.Entity,row.Position,row.Rotation,row.Shape,clearMotion:true)!=WriteStatus.Queued) return false;
+            host.movement.Commit(); changed=true; return true;
+        }
+
+        private bool ApplyColdState(in FrameEntityChange row, ref int applied, ref bool changed)
+        {
+            if (row.Created) return CreateState(in row,false,ref applied,ref changed);
+            if (row.Measured) return ApplyMeasured(in row,false,ref applied,ref changed);
+            EntityHandle h=row.Entity;
+            if (!Contains(h)) TrackGeneric(h,row.Position,false);
+            ref Entry e=ref entries[h.Slot];
+            if (!e.Cold) { if (!DropGeneric(h,ref e)) return false; changed=true; }
+            if (!StoreGeneric(in row,ref changed)) return false;
+            TrackGeneric(h,row.Position,true);
+            applied+=row.Accepted; return true;
+        }
+
+        private bool ApplyHotState(in FrameEntityChange row, ref int applied, ref bool changed)
+        {
+            if (row.Created) return CreateState(in row,true,ref applied,ref changed);
+            if (row.Measured) return ApplyMeasured(in row,true,ref applied,ref changed);
+            EntityHandle h=row.Entity;
+            if (Contains(h) && entries[h.Slot].Cold)
+            {
+                if (!StoreGeneric(in row,ref changed)) return false;
+                points[h.Slot]=row.Position;
+                if (!Wake(h,ref entries[h.Slot])) return false;
+                changed=true; applied+=row.Accepted;
+            }
+            else if (!host.ApplyFinalEntity(in row,ref applied,ref changed)) return false;
+            TrackGeneric(h,row.Position,false); return true;
+        }
+
+        private bool ReconcileGeneric(int slot, ref Entry e)
+        {
+            EntityHandle h=Handle(slot);
+            if (!host.TryGetMaintenanceEntity(h,out EntitySnapshot state)) return false;
+            Position p=state.Position; ShapeConfig shape=state.Shape;
+            bool hot=state.HasMotionPlan || GenericTouches(in p,in shape);
+            if (hot && e.Cold) return Wake(h,ref e);
+            if (!hot && !e.Cold) return DropGeneric(h,ref e);
             return true;
         }
 
-        private bool ApplyHotFinal(in PartitionPoint item, ref bool changed)
+        // A real legacy operation must keep its original semantics rather than silently changing a
+        // trusted motion or layer contract. Only the touched generic entity leaves the ordinary lane.
+        internal bool LeaveGenericForLegacy(EntityHandle h)
         {
-            EntityHandle h = item.Entity;
-            int slot = h.Slot;
-            ref Entry entry = ref entries[slot];
-            if (item.Effective)
-            {
-                if (entry.Cold)
-                {
-                    points[slot] = item.Point;
-                    entry.Unapplied = checked(entry.Unapplied + 1);
-                    if (!Wake(h, ref entry)) return false;
-                }
-                else
-                {
-                    if (host.SetPositionCore(h, item.Point, 1, stableObserver) != WriteStatus.Queued) return false;
-                    points[slot] = item.Point;
-                }
-                changed = true;
-            }
-            entry.Pending = false;
-            return true;
+            if (!Contains(h) || !entries[h.Slot].Generic) return true;
+            if (entries[h.Slot].Cold && !Wake(h,ref entries[h.Slot])) return false;
+            Forget(h); return true;
         }
     }
 }

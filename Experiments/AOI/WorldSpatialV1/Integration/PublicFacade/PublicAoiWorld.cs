@@ -333,7 +333,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Position = initialPosition,
             Shape = shape
         });
-        frameHasEntityWrites = true;
         StoreTransform(handle, new PendingTransform
         {
             Position = initialPosition,
@@ -364,7 +363,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
 #if AOI_INTEREST_R2
         authority?.Removing(handle);
 #endif
-        frameHasEntityWrites = true;
         RemoveTransform(handle);
         return WriteStatus.Queued;
     }
@@ -382,11 +380,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.Conflict;
         }
-#if AOI_INTEREST_R2
-        if (!IsPositionStream(handle)) frameHasEntityWrites = true;
-#else
-        frameHasEntityWrites = true;
-#endif
 #if AOI_INTEREST_R2
         if (authority?.Active(handle) is AuthorityEntry current)
         {
@@ -429,6 +422,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     {
         // 空普通队列没有合并写。混排用物理槽作锚，达上限仍由原入口先判断错误身份。
         int regular = pending.Count;
+        if (authority == null && host.PointFirst) return QueueRegularPosition(handle, position, fixedPointBatch);
         if ((regular == 0 || (!coldBlocked && regular + mergedPositionWriteCount < int.MaxValue - host.PendingColdCount))
             && host.TryStageCold(in handle, in position, regular))
         {
@@ -473,7 +467,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         // 点流体型创建时已限域且禁止改形与转向。只对已发布点流纯首写复用该结论，
         // 混写、重复、超域、尚未发布及普通实体照旧补读完整变换。
         if (slot.Batch != validationBatch && slot.Batch != -validationBatch
-            && (fixedPointBatch ? host.IsMeasured(handle) : host.IsCold(handle)) && MeasuredGrid.Supports(in position))
+            && host.IsMeasured(handle) && (fixedPointBatch || host.IsCold(handle)) && MeasuredGrid.Supports(in position))
         {
             slot.Index = QueuePositionOperation(handle, position);
             slot.Batch = validationBatch;
@@ -557,7 +551,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Orientation = orientation
         });
         frameHasOrientation = true;
-        frameHasEntityWrites = true;
         PendingTransform updated = transform;
         updated.Orientation = orientation;
         updated.MotionRevision = null;
@@ -596,7 +589,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Entity = handle,
             Shape = shape
         });
-        frameHasEntityWrites = true;
         PendingTransform updated = transform;
         updated.Shape = shape;
         updated.MotionRevision = null;
@@ -880,7 +872,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
-        frameHasEntityWrites = false;
         frameEntityCount = 0;
         ClearTransforms();
         positionOperations.Clear();
@@ -1405,7 +1396,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
-        frameHasEntityWrites = false;
         frameEntityCount = 0;
         ClearTransforms();
         positionOperations.Clear();
@@ -1634,7 +1624,6 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
-        frameHasEntityWrites = false;
         frameEntityCount = 0;
         ClearTransforms();
         validationPages = Array.Empty<ValidationSlot[]>();

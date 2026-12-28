@@ -99,7 +99,7 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
-    internal bool IsMeasured(EntityHandle h) => interest != null && interest.Contains(h);
+    internal bool IsMeasured(EntityHandle h) => interest != null && interest.IsMeasuredEntry(h);
     internal bool IsCold(EntityHandle h) => interest != null && interest.IsCold(h);
     internal bool AllowsCell(CellKey cell) => interest == null || interest.Includes(cell);
 
@@ -446,6 +446,9 @@ public sealed partial class DeadlineAoiHost
         private bool ReconcilePoint(int slot)
         {
             ref Entry entry = ref entries[slot];
+#if !C2_ATOMIC_TEST
+            if (entry.Generic) return ReconcileGeneric(slot, ref entry);
+#endif
             bool moved = entry.PointChanged;
             entry.PointChanged = false;
             bool hot = PointTouches(slot, in points[slot], !moved);
@@ -526,6 +529,7 @@ public sealed partial class DeadlineAoiHost
             internal bool Pinned;
             internal bool Pending;
             internal bool Different;
+            internal bool Generic;
             internal bool PointChanged;
             internal bool Classified;
         }
@@ -583,6 +587,7 @@ public sealed partial class DeadlineAoiHost
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool IsCold(EntityHandle h) => Contains(h) && entries[h.Slot].Cold;
+        internal bool IsMeasuredEntry(EntityHandle h) => Contains(h) && !entries[h.Slot].Generic;
 
         /// <summary>只受理已发布冷实体的有效首写。若已存在普通槽，先保证段表容量。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -594,7 +599,7 @@ public sealed partial class DeadlineAoiHost
                 return false;
             }
             ref Entry entry = ref entries[slot];
-            if (!entry.Cold || entry.Pending || entry.Generation != h.Generation || !MeasuredGrid.Supports(in point))
+            if (entry.Generic || !entry.Cold || entry.Pending || entry.Generation != h.Generation || !MeasuredGrid.Supports(in point))
             {
                 return false;
             }
@@ -805,7 +810,7 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>创建已通过原整批验证。仅远端纯实测流绕过真实成员注册。</summary>
-        internal bool Start(PublicBatchOperation op)
+        internal bool Start(PublicBatchOperation op, bool? classifiedHot = null)
         {
             int slot = op.Entity.Slot;
             if (slot >= entries.Length)
@@ -833,13 +838,13 @@ public sealed partial class DeadlineAoiHost
             {
                 BindFootprint(slot, op.Shape);
                 points[slot] = op.Position;
-                if (pointSweep)
+                if (pointSweep && !classifiedHot.HasValue)
                 {
                     entry.PointChanged = true;
                     entry.Cold = true;
                     return true;
                 }
-                entry.Cold = !PointTouches(slot, op.Position, false);
+                entry.Cold = classifiedHot.HasValue ? !classifiedHot.Value : !PointTouches(slot, op.Position, false);
                 if (entry.Cold)
                 {
                     CachePointCell(slot, op.Position);
@@ -880,6 +885,9 @@ public sealed partial class DeadlineAoiHost
             foreach (PublicPositionWrite sample in positions)
             {
                 EntityHandle h = sample.Entity;
+#if !C2_ATOMIC_TEST
+                if (!LeaveGenericForLegacy(h)) return false;
+#endif
                 WriteStatus status;
                 if (effectivePoints && TryMoveFinalMeasured(in sample, out status, out bool effective))
                 {
@@ -912,7 +920,7 @@ public sealed partial class DeadlineAoiHost
             result = WriteStatus.Conflict;
             changed = false;
             EntityHandle h = sample.Entity;
-            if (!PointFirst || host.Authority != null || host.PublicHasExplicitCoverage(h) || !Contains(h)) return false;
+            if (!PointFirst || host.Authority != null || host.PublicHasExplicitCoverage(h) || !IsMeasuredEntry(h)) return false;
             ref Entry entry = ref entries[h.Slot];
             if (entry.Pinned)
             {

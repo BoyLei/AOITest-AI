@@ -11,7 +11,7 @@ internal struct FrameEntityChange
     internal Position Position;
     internal Rotation Rotation;
     internal ShapeConfig Shape;
-    internal bool Created, Removed, Measured;
+    internal bool Created, Removed, Measured, Applied;
     internal int Accepted;
 }
 
@@ -22,7 +22,6 @@ public sealed partial class PublicAoiWorld
     private FrameEntityChange[] frameEntityChanges = Array.Empty<FrameEntityChange>();
     private int frameEntityStamp, frameEntityCount;
     private int[] framePositionMarks = Array.Empty<int>();
-    private bool frameHasEntityWrites;
 
     // Seal only the admitted ordinary input lane. Compatibility events remain in the original ordered lane.
     // The original operation slots remain intact for identity reservations and the legacy transaction path.
@@ -30,7 +29,7 @@ public sealed partial class PublicAoiWorld
     {
         lifecycle = observerOperations = false;
         frameEntityCount = 0;
-        if (!frameHasEntityWrites || pending.Count == 0 || motionOperations.Count != 0 || frameInput.CompatibilityDerivations.Count != 0) return false;
+        if (motionOperations.Count != 0 || frameInput.CompatibilityDerivations.Count != 0) return false;
 #if AOI_INTEREST_R2
         if (authority != null) return false;
         // A mixed ordinary state frame may also contain compact measured points. Their original anchors
@@ -121,13 +120,8 @@ public sealed partial class PublicAoiWorld
                 case PublicBatchKind.SetShape: row.Shape = op.Shape; row.Accepted++; break;
             }
         }
-        if (seenPositions != positionOperations.Count || frameEntityCount == 0) return false;
-        for (int i = 0; i < frameEntityCount; i++)
-        {
-            ref FrameEntityChange row = ref frameEntityChanges[i];
-            if (!IsFinite(row.Position) || !IsValidRotation(row.Rotation) || !IsValidShape(row.Shape)
-                || !host.PublicCanPlace(row.Position, row.Shape, row.Rotation)) return false;
-        }
-        return true;
+        // Every ordinary command went through public admission with the then-current full transform.
+        // Its final state is therefore already validated; do not re-scan the sealed payload.
+        return seenPositions == positionOperations.Count && frameEntityCount != 0;
     }
 }
