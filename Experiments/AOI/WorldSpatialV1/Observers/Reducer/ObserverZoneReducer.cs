@@ -15,22 +15,72 @@ public sealed class ObserverZoneReducer
     /// <summary>一个观察者×实体的局部有效关系及批初已发布区带。</summary>
     private sealed class EntityRecord
     {
-        public EntityRecord() : this(new Dictionary<CellKey, ZoneHitKind>())
+        private CellHit? first;
+        private CellHit? second;
+        private Dictionary<CellKey, ZoneHitKind>? overflow;
+
+        /// <summary>两个槽和附加格表使用相同的完整格键，静态原点也是有效格。</summary>
+        public bool TryGetHit(CellKey cell, out ZoneHitKind kind)
         {
+            if (first is CellHit a && a.Cell == cell)
+            {
+                kind = a.Kind;
+                return true;
+            }
+            if (second is CellHit b && b.Cell == cell)
+            {
+                kind = b.Kind;
+                return true;
+            }
+            if (overflow != null)
+            {
+                return overflow.TryGetValue(cell, out kind);
+            }
+            kind = default;
+            return false;
         }
 
-        public EntityRecord(Dictionary<CellKey, ZoneHitKind> hits)
+        /// <summary>两格直接存储，字典只保存其余格。覆盖与撤批都按原键更新，空值只移除匹配格。</summary>
+        public void SetHit(CellKey cell, ZoneHitKind? kind)
         {
-            Hits = hits;
+            CellHit? next = kind.HasValue ? new CellHit(cell, kind.Value) : null;
+            if (first is CellHit a && a.Cell == cell)
+            {
+                first = next;
+                return;
+            }
+            if (second is CellHit b && b.Cell == cell)
+            {
+                second = next;
+                return;
+            }
+            if (!kind.HasValue)
+            {
+                overflow?.Remove(cell);
+                return;
+            }
+
+            // 槽有空位时仍须先排除表中已有的键，避免同格换带或撤批后留下两份命中。
+            if ((!first.HasValue || !second.HasValue) && (overflow == null || !overflow.ContainsKey(cell)))
+            {
+                if (!first.HasValue)
+                {
+                    first = next;
+                }
+                else
+                {
+                    second = next;
+                }
+                return;
+            }
+            overflow ??= new Dictionary<CellKey, ZoneHitKind>();
+            overflow[cell] = kind.Value;
         }
 
-        /// <summary>按格保存唯一粗区带类别，同格 V/U 互斥且不同层各算一格。</summary>
-        public Dictionary<CellKey, ZoneHitKind> Hits { get; }
-
-        /// <summary>可见格有效命中数，只由 Hits 增删同步。</summary>
+        /// <summary>可见格有效命中数，按有效格增删同步。</summary>
         public int VisibleHits { get; set; }
 
-        /// <summary>仅预加载格有效命中数，只由 Hits 增删同步。</summary>
+        /// <summary>仅预加载格有效命中数，按有效格增删同步。</summary>
         public int PreloadHits { get; set; }
 
         /// <summary>上次一致发布或本次批初基线确定的区带，用来计算本批净变化。</summary>
@@ -149,7 +199,7 @@ public sealed class ObserverZoneReducer
 #endif
             if (!change.Value.HasValue)
             {
-                undoPairs[change.Key.Pair].Record!.Hits.Remove(change.Key.Cell);
+                undoPairs[change.Key.Pair].Record!.SetHit(change.Key.Cell, null);
             }
         }
         foreach (KeyValuePair<HitUndoKey, ZoneHitKind?> change in undoHits)
@@ -159,7 +209,7 @@ public sealed class ObserverZoneReducer
 #endif
             if (change.Value.HasValue)
             {
-                undoPairs[change.Key.Pair].Record!.Hits[change.Key.Cell] = change.Value.Value;
+                undoPairs[change.Key.Pair].Record!.SetHit(change.Key.Cell, change.Value.Value);
             }
         }
 
@@ -329,18 +379,13 @@ public sealed class ObserverZoneReducer
             records = new Dictionary<EntityHandle, EntityRecord>();
             observers.Add(observer, records);
         }
-        // 单命中时直接接管本次校验新建的独占表。多命中沿用原路径，避免长期保留重复输入的预留容量。
-        bool singleHit = hits.Length == 1;
-        var entry = singleHit ? new EntityRecord(unique) : new EntityRecord();
+        var entry = new EntityRecord();
         foreach (KeyValuePair<CellKey, ZoneHitKind> pair in unique)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverZoneReducer.290", 1);
 #endif
-            if (!singleHit)
-            {
-                entry.Hits.Add(pair.Key, pair.Value);
-            }
+            entry.SetHit(pair.Key, pair.Value);
             Increment(entry, pair.Value);
         }
         entry.PublishedBand = CurrentBand(entry);
@@ -396,7 +441,7 @@ public sealed class ObserverZoneReducer
         }
         if (delta.Added)
         {
-            if (entry.Hits.TryGetValue(delta.Cell, out ZoneHitKind prior))
+            if (entry.TryGetHit(delta.Cell, out ZoneHitKind prior))
             {
                 if (prior == delta.Kind)
                 {
@@ -408,7 +453,7 @@ public sealed class ObserverZoneReducer
                 }
                 Decrement(entry, prior);
                 Increment(entry, delta.Kind);
-                entry.Hits[delta.Cell] = delta.Kind;
+                entry.SetHit(delta.Cell, delta.Kind);
             }
             else
             {
@@ -416,13 +461,13 @@ public sealed class ObserverZoneReducer
                 {
                     RememberHit(key, entry, delta.Cell, null);
                 }
-                entry.Hits.Add(delta.Cell, delta.Kind);
+                entry.SetHit(delta.Cell, delta.Kind);
                 Increment(entry, delta.Kind);
             }
         }
         else
         {
-            if (!entry.Hits.TryGetValue(delta.Cell, out ZoneHitKind prior) || prior != delta.Kind)
+            if (!entry.TryGetHit(delta.Cell, out ZoneHitKind prior) || prior != delta.Kind)
             {
                 return ZoneHitApplyStatus.Unchanged;
             }
@@ -430,7 +475,7 @@ public sealed class ObserverZoneReducer
             {
                 RememberHit(key, entry, delta.Cell, prior);
             }
-            entry.Hits.Remove(delta.Cell);
+            entry.SetHit(delta.Cell, null);
             Decrement(entry, prior);
         }
         touched.Add(key);
