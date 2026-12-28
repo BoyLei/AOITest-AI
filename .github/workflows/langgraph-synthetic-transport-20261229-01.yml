@@ -1,0 +1,37 @@
+name: LangGraph Issue transport pilot
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  forward:
+    concurrency:
+      group: langgraph-synthetic-issue-transport-20261229-01
+      cancel-in-progress: false
+    if: github.event.issue.title == 'LangGraph synthetic transport pilot 20261229-01' && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate fixed synthetic request and write receipt
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          e=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf8"))
+          body=json.loads(e["issue"]["body"])
+          expected={"schema":"langgraph-issue-transport-v1","nonce":"synthetic-issue-only-20261229","kind":"other","title":"Synthetic receipt only","no_code":True}
+          if e["action"]!="opened" or e["repository"]["id"]!=1505424987 or e["repository"]["full_name"]!="BoyLei/AOITest-AI" or e["repository"]["private"] or e["issue"]["title"]!="LangGraph synthetic transport pilot 20261229-01" or body!=expected:
+              raise SystemExit("not the approved synthetic transport")
+          canonical=json.dumps(body,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode("utf8")
+          receipt={"schema":"langgraph-issue-transport-receipt-v1","repository_id":e["repository"]["id"],"issue_id":e["issue"]["id"],"issue_number":e["issue"]["number"],"action":e["action"],"run_id":int(os.environ["GITHUB_RUN_ID"]),"run_attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"head_sha":os.environ["GITHUB_SHA"],"request":body,"request_sha256":hashlib.sha256(canonical).hexdigest()}
+          Path("receipt.json").write_text(json.dumps(receipt,sort_keys=True,ensure_ascii=False)+"\n",encoding="utf8")
+          PY
+      - name: Upload synthetic handoff receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: langgraph-issue-transport-receipt
+          path: receipt.json
+          if-no-files-found: error
+          retention-days: 1
