@@ -77,9 +77,9 @@ public sealed partial class DeadlineAoiHost
             }
             int slot=h.Slot;
             bool effective=points[slot]!=row.Position;
-            // The immutable measured footprint and complete identity are already established.
-            // No actual observer/band change: the same point has the same prior heat.
-            hot=!effective && stableObserver && !pointSweep ? !entries[slot].Cold
+            // The default unit footprint uses the same exact boundary at creation and movement.
+            // Nondefault projections retain the original live test (including its rounding guard).
+            hot=!effective && stableObserver && !pointSweep && !entries[slot].Different ? !entries[slot].Cold
                 : PointTouches(slot,in row.Position,false);
             return ApplyMeasured(in row,hot,effective,ref changed);
         }
