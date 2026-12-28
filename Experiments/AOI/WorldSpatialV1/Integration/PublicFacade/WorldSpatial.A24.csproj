@@ -13,6 +13,7 @@
     <Compile Include="../Deadline/DeadlineAtomicCommit.cs" Link="ReusedA23/DeadlineAtomicCommit.cs" />
     <Compile Include="../Deadline/DeadlineLayerPrecision.cs" Link="ReusedA23/DeadlineLayerPrecision.cs" />
     <Compile Include="PublicFacadeTypes.cs" />
+    <Compile Include="FrameInputBatch.cs" />
     <Compile Include="PublicFacadeHostExtensions.cs" />
     <Compile Include="PublicFacadeBatch.cs" />
     <Compile Include="AoiRuntimeDefaults.cs" />

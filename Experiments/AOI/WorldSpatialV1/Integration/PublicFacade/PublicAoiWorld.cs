@@ -19,7 +19,7 @@ namespace WorldSpatial.V1.Integration.PublicFacade;
 /// A24 七个外部接入能力的真实公共宿主外观：内部持有 A23 DeadlineAoiHost 活世界与真实 FishMMO 调度接线，
 /// 以及 A04 静态场景索引；所有外部写先受理到待提交批，仅由一次有效 Tick 统一提交并发布单个可见版本。
 /// </summary>
-public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisposable
+public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IAoiStaticQueries, IDisposable
 {
     private readonly DeadlineAoiHost host;
 #if AOI_INTEREST_R2
@@ -27,11 +27,12 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 #endif
     private readonly StaticSpatialIndex staticIndex;
     private readonly ScratchBufferPool<ZoneChange> callbackPool;
-    private readonly List<PublicBatchSlot> pending = new();
-    private readonly List<PublicPositionWrite> positionOperations = new();
+    private readonly FrameInputBatch frameInput = new();
+    private List<PublicBatchSlot> pending => frameInput.Timeline;
+    private List<PublicPositionWrite> positionOperations => frameInput.Positions;
     private int mergedPositionWriteCount;
     private bool frameHasOrientation;
-    private readonly List<PublicMotionWrite> motionOperations = new(AoiRuntimeDefaults.MotionCommandInitialCapacity);
+    private List<PublicMotionWrite> motionOperations => frameInput.CompatibilityMotions;
     // 槽页只记当前批的索引。位置首写借用已有命令，不为稀疏高槽分配整排变换。
     private const int SlotPageSize = 256;
     private const int TransformPageSize = 64;
@@ -257,7 +258,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         if (status == WriteStatus.Queued)
         {
-            pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.ImportStatic });
+            frameInput.AppendIndependent(new PublicBatchOperation { Kind = PublicBatchKind.ImportStatic });
         }
         return status;
     }
@@ -274,7 +275,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         WriteStatus status = staticIndex.StageUnload(sceneId);
         if (status == WriteStatus.Queued)
         {
-            pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.UnloadStatic, SceneId = sceneId });
+            frameInput.AppendIndependent(new PublicBatchOperation { Kind = PublicBatchKind.UnloadStatic, SceneId = sceneId });
         }
         return status;
     }
@@ -324,7 +325,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             return default(EntityHandle);
         }
         ReserveTransformRow();
-        pending.Add(new PublicBatchOperation
+        frameInput.AppendEntity(new PublicBatchOperation
         {
             Kind = PublicBatchKind.Create,
             Entity = handle,
@@ -358,7 +359,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidHandle;
         }
-        pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.Remove, Entity = handle });
+        frameInput.AppendEntity(new PublicBatchOperation { Kind = PublicBatchKind.Remove, Entity = handle });
 #if AOI_INTEREST_R2
         authority?.Removing(handle);
 #endif
@@ -542,7 +543,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidInput;
         }
-        pending.Add(new PublicBatchOperation
+        frameInput.AppendEntity(new PublicBatchOperation
         {
             Kind = PublicBatchKind.SetOrientation,
             Entity = handle,
@@ -581,7 +582,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidInput;
         }
-        pending.Add(new PublicBatchOperation
+        frameInput.AppendEntity(new PublicBatchOperation
         {
             Kind = PublicBatchKind.SetShape,
             Entity = handle,
@@ -659,7 +660,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             return WriteStatus.InvalidHandle;
         }
-        pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.InvalidateMotion, Entity = handle });
+        frameInput.AppendCompatibilityDerivation(new PublicBatchOperation { Kind = PublicBatchKind.InvalidateMotion, Entity = handle });
         transform.MotionRevision = null;
         transform.PositionIndex = null;
         StoreTransform(handle, transform);
@@ -696,7 +697,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         }
         reservedObservers.Add(observer);
         pendingObservers.Add(observer);
-        pending.Add(new PublicBatchOperation
+        frameInput.AppendIndependent(new PublicBatchOperation
         {
             Kind = PublicBatchKind.RegisterObserver,
             Observer = observer,
@@ -727,7 +728,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 #else
         CheckPendingWriteCapacity();
 #endif
-        pending.Add(new PublicBatchOperation
+        frameInput.AppendIndependent(new PublicBatchOperation
         {
             Kind = PublicBatchKind.UpdateObserver,
             Observer = observer,
@@ -754,7 +755,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         {
             pendingRemovedObservers.Add(observer);
         }
-        pending.Add(new PublicBatchOperation { Kind = PublicBatchKind.RemoveObserver, Observer = observer });
+        frameInput.AppendIndependent(new PublicBatchOperation { Kind = PublicBatchKind.RemoveObserver, Observer = observer });
         pendingRectangles?.Remove(observer);
         return WriteStatus.Queued;
     }
@@ -814,7 +815,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             authority?.Prepare(nowTick);
 #endif
             staticObservers.Begin();
-            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationCount, pendingRectangles, frameHasOrientation);
+            result = host.PublicCommitTick(nowTick, frameInput, BeginStaticDomain, staticObservers, validationCount, pendingRectangles, frameHasOrientation);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();
@@ -856,6 +857,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         authority?.Finish(true);
 #endif
         pending.Clear();
+        frameInput.ClearObjectLanes();
 #if AOI_INTEREST_R2
         ResetColdPolicy();
         pendingMeasured?.Clear();
@@ -966,7 +968,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             return WriteStatus.InvalidInput;
         }
         CheckPendingWriteCapacity();
-        pending.Add(new PublicBatchOperation
+        frameInput.AppendCompatibilityDerivation(new PublicBatchOperation
         {
             Kind = PublicBatchKind.LayerCoverage,
             Entity = entity,
@@ -1036,7 +1038,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             return new LayerDecision(host.LayerRouterVersion, LayerRouteStatus.InvalidInput, routeForDecision, false, 0, 0, 0, 0);
         }
         CheckPendingWriteCapacity();
-        pending.Add(new PublicBatchOperation
+        frameInput.AppendCompatibilityDerivation(new PublicBatchOperation
         {
             Kind = PublicBatchKind.LayerCoverage,
             Entity = entity,
@@ -1125,17 +1127,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     /// <summary>逐次保留完整的句柄和计划，即使相邻两条属于同一实体。</summary>
     private void QueueMotionOperation(EntityHandle handle, MotionPlan plan)
     {
-        int index = motionOperations.Count;
-        motionOperations.Add(new PublicMotionWrite(handle, plan));
-        try
-        {
-            pending.Add(PublicBatchSlot.ForMotion(index));
-        }
-        catch
-        {
-            motionOperations.RemoveAt(index);
-            throw;
-        }
+        frameInput.AppendCompatibilityMotion(handle, plan);
     }
 
     /// <summary>在任何新增真实待受理操作的副作用前，检查原 int 逻辑受理数仍能表示下一项。</summary>
@@ -1389,6 +1381,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         ResetColdPolicy();
 #endif
         pending.Clear();
+        frameInput.ClearObjectLanes();
 #if AOI_INTEREST_R2
         pendingMeasured?.Clear();
 #endif
@@ -1613,6 +1606,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
         disposed = true;
         disposeRequested = false;
         pending.Clear();
+        frameInput.ClearObjectLanes();
 #if AOI_INTEREST_R2
         pendingMeasured?.Clear();
         host.ClearColdBatch();

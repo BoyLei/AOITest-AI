@@ -38,27 +38,29 @@ internal enum PublicBatchKind
 /// <summary>唯一受理序列的物理槽。位置和运动共用下标字段，合并坐标不改变槽序。</summary>
 internal readonly struct PublicBatchSlot
 {
-    // 位置用正数，运动用负数，零保留给对象命令。两个列表均按零基下标读写。
+    // Position (+) and legacy motion (-) are typed index tokens. Object slots contain only an owning
+    // frame, lane/index and cached discriminant; the actual payload lives in exactly one lane.
+    private readonly FrameInputBatch owner;
     private readonly int token;
-    public PublicBatchOperation Command { get; }
-    public int PositionIndex => token - 1;
-    public int MotionIndex => ~token;
-    public PublicBatchKind Kind => token > 0 ? PublicBatchKind.SetPosition
-        : token < 0 ? PublicBatchKind.SetMotion : Command.Kind;
+    private readonly FrameInputLane lane;
+    private readonly byte objectKind;
+    public PublicBatchOperation Command => owner == null ? null : owner.GetObject(lane, token);
+    public int PositionIndex => owner == null ? token - 1 : -1;
+    public int MotionIndex => owner == null ? ~token : -1;
+    public PublicBatchKind Kind => owner != null ? (PublicBatchKind)objectKind
+        : token > 0 ? PublicBatchKind.SetPosition : token < 0 ? PublicBatchKind.SetMotion : throw new InvalidOperationException("Invalid unfilled frame token.");
 
-    internal PublicBatchSlot(int positionIndex) : this(null, checked(positionIndex + 1)) { }
+    internal PublicBatchSlot(int positionIndex) : this(null, checked(positionIndex + 1), default, default) { }
+    internal static PublicBatchSlot ForMotion(int index) => new(null, ~index, default, default);
+    internal static PublicBatchSlot ForObject(FrameInputBatch owner, FrameInputLane lane, int index, PublicBatchKind kind)
+        => new(owner, index, lane, checked((byte)kind));
 
-    internal static PublicBatchSlot ForMotion(int index) => new(null, ~index);
-
-    private PublicBatchSlot(PublicBatchOperation command, int token = 0)
+    private PublicBatchSlot(FrameInputBatch owner, int token, FrameInputLane lane, byte objectKind)
     {
-        Command = command;
+        this.owner = owner;
         this.token = token;
-    }
-
-    public static implicit operator PublicBatchSlot(PublicBatchOperation command)
-    {
-        return new PublicBatchSlot(command);
+        this.lane = lane;
+        this.objectKind = objectKind;
     }
 }
 
@@ -285,12 +287,15 @@ public sealed partial class DeadlineAoiHost
     internal readonly List<EntityDue> ScopeDue = new();
 #endif
     internal bool ClosedWrite;
-    internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
-        List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
+    internal PublicBatchTickResult PublicCommitTick(long nowTick, FrameInputBatch input, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
         IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null, bool frameHasOrientation = false)
     {
         ThrowIfDisposed();
+        // Compatibility timeline replays all old semantics unchanged; ordinary inputs reside in their own lane.
+        IReadOnlyList<PublicBatchSlot> operations = input.Timeline;
+        List<PublicPositionWrite> positions = input.Positions;
+        List<PublicMotionWrite> motions = input.CompatibilityMotions;
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
