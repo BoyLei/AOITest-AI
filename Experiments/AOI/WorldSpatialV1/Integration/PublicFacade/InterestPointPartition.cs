@@ -9,15 +9,15 @@ public sealed partial class DeadlineAoiHost
 {
     private sealed partial class InterestPartition
     {
-        // One final sample per complete measured handle, in two reusable contiguous buffers.
+        // One manager-owned final input array, partitioned only after the admitted tokens are sealed.
         private struct PartitionPoint
         {
             internal EntityHandle Entity;
             internal Position Point;
             internal bool Effective;
         }
-        private readonly List<PartitionPoint> hotPoints = new();
-        private readonly List<PartitionPoint> coldPoints = new();
+        private PartitionPoint[] framePoints = Array.Empty<PartitionPoint>();
+        private int framePointCount;
         private int[] partitionMarks = Array.Empty<int>();
         private int partitionStamp;
         private int lastPartitionHot, lastPartitionCold;
@@ -39,48 +39,66 @@ public sealed partial class DeadlineAoiHost
                 Array.Resize(ref partitionMarks, entries.Length);
             if (partitionStamp == int.MaxValue) { Array.Clear(partitionMarks, 0, partitionMarks.Length); partitionStamp = 0; }
             partitionStamp++;
-            hotPoints.Clear(); coldPoints.Clear();
-            // Build both lanes without touching coordinates, pending flags, membership or tickets.
+            int required = checked(positions.Count + (includeCompact ? count : 0));
+            if (framePoints.Length < required)
+                Array.Resize(ref framePoints, Math.Max(required, Math.Max(16, framePoints.Length * 2)));
+            framePointCount = 0;
+            // Populate the single manager-owned final array and validate every identity before mutation.
+            // Never reorder the producer's original indexed command/position storage.
             if (includeCompact)
             {
                 foreach (ref readonly ColdPosition item in staged.AsSpan(0, count))
                 {
-                    if (!ClassifyFinalPoint(Handle(item.Slot), item.Point)) return false;
+                    if (!AppendFinalPoint(Handle(item.Slot), item.Point)) return false;
                     accepted++;
                 }
             }
             foreach (PublicPositionWrite item in positions)
             {
-                if (!ClassifyFinalPoint(item.Entity, item.Position)) return false;
+                if (!AppendFinalPoint(item.Entity, item.Position)) return false;
                 accepted += item.PositionWriteCount;
             }
-            lastPartitionHot = hotPoints.Count;
-            lastPartitionCold = coldPoints.Count;
+            int i = 0, end = framePointCount;
+            // Right-open boundary: every iteration removes exactly one unclassified row.
+            // Hot stays at the front. Cold is moved to the tail; inspect the swapped-in row next.
+            while (i < end)
+            {
+                PartitionPoint item = framePoints[i];
+                int slot = item.Entity.Slot;
+                item.Effective = points[slot] != item.Point;
+                bool hot = item.Effective ? PointTouches(slot, in item.Point, false) : !entries[slot].Cold;
+                if (hot)
+                {
+                    framePoints[i++] = item;
+                }
+                else
+                {
+                    --end;
+                    if (i != end) framePoints[i] = framePoints[end];
+                    framePoints[end] = item;
+                }
+            }
+            lastPartitionHot = end;
+            lastPartitionCold = framePointCount - end;
             lastPartitionUsed = true;
-            // Only actual hot->cold transitions clean an old registration. Ordinary cold rows never enter
-            // safety, reservation, geometry or membership logic; keep authoritative point for future wake.
-            foreach (PartitionPoint item in coldPoints)
-                if (!ApplyColdFinal(in item, ref changed)) return true;
-            // Only this continuous hot list executes full AOI movement or actual cold->hot wake.
-            foreach (PartitionPoint item in hotPoints)
-                if (!ApplyHotFinal(in item, ref changed)) return true;
+            // Cold cleanup/state-only range [end,count); hot full-AOI range [0,end).
+            for (int cold = end; cold < framePointCount; cold++)
+                if (!ApplyColdFinal(in framePoints[cold], ref changed)) return true;
+            for (int hot = 0; hot < end; hot++)
+                if (!ApplyHotFinal(in framePoints[hot], ref changed)) return true;
             if (includeCompact) FinishPending();
             success = true;
             return true;
         }
 
-        private bool ClassifyFinalPoint(EntityHandle entity, Position point)
+        private bool AppendFinalPoint(EntityHandle entity, Position point)
         {
             if (!Contains(entity)) return false;
             int slot = entity.Slot;
             ref Entry entry = ref entries[slot];
             if (entry.Pinned || partitionMarks[slot] == partitionStamp) return false;
             partitionMarks[slot] = partitionStamp;
-            bool effective = points[slot] != point;
-            bool hot = effective ? PointTouches(slot, in point, false) : !entry.Cold;
-            var item = new PartitionPoint { Entity = entity, Point = point, Effective = effective };
-            if (hot) hotPoints.Add(item);
-            else coldPoints.Add(item);
+            framePoints[framePointCount++] = new PartitionPoint { Entity = entity, Point = point };
             return true;
         }
 
