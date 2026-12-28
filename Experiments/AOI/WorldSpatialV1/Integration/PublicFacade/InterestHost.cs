@@ -157,7 +157,7 @@ public sealed partial class DeadlineAoiHost
 
         /// <summary>用已通过外部校验的真实矩形判热。格表只用于公开订阅或自定义非矩形视域的保守覆盖。</summary>
         private bool PreparePointBands(PreparedObserverBatch batch,
-            IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> accepted)
+            IReadOnlyDictionary<ObserverHandle, ObserverRectangleCache> accepted)
         {
             foreach (var h in batch.Removals)
             {
@@ -700,7 +700,7 @@ public sealed partial class DeadlineAoiHost
 
         /// <summary>只读原系统已经准备成功的观察格，无需重调外部分类。相同联合范围不重扫。</summary>
         internal bool Prepare(PreparedObserverBatch batch,
-            IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> accepted)
+            IReadOnlyDictionary<ObserverHandle, ObserverRectangleCache> accepted)
         {
             stableObserver = batch == null;
             pointSweep = false;
