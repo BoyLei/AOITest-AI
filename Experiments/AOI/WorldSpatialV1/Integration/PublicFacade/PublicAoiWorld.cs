@@ -30,6 +30,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
     private readonly List<PublicBatchSlot> pending = new();
     private readonly List<PublicPositionWrite> positionOperations = new();
     private int mergedPositionWriteCount;
+    private bool frameHasOrientation;
     private readonly List<PublicMotionWrite> motionOperations = new(AoiRuntimeDefaults.MotionCommandInitialCapacity);
     // 槽页只记当前批的索引。位置首写借用已有命令，不为稀疏高槽分配整排变换。
     private const int SlotPageSize = 256;
@@ -547,6 +548,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             Entity = handle,
             Orientation = orientation
         });
+        frameHasOrientation = true;
         PendingTransform updated = transform;
         updated.Orientation = orientation;
         updated.MotionRevision = null;
@@ -812,7 +814,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
             authority?.Prepare(nowTick);
 #endif
             staticObservers.Begin();
-            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationCount, pendingRectangles);
+            result = host.PublicCommitTick(nowTick, pending, positionOperations, motionOperations, BeginStaticDomain, staticObservers, validationCount, pendingRectangles, frameHasOrientation);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();
@@ -860,6 +862,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 #endif
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
+        frameHasOrientation = false;
         ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
@@ -1391,6 +1394,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 #endif
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
+        frameHasOrientation = false;
         ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
@@ -1616,6 +1620,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiStaticQueries, IDisp
 #endif
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
+        frameHasOrientation = false;
         ClearTransforms();
         validationPages = Array.Empty<ValidationSlot[]>();
         transformPages = Array.Empty<ValidationRow[]>();

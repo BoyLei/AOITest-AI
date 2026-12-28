@@ -288,14 +288,14 @@ public sealed partial class DeadlineAoiHost
     internal PublicBatchTickResult PublicCommitTick(long nowTick, IReadOnlyList<PublicBatchSlot> operations,
         List<PublicPositionWrite> positions, List<PublicMotionWrite> motions, Func<StaticCommitStatus> beginStatic,
         StaticObserverTransaction staticObservers, int transformCapacityHint,
-        IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null)
+        IReadOnlyDictionary<ObserverHandle, (ViewSpec View, SubscriptionCellSet Cells)> acceptedRectangles = null, bool frameHasOrientation = false)
     {
         ThrowIfDisposed();
         long oldVersion = publication.PublishedVersion;
         long oldTick = dueBook.NowTick;
         // 所有真实外部视域分类先完成；不允许封闭候选已经写入后再调用外部分类器。
         if (oldVersion == long.MaxValue || nowTick < oldTick
-            || !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+            || !ValidateBatchGeometry(operations, positions, motions, transformCapacityHint, out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations, out bool orderedPointArray)
             || !TryPrepareObserverBatch(operations, hasObserverOperations, staticObservers, acceptedRectangles, out PreparedObserverBatch observerBatch))
         {
             return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
@@ -311,6 +311,7 @@ public sealed partial class DeadlineAoiHost
 #endif
         }
 #endif
+        bool useFramePoses = frameHasOrientation && PrepareFramePoses(operations, positions, motions);
         ReserveForRegistrations(acceptedCreateCount);
         int processedDue = 0;
         int applied = 0;
@@ -337,7 +338,7 @@ public sealed partial class DeadlineAoiHost
         Authority?.Scope.Steps.Add("advance");
 #endif
             }
-            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, ref applied, out bool entityChanged))
+            if (!ApplyEntityOperations(operations, positions, motions, hasLayerCoverage, useFramePoses, orderedPointArray, ref applied, out bool entityChanged))
             {
                 return new PublicBatchTickResult(false, false, 0, 0, oldVersion);
             }
@@ -512,8 +513,9 @@ public sealed partial class DeadlineAoiHost
 
     private bool ValidateBatchGeometry(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
         int transformCapacityHint,
-        out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations)
+        out int acceptedCreateCount, out bool hasLayerCoverage, out bool hasObserverOperations, out bool orderedPointArray)
     {
+        orderedPointArray = false;
         acceptedCreateCount = 0;
         hasLayerCoverage = false;
         hasObserverOperations = false;
@@ -543,7 +545,10 @@ public sealed partial class DeadlineAoiHost
 #if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
             if (!compact && PointFirst && positions.Count == batch.Count && operations.GetType() == typeof(List<PublicBatchSlot>) && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large && HasOrderedPositions(batch))
             {
-                return interest.ValidateOrderedPositions(positions);
+                bool valid = interest.ValidateOrderedPositions(positions);
+                // Same validation certifies the compact typed array is exactly the admitted physical order.
+                orderedPointArray = valid && Authority == null;
+                return valid;
             }
 #endif
             publishedOnly = CanUsePublishedGeometry(batch[0].Kind);
@@ -758,13 +763,115 @@ public sealed partial class DeadlineAoiHost
         return false;
     }
 
+    // Stable entity-slot indexed frame reduction; do not move/remove any admitted command slots.
+    // Lifecycle, explicit geometry/plan barriers, measured streams and authority retain their original route.
+    private struct FramePose
+    {
+        internal int Stamp, First, Count;
+        internal EntityHandle Entity;
+        internal Position Position;
+        internal Rotation Rotation, OriginalRotation;
+        internal bool HasPosition, HasOrientation, Blocked, Ready;
+    }
+    private FramePose[] framePoses = Array.Empty<FramePose>();
+    private int framePoseStamp;
+    private readonly List<int> frameTouched = new();
+
+    private bool PrepareFramePoses(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions)
+    {
+#if AOI_INTEREST_R2
+        if (PendingColdCount != 0 || Authority != null) return false;
+#endif
+        if (framePoseStamp == int.MaxValue) { Array.Clear(framePoses, 0, framePoses.Length); framePoseStamp = 0; }
+        framePoseStamp++;
+        frameTouched.Clear();
+        for (int i = 0; i < operations.Count; i++)
+        {
+            PublicBatchSlot slot = operations[i];
+            EntityHandle entity;
+            switch (slot.Kind)
+            {
+                case PublicBatchKind.SetPosition: entity = positions[slot.PositionIndex].Entity; break;
+                case PublicBatchKind.SetOrientation: entity = slot.Command.Entity; break;
+                // Real ordered events are not yet reduced across entities. Keep the whole mixed batch on the old route.
+                case PublicBatchKind.SetMotion:
+                case PublicBatchKind.SetShape:
+                case PublicBatchKind.InvalidateMotion:
+                case PublicBatchKind.LayerCoverage:
+                case PublicBatchKind.Create:
+                case PublicBatchKind.Remove: return false;
+                default: continue;
+            }
+            int index = entity.Slot;
+            if (index >= framePoses.Length) Array.Resize(ref framePoses, Math.Max(index + 1, framePoses.Length * 2));
+            ref FramePose row = ref framePoses[index];
+            if (row.Stamp != framePoseStamp)
+            {
+                row = new FramePose { Stamp = framePoseStamp, Entity = entity, First = i };
+                frameTouched.Add(index);
+            }
+            if (row.Entity != entity) { row.Blocked = true; continue; }
+            if (slot.Kind == PublicBatchKind.SetPosition)
+            {
+                PublicPositionWrite sample = positions[slot.PositionIndex];
+                row.Position = sample.Position;
+                row.HasPosition = true;
+                row.Count = checked(row.Count + sample.PositionWriteCount);
+            }
+            else if (slot.Kind == PublicBatchKind.SetOrientation)
+            {
+                row.Rotation = slot.Command.Orientation;
+                row.HasOrientation = true;
+                row.Count = checked(row.Count + 1);
+            }
+            else row.Blocked = true;
+        }
+        bool ready = false;
+        foreach (int index in frameTouched)
+        {
+            ref FramePose row = ref framePoses[index];
+            if (row.Blocked || !row.HasOrientation || layerStates.ContainsKey(row.Entity)) continue;
+#if AOI_INTEREST_R2
+            if (IsMeasured(row.Entity)) continue;
+#endif
+            if (!movement.TryGetPublished(row.Entity, out EntitySnapshot initial)) continue;
+            row.OriginalRotation = initial.Orientation;
+            if (!row.HasPosition) row.Position = initial.Position;
+            if (!PublicCanPlace(row.Position, initial.Shape, row.Rotation)) continue;
+            row.Ready = true;
+            ready = true;
+        }
+        return ready;
+    }
+
+    private WriteStatus ApplyFramePose(in FramePose pose)
+    {
+        if (pose.Rotation != pose.OriginalRotation)
+            return PublicSetFrameOrientation(pose.Entity, pose.Rotation, pose.Position, pose.Count);
+        if (pose.HasPosition)
+            return SetPositionCore(pose.Entity, pose.Position, pose.Count);
+        // Exact same final rotation and no position sample: advance logical pose version without invalidating
+        // the unchanged geometry, movement evidence or appointment. The ordinary certificate fast path likewise
+        // keeps backend actual geometry while advancing the authoritative A03 pose version.
+        return movement.WriteAndCommitSample(pose.Entity, pose.Position, pose.Count,
+            keepMotion: true, hasWorkingSnapshot: true);
+    }
+
     private bool ApplyEntityOperations(IReadOnlyList<PublicBatchSlot> operations, List<PublicPositionWrite> positions, List<PublicMotionWrite> motions,
-        bool hasLayerCoverage,
+        bool hasLayerCoverage, bool useFramePoses, bool orderedPointArray,
         ref int applied, out bool stateChanged)
     {
         stateChanged = false;
 #if AOI_INTEREST_R2
         int coldCount = PendingColdCount;
+#if !C2_ATOMIC_TEST
+        if (orderedPointArray)
+        {
+            if (!interest.ApplyOrderedPositions(positions, ref applied)) return false;
+            stateChanged = positions.Count != 0;
+            return true;
+        }
+#endif
         int nextRun = 0;
         if (coldCount != 0 && operations.Count == 0)
         {
@@ -809,6 +916,19 @@ public sealed partial class DeadlineAoiHost
 #endif
             PublicBatchSlot slot = operations[i];
             PublicBatchOperation op = slot.Command;
+            if (useFramePoses && (slot.Kind == PublicBatchKind.SetPosition || slot.Kind == PublicBatchKind.SetOrientation))
+            {
+                EntityHandle entity = slot.Kind == PublicBatchKind.SetPosition ? positions[slot.PositionIndex].Entity : op.Entity;
+                ref FramePose change = ref framePoses[entity.Slot];
+                if (change.Stamp == framePoseStamp && change.Entity == entity && change.Ready)
+                {
+                    if (i != change.First) continue;
+                    if (ApplyFramePose(in change) != WriteStatus.Queued) return false;
+                    applied += change.Count;
+                    stateChanged = true;
+                    continue;
+                }
+            }
             switch (slot.Kind)
             {
                 case PublicBatchKind.Create:

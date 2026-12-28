@@ -859,6 +859,24 @@ public sealed partial class DeadlineAoiHost
             }
         }
 
+        // 已封闭且预检证明为顺序纯位置数组，整个数组只做一次类型分派。
+        internal bool ApplyOrderedPositions(List<PublicPositionWrite> positions, ref int applied)
+        {
+            foreach (PublicPositionWrite sample in positions)
+            {
+                EntityHandle h = sample.Entity;
+                int slot = h.Slot;
+                WriteStatus status;
+                if (!Contains(h) || entries[slot].Pinned)
+                    status = host.SetPositionCore(h, sample.Position, sample.PositionWriteCount);
+                else
+                    status = MovePoint(in sample, ref entries[slot]);
+                if (status != WriteStatus.Queued) return false;
+                applied += sample.PositionWriteCount;
+            }
+            return true;
+        }
+
         /// <summary>沿用原已合并的位置段。冷端不读实体字典、不枚举登记格、不调用 A08 或预约系统。</summary>
         internal WriteStatus Move(in PublicPositionWrite sample)
         {

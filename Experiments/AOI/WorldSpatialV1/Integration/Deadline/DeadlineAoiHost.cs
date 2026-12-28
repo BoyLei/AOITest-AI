@@ -100,12 +100,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
 #if AOI_INTEREST_R2
         /// <summary>仅原子批稳定点调用。首次覆盖成功后才记录代次，未覆盖仍交普通维护。</summary>
-        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, in EntitySnapshot.StateRow state,
+        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, int closedIndex, in EntitySnapshot.StateRow state,
             out WriteStatus result)
         {
             result = WriteStatus.Conflict;
             if (!dueBook.CanTryCoveredPoint(entity, out bool first) ||
-                !inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, in state, out result))
+                !inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, closedIndex, in state, out result))
             {
                 return false;
             }
@@ -163,6 +163,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
         public SafetyOperationResult ApplyOrientationChange(EntityHandle entity, Rotation orientation, long nowTick)
         {
             return inner.ApplyOrientationChange(entity, orientation, nowTick);
+        }
+
+        internal SafetyOperationResult ApplyFrameOrientation(EntityHandle entity, Rotation orientation, long nowTick, Position? position, int acceptedPoseWrites)
+        {
+            return inner.ApplyFrameOrientation(entity, orientation, nowTick, position, acceptedPoseWrites);
         }
 
         public SafetyOperationResult ApplyShapeChange(EntityHandle entity, ShapeConfig shape, long nowTick)
@@ -566,14 +571,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
 #if AOI_INTEREST_R2
         if (stablePoint && transactionStaging && atomicHostActive && PointFirst)
         {
-            ReadOnlySpan<EntitySnapshot.StateRow> current = movement.ReadClosedRow(entity);
+            ReadOnlySpan<EntitySnapshot.StateRow> current = movement.ReadClosedRow(entity, out int closedIndex);
             if (current.IsEmpty)
             {
                 return WriteStatus.InvalidHandle;
             }
             explicitCoverage = layerStates.TryGetValue(entity, out previous);
             if (!explicitCoverage && layerRouter.TryGetRoute(entity, out _) &&
-                safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, in current[0], out WriteStatus resultStatus))
+                safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, closedIndex, in current[0], out WriteStatus resultStatus))
             {
                 return resultStatus;
             }

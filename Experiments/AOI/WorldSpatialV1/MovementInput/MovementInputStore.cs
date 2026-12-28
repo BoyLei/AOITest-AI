@@ -244,9 +244,9 @@ namespace WorldSpatial.V1.MovementInput
 
 #if AOI_INTEREST_R2
         // 仅供封闭点流同步读取当前行。写入前用完，禁止缓存或作为公开快照返回。
-        internal ReadOnlySpan<StateRow> ReadClosedRow(EntityHandle handle)
+        internal ReadOnlySpan<StateRow> ReadClosedRow(EntityHandle handle, out int index)
         {
-            int index = stagedStates.Find(handle);
+            index = stagedStates.Find(handle);
             return index < 0 ? default : stagedStates.values.AsSpan(index, 1);
         }
 #endif
@@ -514,6 +514,26 @@ namespace WorldSpatial.V1.MovementInput
             return WriteStatus.Queued;
         }
 
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        // 同步封闭点流在真实几何维护期间不移动A03行，复用已验证完整句柄的行下标。
+        internal WriteStatus WriteAndCommitCoveredSample(EntityHandle handle, int index, Position position, int acceptedWriteCount)
+        {
+            if (transactionMode && stagedStates.ordinary == null && ReferenceEquals(publishedStates, stagedStates)
+                && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0
+                && stagedStates.ExactRow(index, handle))
+            {
+                if (acceptedWriteCount <= 0 || !IsFinite(position)) return WriteStatus.InvalidInput;
+                ref StateRow row = ref stagedStates.values[index];
+                long nextVersion = row.PoseVersion + acceptedWriteCount;
+                row.Position = position;
+                row.PoseVersion = nextVersion;
+                if (row.HasMotionPlan) { row.HasMotionPlan = false; row.MotionPlan = default; }
+                return WriteStatus.Queued;
+            }
+            return WriteAndCommitSample(handle, position, acceptedWriteCount, keepMotion: false, hasWorkingSnapshot: true);
+        }
+#endif
+
         /// <summary>普通采样成功后局部提交。封闭准备期的两个维护容器均已预热且为空时，省去登记和空提交。</summary>
         internal WriteStatus WriteAndCommitSample(EntityHandle handle, Position position, int acceptedWriteCount,
             bool keepMotion, bool hasWorkingSnapshot)
@@ -659,6 +679,8 @@ namespace WorldSpatial.V1.MovementInput
             }
 
             /// <summary>仅限当前操作使用。直索保存行号加一，空槽或其他代仍须查例外表。</summary>
+            internal bool ExactRow(int index, EntityHandle handle) => (uint)index < (uint)used && keys[index] == handle;
+
             internal int Find(EntityHandle handle)
             {
                 if (handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)

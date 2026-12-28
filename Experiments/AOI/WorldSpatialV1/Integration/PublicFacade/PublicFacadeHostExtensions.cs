@@ -44,6 +44,9 @@ public sealed partial class DeadlineAoiHost
 
     /// <summary>真实朝向变更：经 A10 撤旧证/失效旧计划并重算 A08，失效旧分层覆盖证明，发布实际差量，无向前窗口。</summary>
     internal WriteStatus PublicSetOrientation(EntityHandle entity, Rotation orientation)
+        => PublicSetFrameOrientation(entity, orientation, null, 1);
+
+    private WriteStatus PublicSetFrameOrientation(EntityHandle entity, Rotation orientation, Position? position, int acceptedPoseWrites)
     {
         ThrowIfDisposed();
         if (!TryGetMaintenanceEntity(entity, out _))
@@ -51,7 +54,7 @@ public sealed partial class DeadlineAoiHost
             return WriteStatus.InvalidHandle;
         }
         CellKey[] before = GetObserverCells(entity);
-        SafetyOperationResult result = safety.ApplyOrientationChange(entity, orientation, dueBook.NowTick);
+        SafetyOperationResult result = safety.ApplyFrameOrientation(entity, orientation, dueBook.NowTick, position, acceptedPoseWrites);
         switch (result.Status)
         {
             case SafetyOperationStatus.AppliedNoWindow:
