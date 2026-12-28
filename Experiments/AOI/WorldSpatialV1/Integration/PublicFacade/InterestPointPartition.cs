@@ -36,32 +36,52 @@ public sealed partial class DeadlineAoiHost
             return false;
         }
 
-        private bool Classify(ref FrameEntityChange row,out EntitySnapshot? current,out bool knownEntry)
+        private bool ClassifyMeasuredCreate(in FrameEntityChange row)
+        {
+            ShapeConfig shape=row.Shape;
+            Position p=row.Position;
+            // Same footprint formula as the fixed-point entry, before binding its slot.
+            double radius=.5;
+            if (shape.Kind!=ShapeKind.Box || shape.Size.X!=1 || shape.Size.Z!=1 || shape.LocalCenter.X!=0 || shape.LocalCenter.Z!=0)
+            {
+                radius=shape.Radius;
+                if (shape.Kind==ShapeKind.Box)
+                {
+                    double x=shape.Size.X*.5,z=shape.Size.Z*.5;
+                    radius=Math.Max(Math.Max(x,z),Math.Sqrt(x*x+z*z));
+                }
+            }
+            double px=p.X+shape.LocalCenter.X,pz=p.Z+shape.LocalCenter.Z;
+            foreach (ref readonly PointBand b in bands.AsSpan())
+                if(px>=b.L-radius && px<=b.R+radius && pz>=b.B-radius && pz<=b.T+radius) return true;
+            return false;
+        }
+
+        // Fixed points never need the generic authoritative snapshot. Identity and pin state
+        // are checked only for this synchronous row; creation binds a fresh entry.
+        private bool ApplyMeasuredState(in FrameEntityChange row, ref int applied, ref bool changed,out bool hot)
+        {
+            if (row.Created)
+            {
+                hot=ClassifyMeasuredCreate(in row);
+                return CreateState(in row,hot,ref applied,ref changed);
+            }
+            EntityHandle h=row.Entity;
+            if (!Contains(h)) { hot=false; return false; }
+            if (entries[h.Slot].Pinned)
+            {
+                hot=true;
+                return host.ApplyFinalEntity(in row,ref applied,ref changed);
+            }
+            hot=PointTouches(h.Slot,in row.Position,false);
+            return ApplyMeasured(in row,hot,ref changed);
+        }
+
+        private bool ClassifyGeneric(ref FrameEntityChange row,out EntitySnapshot? current,out bool knownEntry)
         {
             current=null;
             knownEntry=!row.Created && Contains(row.Entity);
             if (knownEntry && entries[row.Entity.Slot].Pinned) return true;
-            if (row.Measured)
-            {
-                if (knownEntry) return PointTouches(row.Entity.Slot, in row.Position, false);
-                ShapeConfig shape=row.Shape;
-                Position p=row.Position;
-                // Same footprint formula as the fixed-point entry, before binding its slot.
-                double radius=.5;
-                if (shape.Kind!=ShapeKind.Box || shape.Size.X!=1 || shape.Size.Z!=1 || shape.LocalCenter.X!=0 || shape.LocalCenter.Z!=0)
-                {
-                    radius=shape.Radius;
-                    if (shape.Kind==ShapeKind.Box)
-                    {
-                        double x=shape.Size.X*.5,z=shape.Size.Z*.5;
-                        radius=Math.Max(Math.Max(x,z),Math.Sqrt(x*x+z*z));
-                    }
-                }
-                double px=p.X+shape.LocalCenter.X,pz=p.Z+shape.LocalCenter.Z;
-                foreach (ref readonly PointBand b in bands.AsSpan())
-                    if(px>=b.L-radius && px<=b.R+radius && pz>=b.B-radius && pz<=b.T+radius) return true;
-                return false;
-            }
             // Trusted active plan and explicit coverage are compatibility requirements, not cold point samples.
             if(!row.Created && host.TryGetMaintenanceEntity(row.Entity,out EntitySnapshot old)) current=old;
             row.Radius = current.HasValue && current.Value.Shape==row.Shape && knownEntry && entries[row.Entity.Slot].Generic
@@ -97,16 +117,23 @@ public sealed partial class DeadlineAoiHost
                     if (!lifecycle) return false;
                     continue;
                 }
-                if (!Classify(ref row,out EntitySnapshot? current,out bool knownEntry))
+                bool isHot;
+                if (row.Measured)
                 {
-                    if (!ApplyColdState(in row, ref applied, ref changed,current,knownEntry)) return false;
-                    continue;
+                    if (!ApplyMeasuredState(in row,ref applied,ref changed,out isHot)) return false;
                 }
-                if (!ApplyHotState(in row, ref applied, ref changed,current,knownEntry)) return false;
-                hot++;
+                else if (!ApplyGenericState(ref row,ref applied,ref changed,out isHot)) return false;
+                if (isHot) hot++;
             }
             lastPartitionUsed=true; lastPartitionHot=hot; lastPartitionCold=frame.Length-hot;
             return true;
+        }
+
+        private bool ApplyGenericState(ref FrameEntityChange row,ref int applied,ref bool changed,out bool hot)
+        {
+            hot=ClassifyGeneric(ref row,out EntitySnapshot? current,out bool knownEntry);
+            return hot ? ApplyHotState(in row,ref applied,ref changed,current,knownEntry)
+                : ApplyColdState(in row,ref applied,ref changed,current,knownEntry);
         }
 
         private void TrackGeneric(EntityHandle h, Position point, bool cold, double radius, bool justParked=false,bool? knownEntry=null)
@@ -139,14 +166,11 @@ public sealed partial class DeadlineAoiHost
             changed=true; return true;
         }
 
-        private bool ApplyMeasured(in FrameEntityChange row, bool hot, ref int applied, ref bool changed,bool knownEntry)
+        private bool ApplyMeasured(in FrameEntityChange row, bool hot, ref bool changed)
         {
             EntityHandle h=row.Entity;
             int slot=h.Slot;
-            if (!knownEntry) return false;
             ref Entry e=ref entries[slot];
-            if (e.Pinned)
-                return host.ApplyFinalEntity(in row, ref applied, ref changed);
             bool effective=points[slot]!=row.Position;
             if (effective)
             {
@@ -195,7 +219,6 @@ public sealed partial class DeadlineAoiHost
         private bool ApplyColdState(in FrameEntityChange row, ref int applied, ref bool changed,EntitySnapshot? current,bool knownEntry)
         {
             if (row.Created) return CreateState(in row,false,ref applied,ref changed);
-            if (row.Measured) return ApplyMeasured(in row,false,ref applied,ref changed,knownEntry);
             EntityHandle h=row.Entity;
             if (!knownEntry) TrackGeneric(h,row.Position,false,row.Radius,knownEntry:false);
             ref Entry e=ref entries[h.Slot];
@@ -209,7 +232,6 @@ public sealed partial class DeadlineAoiHost
         private bool ApplyHotState(in FrameEntityChange row, ref int applied, ref bool changed,EntitySnapshot? current,bool knownEntry)
         {
             if (row.Created) return CreateState(in row,true,ref applied,ref changed);
-            if (row.Measured) return ApplyMeasured(in row,true,ref applied,ref changed,knownEntry);
             EntityHandle h=row.Entity;
             if (knownEntry && entries[h.Slot].Cold)
             {
