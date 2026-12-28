@@ -74,6 +74,26 @@ public sealed partial class DeadlineAoiHost
         }
     }
 
+    internal bool PublicHasExplicitCoverage(EntityHandle entity) => layerStates.ContainsKey(entity);
+
+    private WriteStatus PublicSetEffectiveTransform(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape)
+    {
+        CellKey[] before = GetObserverCells(entity);
+        SafetyOperationResult result = safety.ApplyEffectiveTransform(entity, position, orientation, shape, dueBook.NowTick);
+        switch (result.Status)
+        {
+            case SafetyOperationStatus.AppliedNoWindow:
+                InvalidateExplicitCoverage(entity);
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
+            case SafetyOperationStatus.InvalidInput: return WriteStatus.InvalidInput;
+            case SafetyOperationStatus.InvalidHandle:
+            case SafetyOperationStatus.NotRegistered: return WriteStatus.InvalidHandle;
+            default: return WriteStatus.Conflict;
+        }
+    }
+
     /// <summary>真实体型变更：经 A10 撤旧证/失效旧计划并以新体型重算 A08，失效旧分层覆盖证明，发布实际差量，无向前窗口。</summary>
     internal WriteStatus PublicSetShape(EntityHandle entity, ShapeConfig shape)
     {

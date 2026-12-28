@@ -827,6 +827,31 @@ public sealed class SafetyWindowBook
         return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
     }
 
+    // One effective final pose/shape geometry maintenance. Unchanged final state never enters this path.
+    internal SafetyOperationResult ApplyEffectiveTransform(EntityHandle entity, Position position, Rotation orientation,
+        ShapeConfig shape, long nowTick)
+    {
+        if (!IsOwned(entity)) return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
+        if (nowTick < 0 || !IsFinite(position) || !IsValidRotation(orientation) || !IsValidShape(shape))
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
+        if (!TryPrepareChange(entity, out EntitySnapshot snapshot, out FatRegionSnapshot region))
+            return ChangeFailure(entity, snapshot, region);
+        bool poseChanged = snapshot.Position != position || snapshot.Orientation != orientation;
+        bool shapeChanged = snapshot.Shape != shape;
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+        if (IsBackendFailure(invalidated.Outcome)) return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        RealPose proposed = new RealPose(entity, position, orientation,
+            snapshot.PoseVersion + (poseChanged ? 1 : 0), snapshot.ShapeVersion + (shapeChanged ? 1 : 0));
+        if (IsBackendFailure(backend.ApplyActual(entity, proposed, shape, nowTick).Outcome))
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        if (movement.ApplyEffectiveTransform(entity, position, orientation, shape, clearMotion: true) != WriteStatus.Queued)
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        movement.Commit();
+        return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
+    }
+
     /// <summary>
     /// 体型/变形变化：撤销证书，先把新体型交 A08 完整覆盖判断并必要时重建 G 后再发布到 A03；
     /// 旧运动证据失效且无向前窗口，成功返回 AppliedNoWindow。

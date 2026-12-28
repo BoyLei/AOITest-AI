@@ -170,6 +170,9 @@ public sealed partial class DeadlineAoiHost : IDisposable
             return inner.ApplyFrameOrientation(entity, orientation, nowTick, position, acceptedPoseWrites);
         }
 
+        internal SafetyOperationResult ApplyEffectiveTransform(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape, long nowTick)
+            => inner.ApplyEffectiveTransform(entity, position, orientation, shape, nowTick);
+
         public SafetyOperationResult ApplyShapeChange(EntityHandle entity, ShapeConfig shape, long nowTick)
         {
             return inner.ApplyShapeChange(entity, shape, nowTick);

@@ -333,6 +333,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Position = initialPosition,
             Shape = shape
         });
+        frameHasEntityWrites = true;
         StoreTransform(handle, new PendingTransform
         {
             Position = initialPosition,
@@ -363,6 +364,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
 #if AOI_INTEREST_R2
         authority?.Removing(handle);
 #endif
+        frameHasEntityWrites = true;
         RemoveTransform(handle);
         return WriteStatus.Queued;
     }
@@ -380,6 +382,11 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             return WriteStatus.Conflict;
         }
+#if AOI_INTEREST_R2
+        if (!IsPositionStream(handle)) frameHasEntityWrites = true;
+#else
+        frameHasEntityWrites = true;
+#endif
 #if AOI_INTEREST_R2
         if (authority?.Active(handle) is AuthorityEntry current)
         {
@@ -550,6 +557,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Orientation = orientation
         });
         frameHasOrientation = true;
+        frameHasEntityWrites = true;
         PendingTransform updated = transform;
         updated.Orientation = orientation;
         updated.MotionRevision = null;
@@ -588,6 +596,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             Entity = handle,
             Shape = shape
         });
+        frameHasEntityWrites = true;
         PendingTransform updated = transform;
         updated.Shape = shape;
         updated.MotionRevision = null;
@@ -815,7 +824,13 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
             authority?.Prepare(nowTick);
 #endif
             staticObservers.Begin();
-            result = host.PublicCommitTick(nowTick, frameInput, BeginStaticDomain, staticObservers, validationCount, pendingRectangles, frameHasOrientation);
+            bool sealedEntities = false, entityLifecycle = false, entityObservers = false;
+#if !C2_ATOMIC_TEST
+            sealedEntities = TrySealEntityChanges(out entityLifecycle, out entityObservers);
+#endif
+            result = host.PublicCommitTick(nowTick, frameInput, BeginStaticDomain, staticObservers,
+                validationCount, pendingRectangles, frameHasOrientation,
+                sealedEntities ? frameEntityChanges.AsSpan(0, frameEntityCount) : default, entityLifecycle, entityObservers);
             if (!result.Succeeded && host.ClosedWrite) throw new InvalidOperationException("Full33 failed during closed write. World unusable.");
             if (result.Succeeded) {
                 CompleteStaticDomain();
@@ -865,6 +880,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
+        frameHasEntityWrites = false;
+        frameEntityCount = 0;
         ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
@@ -1388,6 +1405,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
+        frameHasEntityWrites = false;
+        frameEntityCount = 0;
         ClearTransforms();
         positionOperations.Clear();
         motionOperations.Clear();
@@ -1615,6 +1634,8 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         pendingRectangles = null;
         mergedPositionWriteCount = 0;
         frameHasOrientation = false;
+        frameHasEntityWrites = false;
+        frameEntityCount = 0;
         ClearTransforms();
         validationPages = Array.Empty<ValidationSlot[]>();
         transformPages = Array.Empty<ValidationRow[]>();

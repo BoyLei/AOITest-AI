@@ -81,9 +81,12 @@ namespace WorldSpatial.V1.MovementInput
         /// 为调用方已预留稳定句柄的待创建实体写入初始实际快照；只进入本批暂存区，不发布查询，不重复分配身份。
         /// </summary>
         public WriteStatus CreateReserved(EntityHandle handle, Position initialPosition, ShapeConfig shape)
+            => CreateReservedFinal(handle, initialPosition, Rotation.Identity, shape);
+
+        internal WriteStatus CreateReservedFinal(EntityHandle handle, Position initialPosition, Rotation orientation, ShapeConfig shape)
         {
             if (handle == default || handles.Owner != handle.Owner || handle.Slot < 0 || handle.Generation <= 0 ||
-                !IsFinite(initialPosition) || !IsValidShape(shape))
+                !IsFinite(initialPosition) || !IsValidRotation(orientation) || !IsValidShape(shape))
             {
                 return WriteStatus.InvalidInput;
             }
@@ -93,7 +96,7 @@ namespace WorldSpatial.V1.MovementInput
             }
             EntitySnapshot state = new EntitySnapshot(
                 initialPosition,
-                Rotation.Identity,
+                orientation,
                 shape,
                 false,
                 default,
@@ -378,6 +381,24 @@ namespace WorldSpatial.V1.MovementInput
                 publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.Shape, true, state);
+            return WriteStatus.Queued;
+        }
+
+        // Apply one effective final snapshot, independently of how many caller writes were accepted.
+        // Invoked only from the closed manager after actual geometry has accepted the corresponding final pose.
+        internal WriteStatus ApplyEffectiveTransform(EntityHandle handle, Position position, Rotation orientation, ShapeConfig shape, bool clearMotion)
+        {
+            if (!transactionMode || !TryGetLatest(handle, out EntitySnapshot previous)) return WriteStatus.InvalidHandle;
+            if (!IsFinite(position) || !IsValidRotation(orientation) || !IsValidShape(shape)) return WriteStatus.InvalidInput;
+            bool poseChanged = previous.Position != position || previous.Orientation != orientation;
+            bool shapeChanged = previous.Shape != shape;
+            if (!poseChanged && !shapeChanged) return WriteStatus.Queued;
+            EntitySnapshot state = new EntitySnapshot(position, orientation, shape,
+                !clearMotion && previous.HasMotionPlan, clearMotion ? default : previous.MotionPlan,
+                previous.PoseVersion + (poseChanged ? 1 : 0), previous.ShapeVersion + (shapeChanged ? 1 : 0));
+            stagedStates[handle] = state.Row;
+            if (!ReferenceEquals(publishedStates, stagedStates)) publishedStates[handle] = state.Row;
+            RecordPending(handle, shapeChanged ? MaintenanceReason.Shape : MaintenanceReason.Orientation, true, state);
             return WriteStatus.Queued;
         }
 

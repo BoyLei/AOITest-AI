@@ -330,12 +330,17 @@ public sealed partial class DeadlineAoiHost
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
-        private bool ApplyPointSpan(ReadOnlySpan<ColdPosition> batch)
+        private bool ApplyPointSpan(ReadOnlySpan<ColdPosition> batch, bool effectivePoints, out bool changed)
         {
+            changed = false;
             foreach (ref readonly ColdPosition sample in batch)
             {
                 int slot = sample.Slot;
                 ref Entry entry = ref entries[slot];
+#if !C2_ATOMIC_TEST
+                if (effectivePoints && points[slot] == sample.Point) { entry.Pending = false; continue; }
+#endif
+                changed = true;
                 points[slot] = sample.Point;
                 entry.Unapplied = checked(entry.Unapplied + 1);
                 if (pointSweep)
@@ -644,17 +649,22 @@ public sealed partial class DeadlineAoiHost
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
 #endif
-        internal bool ApplyPending(int start, int length)
+        internal bool ApplyPending(int start, int length, bool effectivePoints, out bool changed)
         {
+            changed = false;
             ReadOnlySpan<ColdPosition> batch = staged.AsSpan(start, length);
             if (PointFirst)
             {
-                return ApplyPointSpan(batch);
+                return ApplyPointSpan(batch, effectivePoints, out changed);
             }
             foreach (ref readonly ColdPosition sample in batch)
             {
                 int slot = sample.Slot;
                 ref Entry entry = ref entries[slot];
+#if !C2_ATOMIC_TEST
+                if (effectivePoints && points[slot] == sample.Point) { entry.Pending = false; continue; }
+#endif
+                changed = true;
 #if W1_SCOPE
                 if (host.Authority != null) host.Authority.Scope.ColdRows++;
 #endif
@@ -860,20 +870,57 @@ public sealed partial class DeadlineAoiHost
         }
 
         // 已封闭且预检证明为顺序纯位置数组，整个数组只做一次类型分派。
-        internal bool ApplyOrderedPositions(List<PublicPositionWrite> positions, ref int applied)
+        internal bool ApplyOrderedPositions(List<PublicPositionWrite> positions, ref int applied, bool effectivePoints, out bool changed)
         {
+            changed = false;
             foreach (PublicPositionWrite sample in positions)
             {
                 EntityHandle h = sample.Entity;
-                int slot = h.Slot;
                 WriteStatus status;
-                if (!Contains(h) || entries[slot].Pinned)
-                    status = host.SetPositionCore(h, sample.Position, sample.PositionWriteCount);
+                if (effectivePoints && TryMoveFinalMeasured(in sample, out status, out bool effective))
+                {
+                    changed |= effective;
+                }
+                else if (effectivePoints && !host.PublicHasExplicitCoverage(h) && host.TryGetMaintenanceEntity(h, out EntitySnapshot before))
+                {
+                    bool effectivePoint = sample.Position != before.Position;
+                    changed |= effectivePoint;
+                    status = effectivePoint ? host.SetPositionCore(h, sample.Position, 1) : WriteStatus.Queued;
+                }
                 else
-                    status = MovePoint(in sample, ref entries[slot]);
+                {
+                    // Frozen explicit coverage compatibility retains its original complete write semantics.
+                    status = !Contains(h) || entries[h.Slot].Pinned
+                        ? host.SetPositionCore(h, sample.Position, sample.PositionWriteCount)
+                        : MovePoint(in sample, ref entries[h.Slot]);
+                    changed = true;
+                }
                 if (status != WriteStatus.Queued) return false;
                 applied += sample.PositionWriteCount;
             }
+            return true;
+        }
+
+        // Measured ordinary points are already final-coordinate segments. User contract: no extra
+        // maintenance for a final point equal to the authoritative point, one effective version otherwise.
+        internal bool TryMoveFinalMeasured(in PublicPositionWrite sample, out WriteStatus result, out bool changed)
+        {
+            result = WriteStatus.Conflict;
+            changed = false;
+            EntityHandle h = sample.Entity;
+            if (!PointFirst || host.Authority != null || host.PublicHasExplicitCoverage(h) || !Contains(h)) return false;
+            ref Entry entry = ref entries[h.Slot];
+            if (entry.Pinned)
+            {
+                if (!host.TryGetMaintenanceEntity(h, out EntitySnapshot actual)) return false;
+                changed = actual.Position != sample.Position;
+                result = changed ? host.SetPositionCore(h, sample.Position, 1) : WriteStatus.Queued;
+                return true;
+            }
+            changed = points[h.Slot] != sample.Position;
+            if (!changed) { result = WriteStatus.Queued; return true; }
+            var final = new PublicPositionWrite(h, sample.Position, 1);
+            result = MovePoint(in final, ref entry);
             return true;
         }
 
