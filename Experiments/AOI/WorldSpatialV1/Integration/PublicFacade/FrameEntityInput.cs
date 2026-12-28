@@ -183,8 +183,10 @@ public sealed partial class PublicAoiWorld
         var transform=new PendingTransform {Position=row.Position,Orientation=row.Rotation,Shape=row.Shape};
         if(!row.Created)
         {
-            if(!host.PublicTryGetPublishedTransform(h,out _,out _,out _,out transform.MotionRevision))
+            if(!host.PublicTryGetPublishedTransform(h,out _,out ShapeConfig actualShape,out Rotation actualRotation,out transform.MotionRevision))
                 throw new InvalidOperationException("Published identity disappeared before compatibility boundary.");
+            // Only effective terminal changes invalidate a trusted prior plan at this barrier.
+            if(actualShape!=row.Shape || actualRotation!=row.Rotation)transform.MotionRevision=null;
         }
         if(row.Created || !row.Measured)
         {
@@ -193,7 +195,6 @@ public sealed partial class PublicAoiWorld
             // a sequence of reconstructed intermediate geometries. It is removed from the ordinary array.
             frameInput.AppendCompatibilityDerivation(new PublicBatchOperation {Kind=PublicBatchKind.FinalSnapshot,Entity=h,FinalSnapshot=row});
             represented=1;
-            if(row.RotationWrites!=0||row.ShapeWrites!=0)transform.MotionRevision=null;
         }
         else if(row.PositionWrites>0)
         {

@@ -1305,8 +1305,9 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         {
             ref FrameEntityChange frame=ref frameEntityChanges[direct];
             transform=new PendingTransform {Position=frame.Position,Orientation=frame.Rotation,Shape=frame.Shape};
-            if(!frame.Created && frame.RotationWrites==0 && frame.ShapeWrites==0)
-                host.PublicTryGetPublishedTransform(handle,out _,out _,out _,out transform.MotionRevision);
+            if(!frame.Created && host.PublicTryGetPublishedTransform(handle,out _,out ShapeConfig actualShape,out Rotation actualRotation,out long? actualRevision)
+                && actualShape==frame.Shape && actualRotation==frame.Rotation)
+                transform.MotionRevision=actualRevision;
             return !frame.Removed;
         }
         ref ValidationSlot slot = ref GetValidationSlot(handle.Slot);
