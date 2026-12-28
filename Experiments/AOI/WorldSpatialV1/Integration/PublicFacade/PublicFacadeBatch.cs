@@ -973,6 +973,16 @@ public sealed partial class DeadlineAoiHost
 #if AOI_INTEREST_R2
         int coldCount = PendingColdCount;
 #if !C2_ATOMIC_TEST
+        bool purePointBatch = orderedPointArray || (coldCount != 0 && positions.Count == operations.Count
+            && operations is List<PublicBatchSlot> compactSlots && HasOrderedPositions(compactSlots));
+        if (effectivePoints && purePointBatch && interest.TryApplyPartitionedPoints(positions, coldCount != 0,
+            out bool partitionSuccess, out int partitionAccepted, out bool partitionChanged))
+        {
+            if (!partitionSuccess) return false;
+            applied += partitionAccepted;
+            stateChanged = partitionChanged;
+            return true;
+        }
         if (orderedPointArray)
         {
             if (!interest.ApplyOrderedPositions(positions, ref applied, effectivePoints, out stateChanged)) return false;

@@ -718,6 +718,10 @@ public sealed partial class DeadlineAoiHost
         {
             stableObserver = batch == null;
             pointSweep = false;
+#if !C2_ATOMIC_TEST
+            lastPartitionUsed = false;
+            lastPartitionHot = lastPartitionCold = 0;
+#endif
             if (batch == null)
             {
                 return false;
