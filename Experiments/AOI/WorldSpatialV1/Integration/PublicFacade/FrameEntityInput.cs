@@ -12,7 +12,7 @@ internal struct FrameEntityChange
     internal Position Position;
     internal Rotation Rotation;
     internal ShapeConfig Shape;
-    internal bool Created, Removed, Measured, Applied;
+    internal bool Created, Removed, Measured;
     internal double Radius;
 }
 

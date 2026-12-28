@@ -82,30 +82,30 @@ public sealed partial class DeadlineAoiHost
                     if (frame[k].Removed)
                     {
                         if (!host.ApplyFinalEntity(in frame[k], ref applied, ref changed)) return false;
-                        frame[k].Applied = true;
                     }
             }
-            int i=0, end=frame.Length;
-            while (i<end)
+            int hot=0;
+            // Keep the admitted final array in its original order. A cold entry only updates
+            // authoritative state (and any real transition) and immediately advances the cursor.
+            // No full-record movement and no second hot scan.
+            for (int i=0; i<frame.Length; i++)
             {
                 ref FrameEntityChange row=ref frame[i];
-                EntitySnapshot? current=null;
-                bool knownEntry=false;
-                if (!row.Applied && Classify(ref row,out current,out knownEntry))
+                if (row.Removed)
                 {
-                    if (!ApplyHotState(in row, ref applied, ref changed,current,knownEntry)) return false;
-                    i++;
+                    // Removed generations were retired in the lifecycle-only prepass above.
+                    if (!lifecycle) return false;
                     continue;
                 }
-                if (!row.Applied)
+                if (!Classify(ref row,out EntitySnapshot? current,out bool knownEntry))
                 {
                     if (!ApplyColdState(in row, ref applied, ref changed,current,knownEntry)) return false;
-                    row.Applied=true;
+                    continue;
                 }
-                --end;
-                if (i!=end) { FrameEntityChange cold=row; row=frame[end]; frame[end]=cold; }
+                if (!ApplyHotState(in row, ref applied, ref changed,current,knownEntry)) return false;
+                hot++;
             }
-            lastPartitionUsed=true; lastPartitionHot=end; lastPartitionCold=frame.Length-end;
+            lastPartitionUsed=true; lastPartitionHot=hot; lastPartitionCold=frame.Length-hot;
             return true;
         }
 
