@@ -1318,6 +1318,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         if(direct>=0)
         {
             ref FrameEntityChange frame=ref frameEntityChanges[direct];
+            if(frame.Removed || (frame.DeferredMeasuredShape && !MaterializeMeasuredShape(ref frame))){transform=default;return false;}
             transform=new PendingTransform {Position=frame.Position,Orientation=frame.Rotation,Shape=frame.Shape};
             if(!frame.Created && host.PublicTryGetPublishedTransform(handle,out _,out ShapeConfig actualShape,out Rotation actualRotation,out long? actualRevision)
                 && actualShape==frame.Shape && actualRotation==frame.Rotation)

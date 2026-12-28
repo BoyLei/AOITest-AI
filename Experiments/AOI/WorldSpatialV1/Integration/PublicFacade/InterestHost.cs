@@ -101,6 +101,11 @@ public sealed partial class DeadlineAoiHost
 
     internal bool IsMeasured(EntityHandle h) => interest != null && interest.IsMeasuredEntry(h);
     internal bool IsCold(EntityHandle h) => interest != null && interest.IsCold(h);
+    internal bool TryCheckMeasuredSeed(EntityHandle h,out bool measured)
+    {
+        if (interest!=null) return interest.TryCheckMeasuredSeed(h,out measured);
+        measured=false;return false;
+    }
     internal bool TryReadMeasuredSeed(EntityHandle h,bool skipPoint,out Position point,out ShapeConfig shape,out bool measured)
     {
         if (interest!=null) return interest.TryReadMeasuredSeed(h,skipPoint,out point,out shape,out measured);
@@ -598,6 +603,11 @@ public sealed partial class DeadlineAoiHost
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool IsCold(EntityHandle h) => Contains(h) && entries[h.Slot].Cold;
         internal bool IsMeasuredEntry(EntityHandle h) => Contains(h) && !entries[h.Slot].Generic;
+        internal bool TryCheckMeasuredSeed(EntityHandle h,out bool measured)
+        {
+            measured=IsMeasuredEntry(h);
+            return measured && !entries[h.Slot].Pinned;
+        }
         internal bool TryReadMeasuredSeed(EntityHandle h,bool skipPoint,out Position point,out ShapeConfig shape,out bool measured)
         {
             measured=IsMeasuredEntry(h);

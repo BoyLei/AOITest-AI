@@ -12,7 +12,7 @@ internal struct FrameEntityChange
     internal Position Position;
     internal Rotation Rotation;
     internal ShapeConfig Shape;
-    internal bool Created, Removed, Measured;
+    internal bool Created, Removed, Measured, DeferredMeasuredShape;
     internal double Radius;
 }
 
@@ -78,22 +78,57 @@ public sealed partial class PublicAoiWorld
 
     // Initialize the reserved (not yet accepted) actual final row. A rejected write never
     // exposes the row or increments the frame count. A position write need not seed old point.
-    private bool TrySeedFinal(EntityHandle h,PublicBatchKind kind,ref FrameEntityChange row)
+    private bool TrySeedFinal(EntityHandle h,PublicBatchKind kind,in Position position,ref FrameEntityChange row,out bool measuredDomain)
     {
-        row=default;
-        row.Entity=h;
+        measuredDomain=false;
 #if AOI_INTEREST_R2
-        if(host.TryReadMeasuredSeed(h,kind==PublicBatchKind.SetPosition,out row.Position,out row.Shape,out bool measured))
+        if(host.TryCheckMeasuredSeed(h,out bool measured))
         {
+            measuredDomain=kind==PublicBatchKind.SetPosition && MeasuredGrid.Supports(in position);
+            if(measuredDomain)
+            {
+                // Existing unpinned fixed point: true immutable shape remains in the interest
+                // entry. No full row clear/copy, no old coordinate or shape fetch.
+                row.Entity=h;
+                row.Created=row.Removed=false;
+                row.Measured=row.DeferredMeasuredShape=true;
+                row.Rotation=Rotation.Identity;
+                row.Radius=0;
+                return true; // caller writes the new valid point before publishing map/count
+            }
+            row=default;
+            row.Entity=h;
+            if(!host.TryReadMeasuredSeed(h,kind==PublicBatchKind.SetPosition,out row.Position,out row.Shape,out _))return false;
             row.Measured=true;
             row.Rotation=Rotation.Identity;
             return true;
         }
+        row=default;
+        row.Entity=h;
         row.Measured=measured || (pendingMeasured!=null && pendingMeasured.Contains(h));
+#else
+        row=default;
+        row.Entity=h;
 #endif
         if(!host.PublicTryReadFinalAdmission(h,kind==PublicBatchKind.SetPosition,kind==PublicBatchKind.SetShape,kind==PublicBatchKind.SetOrientation,out row.Position,out row.Shape,out row.Rotation)) return false;
 #if AOI_INTEREST_R2
         if(row.Measured && !host.ReadAuthority(h,out row.Position,out _,out _,out _))return false;
+        measuredDomain=row.Measured && kind==PublicBatchKind.SetPosition && MeasuredGrid.Supports(in position);
+#endif
+        return true;
+    }
+
+    // Only exceptional out-of-domain validation or real compatibility needs the immutable
+    // fixed shape in this row. Resolve through the same complete measured identity before use.
+    private bool MaterializeMeasuredShape(ref FrameEntityChange row)
+    {
+#if AOI_INTEREST_R2
+        if(row.DeferredMeasuredShape)
+        {
+            if(!host.TryReadMeasuredSeed(row.Entity,true,out _,out row.Shape,out _))return false;
+            row.Rotation=Rotation.Identity;
+            row.DeferredMeasuredShape=false;
+        }
 #endif
         return true;
     }
@@ -149,17 +184,22 @@ public sealed partial class PublicAoiWorld
         bool fresh=i<0;
         if(fresh)i=ReserveFinal(h.Slot);
         ref FrameEntityChange row=ref frameEntityChanges[i];
-        if(fresh && !TrySeedFinal(h,kind,ref row)){status=WriteStatus.InvalidInput;return true;}
+        bool measuredDomain=false;
+        if(fresh && !TrySeedFinal(h,kind,in position,ref row,out measuredDomain)){status=WriteStatus.InvalidInput;return true;}
         if(row.Removed){status=WriteStatus.InvalidHandle;return true;}
         if(kind==PublicBatchKind.SetPosition)
         {
-            if(!IsFinite(position)){status=WriteStatus.InvalidInput;return true;}
 #if AOI_INTEREST_R2
-            if(!(row.Measured && MeasuredGrid.Supports(position)) && !(repeated && row.Position==position) && !host.PublicCanPlace(position,row.Shape,row.Rotation))
-#else
-            if(!(repeated && row.Position==position) && !host.PublicCanPlace(position,row.Shape,row.Rotation))
+            if(!fresh)measuredDomain=row.Measured && MeasuredGrid.Supports(in position);
+            // Strict finite measured bounds already reject NaN and both infinities.
+            if(!measuredDomain)
 #endif
-            {status=WriteStatus.InvalidInput;return true;}
+            {
+                if(!IsFinite(position)){status=WriteStatus.InvalidInput;return true;}
+                if(!(repeated && row.Position==position) &&
+                    ((row.DeferredMeasuredShape && !MaterializeMeasuredShape(ref row)) || !host.PublicCanPlace(position,row.Shape,row.Rotation)))
+                {status=WriteStatus.InvalidInput;return true;}
+            }
             row.Position=position;
         }
         else if(kind==PublicBatchKind.SetOrientation)
@@ -189,8 +229,9 @@ public sealed partial class PublicAoiWorld
         if(!compatibilitySlots.Add(h.Slot)) return;
         int i=FindFinal(h);
         if(i<0)return;
+        if(frameEntityChanges[i].Removed)throw new InvalidOperationException("Cannot queue compatibility for removed identity.");
+        if(frameEntityChanges[i].DeferredMeasuredShape && !MaterializeMeasuredShape(ref frameEntityChanges[i]))throw new InvalidOperationException("Measured shape disappeared before compatibility boundary.");
         FrameEntityChange row=frameEntityChanges[i];
-        if(row.Removed)throw new InvalidOperationException("Cannot queue compatibility for removed identity.");
         int last=--frameEntityCount;
         if(i!=last)
         {
