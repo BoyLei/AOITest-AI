@@ -38,7 +38,7 @@ public sealed class SpatialPublication
     private readonly WorldSession owner;
     private readonly int journalCapacity;
     private readonly Dictionary<long, CellDelta[]> journal = new();
-    private readonly Queue<long> journalOrder = new();
+    private readonly PortableQueue<long> journalOrder = new();
     private readonly Dictionary<Touched, bool> pending = new();
     private readonly List<CellDelta> netScratch = new();
     private readonly Dictionary<ObserverState, long> cursorUndo = new();
@@ -73,8 +73,8 @@ public sealed class SpatialPublication
         {
             throw new ArgumentOutOfRangeException(nameof(owner));
         }
-        ArgumentNullException.ThrowIfNull(committed);
-        ArgumentNullException.ThrowIfNull(working);
+        if (committed is null) throw new ArgumentNullException(nameof(committed));
+        if (working is null) throw new ArgumentNullException(nameof(working));
         if (ReferenceEquals(committed, working))
         {
             throw new ArgumentException("Committed and working stores must be distinct.", nameof(working));

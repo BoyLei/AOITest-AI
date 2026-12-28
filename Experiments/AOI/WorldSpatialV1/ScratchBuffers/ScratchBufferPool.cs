@@ -22,7 +22,7 @@ namespace WorldSpatial.V1.ScratchBuffers
             {
                 throw new ArgumentOutOfRangeException(nameof(prewarmBufferCount));
             }
-            if (initialCapacity < 0 || initialCapacity > Array.MaxLength)
+            if (initialCapacity < 0 || initialCapacity > PortableCapacity.MaxArrayLength)
             {
                 throw new ArgumentOutOfRangeException(nameof(initialCapacity));
             }

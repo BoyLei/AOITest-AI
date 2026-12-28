@@ -1596,34 +1596,34 @@ public sealed class FatRegionBackend
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1062", 1);
 #endif
-            value = Math.BitIncrement(value);
+            value = PortableMath.BitIncrement(value);
         }
         while (WorldConventions.PointCell(value, cellWidth) > cellIndex)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1066", 1);
 #endif
-            value = Math.BitDecrement(value);
+            value = PortableMath.BitDecrement(value);
         }
         return value;
     }
 
     private static double SafeUpperCoordinate(int cellIndex, double cellWidth)
     {
-        double value = Math.BitDecrement((cellIndex + 1.0) * cellWidth);
+        double value = PortableMath.BitDecrement((cellIndex + 1.0) * cellWidth);
         while (WorldConventions.PointCell(value, cellWidth) > cellIndex)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1076", 1);
 #endif
-            value = Math.BitDecrement(value);
+            value = PortableMath.BitDecrement(value);
         }
         while (WorldConventions.PointCell(value, cellWidth) < cellIndex)
         {
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.FatRegionBackend.1080", 1);
 #endif
-            value = Math.BitIncrement(value);
+            value = PortableMath.BitIncrement(value);
         }
         return value;
     }

@@ -2,6 +2,16 @@ using System;
 
 namespace WorldSpatial.V1.Contracts;
 
+/// <summary>业务提交真实实体状态的窄入口，不包含预测、运动计划、显式格覆盖或观察者管理。</summary>
+public interface IAoiEntityStateInput
+{
+    EntityHandle Create(long entityId, Position initialPosition, ShapeConfig shape);
+    WriteStatus Remove(EntityHandle handle);
+    WriteStatus SetPosition(EntityHandle handle, Position position);
+    WriteStatus SetOrientation(EntityHandle handle, Rotation orientation);
+    WriteStatus SetShape(EntityHandle handle, ShapeConfig shape);
+}
+
 // Single-writer. Inputs stage; queries read only the last committed version. No Unity/worker/timer ownership.
 /// <summary>非引擎依赖的单线程外部契约；独立输入、查询与发布。</summary>
 public interface IAoiWorld

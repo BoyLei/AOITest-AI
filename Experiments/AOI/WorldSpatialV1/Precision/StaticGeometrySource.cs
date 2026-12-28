@@ -46,7 +46,7 @@ namespace WorldSpatial.V1.Precision
         /// <summary>绑定本世界索引与实际冻结格宽。证明修订只随静态网格证明规则改变，不传世界发布版本。</summary>
         public StaticGeometrySource(StaticSpatialIndex index, double cellWidth, long proofVersion = 1)
         {
-            ArgumentNullException.ThrowIfNull(index);
+            if (index is null) throw new ArgumentNullException(nameof(index));
             if (!double.IsFinite(cellWidth) || cellWidth <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(cellWidth));
@@ -106,9 +106,10 @@ namespace WorldSpatial.V1.Precision
 
         internal void Retain(StaticObjectView? pending, StaticPrecisionGeometry input)
         {
-            if (pending is not null)
+            // Single writer: preserve the first snapshot, never overwrite duplicate keys.
+            if (pending is not null && !snapshots.TryGetValue(pending, out _))
             {
-                snapshots.TryAdd(pending, input);
+                snapshots.Add(pending, input);
             }
         }
 

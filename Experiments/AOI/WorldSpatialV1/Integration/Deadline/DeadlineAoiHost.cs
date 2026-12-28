@@ -110,12 +110,12 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
 #if AOI_INTEREST_R2
         /// <summary>仅原子批稳定点调用。首次覆盖成功后才记录代次，未覆盖仍交普通维护。</summary>
-        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, in EntitySnapshot.StateRow state,
+        internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, int count, int closedIndex, in EntitySnapshot.StateRow state,
             out WriteStatus result)
         {
             result = WriteStatus.Conflict;
             if (!dueBook.CanTryCoveredPoint(entity, out bool first) ||
-                !inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, in state, out result))
+                !inner.TryMoveCoveredPoint(entity, position, dueBook.NowTick, count, closedIndex, in state, out result))
             {
                 return false;
             }
@@ -174,6 +174,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return inner.ApplyOrientationChange(entity, orientation, nowTick);
         }
+
+        internal SafetyOperationResult ApplyFrameOrientation(EntityHandle entity, Rotation orientation, long nowTick, Position? position, int acceptedPoseWrites)
+        {
+            return inner.ApplyFrameOrientation(entity, orientation, nowTick, position, acceptedPoseWrites);
+        }
+
+        internal SafetyOperationResult ApplyEffectiveTransform(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape, long nowTick)
+            => inner.ApplyEffectiveTransform(entity, position, orientation, shape, nowTick);
 
         public SafetyOperationResult ApplyShapeChange(EntityHandle entity, ShapeConfig shape, long nowTick)
         {
@@ -576,14 +584,14 @@ public sealed partial class DeadlineAoiHost : IDisposable
 #if AOI_INTEREST_R2
         if (stablePoint && transactionStaging && atomicHostActive && PointFirst)
         {
-            ReadOnlySpan<EntitySnapshot.StateRow> current = movement.ReadClosedRow(entity);
+            ReadOnlySpan<EntitySnapshot.StateRow> current = movement.ReadClosedRow(entity, out int closedIndex);
             if (current.IsEmpty)
             {
                 return WriteStatus.InvalidHandle;
             }
             explicitCoverage = layerStates.TryGetValue(entity, out previous);
             if (!explicitCoverage && layerRouter.TryGetRoute(entity, out _) &&
-                safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, in current[0], out WriteStatus resultStatus))
+                safety.TryMoveCoveredPoint(entity, position, acceptedWriteCount, closedIndex, in current[0], out WriteStatus resultStatus))
             {
                 return resultStatus;
             }
@@ -599,6 +607,17 @@ public sealed partial class DeadlineAoiHost : IDisposable
             }
             explicitCoverage = layerStates.TryGetValue(entity, out previous);
         }
+        return ApplyPositionFromSnapshot(entity,position,acceptedWriteCount,in snapshot,explicitCoverage,previous);
+    }
+
+    private WriteStatus ApplyPositionFromSnapshot(EntityHandle entity,Position position,int acceptedWriteCount,in EntitySnapshot snapshot)
+    {
+        bool explicitCoverage=layerStates.TryGetValue(entity,out LayerCoverageState previous);
+        return ApplyPositionFromSnapshot(entity,position,acceptedWriteCount,in snapshot,explicitCoverage,previous);
+    }
+
+    private WriteStatus ApplyPositionFromSnapshot(EntityHandle entity,Position position,int acceptedWriteCount,in EntitySnapshot snapshot,bool explicitCoverage,LayerCoverageState previous)
+    {
         ReadOnlySpan<CellKey> before = explicitCoverage ? previous.ObserverCells : default;
         SafetySampleResult result;
         if (atomicHostActive)
@@ -995,11 +1014,11 @@ public sealed partial class DeadlineAoiHost : IDisposable
         {
             return;
         }
-        if (required > Array.MaxLength)
+        if (required > PortableCapacity.MaxArrayLength)
         {
             throw new ArgumentOutOfRangeException(nameof(required));
         }
-        int capacity = (int)Math.Min(Array.MaxLength, Math.Max(required, (long)dueScratch.Length * 2));
+        int capacity = (int)Math.Min(PortableCapacity.MaxArrayLength, Math.Max(required, (long)dueScratch.Length * 2));
         dueScratch = new EntityDue[capacity];
     }
 
@@ -1278,8 +1297,8 @@ public sealed partial class DeadlineAoiHost : IDisposable
 
     private static CellMemberDelta[] BuildMemberDeltas(List<CellDelta> changes)
     {
-        Dictionary<CellKey, List<EntityHandle>> added = new();
-        Dictionary<CellKey, List<EntityHandle>> removed = new();
+        Dictionary<CellKey, PortableSpanList<EntityHandle>> added = new();
+        Dictionary<CellKey, PortableSpanList<EntityHandle>> removed = new();
         List<CellKey> order = new();
         for (int i = 0; i < changes.Count; i++)
         {
@@ -1291,10 +1310,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
             {
                 order.Add(change.Cell);
             }
-            Dictionary<CellKey, List<EntityHandle>> target = change.Added ? added : removed;
-            if (!target.TryGetValue(change.Cell, out List<EntityHandle> list))
+            Dictionary<CellKey, PortableSpanList<EntityHandle>> target = change.Added ? added : removed;
+            if (!target.TryGetValue(change.Cell, out PortableSpanList<EntityHandle> list))
             {
-                list = new List<EntityHandle>();
+                list = new PortableSpanList<EntityHandle>();
                 target.Add(change.Cell, list);
             }
             list.Add(change.Entity);
@@ -1307,10 +1326,10 @@ public sealed partial class DeadlineAoiHost : IDisposable
 #endif
             CellKey cell = order[i];
             // 分组已完成，列表在构造期间不再改动。由 CellMemberDelta 同步复制一次。
-            ReadOnlySpan<EntityHandle> addSpan = added.TryGetValue(cell, out List<EntityHandle> a)
-                ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(a) : ReadOnlySpan<EntityHandle>.Empty;
-            ReadOnlySpan<EntityHandle> removeSpan = removed.TryGetValue(cell, out List<EntityHandle> r)
-                ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(r) : ReadOnlySpan<EntityHandle>.Empty;
+            ReadOnlySpan<EntityHandle> addSpan = added.TryGetValue(cell, out PortableSpanList<EntityHandle> a)
+                ? a.AsSpan() : ReadOnlySpan<EntityHandle>.Empty;
+            ReadOnlySpan<EntityHandle> removeSpan = removed.TryGetValue(cell, out PortableSpanList<EntityHandle> r)
+                ? r.AsSpan() : ReadOnlySpan<EntityHandle>.Empty;
             deltas[i] = new CellMemberDelta(cell, addSpan, removeSpan);
 #if C2_ATOMIC_TEST
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Copy.MemberAdds", addSpan.Length);
@@ -1324,7 +1343,7 @@ public sealed partial class DeadlineAoiHost : IDisposable
     {
         if (kind == MemberFlowKind.Snapshot)
         {
-            Dictionary<EntityHandle, List<CellHit>> byEntity = new();
+            Dictionary<EntityHandle, PortableSpanList<CellHit>> byEntity = new();
             for (int i = 0; i < changes.Length; i++)
             {
 #if C2_ATOMIC_TEST
@@ -1335,21 +1354,21 @@ public sealed partial class DeadlineAoiHost : IDisposable
                 {
                     continue;
                 }
-                if (!byEntity.TryGetValue(change.Entity, out List<CellHit> hits))
+                if (!byEntity.TryGetValue(change.Entity, out PortableSpanList<CellHit> hits))
                 {
-                    hits = new List<CellHit>();
+                    hits = new PortableSpanList<CellHit>();
                     byEntity.Add(change.Entity, hits);
                 }
                 ZoneHitKind hitKind = change.Band == MemberBand.Visible ? ZoneHitKind.Visible : ZoneHitKind.Preload;
                 hits.Add(new CellHit(change.Cell, hitKind));
             }
-            foreach (KeyValuePair<EntityHandle, List<CellHit>> pair in byEntity)
+            foreach (KeyValuePair<EntityHandle, PortableSpanList<CellHit>> pair in byEntity)
             {
 #if C2_ATOMIC_TEST
                 global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.DeadlineAoiHost.1075", 1);
 #endif
                 // 分组已完成，Establish 同步读取命中并建立自己的基线，不保留列表引用。
-                ReadOnlySpan<CellHit> hits = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(pair.Value);
+                ReadOnlySpan<CellHit> hits = pair.Value.AsSpan();
                 if (reducer.Establish(observer, pair.Key, hits) != ZoneHitApplyStatus.Applied)
                 {
                     throw new InvalidOperationException("Observer snapshot could not establish its actual relation.");

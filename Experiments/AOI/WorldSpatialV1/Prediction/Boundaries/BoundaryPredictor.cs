@@ -45,7 +45,7 @@ public static class BoundaryPredictor
             return Fail(request, BoundaryFailure.DeadlineElapsed);
         }
 
-        if (request.RegisteredCells == null || request.RegisteredCells.Count == 0)
+        if (!request.RegisteredCells.HasValue || request.RegisteredCells.GetValueOrDefault().Count == 0)
         {
             return Fail(request, BoundaryFailure.UncoveredPose);
         }
@@ -294,7 +294,7 @@ public static class BoundaryPredictor
         edgeTickLimit = long.MaxValue;
         failure = BoundaryFailure.None;
 
-        IReadOnlySet<BakedCell> registered = request.RegisteredCells!;
+        RegisteredCellView registered = request.RegisteredCells.GetValueOrDefault();
         double width = request.CellWidth;
         if (!TryCell(shape.MinX, width, out int x0) || !TryCell(shape.MaxX, width, out int x1) ||
             !TryCell(shape.MinZ, width, out int z0) || !TryCell(shape.MaxZ, width, out int z1))
@@ -580,7 +580,7 @@ public static class BoundaryPredictor
         }
     }
 
-    private static bool HasNewCoverage(IReadOnlySet<BakedCell> registered, CellRect before, CellRect current)
+    private static bool HasNewCoverage(RegisteredCellView registered, CellRect before, CellRect current)
     {
         if (before.X0 == current.X0 && before.X1 == current.X1 && before.Z0 == current.Z0 && before.Z1 == current.Z1)
         {
@@ -611,7 +611,7 @@ public static class BoundaryPredictor
         }
         return true;
 
-        static bool HasColumnCoverage(IReadOnlySet<BakedCell> cells, long column, long start, long end)
+        static bool HasColumnCoverage(RegisteredCellView cells, long column, long start, long end)
         {
             for (long z = start; z <= end; z++)
             {

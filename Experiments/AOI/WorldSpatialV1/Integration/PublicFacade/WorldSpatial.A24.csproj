@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -13,11 +13,14 @@
     <Compile Include="../Deadline/DeadlineAtomicCommit.cs" Link="ReusedA23/DeadlineAtomicCommit.cs" />
     <Compile Include="../Deadline/DeadlineLayerPrecision.cs" Link="ReusedA23/DeadlineLayerPrecision.cs" />
     <Compile Include="PublicFacadeTypes.cs" />
+    <Compile Include="FrameEntityInput.cs" />
+    <Compile Include="FrameInputBatch.cs" />
     <Compile Include="PublicFacadeHostExtensions.cs" />
     <Compile Include="PublicFacadeBatch.cs" />
     <Compile Include="AoiRuntimeDefaults.cs" />
     <Compile Include="MeasuredGrid.cs" />
     <Compile Include="InterestHost.cs" />
+    <Compile Include="InterestPointPartition.cs" />
     <Compile Include="ReturnRegion.cs" />
     <Compile Include="InterestFacade.cs" />
     <Compile Include="AuthorityInput.cs" />
@@ -42,5 +45,9 @@
     <ProjectReference Include="../../Membership/LayerRouter/WorldSpatial.A07.csproj" />
     <ProjectReference Include="../../Precision/WorldSpatial.A16.csproj" />
     <ProjectReference Include="../../ScratchBuffers/WorldSpatial.A20.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Compatibility/WorldSpatial.Portability.csproj" />
+    <Compile Include="../../Compatibility/Imports.cs" Link="Compatibility/Imports.cs" />
   </ItemGroup>
 </Project>

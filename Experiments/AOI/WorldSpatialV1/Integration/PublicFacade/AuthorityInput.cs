@@ -69,7 +69,7 @@ public sealed partial class PublicAoiWorld
     {
         ThrowIfDisposed();
         if (externalReadDepth != 0 || dispatchDepth != 0 || !completeObservers || reader == null ||
-            authority != null || pendingMeasured == null || hasTicked || acceptedBeforeClear || pending.Count != 0 ||
+            authority != null || pendingMeasured == null || hasTicked || acceptedBeforeClear || PendingStagedCount != 0 ||
             !host.AcceptsAuthority(maximumSpeed, maximumIntervalTicks))
         {
             return false;
@@ -87,7 +87,10 @@ public sealed partial class PublicAoiWorld
         {
             return default;
         }
-        EntityHandle h = CreateMeasured(id, point);
+        EntityHandle h;
+        compatibilityCreate=true;
+        try { h=CreateMeasured(id,point); }
+        finally { compatibilityCreate=false; }
         if (h != default)
         {
             authority.Add(h, point, source);

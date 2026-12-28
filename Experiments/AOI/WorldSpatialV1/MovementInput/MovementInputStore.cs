@@ -30,7 +30,7 @@ namespace WorldSpatial.V1.MovementInput
         /// <summary>共享既有稳定身份槽表；调用方仍须通过本类提交或撤销本批写入，行映射由 A02 负责。</summary>
         public MovementInputStore(EntityHandleStore handles)
         {
-            ArgumentNullException.ThrowIfNull(handles);
+            if (handles is null) throw new ArgumentNullException(nameof(handles));
             this.handles = handles;
             publishedStates = new StateTable(handles.Owner);
             stagedStates = new StateTable(handles.Owner);
@@ -81,9 +81,12 @@ namespace WorldSpatial.V1.MovementInput
         /// 为调用方已预留稳定句柄的待创建实体写入初始实际快照；只进入本批暂存区，不发布查询，不重复分配身份。
         /// </summary>
         public WriteStatus CreateReserved(EntityHandle handle, Position initialPosition, ShapeConfig shape)
+            => CreateReservedFinal(handle, initialPosition, Rotation.Identity, shape);
+
+        internal WriteStatus CreateReservedFinal(EntityHandle handle, Position initialPosition, Rotation orientation, ShapeConfig shape)
         {
             if (handle == default || handles.Owner != handle.Owner || handle.Slot < 0 || handle.Generation <= 0 ||
-                !IsFinite(initialPosition) || !IsValidShape(shape))
+                !IsFinite(initialPosition) || !IsValidRotation(orientation) || !IsValidShape(shape))
             {
                 return WriteStatus.InvalidInput;
             }
@@ -93,7 +96,7 @@ namespace WorldSpatial.V1.MovementInput
             }
             EntitySnapshot state = new EntitySnapshot(
                 initialPosition,
-                Rotation.Identity,
+                orientation,
                 shape,
                 false,
                 default,
@@ -201,6 +204,23 @@ namespace WorldSpatial.V1.MovementInput
         }
 
         /// <summary>仅在当前方法内借读已发布快照所需的受理字段，不向调用方暴露引用。</summary>
+        internal bool TryReadFinalAdmission(EntityHandle handle, bool skipPoint, bool skipShape, bool skipOrientation, out Position position, out ShapeConfig shape, out Rotation orientation)
+        {
+            if (publishedStates.ordinary == null)
+            {
+                int index=publishedStates.Find(handle);
+                if(index>=0)
+                {
+                    ref readonly StateRow row=ref publishedStates.values[index];
+                    position=skipPoint?default:row.Position;
+                    shape=skipShape?default:row.Shape; orientation=skipOrientation?default:row.Orientation;
+                    return true;
+                }
+                position=default;shape=default;orientation=Rotation.Identity;return false;
+            }
+            return TryReadAdmissionTransform(handle,out position,out shape,out orientation,out _);
+        }
+
         internal bool TryReadAdmissionTransform(EntityHandle handle, out Position position, out ShapeConfig shape,
             out Rotation orientation, out long? motionRevision)
         {
@@ -244,9 +264,9 @@ namespace WorldSpatial.V1.MovementInput
 
 #if AOI_INTEREST_R2
         // 仅供封闭点流同步读取当前行。写入前用完，禁止缓存或作为公开快照返回。
-        internal ReadOnlySpan<StateRow> ReadClosedRow(EntityHandle handle)
+        internal ReadOnlySpan<StateRow> ReadClosedRow(EntityHandle handle, out int index)
         {
-            int index = stagedStates.Find(handle);
+            index = stagedStates.Find(handle);
             return index < 0 ? default : stagedStates.values.AsSpan(index, 1);
         }
 #endif
@@ -378,6 +398,51 @@ namespace WorldSpatial.V1.MovementInput
                 publishedStates[handle] = state.Row;
             }
             RecordPending(handle, MaintenanceReason.Shape, true, state);
+            return WriteStatus.Queued;
+        }
+
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        // Closed ordinary cold rows have already passed public full-transform admission. No
+        // geometry/maintenance queues are owned by this data write; validate the complete key.
+        internal WriteStatus WriteAndCommitColdFinal(EntityHandle handle, Position position, Rotation orientation, ShapeConfig shape)
+        {
+            if (transactionMode && stagedStates.ordinary == null && ReferenceEquals(publishedStates, stagedStates)
+                && pending.Count == 0 && pendingIndex.Count == 0)
+            {
+                int index=stagedStates.Find(handle);
+                if (index<0 || !stagedStates.ExactRow(index,handle)) return WriteStatus.InvalidHandle;
+                ref StateRow row=ref stagedStates.values[index];
+                bool pose=row.Position!=position || row.Orientation!=orientation;
+                bool changedShape=row.Shape!=shape;
+                if (!pose && !changedShape) return WriteStatus.Queued;
+                long poseVersion=checked(row.PoseVersion+(pose?1:0));
+                long shapeVersion=checked(row.ShapeVersion+(changedShape?1:0));
+                if (pose) { row.Position=position; row.Orientation=orientation; row.PoseVersion=poseVersion; }
+                if (changedShape) { row.Shape=shape; row.ShapeVersion=shapeVersion; }
+                if (row.HasMotionPlan) { row.HasMotionPlan=false; row.MotionPlan=default; }
+                return WriteStatus.Queued;
+            }
+            WriteStatus status=ApplyEffectiveTransform(handle,position,orientation,shape,clearMotion:true);
+            if (status==WriteStatus.Queued) Commit();
+            return status;
+        }
+#endif
+
+        // Apply one effective final snapshot, independently of how many caller writes were accepted.
+        // Invoked only from the closed manager after actual geometry has accepted the corresponding final pose.
+        internal WriteStatus ApplyEffectiveTransform(EntityHandle handle, Position position, Rotation orientation, ShapeConfig shape, bool clearMotion)
+        {
+            if (!transactionMode || !TryGetLatest(handle, out EntitySnapshot previous)) return WriteStatus.InvalidHandle;
+            if (!IsFinite(position) || !IsValidRotation(orientation) || !IsValidShape(shape)) return WriteStatus.InvalidInput;
+            bool poseChanged = previous.Position != position || previous.Orientation != orientation;
+            bool shapeChanged = previous.Shape != shape;
+            if (!poseChanged && !shapeChanged) return WriteStatus.Queued;
+            EntitySnapshot state = new EntitySnapshot(position, orientation, shape,
+                !clearMotion && previous.HasMotionPlan, clearMotion ? default : previous.MotionPlan,
+                previous.PoseVersion + (poseChanged ? 1 : 0), previous.ShapeVersion + (shapeChanged ? 1 : 0));
+            stagedStates[handle] = state.Row;
+            if (!ReferenceEquals(publishedStates, stagedStates)) publishedStates[handle] = state.Row;
+            RecordPending(handle, shapeChanged ? MaintenanceReason.Shape : MaintenanceReason.Orientation, true, state);
             return WriteStatus.Queued;
         }
 
@@ -513,6 +578,26 @@ namespace WorldSpatial.V1.MovementInput
             }
             return WriteStatus.Queued;
         }
+
+#if AOI_INTEREST_R2 && !C2_ATOMIC_TEST
+        // 同步封闭点流在真实几何维护期间不移动A03行，复用已验证完整句柄的行下标。
+        internal WriteStatus WriteAndCommitCoveredSample(EntityHandle handle, int index, Position position, int acceptedWriteCount)
+        {
+            if (transactionMode && stagedStates.ordinary == null && ReferenceEquals(publishedStates, stagedStates)
+                && pending.Count == 0 && pendingIndex.Count == 0 && pending.Capacity > 0 && pendingIndex.EnsureCapacity(0) > 0
+                && stagedStates.ExactRow(index, handle))
+            {
+                if (acceptedWriteCount <= 0 || !IsFinite(position)) return WriteStatus.InvalidInput;
+                ref StateRow row = ref stagedStates.values[index];
+                long nextVersion = row.PoseVersion + acceptedWriteCount;
+                row.Position = position;
+                row.PoseVersion = nextVersion;
+                if (row.HasMotionPlan) { row.HasMotionPlan = false; row.MotionPlan = default; }
+                return WriteStatus.Queued;
+            }
+            return WriteAndCommitSample(handle, position, acceptedWriteCount, keepMotion: false, hasWorkingSnapshot: true);
+        }
+#endif
 
         /// <summary>普通采样成功后局部提交。封闭准备期的两个维护容器均已预热且为空时，省去登记和空提交。</summary>
         internal WriteStatus WriteAndCommitSample(EntityHandle handle, Position position, int acceptedWriteCount,
@@ -659,6 +744,8 @@ namespace WorldSpatial.V1.MovementInput
             }
 
             /// <summary>仅限当前操作使用。直索保存行号加一，空槽或其他代仍须查例外表。</summary>
+            internal bool ExactRow(int index, EntityHandle handle) => (uint)index < (uint)used && keys[index] == handle;
+
             internal int Find(EntityHandle handle)
             {
                 if (handle.Slot < 0 || handle.Generation <= 0 || handle.Owner != owner)

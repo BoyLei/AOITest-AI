@@ -17,7 +17,7 @@ namespace WorldSpatial.V1.ScratchBuffers
 
         internal ScratchBuffer(int initialCapacity)
         {
-            if (initialCapacity < 0 || initialCapacity > Array.MaxLength)
+            if (initialCapacity < 0 || initialCapacity > PortableCapacity.MaxArrayLength)
             {
                 throw new ArgumentOutOfRangeException(nameof(initialCapacity));
             }
@@ -70,7 +70,7 @@ namespace WorldSpatial.V1.ScratchBuffers
         internal void Append(long token, T item)
         {
             RequireWriting(token);
-            if (used == Array.MaxLength)
+            if (used == PortableCapacity.MaxArrayLength)
             {
                 throw new InvalidOperationException("The scratch buffer has reached the maximum array length.");
             }
@@ -91,7 +91,7 @@ namespace WorldSpatial.V1.ScratchBuffers
             {
                 return;
             }
-            if (items.Length > Array.MaxLength - used)
+            if (items.Length > PortableCapacity.MaxArrayLength - used)
             {
                 throw new InvalidOperationException("The scratch buffer has reached the maximum array length.");
             }
@@ -178,19 +178,19 @@ namespace WorldSpatial.V1.ScratchBuffers
             int newCapacity;
             if (storage.Length == 0)
             {
-                newCapacity = Math.Min(Array.MaxLength, Math.Max(4, required));
+                newCapacity = Math.Min(PortableCapacity.MaxArrayLength, Math.Max(4, required));
             }
-            else if (storage.Length > Array.MaxLength / 2)
+            else if (storage.Length > PortableCapacity.MaxArrayLength / 2)
             {
-                newCapacity = Array.MaxLength;
+                newCapacity = PortableCapacity.MaxArrayLength;
             }
             else
             {
-                newCapacity = Math.Min(Array.MaxLength, Math.Max(required, storage.Length * 2));
+                newCapacity = Math.Min(PortableCapacity.MaxArrayLength, Math.Max(required, storage.Length * 2));
             }
             if (newCapacity < required)
             {
-                throw new InvalidOperationException("The requested scratch capacity exceeds Array.MaxLength.");
+                throw new InvalidOperationException("The requested scratch capacity exceeds PortableCapacity.MaxArrayLength.");
             }
             T[] next = new T[newCapacity];
             Array.Copy(storage, next, used);

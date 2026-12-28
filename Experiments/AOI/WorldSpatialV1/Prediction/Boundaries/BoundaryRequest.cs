@@ -3,6 +3,27 @@ using WorldSpatial.V1.Contracts;
 
 namespace WorldSpatial.V1.Prediction.Boundaries;
 
+/// <summary>Read-only borrowed view of an actual registered set. The source owner keeps it stable
+/// during prediction; no copy, boxing, new set or mutable collection is exposed by this value.</summary>
+public readonly record struct RegisteredCellView
+{
+    private readonly ISet<BakedCell>? source;
+
+    public RegisteredCellView(ISet<BakedCell> source)
+    {
+        this.source = source ?? throw new System.ArgumentNullException(nameof(source));
+    }
+
+    public int Count => source?.Count ?? 0;
+    public bool Contains(BakedCell cell) => source != null && source.Contains(cell);
+
+    public static implicit operator RegisteredCellView(HashSet<BakedCell> source) => new(source);
+
+    /// <summary>为可空视图保留缺失的登记集合，非空时只读借用原集合。</summary>
+    public static implicit operator RegisteredCellView?(HashSet<BakedCell>? source) =>
+        source is null ? (RegisteredCellView?)null : new RegisteredCellView(source);
+}
+
 /// <summary>一次临时扫掠与最早复查时刻计算的输入；所有字段同刻有效，不持有或改写旧登记。</summary>
 public readonly record struct BoundaryRequest
 {
@@ -15,7 +36,7 @@ public readonly record struct BoundaryRequest
         ShapeConfig shape,
         MotionPlan plan,
         double cellWidth,
-        IReadOnlySet<BakedCell>? registeredCells,
+        ISet<BakedCell>? registeredCells,
         long worldLimitTicks,
         RegionLimits regions,
         long? existingNextCheckTick = null)
@@ -27,7 +48,7 @@ public readonly record struct BoundaryRequest
         Shape = shape;
         Plan = plan;
         CellWidth = cellWidth;
-        RegisteredCells = registeredCells;
+        RegisteredCells = registeredCells is null ? (RegisteredCellView?)null : new RegisteredCellView(registeredCells);
         WorldLimitTicks = worldLimitTicks;
         Regions = regions;
         ExistingNextCheckTick = existingNextCheckTick;
@@ -55,7 +76,7 @@ public readonly record struct BoundaryRequest
     public double CellWidth { get; init; }
 
     /// <summary>旧正式登记覆盖的格集合；为空或 null 时不能证明覆盖。</summary>
-    public IReadOnlySet<BakedCell>? RegisteredCells { get; init; }
+    public RegisteredCellView? RegisteredCells { get; init; }
 
     /// <summary>世界配置允许向前预测的最长时长，单位 tick。</summary>
     public long WorldLimitTicks { get; init; }

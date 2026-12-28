@@ -64,7 +64,7 @@ public sealed partial class DeadlineAoiHost
             qualification.Clear();
             if (host.RegionRequest == 1)
             {
-                origin = bands.ToArray();
+                origin = bands.AsSpan().ToArray();
             }
         }
 

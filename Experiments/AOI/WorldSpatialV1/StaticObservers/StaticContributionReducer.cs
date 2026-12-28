@@ -34,8 +34,8 @@ namespace WorldSpatial.V1.StaticObservers
         public static bool TryCount(StaticSpatialIndex index, StaticObserverCellDirectory directory,
             ObserverHandle observer, StaticKey key, out StaticContributionCounts result)
         {
-            ArgumentNullException.ThrowIfNull(index);
-            ArgumentNullException.ThrowIfNull(directory);
+            if (index is null) throw new ArgumentNullException(nameof(index));
+            if (directory is null) throw new ArgumentNullException(nameof(directory));
             result = default;
             if (index.Owner != directory.Owner || !index.TryGet(key, out StaticObjectView? item) ||
                 !directory.TryGetBand(observer, new CellKey(IndexLayer.Static, 0, 0), out _))
@@ -85,10 +85,10 @@ namespace WorldSpatial.V1.StaticObservers
             ObserverHandle observer, HashSet<StaticKey> affected,
             Dictionary<StaticKey, StaticContributionCounts> destination)
         {
-            ArgumentNullException.ThrowIfNull(index);
-            ArgumentNullException.ThrowIfNull(directory);
-            ArgumentNullException.ThrowIfNull(affected);
-            ArgumentNullException.ThrowIfNull(destination);
+            if (index is null) throw new ArgumentNullException(nameof(index));
+            if (directory is null) throw new ArgumentNullException(nameof(directory));
+            if (affected is null) throw new ArgumentNullException(nameof(affected));
+            if (destination is null) throw new ArgumentNullException(nameof(destination));
             if (!ReferenceEquals(affected.Comparer, EqualityComparer<StaticKey>.Default) ||
                 !ReferenceEquals(destination.Comparer, EqualityComparer<StaticKey>.Default))
             {

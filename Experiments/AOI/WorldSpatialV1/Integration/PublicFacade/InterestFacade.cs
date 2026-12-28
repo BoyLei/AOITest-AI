@@ -64,8 +64,14 @@ public sealed partial class PublicAoiWorld
         EntityHandle entity = Create(entityId, point, shape);
         if (entity != default)
         {
-            pending[pending.Count - 1].Command.Measured = true;
             pendingMeasured.Add(entity);
+            int i=FindFinal(entity);
+            if(i>=0)
+            {
+                MarkMeasuredFinal(entity);
+                if(!host.PointFirst) MakeCompatibility(entity);
+            }
+            else pending[pending.Count - 1].Command.Measured=true;
         }
         return entity;
     }
@@ -89,7 +95,7 @@ public sealed partial class PublicAoiWorld
     {
         ThrowIfDisposed();
         if (!completeObservers || externalReadDepth != 0 || dispatchDepth != 0 || hasTicked || acceptedBeforeClear
-            || pending.Count != 0 || pendingMeasured != null || !host.EnableInterest(width, pointFirst, coldGridRegistration))
+            || PendingStagedCount != 0 || pendingMeasured != null || !host.EnableInterest(width, pointFirst, coldGridRegistration))
         {
             return false;
         }
@@ -109,8 +115,14 @@ public sealed partial class PublicAoiWorld
         EntityHandle entity = Create(entityId, point, shape);
         if (entity != default)
         {
-            pending[pending.Count - 1].Command.Measured = true;
             pendingMeasured.Add(entity);
+            int i=FindFinal(entity);
+            if(i>=0)
+            {
+                MarkMeasuredFinal(entity);
+                if(!host.PointFirst) MakeCompatibility(entity);
+            }
+            else pending[pending.Count - 1].Command.Measured=true;
         }
         return entity;
     }

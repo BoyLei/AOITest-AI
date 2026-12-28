@@ -52,6 +52,9 @@ public sealed partial class DeadlineAoiHost
 
     /// <summary>真实朝向变更：经 A10 撤旧证/失效旧计划并重算 A08，失效旧分层覆盖证明，发布实际差量，无向前窗口。</summary>
     internal WriteStatus PublicSetOrientation(EntityHandle entity, Rotation orientation, bool allowRetention)
+        => PublicSetFrameOrientation(entity, orientation, null, 1, allowRetention);
+
+    private WriteStatus PublicSetFrameOrientation(EntityHandle entity, Rotation orientation, Position? position, int acceptedPoseWrites,bool allowRetention)
     {
         ThrowIfDisposed();
         if (!TryGetMaintenanceEntity(entity, out EntitySnapshot current))
@@ -59,14 +62,15 @@ public sealed partial class DeadlineAoiHost
             return WriteStatus.InvalidHandle;
         }
 #if !C2_ATOMIC_TEST
-        if (allowRetention && atomicHostActive && current.HasMotionPlan && !layerStates.ContainsKey(entity))
+        if (allowRetention && acceptedPoseWrites==1 && (!position.HasValue || position.Value==current.Position) &&
+            atomicHostActive && current.HasMotionPlan && !layerStates.ContainsKey(entity))
         {
             WriteStatus retained = safety.TryOrient(entity,in current,orientation);
             if (retained != WriteStatus.InvalidInput) return retained;
         }
 #endif
         CellKey[] before = GetObserverCells(entity);
-        SafetyOperationResult result = safety.ApplyOrientationChange(entity, orientation, dueBook.NowTick);
+        SafetyOperationResult result = safety.ApplyFrameOrientation(entity, orientation, dueBook.NowTick, position, acceptedPoseWrites);
         switch (result.Status)
         {
             case SafetyOperationStatus.AppliedNoWindow:
@@ -83,6 +87,26 @@ public sealed partial class DeadlineAoiHost
                 return WriteStatus.InvalidHandle;
             default:
                 return WriteStatus.Conflict;
+        }
+    }
+
+    internal bool PublicHasExplicitCoverage(EntityHandle entity) => layerStates.Count!=0 && layerStates.ContainsKey(entity);
+
+    private WriteStatus PublicSetEffectiveTransform(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape)
+    {
+        CellKey[] before = GetObserverCells(entity);
+        SafetyOperationResult result = safety.ApplyEffectiveTransform(entity, position, orientation, shape, dueBook.NowTick);
+        switch (result.Status)
+        {
+            case SafetyOperationStatus.AppliedNoWindow:
+                InvalidateExplicitCoverage(entity);
+                return CancelCurrentAppointment(entity) && SyncRouterFromA08(entity)
+                    && PublishMembershipChanges(DiffCells(entity, before, GetObserverCells(entity)))
+                    ? WriteStatus.Queued : WriteStatus.Conflict;
+            case SafetyOperationStatus.InvalidInput: return WriteStatus.InvalidInput;
+            case SafetyOperationStatus.InvalidHandle:
+            case SafetyOperationStatus.NotRegistered: return WriteStatus.InvalidHandle;
+            default: return WriteStatus.Conflict;
         }
     }
 

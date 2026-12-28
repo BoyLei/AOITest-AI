@@ -506,7 +506,7 @@ public sealed class SafetyWindowBook
 
 #if AOI_INTEREST_R2
     /// <summary>仅无证无计划的真实点流可用。返回 false 表示尚未更改任何状态，已写后失败绝不重走普通链。</summary>
-    internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, long nowTick, int count,
+    internal bool TryMoveCoveredPoint(EntityHandle entity, Position position, long nowTick, int count, int closedIndex,
         in EntitySnapshot.StateRow state, out WriteStatus result)
     {
         result = WriteStatus.Conflict;
@@ -520,7 +520,11 @@ public sealed class SafetyWindowBook
         {
             return false;
         }
+#if !C2_ATOMIC_TEST
+        if (movement.WriteAndCommitCoveredSample(entity, closedIndex, position, count) == WriteStatus.Queued)
+#else
         if (movement.WriteAndCommitSample(entity, position, count, keepMotion: false, hasWorkingSnapshot: true) == WriteStatus.Queued)
+#endif
         {
             RecheckSampleCount++;
             result = WriteStatus.Queued;
@@ -768,13 +772,18 @@ public sealed class SafetyWindowBook
     /// 旧运动证据按 A08 规则失效，当前无向前窗口，成功返回 AppliedNoWindow。
     /// </summary>
     public SafetyOperationResult ApplyOrientationChange(EntityHandle entity, Rotation orientation, long nowTick)
+        => ApplyFrameOrientation(entity, orientation, nowTick, null, 1);
+
+    // Frame-final position + rotation: geometry is evaluated once, logical accepted pose versions remain intact.
+    internal SafetyOperationResult ApplyFrameOrientation(EntityHandle entity, Rotation orientation, long nowTick,
+        Position? finalPosition, int poseWrites)
     {
         if (!IsOwned(entity))
         {
             return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
         }
 
-        if (nowTick < 0 || !IsValidRotation(orientation))
+        if (nowTick < 0 || poseWrites <= 0 || !IsValidRotation(orientation))
         {
             return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
         }
@@ -794,9 +803,9 @@ public sealed class SafetyWindowBook
 
         RealPose proposed = new RealPose(
             entity,
-            snapshot.Position,
+            finalPosition ?? snapshot.Position,
             orientation,
-            snapshot.PoseVersion + 1,
+            snapshot.PoseVersion + poseWrites,
             snapshot.ShapeVersion);
         FatRegionResult result = backend.ApplyActual(entity, proposed, snapshot.Shape, nowTick);
         if (IsBackendFailure(result.Outcome))
@@ -804,12 +813,41 @@ public sealed class SafetyWindowBook
             return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
         }
 
+        if (poseWrites > 1 && movement.SetPosition(entity, proposed.Position, poseWrites - 1) != WriteStatus.Queued)
+        {
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        }
         WriteStatus write = movement.SetOrientation(entity, orientation);
         if (write != WriteStatus.Queued || movement.InvalidateMotion(entity) != WriteStatus.Queued)
         {
             return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
         }
 
+        movement.Commit();
+        return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
+    }
+
+    // One effective final pose/shape geometry maintenance. Unchanged final state never enters this path.
+    internal SafetyOperationResult ApplyEffectiveTransform(EntityHandle entity, Position position, Rotation orientation,
+        ShapeConfig shape, long nowTick)
+    {
+        if (!IsOwned(entity)) return new SafetyOperationResult(SafetyOperationStatus.InvalidHandle, default);
+        if (nowTick < 0 || !IsFinite(position) || !IsValidRotation(orientation) || !IsValidShape(shape))
+            return new SafetyOperationResult(SafetyOperationStatus.InvalidInput, default);
+        if (!TryPrepareChange(entity, out EntitySnapshot snapshot, out FatRegionSnapshot region))
+            return ChangeFailure(entity, snapshot, region);
+        bool poseChanged = snapshot.Position != position || snapshot.Orientation != orientation;
+        bool shapeChanged = snapshot.Shape != shape;
+        RemoveCertificate(entity);
+        RemoveCertificatesForSlot(entity.Slot, entity);
+        FatRegionResult invalidated = backend.InvalidateMotion(entity, nowTick);
+        if (IsBackendFailure(invalidated.Outcome)) return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        RealPose proposed = new RealPose(entity, position, orientation,
+            snapshot.PoseVersion + (poseChanged ? 1 : 0), snapshot.ShapeVersion + (shapeChanged ? 1 : 0));
+        if (IsBackendFailure(backend.ApplyActual(entity, proposed, shape, nowTick).Outcome))
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
+        if (movement.ApplyEffectiveTransform(entity, position, orientation, shape, clearMotion: true) != WriteStatus.Queued)
+            return new SafetyOperationResult(SafetyOperationStatus.Rejected, default);
         movement.Commit();
         return new SafetyOperationResult(SafetyOperationStatus.AppliedNoWindow, default);
     }

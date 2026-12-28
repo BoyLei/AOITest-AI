@@ -66,8 +66,8 @@ namespace WorldSpatial.V1.Precision
         internal bool TryEvaluateStatic(ObserverHandle observer, StaticKey key, IPrecisionView view,
             StaticGeometrySource source, bool temporary, out PrecisionResult result)
         {
-            ArgumentNullException.ThrowIfNull(view);
-            ArgumentNullException.ThrowIfNull(source);
+            if (view is null) throw new ArgumentNullException(nameof(view));
+            if (source is null) throw new ArgumentNullException(nameof(source));
             result = default;
             if (readingPrecision || observer.Owner != Owner || observer.Slot < 0 ||
                 observer.Generation <= 0 || key.Owner != Owner)
@@ -142,8 +142,8 @@ namespace WorldSpatial.V1.Precision
         public PrecisionResult EvaluateStatic(ObserverHandle observer, StaticKey key,
             IPrecisionView view, StaticGeometry geometry)
         {
-            ArgumentNullException.ThrowIfNull(view);
-            ArgumentNullException.ThrowIfNull(geometry);
+            if (view is null) throw new ArgumentNullException(nameof(view));
+            if (geometry is null) throw new ArgumentNullException(nameof(geometry));
             if (observer.Owner != Owner || observer.Slot < 0 || observer.Generation <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(observer));

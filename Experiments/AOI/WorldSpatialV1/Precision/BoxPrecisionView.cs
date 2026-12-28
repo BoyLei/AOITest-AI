@@ -56,7 +56,7 @@ public sealed class BoxPrecisionView : IPrecisionView
 
     public bool Intersects(BodyGeometry body)
     {
-        ArgumentNullException.ThrowIfNull(body);
+        if (body is null) throw new ArgumentNullException(nameof(body));
         if (!HeightUnbounded)
         {
 #if C2_ATOMIC_TEST
@@ -79,7 +79,7 @@ public sealed class BoxPrecisionView : IPrecisionView
 
     public bool Intersects(StaticGeometry geometry)
     {
-        ArgumentNullException.ThrowIfNull(geometry);
+        if (geometry is null) throw new ArgumentNullException(nameof(geometry));
         if (!HeightUnbounded)
         {
 #if C2_ATOMIC_TEST

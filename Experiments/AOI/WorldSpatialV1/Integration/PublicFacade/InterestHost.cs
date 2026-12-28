@@ -99,8 +99,13 @@ public sealed partial class DeadlineAoiHost
         return true;
     }
 
-    internal bool IsMeasured(EntityHandle h) => interest != null && interest.Contains(h);
+    internal bool IsMeasured(EntityHandle h) => interest != null && interest.IsMeasuredEntry(h);
     internal bool IsCold(EntityHandle h) => interest != null && interest.IsCold(h);
+    internal bool TryReadMeasuredSeed(EntityHandle h,bool skipPoint,out Position point,out ShapeConfig shape,out bool measured)
+    {
+        if (interest!=null) return interest.TryReadMeasuredSeed(h,skipPoint,out point,out shape,out measured);
+        point=default; shape=default; measured=false; return false;
+    }
     internal bool AllowsCell(CellKey cell) => interest == null || interest.Includes(cell);
 
     /// <summary>热实体取原 A03，冷实体只读已提交的权威数组，绝不读未发布的坐标段。</summary>
@@ -146,7 +151,7 @@ public sealed partial class DeadlineAoiHost
         private Dictionary<int, Footprint> footprints;
         private Dictionary<int, CellKey> wideCodes;
         private readonly record struct PointBand(double L, double R, double B, double T, int X0, int X1, int Z0, int Z1);
-        private readonly List<PointBand> bands;
+        private readonly PortableSpanList<PointBand> bands;
         // 仅改可见范围时预载并集仍可能不变，不能以未扫带代替本拍未操作视野。
         private bool stableObserver;
         private bool pointSweep;
@@ -240,7 +245,7 @@ public sealed partial class DeadlineAoiHost
                 {
                     double x = shape.Size.X * .5;
                     double z = shape.Size.Z * .5;
-                    radius = Math.Max(Math.Max(x, z), Math.BitIncrement(Math.Sqrt(x * x + z * z)));
+                    radius = Math.Max(Math.Max(x, z), PortableMath.BitIncrement(Math.Sqrt(x * x + z * z)));
                 }
                 footprints ??= new Dictionary<int, Footprint>();
                 footprints.Add(slot, new Footprint(shape.LocalCenter.X, shape.LocalCenter.Z, radius));
@@ -252,7 +257,7 @@ public sealed partial class DeadlineAoiHost
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool PointTouches(int slot, in Position p, bool cached)
         {
-            return WithinBands(slot, in p, cached, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(bands));
+            return WithinBands(slot, in p, cached, bands.AsSpan());
         }
 
         private bool WithinBands(int slot, in Position p, bool cached, ReadOnlySpan<PointBand> ranges)
@@ -327,13 +332,20 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>消费本批紧凑段。仍冷只更新实点和写次数，不计算胖格或执行预测链。</summary>
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-        private bool ApplyPointSpan(ReadOnlySpan<ColdPosition> batch)
+#endif
+        private bool ApplyPointSpan(ReadOnlySpan<ColdPosition> batch, bool effectivePoints, out bool changed)
         {
+            changed = false;
             foreach (ref readonly ColdPosition sample in batch)
             {
                 int slot = sample.Slot;
                 ref Entry entry = ref entries[slot];
+#if !C2_ATOMIC_TEST
+                if (effectivePoints && points[slot] == sample.Point) { entry.Pending = false; continue; }
+#endif
+                changed = true;
                 points[slot] = sample.Point;
                 entry.Unapplied = checked(entry.Unapplied + 1);
                 if (pointSweep)
@@ -439,6 +451,9 @@ public sealed partial class DeadlineAoiHost
         private bool ReconcilePoint(int slot)
         {
             ref Entry entry = ref entries[slot];
+#if !C2_ATOMIC_TEST
+            if (entry.Generic) return ReconcileGeneric(slot, ref entry);
+#endif
             bool moved = entry.PointChanged;
             entry.PointChanged = false;
             bool hot = PointTouches(slot, in points[slot], !moved);
@@ -519,6 +534,9 @@ public sealed partial class DeadlineAoiHost
             internal bool Pinned;
             internal bool Pending;
             internal bool Different;
+            internal bool Generic;
+            internal ShapeConfig FixedShape;
+            internal double GenericRadius;
             internal bool PointChanged;
             internal bool Classified;
         }
@@ -556,7 +574,7 @@ public sealed partial class DeadlineAoiHost
             ColdGridRegistration = coldGridRegistration;
             if (pointFirst)
             {
-                bands = new List<PointBand>();
+                bands = new PortableSpanList<PointBand>();
                 rectangles = new Dictionary<ObserverHandle, (ViewRect Visible, ViewRect Preload)>();
                 activeBands = new HashSet<PointBand>();
                 proposedBands = new HashSet<PointBand>();
@@ -576,6 +594,14 @@ public sealed partial class DeadlineAoiHost
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool IsCold(EntityHandle h) => Contains(h) && entries[h.Slot].Cold;
+        internal bool IsMeasuredEntry(EntityHandle h) => Contains(h) && !entries[h.Slot].Generic;
+        internal bool TryReadMeasuredSeed(EntityHandle h,bool skipPoint,out Position point,out ShapeConfig shape,out bool measured)
+        {
+            measured=IsMeasuredEntry(h);
+            if(measured && !entries[h.Slot].Pinned)
+            { point=skipPoint?default:points[h.Slot]; shape=entries[h.Slot].FixedShape; return true; }
+            point=default;shape=default;return false;
+        }
 
         /// <summary>只受理已发布冷实体的有效首写。若已存在普通槽，先保证段表容量。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -587,7 +613,7 @@ public sealed partial class DeadlineAoiHost
                 return false;
             }
             ref Entry entry = ref entries[slot];
-            if (!entry.Cold || entry.Pending || entry.Generation != h.Generation || !MeasuredGrid.Supports(in point))
+            if (entry.Generic || !entry.Cold || entry.Pending || entry.Generation != h.Generation || !MeasuredGrid.Supports(in point))
             {
                 return false;
             }
@@ -639,18 +665,25 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>封闭写内按受理顺序应用。入带前保留旧点、登记码和待补版本，交给原 Move 恢复。</summary>
+#if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-        internal bool ApplyPending(int start, int length)
+#endif
+        internal bool ApplyPending(int start, int length, bool effectivePoints, out bool changed)
         {
+            changed = false;
             ReadOnlySpan<ColdPosition> batch = staged.AsSpan(start, length);
             if (PointFirst)
             {
-                return ApplyPointSpan(batch);
+                return ApplyPointSpan(batch, effectivePoints, out changed);
             }
             foreach (ref readonly ColdPosition sample in batch)
             {
                 int slot = sample.Slot;
                 ref Entry entry = ref entries[slot];
+#if !C2_ATOMIC_TEST
+                if (effectivePoints && points[slot] == sample.Point) { entry.Pending = false; continue; }
+#endif
+                changed = true;
 #if W1_SCOPE
                 if (host.Authority != null) host.Authority.Scope.ColdRows++;
 #endif
@@ -704,6 +737,10 @@ public sealed partial class DeadlineAoiHost
         {
             stableObserver = batch == null;
             pointSweep = false;
+#if !C2_ATOMIC_TEST
+            lastPartitionUsed = false;
+            lastPartitionHot = lastPartitionCold = 0;
+#endif
             if (batch == null)
             {
                 return false;
@@ -787,7 +824,7 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>创建已通过原整批验证。仅远端纯实测流绕过真实成员注册。</summary>
-        internal bool Start(PublicBatchOperation op)
+        internal bool Start(PublicBatchOperation op, bool? classifiedHot = null)
         {
             int slot = op.Entity.Slot;
             if (slot >= entries.Length)
@@ -807,6 +844,7 @@ public sealed partial class DeadlineAoiHost
             extent = Math.Max(extent, slot + 1);
             ref Entry entry = ref entries[slot];
             entry.Generation = op.Entity.Generation;
+            entry.FixedShape = op.Shape;
             if (host.Authority?.Active(op.Entity) is AuthorityEntry created)
             {
                 created.SourceTick = host.NowTick;
@@ -815,13 +853,13 @@ public sealed partial class DeadlineAoiHost
             {
                 BindFootprint(slot, op.Shape);
                 points[slot] = op.Position;
-                if (pointSweep)
+                if (pointSweep && !classifiedHot.HasValue)
                 {
                     entry.PointChanged = true;
                     entry.Cold = true;
                     return true;
                 }
-                entry.Cold = !PointTouches(slot, op.Position, false);
+                entry.Cold = classifiedHot.HasValue ? !classifiedHot.Value : !PointTouches(slot, op.Position, false);
                 if (entry.Cold)
                 {
                     CachePointCell(slot, op.Position);
@@ -853,6 +891,64 @@ public sealed partial class DeadlineAoiHost
                 wideCodes?.Remove(h.Slot);
                 points[h.Slot] = default;
             }
+        }
+
+        // 已封闭且预检证明为顺序纯位置数组，整个数组只做一次类型分派。
+        internal bool ApplyOrderedPositions(List<PublicPositionWrite> positions, ref int applied, bool effectivePoints, out bool changed)
+        {
+            changed = false;
+            foreach (PublicPositionWrite sample in positions)
+            {
+                EntityHandle h = sample.Entity;
+#if !C2_ATOMIC_TEST
+                if (!LeaveGenericForLegacy(h)) return false;
+#endif
+                WriteStatus status;
+                if (effectivePoints && TryMoveFinalMeasured(in sample, out status, out bool effective))
+                {
+                    changed |= effective;
+                }
+                else if (effectivePoints && !host.PublicHasExplicitCoverage(h) && host.TryGetMaintenanceEntity(h, out EntitySnapshot before))
+                {
+                    bool effectivePoint = sample.Position != before.Position;
+                    changed |= effectivePoint;
+                    status = effectivePoint ? host.SetPositionCore(h, sample.Position, 1) : WriteStatus.Queued;
+                }
+                else
+                {
+                    // Frozen explicit coverage compatibility retains its original complete write semantics.
+                    status = !Contains(h) || entries[h.Slot].Pinned
+                        ? host.SetPositionCore(h, sample.Position, sample.PositionWriteCount)
+                        : MovePoint(in sample, ref entries[h.Slot]);
+                    changed = true;
+                }
+                if (status != WriteStatus.Queued) return false;
+                applied += sample.PositionWriteCount;
+            }
+            return true;
+        }
+
+        // Measured ordinary points are already final-coordinate segments. User contract: no extra
+        // maintenance for a final point equal to the authoritative point, one effective version otherwise.
+        internal bool TryMoveFinalMeasured(in PublicPositionWrite sample, out WriteStatus result, out bool changed)
+        {
+            result = WriteStatus.Conflict;
+            changed = false;
+            EntityHandle h = sample.Entity;
+            if (!PointFirst || host.Authority != null || host.PublicHasExplicitCoverage(h) || !IsMeasuredEntry(h)) return false;
+            ref Entry entry = ref entries[h.Slot];
+            if (entry.Pinned)
+            {
+                if (!host.TryGetMaintenanceEntity(h, out EntitySnapshot actual)) return false;
+                changed = actual.Position != sample.Position;
+                result = changed ? host.SetPositionCore(h, sample.Position, 1) : WriteStatus.Queued;
+                return true;
+            }
+            changed = points[h.Slot] != sample.Position;
+            if (!changed) { result = WriteStatus.Queued; return true; }
+            var final = new PublicPositionWrite(h, sample.Position, 1);
+            result = MovePoint(in final, ref entry);
+            return true;
         }
 
         /// <summary>沿用原已合并的位置段。冷端不读实体字典、不枚举登记格、不调用 A08 或预约系统。</summary>
