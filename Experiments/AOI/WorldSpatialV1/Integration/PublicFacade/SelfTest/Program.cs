@@ -281,6 +281,14 @@ internal static partial class Program
     {
         switch (group)
         {
+#if AOI_INTEREST_R2
+            case "point-index":
+                PointIndexScenario(provider);
+                PointBandScenario(provider);
+                PointShapeScenario(provider);
+                PointGridWidthScenario(provider);
+                return;
+#endif
             case "failure-boundary":
                 FailureBoundaryScenario(provider, "none");
                 return;
@@ -378,6 +386,9 @@ internal static partial class Program
     {
         switch (group)
         {
+#if AOI_INTEREST_R2
+            case "point-index":
+#endif
             case "failure-boundary":
             case "due-order":
             case "static":

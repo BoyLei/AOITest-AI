@@ -194,15 +194,28 @@ public sealed partial class DeadlineAoiHost
     internal bool PublicCanPlace(Position position, ShapeConfig shape, Rotation orientation)
     {
 #if AOI_INTEREST_R2
-        // 固定宽度 8、余量 .25 的受限坐标流。每轴远小于 2^14 格，未实算冷体包围盒。
-        if (PointFirst && MeasuredGrid.Supports(in position) && orientation == Rotation.Identity
+        // 启用点流时已证明此固定形状和坐标域的闭盒可登记。这里不生成格码。
+        if (PointFirst && orientation == Rotation.Identity
             && options.Layer is IndexLayer.Fine or IndexLayer.Coarse or IndexLayer.Large
             && ShapeGeometry.IsValidShape(shape)
             && Math.Abs(shape.LocalCenter.X) <= 512 && Math.Abs(shape.LocalCenter.Y) <= 512
             && Math.Abs(shape.LocalCenter.Z) <= 512 && shape.Size.X <= 1024 && shape.Size.Y <= 1024
             && shape.Size.Z <= 1024 && shape.Radius <= 512 && shape.Height <= 1024)
         {
-            return true;
+            if (MeasuredGrid.Supports(in position))
+            {
+                return true;
+            }
+            // 域外单位投影沿用闭盒先加半尺寸、再加登记余量的顺序。格宽乘 2^31 精确，
+            // 下界属于首格，上界已在末格外。极端高度或其他投影仍由原几何校验。
+            if (shape.Kind == ShapeKind.Box && shape.Size.X == 1 && shape.Size.Z == 1 &&
+                shape.LocalCenter.X == 0 && shape.LocalCenter.Z == 0 && Math.Abs(position.Y) <= double.MaxValue * .5)
+            {
+                double limit = (int.MaxValue + 1d) * settings.CellWidth;
+                double margin = settings.SafetyMargin;
+                return position.X - .5 - margin >= -limit && position.X + .5 + margin < limit &&
+                    position.Z - .5 - margin >= -limit && position.Z + .5 + margin < limit;
+            }
         }
 #endif
         if (CanProveSimplePlacement(in position, in shape, in orientation))
@@ -367,7 +380,8 @@ public sealed partial class DeadlineAoiHost
         {
 #if AOI_INTEREST_R2
             interest?.BeginRegion();
-            bool reconcile = interest != null && interest.Prepare(observerBatch, acceptedRectangles);
+            bool playerChanged = input.PlayerWrites != 0 && interest.SetPlayerCell(input.PlayerCell);
+            bool reconcile = interest != null && interest.Prepare(observerBatch, acceptedRectangles, playerChanged);
 #if AOI_INTEREST_R2 && W1_SCOPE
         Authority?.Scope.Steps.Add("prepare");
 #endif
@@ -436,7 +450,7 @@ public sealed partial class DeadlineAoiHost
             bool observerChanged = observerBatch != null && HasEffectiveObserverChange(operations);
             bool stateChanged = entityChanged
 #if AOI_INTEREST_R2
-                || interest?.HasQualification == true
+                || playerChanged || interest?.HasQualification == true
 #endif
                 || staticChanged || processedDue > 0 || observerChanged;
     #if AOI_INTEREST_R2 && W1_SCOPE
@@ -1378,7 +1392,7 @@ public sealed partial class DeadlineAoiHost
     private bool ApplyReservedCreate(PublicBatchOperation op)
         => ApplyReservedCreateCore(op.Entity, op.Position, Rotation.Identity, op.Shape, op);
 
-    private bool ApplyReservedCreateCore(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape, PublicBatchOperation measuredOperation, bool? classifiedHot = null)
+    private bool ApplyReservedCreateCore(EntityHandle entity, Position position, Rotation orientation, ShapeConfig shape, PublicBatchOperation measuredOperation, bool finalState = false, bool coldGeneric = false)
     {
         if (entity == default(EntityHandle))
         {
@@ -1397,7 +1411,7 @@ public sealed partial class DeadlineAoiHost
             return false;
         }
 #if AOI_INTEREST_R2
-        bool cold = measuredOperation != null && measuredOperation.Measured ? interest.Start(measuredOperation, classifiedHot) : classifiedHot == false;
+        bool cold = measuredOperation != null && measuredOperation.Measured ? interest.Start(measuredOperation, finalState) : coldGeneric;
         if (!cold)
 #endif
         {

@@ -11,6 +11,10 @@ internal enum FrameInputLane : byte { Entity, LegacyDerived, Independent }
 
 internal sealed class FrameInputBatch
 {
+#if AOI_INTEREST_R2
+    internal (int X, int Z)? PlayerCell;
+    internal int PlayerWrites;
+#endif
     internal readonly List<PublicBatchSlot> Timeline = new();
     internal readonly List<PublicPositionWrite> Positions = new();
     internal readonly List<PublicBatchOperation> EntityOperations = new();
@@ -75,6 +79,10 @@ internal sealed class FrameInputBatch
 
     internal void ClearObjectLanes()
     {
+#if AOI_INTEREST_R2
+        PlayerCell = null;
+        PlayerWrites = 0;
+#endif
         EntityOperations.Clear();
         CompatibilityDerivations.Clear();
         IndependentOperations.Clear();

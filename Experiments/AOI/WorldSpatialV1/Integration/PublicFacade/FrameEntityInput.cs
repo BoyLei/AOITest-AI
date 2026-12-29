@@ -26,7 +26,7 @@ public sealed partial class PublicAoiWorld
     private int directPointAccepted, compatibilityExtraAccepted;
     // Only explicit compatibility entities/physical slots enter this set; ordinary reads are indexed.
     private readonly HashSet<int> compatibilitySlots = new();
-    private bool compatibilityCreate;
+    private bool compatibilityCreate = false;
 
     private bool TrySealEntityChanges(out bool lifecycle, out bool observerOperations)
     {

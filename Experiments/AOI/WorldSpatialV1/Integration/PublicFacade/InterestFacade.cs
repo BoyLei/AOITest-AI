@@ -8,7 +8,7 @@ using WorldSpatial.V1.Ports;
 namespace WorldSpatial.V1.Integration.PublicFacade;
 
 /// <summary>可撤销的独立关注区模式。所有观察者必须显式纳入宿主。域外不提供完整空间桶。</summary>
-public sealed partial class PublicAoiWorld
+public sealed partial class PublicAoiWorld : IAoiPlayerPositionInput
 {
     private HashSet<EntityHandle> pendingMeasured;
     private bool acceptedBeforeClear;
@@ -41,13 +41,51 @@ public sealed partial class PublicAoiWorld
         return EnableInterestMode(completeObservers, width, false, false);
     }
 
-    /// <summary>显式坐标流。所有观察者都已登记。冷实体不依赖外部源续租，没新点即保留最后实点。</summary>
+    /// <summary>
+    /// 显式坐标流。格宽与登记余量沿用宿主配置，width 仅为相机保护带（1 至 2 米）。
+    /// 宿主需能表示末格外沿，固定形状的最大偏移、半尺寸与登记余量之和不得超过 16384 格。
+    /// 未设置玩家时只使用观察者。冷实体没新点即保留最后实点。
+    /// </summary>
     public bool EnablePointInterest(bool completeObservers, double width = 1, bool coldGridRegistration = false)
     {
         return width >= 1 && width <= 2 && EnableInterestMode(completeObservers, width, true, coldGridRegistration);
     }
 
-    /// <summary>本实验可选的轻量冷中心格开关。无论是否开启，冷体最新实点都保留。</summary>
+    /// <summary>
+    /// 点流模式下暂存玩家中心。下次有效 Tick 按末格的九宫格保温，null 解除。
+    /// 只决定动态维护，不新增观察者，也不改变可见、预载和公开读格范围。
+    /// </summary>
+    public WriteStatus SetPlayerPosition(Position? position)
+    {
+        ThrowIfDisposed();
+        if (externalReadDepth != 0 || !host.PointFirst)
+        {
+            return WriteStatus.Conflict;
+        }
+        (int X, int Z)? cell = null;
+        if (position is Position p)
+        {
+            if (!IsFinite(p))
+            {
+                return WriteStatus.InvalidInput;
+            }
+            try
+            {
+                double size = host.PointCellWidth;
+                cell = (WorldConventions.PointCell(p.X, size), WorldConventions.PointCell(p.Z, size));
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return WriteStatus.InvalidInput;
+            }
+        }
+        CheckPendingWriteCapacity(keepCold: true);
+        frameInput.PlayerCell = cell;
+        frameInput.PlayerWrites++;
+        return WriteStatus.Queued;
+    }
+
+    /// <summary>控制冷点公开读取时是否返回中心格。点流内部始终按格查找静止候选。</summary>
     public bool ColdGridRegistration => host.ColdGridRegistration;
 
     /// <summary>创建固定体型、恒等朝向、仅由坐标驱动的实体。身份、受理和发布仍使用原批。</summary>
@@ -127,7 +165,7 @@ public sealed partial class PublicAoiWorld
         return entity;
     }
 
-    /// <summary>读取已发布的权威位置、姿态版、中心格及冷热状态。偏心热体的原点可能不可映射。</summary>
+    /// <summary>读取已发布的权威位置、姿态版、中心格及冷热状态。偏心体的原点可能不可映射。</summary>
     public bool TryReadAuthority(EntityHandle entity, out Position point, out long version, out CellKey? center, out bool cold)
     {
         ThrowIfDisposed();

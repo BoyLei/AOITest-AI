@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="PointInterestScenarios.cs" />
     <Compile Include="FaultWorld.cs" />
     <Compile Include="Scenarios.cs" />
     <Compile Include="Scenarios2.cs" />

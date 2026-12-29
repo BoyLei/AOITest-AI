@@ -193,7 +193,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
     /// <summary>当前待提交批内的已受理写数量（含暂存与普通入口）。</summary>
 #if AOI_INTEREST_R2
     public int PendingStagedCount => disposed ? failedStagedCount
-        : checked(pending.Count + mergedPositionWriteCount + host.PendingColdCount + directPointAccepted + compatibilityExtraAccepted);
+        : checked(pending.Count + mergedPositionWriteCount + host.PendingColdCount + directPointAccepted + compatibilityExtraAccepted + frameInput.PlayerWrites);
 #else
     public int PendingStagedCount => checked(pending.Count + mergedPositionWriteCount + directPointAccepted + compatibilityExtraAccepted);
 #endif
@@ -852,7 +852,7 @@ public sealed partial class PublicAoiWorld : IAoiWorld, IAoiEntityStateInput, IA
         PublicBatchTickResult result;
 #if AOI_INTEREST_R2
         // v1 在封闭故障后只清纯冷计数。普通批或已触发过恢复的批，仍能读取原逻辑数。
-        int failureCount = pending.Count != 0 || directPointAccepted != 0 || legacyRestored ? PendingStagedCount : 0;
+        int failureCount = pending.Count != 0 || directPointAccepted != 0 || frameInput.PlayerWrites != 0 || legacyRestored ? PendingStagedCount : 0;
 #endif
         externalReadDepth++;
         try

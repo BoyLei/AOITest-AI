@@ -82,13 +82,30 @@ public sealed partial class DeadlineAoiHost
         return PublishMembershipChanges(changes);
     }
 
+    internal double PointCellWidth => settings.CellWidth;
     internal bool PointFirst => interest != null && interest.PointFirst;
     internal bool ColdGridRegistration => interest != null && interest.ColdGridRegistration;
 
     internal bool EnableInterest(double width, bool pointFirst, bool coldGridRegistration)
     {
-        if (interest != null || !(width > 0 && width <= 4) || settings.CellWidth != 8 || settings.SafetyMargin != .25)
+        if (interest != null || !(width > 0 && width <= 4))
         {
+            return false;
+        }
+        if (pointFirst)
+        {
+            // 点流只复用实点坐标域校验。偏心和半尺寸各至多 512 米，含余量后每侧至多 2^14 格。
+            // 格宽因此至少为 1/16 米，域内中心格绝对值至多 2^18，闭盒格数乘积也在 int 内。
+            // 玩家位于末格时还要能表示右侧第二条格线。
+            if (1024 + settings.SafetyMargin > settings.CellWidth * (1 << 14) ||
+                !double.IsFinite((int.MaxValue + 2d) * settings.CellWidth))
+            {
+                return false;
+            }
+        }
+        else if (settings.CellWidth != 8 || settings.SafetyMargin != .25)
+        {
+            // 只有旧实测模式使用 12 位中心格码和固定查边公式。
             return false;
         }
         interest = new InterestPartition(this, width, pointFirst, coldGridRegistration);
@@ -129,8 +146,11 @@ public sealed partial class DeadlineAoiHost
         if (interest.ReadCold(entity, ref point, ref version, out CellKey? stored))
         {
             cold = true;
-            center = stored;
-            return true;
+            if (stored.HasValue || !ColdGridRegistration)
+            {
+                center = stored;
+                return true;
+            }
         }
         try
         {
@@ -139,7 +159,7 @@ public sealed partial class DeadlineAoiHost
         }
         catch (ArgumentOutOfRangeException)
         {
-            // 偏心热体的真实形状可登记，但原点可以超出格号域。
+            // 偏心体的真实形状可登记，但原点可以超出格号域。
             center = null;
         }
         return true;
@@ -148,16 +168,18 @@ public sealed partial class DeadlineAoiHost
     /// <summary>槽号仅作寻址，所有查询和写入还必须匹配会话与代。数组只用于已声明点流。</summary>
     private sealed partial class InterestPartition
     {
-        /// <summary>纯点模式不声明逐源接管。冷体只保存权威点、身份与待合并写次数。</summary>
+        /// <summary>点流不声明逐源接管。冷体保留中心索引、权威点、身份与待合并写次数。</summary>
         internal readonly bool PointFirst;
         internal readonly bool ColdGridRegistration;
 
         private readonly record struct Footprint(double OffsetX, double OffsetZ, double Radius);
         private Dictionary<int, Footprint> footprints;
-        private Dictionary<int, CellKey> wideCodes;
-        private readonly record struct PointBand(double L, double R, double B, double T, int X0, int X1, int Z0, int Z1)
+
+        /// <summary>相机按原固定投影扩边，玩家九宫格按单位点中心所在的半开格判定。</summary>
+        private readonly record struct PointBand(double L, double R, double B, double T, bool Player = false)
         {
-            internal readonly double UnitL=L-.5, UnitR=R+.5, UnitB=B-.5, UnitT=T+.5;
+            internal ViewRect Bounds => new ViewRect(L, B, R, T);
+            internal readonly ViewRect Unit = Player ? new ViewRect(L, B, R, T) : new ViewRect(L - .5, B - .5, R + .5, T + .5);
         }
         private readonly PortableSpanList<PointBand> bands;
         // 仅改可见范围时预载并集仍可能不变，不能以未扫带代替本拍未操作视野。
@@ -169,7 +191,7 @@ public sealed partial class DeadlineAoiHost
         private HashSet<PointBand> proposedBands;
 
         /// <summary>用已通过外部校验的真实矩形判热。格表只用于公开订阅或自定义非矩形视域的保守覆盖。</summary>
-        private bool PreparePointBands(PreparedObserverBatch batch,
+        private void UpdateRectangles(PreparedObserverBatch batch,
             IReadOnlyDictionary<ObserverHandle, ObserverRectangleCache> accepted)
         {
             foreach (var h in batch.Removals)
@@ -188,7 +210,17 @@ public sealed partial class DeadlineAoiHost
                     rectangles.Remove(update.Key);
                 }
             }
+        }
+
+        private bool PreparePointBands()
+        {
             proposedBands.Clear();
+            if (playerCell.HasValue)
+            {
+                var player = playerCell.Value;
+                proposedBands.Add(new PointBand(unitGrid.Start(player.X - 1L), PortableMath.BitDecrement(unitGrid.Start(player.X + 2L)),
+                    unitGrid.Start(player.Z - 1L), PortableMath.BitDecrement(unitGrid.Start(player.Z + 2L)), Player: true));
+            }
             foreach (var observer in observers)
             {
                 if (rectangles.TryGetValue(observer.Key, out var view))
@@ -211,6 +243,7 @@ public sealed partial class DeadlineAoiHost
             {
                 return false;
             }
+            sweepId = checked(sweepId + 1);
             (activeBands, proposedBands) = (proposedBands, activeBands);
             bands.Clear();
             foreach (PointBand range in activeBands)
@@ -228,7 +261,9 @@ public sealed partial class DeadlineAoiHost
                 CellKey cell = keys[i];
                 if (cell.Layer == host.settings.Layer)
                 {
-                    AddBand(new ViewRect(cell.X * 8d, cell.Z * 8d, cell.X * 8d + 8, cell.Z * 8d + 8));
+                    // 与 SubscriptionCellResolver 交给外部分类器的完整闭矩形一致。
+                    double size = unitGrid.Size;
+                    AddBand(new ViewRect(cell.X * size, cell.Z * size, (cell.X + 1L) * size, (cell.Z + 1L) * size));
                 }
             }
         }
@@ -236,9 +271,7 @@ public sealed partial class DeadlineAoiHost
         /// <summary>只在视域更新时按可配置距离扩边，原缓冲余量仍由真实热登记独立处理。</summary>
         private void AddBand(ViewRect r)
         {
-            static int Cell(double axis) => (int)Math.Clamp(Math.Floor(axis / 8), int.MinValue, int.MaxValue);
-            proposedBands.Add(new PointBand(r.MinX - width, r.MaxX + width, r.MinZ - width, r.MaxZ + width,
-                Cell(r.MinX), Cell(r.MaxX), Cell(r.MinZ), Cell(r.MaxZ)));
+            proposedBands.Add(new PointBand(r.MinX - width, r.MaxX + width, r.MinZ - width, r.MaxZ + width));
         }
 
         /// <summary>固定身份朝向，非单位盒、球和竖直胶囊仅在创建时登记其投影元数据。</summary>
@@ -261,26 +294,20 @@ public sealed partial class DeadlineAoiHost
             }
         }
 
-        /// <summary>只读本拍最后实点。不读 A03/几何或票。移镜时可用旧逻辑中心格保守排除远格。</summary>
+        /// <summary>只读最终实点。索引筛选只决定候选，触边仍按连续坐标判定。</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private bool PointTouches(int slot, in Position p, bool cached)
+        private bool PointTouches(int slot, in Position p)
         {
-            return WithinBands(slot, in p, cached, bands.AsSpan());
+            return WithinBands(slot, in p, bands.AsSpan());
         }
 
-        private bool WithinBands(int slot, in Position p, bool cached, ReadOnlySpan<PointBand> ranges)
+        private bool WithinBands(int slot, in Position p, ReadOnlySpan<PointBand> ranges)
         {
             if (!entries[slot].Different)
             {
-                int code = cached && ColdGridRegistration && entries[slot].Cold ? codes[slot] : -1;
                 foreach (ref readonly PointBand a in ranges)
                 {
-                    if (code >= 0 && ((long)MeasuredGrid.X(code) < (long)a.X0 - 1 || (long)MeasuredGrid.X(code) > (long)a.X1 + 1
-                        || (long)MeasuredGrid.Z(code) < (long)a.Z0 - 1 || (long)MeasuredGrid.Z(code) > (long)a.Z1 + 1))
-                    {
-                        continue;
-                    }
-                    if (p.X >= a.UnitL && p.X <= a.UnitR && p.Z >= a.UnitB && p.Z <= a.UnitT)
+                    if (p.X >= a.Unit.MinX && p.X <= a.Unit.MaxX && p.Z >= a.Unit.MinZ && p.Z <= a.Unit.MaxZ)
                     {
                         return true;
                     }
@@ -300,45 +327,6 @@ public sealed partial class DeadlineAoiHost
             return false;
         }
 
-        /// <summary>可选逻辑索引只保存中心格。超出可编码域时保留最新实点，移镜仍精确判定。</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void CachePointCell(int slot, in Position p)
-        {
-            if (!ColdGridRegistration)
-            {
-                return;
-            }
-            if (Math.Abs(p.X) >= 16384 || Math.Abs(p.Z) >= 16384)
-            {
-                codes[slot] = -1;
-                wideCodes ??= new Dictionary<int, CellKey>();
-                try
-                {
-                    wideCodes[slot] = new CellKey(host.settings.Layer, WorldConventions.PointCell(p.X, 8), WorldConventions.PointCell(p.Z, 8));
-                }
-                catch (ArgumentOutOfRangeException)
-                {
-                    wideCodes.Remove(slot);
-                }
-                return;
-            }
-            if (codes[slot] < 0)
-            {
-                wideCodes?.Remove(slot);
-            }
-            int x = (int)Math.Floor(p.X * .125);
-            int z = (int)Math.Floor(p.Z * .125);
-            if (x == 0 && p.X < 0)
-            {
-                x = -1;
-            }
-            if (z == 0 && p.Z < 0)
-            {
-                z = -1;
-            }
-            codes[slot] = (x + 2048) | ((z + 2048) << 12);
-        }
-
         /// <summary>消费本批紧凑段。仍冷只更新实点和写次数，不计算胖格或执行预测链。</summary>
 #if NET6_0_OR_GREATER && !UNITY_5_3_OR_NEWER
         [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -354,30 +342,26 @@ public sealed partial class DeadlineAoiHost
                 if (effectivePoints && points[slot] == sample.Point) { entry.Pending = false; continue; }
 #endif
                 changed = true;
+                IndexCenter(slot, in sample.Point, entry.Grid);
                 points[slot] = sample.Point;
                 entry.Unapplied = checked(entry.Unapplied + 1);
                 if (pointSweep)
                 {
-                    entry.PointChanged = true;
-                    entry.Classified = false;
+                    DeferPoint(slot);
                 }
                 else if (Locked && Held(Handle(slot)))
                 {
-                    if (!MoveHeld(Handle(slot), ref entry, PointTouches(slot, in sample.Point, false)))
+                    if (!MoveHeld(Handle(slot), ref entry, PointTouches(slot, in sample.Point)))
                     {
                         return false;
                     }
                 }
-                else if (PointTouches(slot, in sample.Point, false))
+                else if (PointTouches(slot, in sample.Point))
                 {
                     if (!Wake(Handle(slot), ref entry))
                     {
                         return false;
                     }
-                }
-                else
-                {
-                    CachePointCell(slot, in sample.Point);
                 }
                 entry.Pending = false;
             }
@@ -387,8 +371,11 @@ public sealed partial class DeadlineAoiHost
         /// <summary>热退只撤一次原热成员。远端落点不能先登记为新的热格。</summary>
         private bool DropPoint(EntityHandle h, ref Entry entry, long writes = 0)
         {
-            if (AtOrigin(h.Slot) && host.movement.TryGetLatest(h, out EntitySnapshot originState) &&
-                !originState.HasMotionPlan && !host.dueBook.TryGetAppointment(h, out _) &&
+            if (!host.movement.TryGetLatest(h, out EntitySnapshot state))
+            {
+                return false;
+            }
+            if (AtOrigin(h.Slot) && !state.HasMotionPlan && !host.dueBook.TryGetAppointment(h, out _) &&
                 !host.safety.TryGetCertificate(h, out _))
             {
                 if (writes != 0 && host.SetPositionCore(h, points[h.Slot], checked((int)writes)) != WriteStatus.Queued)
@@ -397,14 +384,17 @@ public sealed partial class DeadlineAoiHost
                 }
                 return Hide(h, ref entry);
             }
-            if (!host.movement.TryGetLatest(h, out EntitySnapshot state) ||
-                (state.HasMotionPlan && host.PublicInvalidateMotion(h) != WriteStatus.Queued) ||
-                !Park(h, ref entry))
+            // 不再保留热登记，无需先按旧位置重核覆盖。撤票、清证和计划后直接撤原成员。
+            if (state.HasMotionPlan)
             {
-                return false;
+                if (!host.CancelCurrentAppointment(h) || host.movement.InvalidateMotion(h) != WriteStatus.Queued)
+                {
+                    return false;
+                }
+                host.safety.RevokeCertificate(h);
+                host.movement.Commit();
             }
-            CachePointCell(h.Slot, in points[h.Slot]);
-            return true;
+            return Park(h, ref entry);
         }
 
         /// <summary>普通位置槽用合并末点判带。当前点入带直接首次登记，不恢复旧远场格。</summary>
@@ -413,15 +403,15 @@ public sealed partial class DeadlineAoiHost
             EntityHandle h = sample.Entity;
             int slot = h.Slot;
             Position p = sample.Position;
+            IndexCenter(slot, in p, entry.Grid);
             if (pointSweep)
             {
                 points[slot] = p;
                 entry.Unapplied = checked(entry.Unapplied + sample.PositionWriteCount);
-                entry.PointChanged = true;
-                entry.Classified = false;
+                DeferPoint(slot);
                 return WriteStatus.Queued;
             }
-            bool hot = PointTouches(slot, in p, false);
+            bool hot = PointTouches(slot, in p);
             if (entry.Cold)
             {
                 points[slot] = p;
@@ -434,7 +424,6 @@ public sealed partial class DeadlineAoiHost
                 {
                     return Wake(h, ref entry) ? WriteStatus.Queued : WriteStatus.Conflict;
                 }
-                CachePointCell(slot, in p);
                 return WriteStatus.Queued;
             }
             if (!hot)
@@ -464,7 +453,7 @@ public sealed partial class DeadlineAoiHost
 #endif
             bool moved = entry.PointChanged;
             entry.PointChanged = false;
-            bool hot = PointTouches(slot, in points[slot], !moved);
+            bool hot = PointTouches(slot, in points[slot]);
             if (entry.Cold)
             {
                 if ((hot || moved) && Locked && Held(Handle(slot)))
@@ -474,10 +463,6 @@ public sealed partial class DeadlineAoiHost
                 if (hot)
                 {
                     return Wake(Handle(slot), ref entry);
-                }
-                if (moved)
-                {
-                    CachePointCell(slot, in points[slot]);
                 }
                 return true;
             }
@@ -505,7 +490,7 @@ public sealed partial class DeadlineAoiHost
         /// <summary>外部计划是原有受理顺序屏障，已判过且没有后续新写的槽无需再判。</summary>
         private bool ResolvePointBarrier(int slot)
         {
-            if (!pointSweep || entries[slot].Classified)
+            if (!pointSweep || entries[slot].ClassifiedAt == sweepId)
             {
                 return true;
             }
@@ -513,7 +498,7 @@ public sealed partial class DeadlineAoiHost
             {
                 return false;
             }
-            entries[slot].Classified = true;
+            entries[slot].ClassifiedAt = sweepId;
             return true;
         }
 
@@ -534,6 +519,7 @@ public sealed partial class DeadlineAoiHost
             return host.PublicSetMotion(h, plan);
         }
 
+        /// <summary>当前代的点流权威状态及格内双向链接，前后槽号 -1 表示链端。</summary>
         private struct Entry
         {
             internal long Generation;
@@ -546,14 +532,18 @@ public sealed partial class DeadlineAoiHost
             internal ShapeConfig FixedShape;
             internal double GenericRadius;
             internal bool PointChanged;
-            internal bool Classified;
+            internal long ClassifiedAt;
+            internal PointGrid Grid;
+            internal (int X, int Z) Cell;
+            internal int Previous;
+            internal int Next;
         }
 
         private readonly DeadlineAoiHost host;
         private readonly double width;
         private readonly Dictionary<ObserverHandle, SubscriptionCellSet> observers = new();
-        private HashSet<CellKey> union = new();
-        private HashSet<CellKey> next = new();
+        private HashSet<CellKey> union;
+        private HashSet<CellKey> next;
         private long left = long.MaxValue;
         private long right = long.MinValue;
         private long bottom = long.MaxValue;
@@ -582,12 +572,21 @@ public sealed partial class DeadlineAoiHost
             ColdGridRegistration = coldGridRegistration;
             if (pointFirst)
             {
+                unitGrid = new PointGrid(host.settings.CellWidth);
+                deferredPoints = new List<EntityHandle>();
+                pieces = new List<ViewRect>();
+                visitedHeads = new HashSet<int>();
                 bands = new PortableSpanList<PointBand>();
                 rectangles = new Dictionary<ObserverHandle, (ViewRect Visible, ViewRect Preload)>();
                 activeBands = new HashSet<PointBand>();
                 proposedBands = new HashSet<PointBand>();
             }
-            codes = !pointFirst || coldGridRegistration ? new int[size] : Array.Empty<int>();
+            else
+            {
+                union = new HashSet<CellKey>();
+                next = new HashSet<CellKey>();
+                codes = new int[size];
+            }
             points = new Position[size];
             // 仅预留初始容量。后续增长的槽仍可命中，超出本批容量则转回原命令队列。
             staged = new ColdPosition[size];
@@ -721,7 +720,22 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        internal bool Includes(CellKey cell) => union.Contains(cell);
+        internal bool Includes(CellKey cell)
+        {
+            if (!PointFirst)
+            {
+                return union.Contains(cell);
+            }
+            // 公开读格只认原订阅，直接复用已有集合，不随镜头移动重建一份格并集。
+            foreach (SubscriptionCellSet cells in observers.Values)
+            {
+                if (cells.ContainsVisible(cell) || cells.ContainsPreloadOnly(cell))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         internal bool ReadCold(EntityHandle h, ref Position p, ref long version, out CellKey? center)
         {
@@ -733,53 +747,57 @@ public sealed partial class DeadlineAoiHost
             int slot = h.Slot;
             p = points[slot];
             version += entries[slot].Unapplied;
-            if (!PointFirst || (ColdGridRegistration && codes[slot] >= 0))
+            if (!PointFirst)
             {
                 center = new CellKey(host.settings.Layer, MeasuredGrid.X(codes[slot]), MeasuredGrid.Z(codes[slot]));
             }
-            else if (ColdGridRegistration && wideCodes != null && wideCodes.TryGetValue(slot, out CellKey wide))
+            else if (ColdGridRegistration && entries[slot].Grid == unitGrid)
             {
-                center = wide;
+                var cell = entries[slot].Cell;
+                center = new CellKey(host.settings.Layer, cell.X, cell.Z);
             }
             return true;
         }
 
         /// <summary>只读原系统已经准备成功的观察格，无需重调外部分类。相同联合范围不重扫。</summary>
         internal bool Prepare(PreparedObserverBatch batch,
-            IReadOnlyDictionary<ObserverHandle, ObserverRectangleCache> accepted)
+            IReadOnlyDictionary<ObserverHandle, ObserverRectangleCache> accepted, bool playerChanged)
         {
-            stableObserver = batch == null;
+            stableObserver = batch == null && !playerChanged;
             pointSweep = false;
 #if !C2_ATOMIC_TEST
             lastPartitionUsed = false;
             lastPartitionHot = lastPartitionCold = 0;
 #endif
-            if (batch == null)
+            if (stableObserver)
             {
                 return false;
             }
-            foreach (ObserverHandle h in batch.Removals)
+            if (batch != null)
             {
-                observers.Remove(h);
+                foreach (ObserverHandle h in batch.Removals)
+                {
+                    observers.Remove(h);
+                }
+                foreach (var pair in batch.Cells)
+                {
+                    observers[pair.Key] = pair.Value;
+                }
+                if (PointFirst)
+                {
+                    UpdateRectangles(batch, accepted);
+                }
             }
-            foreach (var pair in batch.Cells)
+            if (PointFirst)
             {
-                observers[pair.Key] = pair.Value;
+                pointSweep = PreparePointBands();
+                return pointSweep;
             }
             next.Clear();
             foreach (SubscriptionCellSet cells in observers.Values)
             {
                 next.UnionWith(cells.VisibleCells);
                 next.UnionWith(cells.PreloadOnlyCells);
-            }
-            if (PointFirst)
-            {
-                if (!next.SetEquals(union))
-                {
-                    (union, next) = (next, union);
-                }
-                pointSweep = PreparePointBands(batch, accepted);
-                return pointSweep;
             }
             if (next.SetEquals(union))
             {
@@ -837,14 +855,14 @@ public sealed partial class DeadlineAoiHost
         }
 
         /// <summary>创建已通过原整批验证。仅远端纯实测流绕过真实成员注册。</summary>
-        internal bool Start(PublicBatchOperation op, bool? classifiedHot = null)
+        internal bool Start(PublicBatchOperation op, bool finalState)
         {
             int slot = op.Entity.Slot;
             if (slot >= entries.Length)
             {
                 int size = Math.Max(checked(slot + 1), checked(entries.Length * 2));
                 Array.Resize(ref entries, size);
-                if (!PointFirst || ColdGridRegistration)
+                if (!PointFirst)
                 {
                     Array.Resize(ref codes, size);
                 }
@@ -865,18 +883,22 @@ public sealed partial class DeadlineAoiHost
             if (PointFirst)
             {
                 BindFootprint(slot, op.Shape);
-                points[slot] = op.Position;
-                if (pointSweep && !classifiedHot.HasValue)
+                PointGrid grid = unitGrid;
+                if (entry.Different)
                 {
-                    entry.PointChanged = true;
+                    Footprint footprint = footprints[slot];
+                    grid = ShapeGrid(footprint.Radius + Math.Max(Math.Abs(footprint.OffsetX), Math.Abs(footprint.OffsetZ)));
+                }
+                IndexCenter(slot, op.Position, grid);
+                points[slot] = op.Position;
+                if (pointSweep && !finalState)
+                {
+                    DeferPoint(slot);
                     entry.Cold = true;
                     return true;
                 }
-                entry.Cold = classifiedHot.HasValue ? !classifiedHot.Value : !PointTouches(slot, op.Position, false);
-                if (entry.Cold)
-                {
-                    CachePointCell(slot, op.Position);
-                }
+                entry.Cold = !PointTouches(slot, op.Position);
+                entry.ClassifiedAt = sweepId;
                 return entry.Cold;
             }
             if (!MeasuredGrid.Supports(op.Position))
@@ -895,13 +917,16 @@ public sealed partial class DeadlineAoiHost
         {
             if (Contains(h))
             {
+                if (entries[h.Slot].Grid != null)
+                {
+                    UnlinkCenter(ref entries[h.Slot]);
+                }
                 entries[h.Slot] = default;
-                if (!PointFirst || ColdGridRegistration)
+                if (!PointFirst)
                 {
                     codes[h.Slot] = default;
                 }
                 footprints?.Remove(h.Slot);
-                wideCodes?.Remove(h.Slot);
                 points[h.Slot] = default;
             }
         }
@@ -1019,22 +1044,14 @@ public sealed partial class DeadlineAoiHost
             return hot || Park(h, ref entry) ? WriteStatus.Queued : WriteStatus.Conflict;
         }
 
-        /// <summary>并集实际变更时才扫描，坐标写入完成后也包括没有发包的静止成员。</summary>
+        /// <summary>点流按差集及有序写结算，原实测接管模式保留原有判定。</summary>
         internal bool Reconcile()
         {
             if (PointFirst)
             {
-                for (int slot = 0; slot < extent; slot++)
-                {
-                    ref Entry current = ref entries[slot];
-                    if (current.Generation != 0 && !current.Classified && !ReconcilePoint(slot))
-                    {
-                        return false;
-                    }
-                    current.Classified = false;
-                }
+                bool success = ReconcileIndex();
                 pointSweep = false;
-                return true;
+                return success;
             }
             for (int i = 0; i < extent; i++)
             {
@@ -1055,7 +1072,7 @@ public sealed partial class DeadlineAoiHost
             return true;
         }
 
-        /// <summary>恢复上一个已提交真实姿态及登记。当前落点由原热路径另行处理一次。</summary>
+        /// <summary>补齐未写姿态版本。点流按末点首次注册，原实测接管模式恢复旧有效格。</summary>
         private bool Wake(EntityHandle h, ref Entry entry)
         {
             int slot = h.Slot;

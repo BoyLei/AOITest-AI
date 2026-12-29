@@ -12,6 +12,7 @@ internal static class MeasuredGrid
     private const int Origin = 2048;
     private const int Mask = 4095;
 
+    // 仅检查有限实点范围。点流在 EnableInterest 已单独证明此范围可登记，不使用下方的八米格码。
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static bool Supports(in Position p)
     {

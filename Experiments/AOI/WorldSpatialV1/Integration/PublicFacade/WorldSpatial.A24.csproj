@@ -20,6 +20,7 @@
     <Compile Include="AoiRuntimeDefaults.cs" />
     <Compile Include="MeasuredGrid.cs" />
     <Compile Include="InterestHost.cs" />
+    <Compile Include="InterestCellIndex.cs" />
     <Compile Include="InterestPointPartition.cs" />
     <Compile Include="ReturnRegion.cs" />
     <Compile Include="InterestFacade.cs" />

@@ -12,6 +12,12 @@ public interface IAoiEntityStateInput
     WriteStatus SetShape(EntityHandle handle, ShapeConfig shape);
 }
 
+/// <summary>点流世界的可选玩家输入。业务在 Tick 前提交权威玩家位置，未提交时沿用已发布格，null 解除。</summary>
+public interface IAoiPlayerPositionInput
+{
+    WriteStatus SetPlayerPosition(Position? position);
+}
+
 // Single-writer. Inputs stage; queries read only the last committed version. No Unity/worker/timer ownership.
 /// <summary>非引擎依赖的单线程外部契约；独立输入、查询与发布。</summary>
 public interface IAoiWorld

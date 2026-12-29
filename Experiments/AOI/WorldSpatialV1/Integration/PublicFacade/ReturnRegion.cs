@@ -64,13 +64,23 @@ public sealed partial class DeadlineAoiHost
             qualification.Clear();
             if (host.RegionRequest == 1)
             {
-                origin = bands.AsSpan().ToArray();
+                // 原区只锁定相机视野，独立的玩家九宫格随玩家移动。
+                ReadOnlySpan<PointBand> current = bands.AsSpan();
+                origin = new PointBand[current.Length - (playerCell.HasValue ? 1 : 0)];
+                int index = 0;
+                foreach (ref readonly PointBand band in current)
+                {
+                    if (!band.Player)
+                    {
+                        origin[index++] = band;
+                    }
+                }
             }
         }
 
         private bool AtOrigin(int slot)
         {
-            return origin != null && WithinBands(slot, in points[slot], false, origin);
+            return origin != null && WithinBands(slot, in points[slot], origin);
         }
 
         private void Adjust(EntityHandle h, int amount)
@@ -104,7 +114,6 @@ public sealed partial class DeadlineAoiHost
             host.precision.Geometry.Invalidate(h);
             entry.Cold = true;
             entry.Unapplied = 0;
-            CachePointCell(h.Slot, in points[h.Slot]);
             return true;
         }
 
@@ -121,7 +130,6 @@ public sealed partial class DeadlineAoiHost
                     return false;
                 }
                 entry.Unapplied = writes;
-                CachePointCell(h.Slot, in points[h.Slot]);
                 return true;
             }
             if (entry.Unapplied != 0 && host.SetPositionCore(h, points[h.Slot], checked((int)entry.Unapplied)) != WriteStatus.Queued)
