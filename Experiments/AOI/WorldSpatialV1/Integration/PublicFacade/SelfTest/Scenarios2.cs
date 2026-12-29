@@ -273,6 +273,54 @@ internal static partial class Program
         using FaultWorld world = NewWorld(provider, DefaultOptions(), fault);
         Ok(world.ProviderKind == provider, "tick.providerKindExplicit");
         Ok(world.ProviderId == DeadlineProviders.GetProviderId(provider), "tick.providerIdExplicit");
+
+        // 同一段 90 tick 的真实预约覆盖普通时钟、轮内 uint 回绕及绝对时钟末端。
+        foreach (long start in new[] { 0L, (long)uint.MaxValue - 89, long.MaxValue - 90 })
+        {
+            long due = start + 90;
+            using FaultWorld timed = NewWorld(provider, new DeadlineHostOptions { StartTick = start }, fault);
+            ObserverHandle observer = timed.RegisterObserver(View(0, 0));
+            EntityHandle moving = timed.Create(615, new Position(4, 0, 4), Box(1));
+            Ok(timed.SetMotion(moving, Plan(1, 0, due, 1)) == WriteStatus.Queued &&
+                timed.Tick(start) == TickStatus.Published, $"tick.windowPublished[{start}]");
+            Ok(timed.TryGetAppointment(moving, out EntityAppointment ticket) && ticket.HasProviderTicket &&
+                ticket.Entity == moving && ticket.MotionRevision == 1 && ticket.DueTick == due, $"tick.windowPhysicalTicket[{start}]");
+            Ok(timed.TryGetCertificate(moving, out SafetyCertificate proof) && proof.IssuedTick == start &&
+                proof.EffectiveHorizonTicks == 90 && proof.ExpiresTick == due, $"tick.windowCertificate[{start}]");
+            long version = timed.PublishedVersion;
+            int notices = 0;
+            timed.Changed += (_, _, _) => notices++;
+            Ok(timed.Tick(due - 1) == TickStatus.Unchanged && timed.ProcessedDueCount == 0 &&
+                timed.TryGetAppointment(moving, out EntityAppointment beforeDue) && beforeDue == ticket, $"tick.windowNotEarly[{start}]");
+            Ok(timed.Tick(due) == TickStatus.Published && timed.ProcessedDueCount == 1 &&
+                !timed.TryGetAppointment(moving, out _) && !timed.TryGetCertificate(moving, out _), $"tick.windowConsumed[{start}]");
+            Ok(timed.Tick(due) == TickStatus.Unchanged && timed.Tick(due - 1) == TickStatus.Backwards &&
+                timed.NowTick == due && timed.PublishedVersion == version + 1 && timed.ProcessedDueCount == 1,
+                $"tick.windowNoReplay[{start}]");
+            Ok(timed.GetState(observer, moving) == Zone.Visible && notices == 0, $"tick.windowNoZoneChange[{start}]");
+        }
+
+        // 原票到期时输入新计划，随后撤销并复用该槽，旧代不得投递。
+        const long ReplaceTick = long.MaxValue - 90;
+        using (FaultWorld changed = NewWorld(provider, new DeadlineHostOptions { StartTick = ReplaceTick - 200 }, fault))
+        {
+            EntityHandle old = changed.Create(616, new Position(4, 0, 4), Box(1));
+            Ok(changed.SetMotion(old, Plan(1, 0, ReplaceTick, 1)) == WriteStatus.Queued &&
+                changed.Tick(ReplaceTick - 200) == TickStatus.Published &&
+                changed.TryGetAppointment(old, out EntityAppointment first) && first.HasProviderTicket &&
+                first.DueTick == ReplaceTick, "tick.windowInitialTicket");
+            Ok(changed.SetMotion(old, Plan(-1, 0, long.MaxValue, 2)) == WriteStatus.Queued &&
+                changed.Tick(ReplaceTick) == TickStatus.Published && changed.ProcessedDueCount == 0 &&
+                changed.TryGetAppointment(old, out EntityAppointment next) && next.HasProviderTicket &&
+                next.MotionRevision == 2 && next.DueTick == long.MaxValue, "tick.windowReplacedBeforeDelivery");
+            Ok(changed.Remove(old) == WriteStatus.Queued && changed.Tick(ReplaceTick + 1) == TickStatus.Published &&
+                !changed.TryGetAppointment(old, out _), "tick.windowCancelled");
+            EntityHandle reborn = changed.Create(616, new Position(4, 0, 4), Box(1));
+            Ok(reborn.Slot == old.Slot && reborn.Generation > old.Generation &&
+                changed.Tick(ReplaceTick + 2) == TickStatus.Published && changed.Tick(long.MaxValue) == TickStatus.Unchanged &&
+                changed.ProcessedDueCount == 0 && !changed.TryGetAppointment(reborn, out _), "tick.windowNoStaleDelivery");
+        }
+
         ObserverHandle west = world.RegisterObserver(View(0, 0));
         ObserverHandle east = world.RegisterObserver(View(1, 0));
         EntityHandle e = world.Create(601, new Position(7.1, 0, 4), Box(1));

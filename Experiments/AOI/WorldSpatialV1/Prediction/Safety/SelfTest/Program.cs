@@ -507,6 +507,49 @@ internal static class Program
         SafetySampleResult unprovenSample = context.Book.ApplyOrdinarySample(unprovenEntity, new Position(4.02, 0, 4), 10);
         Expect(unprovenSample.Status == SafetySampleStatus.RecheckedPoseWritten && unprovenSample.PosePublished && unprovenSample.Certificate == default, "unproven result cannot delay immediate recheck");
         Expect(context.Backend.RecheckCount > unprovenRechecks && context.Movement.TryGetPublished(unprovenEntity, out EntitySnapshot unprovenSnap) && unprovenSnap.Position == new Position(4.02, 0, 4), "unproven fallback rechecks now and publishes");
+
+        // 在起始刻直接登记，避免夹具默认从零计时的预约早已到期。
+        const long StartTick = long.MaxValue - 90;
+        RegionLimits limits = new RegionLimits(200, 300, 500);
+        Context bounded = new Context(world, 8.0, 0, 1000, 1000, IndexLayer.Coarse, limits);
+        MotionPlan finalPlan = Plan(new Position(1, 0, 0), 1, long.MaxValue);
+        EntityHandle finalEntity = bounded.Movement.Create(73, snapshot.Position, unitBox);
+        Expect(bounded.Movement.SetMotion(finalEntity, finalPlan) == WriteStatus.Queued, "final window motion");
+        bounded.Movement.Commit();
+        RealPose finalPose = new RealPose(finalEntity, snapshot.Position, Rotation.Identity, 1, 1);
+        FatRegionResult registered = bounded.Backend.Register(finalEntity, finalPose, unitBox, finalPlan, StartTick);
+        Expect(registered.Outcome == FatRegionOutcome.Registered && registered.Reservation.DueTick == long.MaxValue,
+            "final window reservation reaches maximum tick");
+        SafetyIssueResult internalIssue = bounded.Book.IssueCertificate(finalEntity, StartTick);
+        Expect(internalIssue.Status == SafetyIssueStatus.Issued && internalIssue.Certificate.ExpiresTick == long.MaxValue &&
+            internalIssue.Certificate.EffectiveHorizonTicks == 90, "internal prediction accepts final 90 ticks");
+        BoundaryResult finalProof = BoundaryPredictor.Predict(request0 with
+        {
+            NowTick = StartTick,
+            Plan = finalPlan,
+            Regions = limits,
+            ExistingNextCheckTick = registered.Reservation.DueTick
+        });
+        SafetyIssueResult externalIssue = bounded.Book.IssueCertificate(finalEntity, finalProof, StartTick);
+        Expect(externalIssue.Status == SafetyIssueStatus.Issued && externalIssue.Certificate == internalIssue.Certificate &&
+            bounded.Book.BoundaryPredictionCount == 1, "external prediction accepts identical final window without recomputing");
+        BoundaryResult inconsistent = finalProof with { EffectiveHorizonTicks = 89 };
+        Expect(bounded.Book.IssueCertificate(finalEntity, inconsistent, StartTick).Status == SafetyIssueStatus.Unproven &&
+            !bounded.Book.TryGetCertificate(finalEntity, out _), "inconsistent final duration rejected");
+
+        EntityHandle capped = CreateRegistered(bounded, 74, snapshot.Position, unitBox, plan);
+        BoundaryResult atLimit = BoundaryPredictor.Predict(request0 with { Regions = limits });
+        Expect(atLimit.EffectiveHorizonTicks == 200 && bounded.Book.IssueCertificate(capped, atLimit, 0).Status == SafetyIssueStatus.Issued,
+            "strict duration equality accepted");
+        BoundaryResult overLimit = atLimit with { NextCheckTick = 201, EffectiveHorizonTicks = 201 };
+        Expect(bounded.Book.IssueCertificate(capped, overLimit, 0).Status == SafetyIssueStatus.Unproven &&
+            !bounded.Book.TryGetCertificate(capped, out _), "strict duration plus one rejected");
+        BoundaryResult pastReservation = atLimit with { NowTick = 801, NextCheckTick = 1001 };
+        Expect(bounded.Book.IssueCertificate(capped, pastReservation, 801).Status == SafetyIssueStatus.Unproven,
+            "valid duration past reservation rejected");
+        EntityHandle shortPlan = CreateRegistered(bounded, 75, snapshot.Position, unitBox, Plan(plan.VelocityPerSecond, 1, 199));
+        Expect(bounded.Book.IssueCertificate(shortPlan, atLimit, 0).Status == SafetyIssueStatus.Unproven,
+            "strict duration past plan end rejected");
     }
 
     private static void RecordCompatibility()
