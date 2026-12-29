@@ -1756,7 +1756,34 @@ public sealed partial class DeadlineAoiHost
             CellDelta change = changes[i];
             subscriptionChanges[i] = new CellMembershipChange(change.Cell, change.Entity, change.Added);
         }
-        if (subscriptions.ApplyMemberChanges(subscriptionChanges) != WriteStatus.Queued)
+        WriteStatus membership;
+#if !C2_ATOMIC_TEST
+        if (ClosedWrite && atomicHostActive && transactionStaging && prepared == null && changes.Count > 0
+            && subscriptions.ObserverCount > 0 && subscriptions.ObserverCount == dispatcher.ObserverCount
+            && version > 0 && dispatcher.LastPublishedVersion == version - 1)
+        {
+            // 对照上一发布版的分带格键，不能把 A13 的订阅修订号当作发布版本。
+            membership = subscriptions.ApplyMemberChangesCore(subscriptionChanges, changes, dispatcher,
+                static (source, observer) =>
+                {
+                    if (!source.TryGetLocalState(observer, out ObserverLocalSnapshot state)
+                        || state.Version != source.LastPublishedVersion)
+                    {
+                        return null;
+                    }
+                    return (state.VisibleCells, state.PreloadOnlyCells);
+                }, out int kept);
+            if (membership == WriteStatus.Queued && kept < changes.Count)
+            {
+                changes.RemoveRange(kept, changes.Count - kept);
+            }
+        }
+        else
+#endif
+        {
+            membership = subscriptions.ApplyMemberChanges(subscriptionChanges);
+        }
+        if (membership != WriteStatus.Queued)
         {
             return false;
         }

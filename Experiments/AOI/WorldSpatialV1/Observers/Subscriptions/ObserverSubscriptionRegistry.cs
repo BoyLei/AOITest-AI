@@ -549,6 +549,15 @@ public sealed class ObserverSubscriptionRegistry
     /// <summary>应用一批格成员关系增删；仅影响订阅对应格的观察者，每个有净变化观察者最多收到一条批次。</summary>
     public WriteStatus ApplyMemberChanges(ReadOnlySpan<CellMembershipChange> changes)
     {
+        return ApplyMemberChangesCore<object?>(changes, null, null, null, out _);
+    }
+
+    /// <summary>全量校验并更新成员。仅宿主的逐行对应副本可在核对两端订阅后按原序压缩。</summary>
+    internal WriteStatus ApplyMemberChangesCore<TSource>(ReadOnlySpan<CellMembershipChange> changes, List<CellDelta>? dispatchRows,
+        TSource source, Func<TSource, ObserverHandle, (IReadOnlyList<CellKey> Visible, IReadOnlyList<CellKey> Preload)?>? readPrevious,
+        out int kept)
+    {
+        kept = changes.Length;
         if (changes.IsEmpty)
         {
             return WriteStatus.Queued;
@@ -563,6 +572,59 @@ public sealed class ObserverSubscriptionRegistry
                 return WriteStatus.InvalidHandle;
             }
         }
+        // 首次遇到订阅外的行才核对。任何缺柄、落版或同数异键都保留完整副本。
+        bool SubscriptionsMatch(int rowCount)
+        {
+            if (readPrevious == null)
+            {
+                return false;
+            }
+            // 读取局部快照也会复制并排序成员。格键和常驻关系比输入行还多时保留全量路径。
+            long remaining = rowCount;
+            foreach (ObserverSlot slot in slots)
+            {
+                if (!slot.Alive)
+                {
+                    continue;
+                }
+                remaining -= slot.VisibleCells.Count;
+                remaining -= slot.PreloadOnlyCells.Count;
+                if (remaining < slot.Records.Count)
+                {
+                    return false;
+                }
+                foreach (KeyValuePair<CellKey, HashSet<EntityHandle>> cell in slot.CellMembers)
+                {
+                    remaining -= cell.Value.Count;
+                    if (remaining < 0)
+                    {
+                        return false;
+                    }
+                }
+            }
+            int checkedCount = 0;
+            for (int index = 0; index < slots.Count; index++)
+            {
+                ObserverSlot slot = slots[index];
+                if (!slot.Alive)
+                {
+                    continue;
+                }
+                if (slot.Handle.Slot != index || !TryResolveAlive(slot.Handle, out _))
+                {
+                    return false;
+                }
+                var previous = readPrevious(source, slot.Handle);
+                if (!previous.HasValue || !slot.VisibleCells.SetEquals(previous.Value.Visible)
+                    || !slot.PreloadOnlyCells.SetEquals(previous.Value.Preload))
+                {
+                    return false;
+                }
+                checkedCount++;
+            }
+            return checkedCount == observerCount;
+        }
+
         Dictionary<int, Dictionary<EntityHandle, Zone>> beforeBySlot = new();
         bool anyChanged = false;
         for (int i = 0; i < changes.Length; i++)
@@ -571,6 +633,7 @@ public sealed class ObserverSubscriptionRegistry
             global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Local.ObserverSubscriptionRegistry.439", 1);
 #endif
             CellMembershipChange change = changes[i];
+            bool subscribed = false;
             for (int slotIndex = 0; slotIndex < slots.Count; slotIndex++)
             {
 #if C2_ATOMIC_TEST
@@ -581,6 +644,7 @@ public sealed class ObserverSubscriptionRegistry
                 {
                     continue;
                 }
+                subscribed = true;
                 if (!beforeBySlot.TryGetValue(slotIndex, out Dictionary<EntityHandle, Zone>? before))
                 {
                     before = new Dictionary<EntityHandle, Zone>();
@@ -593,6 +657,24 @@ public sealed class ObserverSubscriptionRegistry
                 else if (before.Count == 0)
                 {
                     beforeBySlot.Remove(slotIndex);
+                }
+            }
+            if (dispatchRows != null)
+            {
+                if (kept == changes.Length && !subscribed)
+                {
+                    if (SubscriptionsMatch(changes.Length))
+                    {
+                        kept = i;
+                    }
+                    else
+                    {
+                        dispatchRows = null;
+                    }
+                }
+                else if (subscribed && kept < i)
+                {
+                    dispatchRows[kept++] = dispatchRows[i];
                 }
             }
         }
