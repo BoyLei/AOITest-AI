@@ -451,7 +451,22 @@ public sealed class ObserverChangeDispatcher
         {
             return MemberDispatchStatus.Unchanged;
         }
-        if (!TryNormalizeDeltas(deltas, out Dictionary<CellKey, CellNetChange>? net) || net is null)
+        // 普通批保留原循环。只有单观察者的连续移镜批能确定哪些格会消费净差。
+        Dictionary<CellKey, CellNetChange>? net;
+        bool normalized;
+        if (subscriptionUpdates.Length == 1 && frozenSubscriptions && deferNotices && !scopeActive &&
+            !deltas.IsEmpty && observers.Count == 1 && LastPublishedVersion == version - 1 &&
+            subscriptionUpdates[0] is { Cells: { } nextCells, Diff: { Count: > 0 } } single &&
+            IsOwnedObserverHandle(single.Observer) &&
+            observers.TryGetValue(single.Observer, out ObserverState? prior) && prior.Version == version - 1)
+        {
+            normalized = TryNormalizeRetainedDeltas(deltas, prior, nextCells, out net);
+        }
+        else
+        {
+            normalized = TryNormalizeDeltas(deltas, out net);
+        }
+        if (!normalized || net is null)
         {
             return MemberDispatchStatus.InvalidInput;
         }
@@ -827,6 +842,80 @@ public sealed class ObserverChangeDispatcher
                     net = null;
                     return false;
                 }
+            }
+            if (!result.TryGetValue(delta.Cell, out CellNetChange? change))
+            {
+                change = new CellNetChange();
+                result.Add(delta.Cell, change);
+            }
+            foreach (EntityHandle entity in delta.Removed)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.670", 1);
+#endif
+                if (!change.Added.Remove(entity))
+                {
+                    change.Removed.Add(entity);
+                }
+            }
+            foreach (EntityHandle entity in delta.Added)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.677", 1);
+#endif
+                if (!change.Removed.Remove(entity))
+                {
+                    change.Added.Add(entity);
+                }
+            }
+        }
+        net = result;
+        return true;
+    }
+
+    /// <summary>冻结订阅连续移镜时，仍逐组先验删后验增，仅为旧新交集构造净差。换带格也须保留。</summary>
+    private bool TryNormalizeRetainedDeltas(ReadOnlySpan<CellMemberDelta> deltas, ObserverState prior,
+        SubscriptionCellSet nextCells, out Dictionary<CellKey, CellNetChange>? net)
+    {
+        Dictionary<CellKey, CellNetChange> result = new();
+        for (int i = 0; i < deltas.Length; i++)
+        {
+#if C2_ATOMIC_TEST
+            global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Cell.ObserverChangeDispatcher.641", 1);
+#endif
+            CellMemberDelta? delta = deltas[i];
+            if (delta is null)
+            {
+                net = null;
+                return false;
+            }
+            foreach (EntityHandle entity in delta.Removed)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.649", 1);
+#endif
+                if (!IsOwnedEntityHandle(entity))
+                {
+                    net = null;
+                    return false;
+                }
+            }
+            foreach (EntityHandle entity in delta.Added)
+            {
+#if C2_ATOMIC_TEST
+                global::WorldSpatial.V1.Contracts.X07StructureDiagnostics.Count("Legacy.Visit.Entity.ObserverChangeDispatcher.657", 1);
+#endif
+                if (!IsOwnedEntityHandle(entity))
+                {
+                    net = null;
+                    return false;
+                }
+            }
+            // 进格读取同版快照，退格使用旧态。略过的格仍须按原顺序拒绝非法柄。
+            if (!prior.CellMembers.ContainsKey(delta.Cell) ||
+                (!nextCells.ContainsVisible(delta.Cell) && !nextCells.ContainsPreloadOnly(delta.Cell)))
+            {
+                continue;
             }
             if (!result.TryGetValue(delta.Cell, out CellNetChange? change))
             {
